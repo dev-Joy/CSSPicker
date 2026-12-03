@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.1] - 2026-12-04
+
+### Added
+
+- AGENTS.md §4 코드 컨벤션(패키지 의존 방향·공유 계약 변경 순서·TS 문법 제약·export·명명·보안·검증 범위)
+
+### Changed
+
+- AGENTS.md: 검증 명령표에 포맷(oxfmt) 추가·설정 파일 표기 정리, 인코딩 규칙 통합
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
