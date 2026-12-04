@@ -27,7 +27,7 @@
 ## 4. 코드 컨벤션
 
 1. **패키지 의존 방향**: `packages/shared` ← `daemon`·`mcp-server`·`extension` 단방향입니다. `shared`는 `zod` 외 런타임 의존성을 두지 않고, `extension`은 Node 내장 모듈을 import하지 않습니다. `mcp-server`는 데몬과 HTTP로만 통신하며 큐를 직접 조작하지 않습니다.
-2. **공유 계약 변경 순서**: 스키마 변경은 `docs/intent/planned/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 먼저 갱신한 뒤 `packages/shared`에 반영합니다. 다른 패키지에서 계약 타입을 재정의하지 않고 `@csspicker/shared`에서 import합니다.
+2. **공유 계약 변경 순서**: 스키마 변경은 `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 먼저 갱신한 뒤 `packages/shared`에 반영합니다. 다른 패키지에서 계약 타입을 재정의하지 않고 `@csspicker/shared`에서 import합니다.
 3. **TS 문법 제약**: `enum`·`namespace` 대신 `as const` 유니언을 사용합니다(`erasableSyntaxOnly`). 타입 전용 import는 `import type`을 사용합니다(`verbatimModuleSyntax`). Node 대상 패키지(`shared`·`daemon`·`mcp-server`)는 상대 경로 import에 `.js` 확장자를 붙입니다(`NodeNext`).
 4. **export 규칙**: named export를 기본으로 합니다. 예외는 WXT entrypoint(`defineBackground`·`defineContentScript` 등)의 default export입니다.
 5. **파일 명명·테스트 위치**: React 컴포넌트는 `PascalCase.tsx`, 그 외는 `kebab-case.ts`를 사용합니다. 단위 테스트는 대상 옆 `*.test.ts(x)`, E2E는 루트 `e2e/`에 둡니다.

@@ -1,6 +1,6 @@
 # Plan: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
 - Intent: [INT-20261204-014556](intent.md) | Tier: 3 | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T22:37:14+09:00
+- Intent updated_at: 2026-12-05T01:05:29+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
@@ -28,8 +28,8 @@
   - 공백 보정: ① `bin.ts` argv 파싱 테스트 신설(`pair` 분기·`--rotate-token` 전달·부재 시 `false`) ② rotate 기동 후 **이전 토큰 HTTP·WS `401`/거부 단언** 테스트 ③ **D-22** Extension 출처(`Origin: chrome-extension://<id>` + 토큰) `POST /changes/release` → `200`·`change:released`, 비허용 Origin `403` 테스트(코드 변경 없음 예상 — 라우트별 출처 제한 없음 `server.ts:241-247`) ④ `POST /pair/code` Extension Origin `403`(spec §6.4.4 — 라우트 `client === 'extension'` 거부) ⑤ `server.ts:164-169` 기존 데몬 확인 경로를 토큰 파일 생성 없는 읽기 전용 로드로 수정 + 회귀 테스트(spec §9.3-10, 추정 — 먼저 재현 테스트로 확인).
   - 검증: spec AC-04·AC-05 테스트(임시 `HOME`·동적 포트·시계 주입), `rg -n "claim=" packages/daemon/src` 0건, `rg -n "runtime\.token|token:" packages/daemon/src/runtime-file.ts` 0건, 토큰 문자열 로그·stdout grep 0건, `pnpm --filter @csspicker/daemon test`.
   - 롤백: `packages/daemon` 변경분 되돌림(`~/.csspicker`는 테스트 시 임시 홈만 사용하므로 실홈 무영향).
-- **Step 4 — Source Map·경로 정규화·`projectRoot` 확정 (T-05)** — **선행: `INT-20261204-120552` T-07(역매핑 스파이크 — Next 최신 메이저(Turbopack 기본) 추가·기존 매트릭스 유지)·T-08(spec §6.6.2 확정)** 완료 전 코드 변경 보류(D-24). WIP 변경 없음(`sourcemap-resolver.ts` `listSources`만 Step 5 용도 추가).
-  - 착수 조건: 120552 T-08이 spec §6.6.2를 확정·갱신한 뒤, 그 결과와 현행 정규화기의 차이만 보정한다.
+- **Step 4 — Source Map·경로 정규화·`projectRoot` 확정 (T-05)** — **T-08에서 확정 완료(2026-12-05), Next Webpack 인라인 eval 자동 연계·RSC 서버 라인은 후속(F-1)**. WIP 변경 없음(`sourcemap-resolver.ts` `listSources`만 Step 5 용도 추가), 확정 §6.6.2 대비 보정은 T-10에서 수행.
+  - 착수 조건: `INT-20261204-120552` T-08이 spec §6.6.2를 확정(2026-12-05)했으므로 해제됐고, 그 결과와 현행 정규화기의 차이만 T-10에서 보정한다.
   - 대상: `sourcemap/sourcemap-resolver.ts`(`@jridgewell/trace-mapping`, 루프백 한정 fetch, URL 캐시, 2,000ms 타임아웃), `path/{bundler-path-normalizer,wsl-path-bridge,path-candidates}.ts`(spec §6.6.2·§6.6.3), `root/project-root-resolver.ts`(spec §6.6.1 평가 순서 **수동 바인딩 > 절대경로 역산 > 포트 `cwd`(OS 어댑터: macOS `lsof`, Windows `powershell.exe` `Get-NetTCPConnection`+`Get-CimInstance Win32_Process`, WSL `wsl.exe`/`wslpath`, Linux `lsof`/`ss`/`/proc`) > `workspaceRoot` 교차 확인**, TTL 10초 캐시), `isUserCode`/`protected-area` `realpath` 보정, `POST /changes` 파이프라인(`pipeline/change-pipeline.ts:226`) 정합 확인.
   - 검증: spec AC-06·AC-07(OS 어댑터는 `execFile` 모의), `rg -n "process\.cwd" packages/daemon/src` 0건(테스트 제외), 무관 디렉터리 실행 테스트.
   - 롤백: 해당 모듈 변경분 되돌림.
@@ -46,7 +46,7 @@
   - 공백 보정: ① **`probe.ts:50` 결함 수정** — `401`은 본문 `repairRequired: true` 확인 시에만 `repair-required`, 그 외 `401`은 다음 포트(spec §6.4.6) ② **D-23 `/pair` 페이지 전용 content script** 신설(**[초안]** `entrypoints/pair.content.ts`, `matches: ['http://127.0.0.1/pair*']`, ISOLATED, `all_frames: false`, `document_idle`; `input#token`·`location.port` 읽기 → `csspicker:pair-token` 메시지) ③ **SW 검증 저장** — `background.ts`에서 `sender.url`(`http://127.0.0.1:<port>/pair`) 확인 → 같은 포트 `GET /health`(토큰 헤더) `200` + `service === "csspicker-daemon"` 시에만 `savePairing`(`pairing-store.ts:35-40`) → 연결 재시작, 실패 시 미저장·토큰 비로그 ④ **D-22** 강제 해제 호출 경로 — 단발 HTTP 라우팅으로 `POST /changes/release` `{ ids }` 호출 가능 확인(버튼·확인 UI는 ②) ⑤ `scripts/verify-manifest.mjs`에 `/pair` content script `matches` 검사 추가. 1회 복사 폴백·입력 화면(②) 유지.
   - 검증: spec AC-11(빌드 산출 매니페스트 `scripts/verify-manifest.mjs` + `vitest` 합성 Fixture·포트 프로브 모의 `fetch`), `rg -n "createElement\(['\"]script" packages/extension` 0건(인라인 `<script>` 주입 금지), `rg -n "claim=" packages/extension/lib` 0건.
   - 롤백: `packages/extension` 변경분 되돌림.
-- **Step 8 — 코어 Vertical Slice 통합 (T-09)** — WIP 부분(`mcp-server/src/vertical-slice.test.ts` 확장). Step 4(D-24) 완료 후 최종 판정.
+- **Step 8 — 코어 Vertical Slice 통합 (T-09)** — WIP 부분(`mcp-server/src/vertical-slice.test.ts` 확장). Step 4 확정(T-08)·T-10 보정(2026-12-05) 완료 후 최종 판정.
   - 대상: 루트 또는 `packages/daemon` 통합 테스트(임시 홈·동적 포트·임시 `runtime.json`·`pairing-token` `0600`): `POST /changes` → MCP `list_pending_changes({ workspaceRoot, claim: true })`(`POST /changes/claim`) → `mark_changes_applied({ ids, skipped })` + WS 이벤트 수신, 데몬 미기동 `ECONNREFUSED` 진단.
   - 검증: spec AC-12 + 4개 명령 Exit 0 + AC-13 인코딩 검사.
   - 롤백: 통합 테스트 파일 제거(제품 코드 무변경).
@@ -62,12 +62,13 @@
 | T-02 | 모노레포 초기화 | Step 1 | FR-01, AC-01 |
 | T-03 | `packages/shared` 단일 버전 `zod`·정규화 유틸·큐 상태 머신 + 단위 테스트 | Step 2 | FR-02, §6.1~§6.3·§6.1.10, AC-02·AC-03 |
 | T-04 | 데몬 바인딩·포트 자동 할당·`runtime.json`·영속 토큰(`pairing-token` `0600`·`--rotate-token`)·`Host`/`Origin`/토큰 보안·`/pair?code=<one-time>`·HTTP/WS 엔드포인트(`POST /changes/claim`·`POST /changes/release`(Extension 출처 허용 — D-22)·읽기 전용 `GET /changes/pending`)·큐 스토어·멀티탭 태그 | Step 3(WIP 게이트 검증 + 공백 보정) | FR-08·FR-09, §6.3·§6.4, AC-04·AC-05 |
-| T-05 | Source Map 역매핑 + 경로 정규화 + Origin↔`projectRoot` 3단 확정 | Step 4(선행: `INT-20261204-120552` T-07·T-08 — D-24) | FR-10·FR-11, §6.6.1~§6.6.3, AC-06·AC-07 |
+| T-05 | Source Map 역매핑 + 경로 정규화 + Origin↔`projectRoot` 3단 확정 | Step 4(선행: `INT-20261204-120552` T-07·T-08 — D-24, 2026-12-05 해제) → T-10 보정 | FR-10·FR-11, §6.6.1~§6.6.3, AC-06·AC-07 |
 | T-06 | 코드 앵커 `confidence` + `workspaceRoot` 격리 (+ `definitionLocation` 산출·검증 — intent D-21 ①) | Step 5(WIP 게이트 검증) | FR-12·FR-15, §6.6.4~§6.6.6, AC-08·AC-09·AC-14 |
 | T-07 | MCP `stdio` 프록시 도구 4종(`ECONNREFUSED` 진단) | Step 6(WIP 게이트 검증) | FR-13·FR-14, §6.5, AC-10 |
 | T-08 | Extension 코어 계층(포트 프로브·1회 페어링 저장·`/pair` 토큰 자동 수령·검증 — D-23 포함) + 합성 Fixture 단위 테스트 | Step 7(WIP 부분 + 공백 보정) | FR-03~FR-07, §6.4.1·§6.4.2·§6.4.6·§6.7, AC-11 |
 | T-09 | 코어 Vertical Slice 통합 검증 | Step 8 (+ Step 9 정리) | AC-12·AC-13 |
-- 의존: T-02 → T-03 → {T-04 → T-05 → T-06, T-04 → T-07, T-03 → T-08} → T-09 (intent `depends` 그대로) + T-05는 `INT-20261204-120552` T-07·T-08 선행(D-24). WIP 구현으로 T-06 검증은 T-05와 독립 진행 가능하나 T-06 체크는 의존 순서를 따른다.
+| T-10 [P1] | T-07 실측 반영 §6.6.2 확정 + 역매핑 갭 보정(FlattenMap·about/rsc 래퍼·scheme 프레임 경고) | Step 4·7 (T-05·T-08) | FR-09·FR-12·FR-15 (depends: T-05) |
+- 의존: T-02 → T-03 → {T-04 → T-05 → T-06, T-04 → T-07, T-03 → T-08} → T-09 + T-05 → T-10 (intent `depends` 그대로) + T-05는 `INT-20261204-120552` T-07·T-08 선행(D-24, 2026-12-05 해제). WIP 구현으로 T-06 검증은 T-05와 독립 진행 가능하나 T-06 체크는 의존 순서를 따른다.
 - 인계 지시 반영: Spec/Plan Gate 통과 후 **사용자 명시 지시로** 착수한다. 작업 트리 WIP는 ① 구현 진행분(사용자 인정 2026-12-04)이며, Step별 정합성 게이트(필수(하드) 2-pass) 통과 후에만 해당 T를 체크한다(2026-12-04 완료 시점 T-01~T-09 전부 `[x]`). ②③ spec/plan은 본 §6 앵커를 참조해 정합화한다(`INT-20261204-120552` T-04·T-05).
 - intent 태스크 문구에 없는 구현 항목(`csspicker-daemon pair`·포트 프로브·`/health` `service`·claim 기본값·`definitionLocation`·Extension 출처 release(D-22)·`/pair` 토큰 자동 수령(D-23))은 intent D-16·D-17·D-21~D-23 결정에서 도출되어 위 T-04·T-06·T-08 Step에 포함했다.
 
@@ -88,7 +89,7 @@
 - **미확정·가정(⑩)**: intent 미해결 질문 0건. spec §9.2 [초안] A-13(페어링 코드 무효 `401`)·A-16(`definitionLocation` 알고리즘·`POST /pair/code`·`pair` 비TTY 동작·hex 인코딩)과 A-01~A-05는 구현 기본값이며 변경 시 spec §6 선갱신.
 - **기술 리스크**: React 19 `_debugStack` 포맷 편차, Windows/WSL·`icacls` 실환경 미검증(③ 위임), dev 서버 맵 조회 지연, 외부 의존성 버전 드리프트(`pnpm-lock.yaml` 고정), 포트 범위 소진(`19520~19529`), `definitionLocation` HOC/재-export 미해결(→ 경고·소비자 `skipped`), 영속 토큰 노출 기간 증가(→ `--rotate-token`), HTTP 계약 브레이킹(`GET /changes/pending` 선점 제거)으로 구현 중 MCP·Extension·테스트가 일시 불일치 → Step 2→3→6→7 순서로 같은 사이클 내 보정.
 - **D-22~D-24 리스크**: 강제 해제 경합(spec E-33 — 데몬 추가 잠금 없음, 확인 1회 UI로 완화), D-23 `/health` 모방 악성 로컬 프로세스 잔여 리스크(spec §9.3-11), D-24로 Step 4·Step 8 완료가 120552 스파이크에 종속(spec §9.3-12), `server.ts:164-169` 토큰 파일 생성 부작용(추정 — spec §9.3-10, Step 3에서 재현 후 수정), `POST /pair/code` Extension Origin `403` 미구현(Step 3).
-- **T-05 잔여 리스크(2026-12-04)**: D-24에 따라 §6.6.2 최종 확정은 `INT-20261204-120552` T-07·T-08 후속(AC-06·AC-07 검증은 완료, 현행 정규화 규칙 유지).
+- **T-05 잔여 리스크(2026-12-05)**: §6.6.2는 T-08에서 확정 완료(T-07 실측 2026-12-05, T-10 보정). Next Webpack 인라인 eval 자동 연계·RSC 서버 라인은 후속.
 - **파급 범위**: 실존 `packages/*` 구현 보정 + 잔여 신규 파일(기존 루트 설정 `tsconfig.base.json`·`.oxlintrc.json`·`.editorconfig`·`.gitattributes` 무변경 원칙, `packages/shared` 계약 변경은 `spec.md §6` 선갱신 후 반영), 사용자 홈 `~/.csspicker/`는 런타임에만 생성(테스트는 임시 홈), 미커밋 `code-anchor-verifier.ts` 변경은 Step 5에서 정합 확인 후 커밋.
 
 ## 6. 실행 흐름

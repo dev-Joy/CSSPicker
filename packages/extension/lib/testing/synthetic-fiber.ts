@@ -201,6 +201,30 @@ export const createReact19DebugInfoScenario = (doc: Document): Scenario => {
   return scenario;
 };
 
+/** React 19 RSC: _debugInfo 에 `about://React/Server/` 서버 프레임만 존재. */
+export const createReact19ServerDebugInfoScenario = (doc: Document): Scenario => {
+  const scenario = mount(doc, '<article><h2 class="heading">Server</h2></article>', 'h2');
+  const host = createHostFiber(scenario.target, {
+    debugInfo: [
+      {
+        name: 'ServerShell',
+        env: 'Server',
+        debugStack: {
+          stack: [
+            'Error: react-stack-top-frame',
+            '    at ServerShell (about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4:5:3)',
+          ].join('\n'),
+        },
+      },
+    ],
+  });
+  const page = { name: 'Page' } as MutableFiber; // ReactComponentInfo owner(type 없음)
+  host._debugOwner = page;
+  host.return = null;
+  attachFiber(scenario.target, host, '__reactFiber$');
+  return scenario;
+};
+
 /** node_modules 라이브러리(MUI 유사) 내부 요소 → 사용자 컴포넌트(Toolbar)로 스냅. */
 export const createLibraryOwnerScenario = (doc: Document): Scenario => {
   const scenario = mount(

@@ -1,14 +1,14 @@
 # Spec: 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크
 - Intent: [INT-20261204-120552](intent.md) | Status: planned | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T22:39:56+09:00
+- Intent updated_at: 2026-12-05T01:05:29+09:00
 
 ## 1. 개요
 - **배경 및 목적**: 통합 3개 문서군(`INT-20261204-014556`·`014557`·`014558`) 사이의 드리프트(`A-11` `debugger` 필수 권한, MCP 4종 소급 누락, §3.1 "미존재" 서술 ↔ 실제 스캐폴딩 불일치)와 보안·계약·실행 리스크(영속 토큰 ↔ `/pair` 탈취, `SKILL.md` 프롬프트 인젝션, `GET` `claim` 부작용, 포트 프로브 미비, `rawCss` JSX·프리뷰 `!important`, Next 역매핑 미실증, 운영/온보딩)를 코어 본구현(Step 2) 착수 전에 해소한다.
 - **원 요구 요약**: 3개 통합 spec의 최종 통합 보완 목록 `#1~#11`, 보완 도구 채택 매트릭스, Risk-First 실행 순서(Step 0~5)를 intent로 등록하고 결정을 확정해 착수 전 동기화·스파이크 기반을 마련한다(출처: 대화 요청) + `[IDEA-20261204-173607]` 네 요구 묶음을 `INT-20261204-181100` 경유로 통합(2026-12-04 사용자 결정, 181100은 cancel).
 - **확정 전제**: intent 미해결 질문 `#4`·`#5+#6`·`#8`·도구 매트릭스·A2·G1~G5 전부 `[x]` 확정. 도구 매트릭스 중 Hono 채택은 번복(D-05 — `node:http + ws` 유지). 스파이크 매트릭스는 D-13으로 6매트릭스(Next 16 추가), 문서 정합성 자동 검사는 D-15로 T-06에 포함.
-- **현행 진행(D-14, 2026-12-04)**: 사용자가 미커밋 WIP를 ① 구현 진행분으로 인정했고, ① intent에 D-22(SidePanel claimed 강제 해제 → 기존 `POST /changes/release`)·D-23(`/pair?code=` 토큰 자동 수령 + 같은 포트 `/health` 인증 검증 후 저장, 복사 폴백)·D-24(① T-05 경로 정규화기는 본 intent T-07/T-08 이후) 추가가 진행 중이다. T-03~T-05는 이 문서 정합화 라운드 2로 수행되며 완료 체크는 검증 후에만 한다.
+- **현행 진행(D-14, 2026-12-05)**: 사용자가 미커밋 WIP를 ① 구현 진행분으로 인정했고, ① intent에 D-22(SidePanel claimed 강제 해제 → 기존 `POST /changes/release`)·D-23(`/pair?code=` 토큰 자동 수령 + 같은 포트 `/health` 인증 검증 후 저장, 복사 폴백)·D-24(① T-05 경로 정규화기는 본 intent T-07/T-08 이후)가 반영됐다. T-03~T-05는 문서 정합화 라운드 2로 완료(2026-12-04).
 - **본 명세의 산출 범위**: Step 0(문서 동기화 T-03~T-05 + 가드레일·문서 정합성 검사 T-06)과 Step 1(역매핑 스파이크 T-07 → 확정 T-08)의 기술 규격·완료 기준. T-02(본 spec/plan 재작성)는 본 문서로 충족된다.
-- **인계 지시(원문 요지)**: T-02 완료. T-03~T-05는 D-14 라운드로 수행 중(완료 체크는 검증 후)이며, 이후 T-06(가드레일 + `verify-docs.mjs`, D-15)·T-07(6매트릭스 스파이크, D-13)·T-08을 사용자 명시 지시 후 진행한다. 기존 문서군 상태 전이·데몬 동작 코드 수정은 하지 않는다.
+- **인계 지시(원문 요지)**: T-02~T-08 전부 완료(2026-12-05). T-03~T-05 문서 정합화 완료(2026-12-04), T-06 가드레일(`.oxlintrc.json` overrides 4종 + `verify-invariants.mjs`)·`verify-docs.mjs` 구축 완료, T-07 6매트릭스 스파이크 실측(클라이언트 mapped 6/6·ground truth 6/6, RSC는 경로만 5/5) 완료, T-08 ① §6.6.2·`stacktrace-parser`·`css-tree` 채택 확정(둘 다 미채택) 완료. 결과는 `spike-report.md`·D-16 참조. 기존 문서군 상태 전이·데몬 동작 코드 수정은 하지 않는다.
 
 ### 1.1 통합 보완 목록 `#1~#11` ↔ FR 대응
 | # | 보완 항목 | 대상 문서군 | FR | 태스크 |
@@ -56,19 +56,20 @@
 > 아래 코드 `경로:라인`은 `zAgent-researcher` 실측(2026-12-04, 저장소 루트 상대경로) 값이다. ①②③ 문서 라인은 미커밋 수정 중이므로 섹션 번호로 지정하고, T-03~T-05 착수 시 해당 문서군 specplan 재실행에서 재실측한다.
 
 ### 3.1 루트 스캐폴딩 현황
-- `package.json:3` version `"0.1.3"`, `:6` `packageManager` `pnpm@10.26.1`, `:7-9` engines node `>=22.12`, `:10-17` scripts(`lint`=`oxlint`:11, `format`=`oxfmt packages`:12, `format:check`:13, `typecheck`=`pnpm -r typecheck`:14, `test`=`pnpm -r test`:15, `build`=`pnpm -r build`:16), `:18-24` devDeps(`@types/node` `^22.20.7`, `oxfmt` `^0.81.0`, `oxlint` `^1.96.0`, `typescript` `^6.0.3`, `vitest` `^5.1.2`).
+- `package.json:3` version `"0.1.8"`(2026-12-05 실측, 커밋 후 변동 가능), `:6` `packageManager` `pnpm@10.26.1`, `:7-9` engines node `>=22.12`, `:10-19` scripts(`lint`=`oxlint && node scripts/verify-invariants.mjs && node scripts/verify-docs.mjs`:11, `lint:invariants`:12, `lint:docs`:13, `format`=`oxfmt packages scripts`:14, `format:check`=`oxfmt --check packages scripts`:15, `typecheck`=`pnpm -r typecheck`:16, `test`=`pnpm -r test`:17, `build`=`pnpm -r build`:18), `:20-26` devDeps(`@types/node` `^22.20.7`, `oxfmt` `^0.81.0`, `oxlint` `^1.96.0`, `typescript` `^6.0.3`, `vitest` `^5.1.2`).
 - `pnpm-workspace.yaml:2-3` `packages/*`, `apps/*`(`apps/` 디렉터리 미존재).
-- `.oxlintrc.json:3` plugins `react,typescript,oxc`; `:5` `react/rules-of-hooks` error; `:6` `react/only-export-components` warn; `:8-16` ignorePatterns(`examples/**`:15 포함); **`no-restricted-imports` 미존재**.
+- `.oxlintrc.json:3` plugins `react,typescript,oxc`; `:5` `react/rules-of-hooks` error; `:6` `react/only-export-components` warn; `:8-16` ignorePatterns(`examples/**`:15 포함); `:17-` `overrides` 4종(`shared` `:19`, `daemon` `:36`, `mcp-server` `:53`, `extension` `:70`)에 `no-restricted-imports` **존재**(`shared`는 `zod` 외 런타임 금지, `daemon`/`mcp-server`는 역방향 의존 금지, `extension`은 Node 내장 모듈 금지).
 - `tsconfig.base.json:3-11` target es2023, `verbatimModuleSyntax`, `strict`, `erasableSyntaxOnly` 등.
 - `THIRD_PARTY_NOTICES.md` 런타임 `:9-14`(zod, @jridgewell/trace-mapping, ws, @modelcontextprotocol/sdk, react, react-dom), 개발 `:20-33`(typescript, vitest, oxlint, oxfmt, @types/node, @jridgewell/gen-mapping, @types/ws, wxt, @wxt-dev/module-react, tailwindcss, @tailwindcss/vite, @types/react, @types/react-dom, happy-dom). Hono 계열 없음.
-- 루트 `scripts/`, `examples/`, `e2e/`, `docs/works/` **미존재**.
+- 루트 `scripts/` **존재**(`scripts/verify-invariants.mjs`·`scripts/verify-docs.mjs` 2종, `oxfmt` 포맷 대상), `docs/intent/planned/INT-20261204-120552-.../spike-report.md` 존재.
+- `examples/`, `e2e/`, `docs/works/` 부재.
 - `AGENTS.md` §4 헤더 `:27`, `:29` 의존 방향, `:30` 공유 계약 변경 순서(§4-2), `:31` TS 문법, `:32` export, `:33` 명명·테스트 위치(E2E 루트 `e2e/`), `:34` 보안 불변, `:35` 검증 범위.
 
 ### 3.2 `packages/shared`
-- `src/constants.ts`: `DAEMON_HOST` `'127.0.0.1'`(2), `DEFAULT_PORT` `19520`(3), `PORT_RANGE_END` `19529`(4), `TOKEN_HEADER` `'x-csspicker-token'`(5), `WS_PATH` `'/ws'`(6), `WS_PROTOCOL` `'csspicker'`(7), `WS_TOKEN_PROTOCOL_PREFIX` `'csspicker.token.'`(8), `RUNTIME_DIR_NAME` `'.csspicker'`(9), `RUNTIME_FILE_NAME` `'runtime.json'`(10), `PROJECT_ROOTS_FILE_NAME`(11), `CLAIM_TIMEOUT_MS_DEFAULT` `600_000`(12), `TERMINAL_RETENTION_MS` `3_600_000`(13), `PREVIEW_STYLE_ID` `'__csspicker_preview__'`(24).
-- `src/schemas/runtime-file.ts:4-8` `{ pid, port, token: z.string().min(32) }`(token `:7`) — A2 목표 `{ pid, port, version }`과 불일치.
-- `src/schemas/react-target.ts:5-9` `ComponentNodeSchema { name, location?, isUserCode }` — **`definitionLocation` 미존재**(G1); `:18-26` `ReactTargetSchema { reactVersion?, fiberKey, location, componentChain, slotSelector, scope, fingerprint? }`.
-- `src/schemas/http.ts:16-21` `HealthResponseSchema { ok, version, pendingCount, claimedCount }` — **`service` 미존재**.
+- `src/constants.ts`: `DAEMON_HOST` `'127.0.0.1'`(2), `DEFAULT_PORT` `19520`(3), `PORT_RANGE_END` `19529`(4), `TOKEN_HEADER` `'x-csspicker-token'`(5), `WS_PATH` `'/ws'`(6), `WS_PROTOCOL` `'csspicker'`(7), `WS_TOKEN_PROTOCOL_PREFIX` `'csspicker.token.'`(8), `RUNTIME_DIR_NAME` `'.csspicker'`(9), `RUNTIME_FILE_NAME` `'runtime.json'`(10), `PAIRING_TOKEN_FILE_NAME` `'pairing-token'`(12), `CLAIM_TIMEOUT_MS_DEFAULT` `7_200_000`(13, 2026-12-05 실측), `TERMINAL_RETENTION_MS` `3_600_000`, `PREVIEW_STYLE_ID` `'__csspicker_preview__'`.
+- `src/schemas/runtime-file.ts:4-8` `{ pid, port, version }`(토큰 필드 없음 — A2 목표 일치).
+- `src/schemas/react-target.ts:5-9` `ComponentNodeSchema { name, location?, definitionLocation?, isUserCode }` — **`definitionLocation` 존재**(G1·D-21①, `:8`); `:18-26` `ReactTargetSchema { reactVersion?, fiberKey, location, componentChain, slotSelector, scope, fingerprint? }`.
+- `src/schemas/http.ts:16-21` `HealthResponseSchema { ok, version, service: 'csspicker-daemon', pendingCount, claimedCount }` — **`service` 존재**(`:18`, Extension 포트 프로브 식별자).
 - `src/schemas/mcp.ts:23-27` 오류 코드 `daemon-not-running`, `daemon-unreachable`, `daemon-token-mismatch`.
 - `src/queue/transitions.ts:8-14` `draft→pending`, `pending→claimed/applied/skipped`, `claimed→pending/applied/skipped`, `applied/skipped` 종결; `:21` `canDelete` pending만.
 
@@ -101,7 +102,7 @@
 - `entrypoints/sidepanel/App.tsx`(42줄) 최소 셸; ② 모듈(preview, edit-store, diff, hover-pin, layer-3d, overlay) 전부 미존재.
 
 ### 3.6 외부 저장소 `zAgentSet`(읽기 전용 참조)
-- `src/mcp/mcp-servers.json`(41줄): codegraph `:4`, aside `:11`, mariadb `:17`, stitch `:25`, playwright `:33`; csspicker·domirror 미존재. `src/skills/z_skill_csspicker/` 미존재. `update.sh` → `scripts/sync.sh sync "$@"` 래퍼.
+- `src/mcp/mcp-servers.json`(41줄): codegraph `:4`, aside `:11`, mariadb `:17`, stitch `:25`, playwright `:33`; csspicker·domirror 없음. `src/skills/z_skill_csspicker/` 없음. `update.sh`는 `sync.sh sync` 래퍼.
 
 ### 3.7 수정 대상 문서(섹션 지정)
 - ①: `intent.md`(MCP 4종·D-18 debugger·T-08 상태), `spec.md` §2 도구 스택·§3.1·§3.2·§6.1.2 `ComponentNode`·§6.1.9 scope 판정·§6.3 상태 전이·§6.4.3 포트·토큰·§6.4.4 HTTP 엔드포인트·§6.4.5 WS·§6.4.6 Extension 연결·§6.5-5 실행 명령·§6.6.2 경로 정규화·§6.7 `A-11`·§7 E-19·§9.2 `A-06~A-11`, `plan.md`.
@@ -112,7 +113,7 @@
 ## 4. 기능 요구사항 (FR-n)
 - **FR-01 (`#1` debugger 문서 정합화)**: ② `intent.md`·`spec.md`(FR-09·§6.1·AC-06)·`plan.md`와 ① `intent.md` D-18에서 선택 권한 선언(`optional_permissions`) 및 런타임 권한 요청(`chrome.permissions.request`) 서술을 제거하고 "`debugger`는 필수 `permissions`(`A-11`), `wxt.config.ts:11`·`verify-manifest.mjs:23-26,30`로 검증"으로 통일한다. 소스 권한 변경 태스크는 두지 않는다(D-08).
 - **FR-02 (`#2` ① intent 소급)**: ① `intent.md`에 MCP 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes`)과 `A-06~A-11` 확정 내역을 반영한다. ① 상태는 `planned`, T-08은 `[ ]` 미완료 유지(D-09) — content entrypoint 존재를 완료 근거로 쓰지 않는다.
-- **FR-03 (`#3` §3.1 현행화)**: ①②③ `spec.md` §3.1을 본 spec §3.1~§3.5 실측 현황으로 갱신한다(루트 설정·`packages/{shared,daemon,mcp-server,extension}` 존재, `content.ts`·`main-world.content.ts` 존재, `scripts/`·`examples/`·`e2e/`·`apps/` 미존재, Extension 페어링 UI·포트 프로브·② 모듈 미구현).
+- **FR-03 (`#3` §3.1 현행화)**: ①②③ `spec.md` §3.1을 본 spec §3.1~§3.5 실측 현황으로 갱신한다(루트 설정·`packages/{shared,daemon,mcp-server,extension}` 존재, `content.ts`·`main-world.content.ts` 존재, `scripts/` 2종·`spike-report.md` 존재, `examples/`·`e2e/`·`apps/` 부재, Extension 페어링 UI·포트 프로브·② 모듈 미구현).
 - **FR-04 (`#4` scope 위치 + G1·G2)**: ①(§6.1.9)·②(scope UI)·③(§6.3.4)에 §6.5 매핑을 통일하고, ① §6.1.2 `ComponentNode`에 `definitionLocation`(`file:line:column`) 필드 추가(데몬이 Source Map·함수명으로 산출·앵커 검증)를 명세하며 ③의 `scope=component` 반영 기준을 `definitionLocation`으로 둔다(G1). `.map()` 반복 리스트의 특정 행 단독 수정은 범위 밖으로 명시하고, `instanceCount >= 2`에서 `instance`는 호출부 전체 영향으로 안내·특정 행 의도는 `note`로 전달(계약 변경 없음, G2).
 - **FR-05 (`#5+#6` 영속 토큰·페어링·포트 프로브, A2/D-12, G3)**: ① §6.4.3·§6.4.6·§6.4.4(`/health`)·§6.1(`runtime-file`)·§7(E-19)을 §6.2~§6.3 계약으로 갱신한다 — `~/.csspicker/pairing-token`(`0600`) 영속, `--rotate-token` 재발급, 60초 1회용 코드 `GET /pair?code=<one-time>`, 운영 `csspicker-daemon pair` CLI, `runtime.json` `{ pid, port, version }`(token 제거), MCP 토큰 출처 `pairing-token`, `/health` `service: "csspicker-daemon"`, Extension 포트 프로브, `401` 시 재페어링. ③ NFR-05·E2E 절에 임시 홈 `pairing-token`을 SW `chrome.storage.local`에 직접 주입(제품 코드 테스트 훅 없음)을 반영한다.
 - **FR-06 (`#7` 보안·프로토콜, D-06·D-07·G4·G5)**: ① §6.4.4에 `POST /changes/claim` 분리·`GET /changes/pending` 읽기 전용(query claim 폐기), ① §6.4.5에 WS `handleProtocols` `'csspicker'` 단독 에코를 "구현 기충족(`ws-hub.ts:43`)" 명시, ①③ 전체에 HTTP 인증 헤더 `X-CSSPicker-Token` 단일 표기(G5), ① claim 타임아웃 기본값 `7200000`ms(`CSSPICKER_CLAIM_TIMEOUT_MS` 재정의 유지, heartbeat/extend 미도입, MCP 도구 4종 유지, 정상 중단은 `release_changes` — G4), ③ §6.3에 `PendingChange` 문자열(`note`·`rawCss`·`textSnippet`) 순수 데이터 취급·지시로 해석 금지, ③ MCP 4종·`POST /changes/claim` 반영.
@@ -177,18 +178,19 @@
 | 도구 | 결정 | 의존성·고지 |
 | :--- | :--- | :--- |
 | 데몬 HTTP | `node:http + ws` 유지(D-05 번복 반영) | 기존 `ws` 유지, 추가 없음 |
-| `css-tree` | 번들 상한 조건부 채택(T-07 실측 → T-08 확정) | 채택 시 고지 |
+| `css-tree` | **미채택(+55KB > 50KB)** — T-07 gzip 증분 `+55.0KB`(raw `+196.8KB`), 경량 파서 유지 | 고지 없음 |
 | `@modelcontextprotocol/inspector` | dev 전용 `npx` | 의존성·고지 불요 |
 | `oxlint` + `scripts/verify-invariants.mjs` | 하이브리드 가드레일 | 기존 `oxlint`, 신규 의존성 없음 |
-| `stacktrace-parser` | 스파이크 후 결정(T-08) | 채택 시 고지 |
+| `stacktrace-parser` | **미채택(자체 파서)** — 2단 URI 스킴 손실 | 고지 없음 |
 
 ### 6.8 `[초안]` `scripts/verify-invariants.mjs`
-- Rule `no-process-cwd`: `packages/{shared,daemon,mcp-server,extension}/src/**`(테스트 제외)에서 allowlist 외 `process.cwd()` 검출(현행 0건).
-- Rule `no-duplicate-shared-schema`: `packages/{daemon,mcp-server,extension}/src/**`에서 `@csspicker/shared` export 스키마/타입명(예: `PendingChangeSchema`) 동명 재선언 검출.
+- Rule `no-process-cwd`: `packages/{shared,daemon,mcp-server}/src/**` + `packages/extension/{entrypoints,lib}/**`(extension은 `src/` 없음)에서 **테스트 파일(`*.test.ts`·`*.test.tsx`) 제외** 후 allowlist 외 `process.cwd()` 검출(현행 0건). allowlist(`PROCESS_CWD_ALLOWLIST`)는 현재 비어 있다.
+- Rule `no-duplicate-shared-schema`: 동일 경로(`packages/extension`은 `entrypoints`·`lib`, `shared` 자신은 대상 아님)에서 **테스트 포함** 스캔해 `@csspicker/shared` export 이름(예: `PendingChangeSchema`) 재선언을 검출한다. allowlist 없음.
 - 출력·종료: 위반 0건 `Exit 0`, 1건 이상 `파일:라인 [규칙명] 상세` 후 `Exit 1`. Node 내장 모듈만 사용(신규 의존성 없음).
 
-### 6.9 `[초안 → T-08 확정]` 역매핑 스파이크 입출력 (#9, D-13)
-- 매트릭스(6종, 기존 4종 유지 + Next 16 2종 추가): ① Vite + React 19(ESM dev sourcemap) ② Next 15 Webpack(`webpack-internal:///...`) ③ Next 15 Turbopack(`[project]/...`) ④ Next 15 RSC(`rsc://React/Server/...`) ⑤ Next 16 Turbopack(기본 — `next dev`/`next build`) ⑥ Next 16 Webpack(옵트인 — `next dev --webpack`/`next build --webpack`).
+### 6.9 `[확정: T-07 실측 2026-12-05]` 역매핑 스파이크 입출력 (#9, D-13)
+- 매트릭스(6종, 기존 4종 유지 + Next 16 2종 추가): ① Vite + React 19(ESM dev sourcemap) ② Next 15 Webpack(`webpack-internal:///...`) ③ Next 15 Turbopack(방어 패턴 `[project]/...`, 실측은 `/_next/static/chunks/*.js` 청크 URL) ④ Next 15 RSC(`about://React/Server/...` 실측, 방어적 `rsc://React/Server/...`) ⑤ Next 16 Turbopack(기본 — `next dev`/`next build`, 방어 패턴 `[project]/`, 실측은 청크 URL) ⑥ Next 16 Webpack(옵트인 — `next dev --webpack`/`next build --webpack`).
+- Turbopack 좌표는 청크 `sourceMappingURL` 외부 index map(`sections`)을 `FlattenMap`으로 해석하며, `[project]/`는 6매트릭스 0건으로 방어 규칙만 유지한다.
 - 기준 버전(npm 실측 2026-12-04, D-13): Next 15 = `15.5.29`(backport 태그), Next 16 = `16.5.0`(latest), react `19.3.1`, vite `8.4.1`. 출처: Next 16 기본 번들러 Turbopack·webpack 옵트인은 nextjs.org/blog/next-16(2025-10-21). 실제 설치 버전이 다르면 리포트에 실측값을 고정 기록한다.
 - 입력: React 19 요소 `_debugStack` 원시 문자열 + 번들러 소스맵. 출력: 프로젝트 상대 `file:line:column` + `mapped`/`fallback`/`unmapped`.
 - 기록: 매트릭스별 설치 버전(고정)·번들러 모드·원시 스택 샘플·성공률·정규화 규칙·`stacktrace-parser` vs 자체 파서 비교·`css-tree` gzip 번들 증분.
@@ -197,7 +199,7 @@
 - 대상: `docs/intent/{planned,active,hold}/**`의 `intent.md`·`spec.md`·`plan.md`. Node 내장 모듈(`node:fs`·`node:path`)만 사용, 신규 의존성 없음. 연결: 루트 `package.json` `lint:docs` = `node scripts/verify-docs.mjs`, `pnpm lint` 체인에 포함(또는 별도 실행 — T-06에서 택1 기록).
 - 규칙(위반 시 `파일:라인 규칙명 상세` 출력):
   1. `updated-at-sync`: 각 intent 폴더의 `intent.md` `updated_at` = `spec.md`·`plan.md` `- Intent updated_at:` 문자열 완전 일치(spec/plan 부재 폴더는 건너뜀).
-  2. `forbidden-pattern`: AC-13 엄격 패턴(`claim=true`, `{ pid, port, token }`, `Authorization: Bearer`, `chrome.permissions.request`, 대소문자 무시) 0건 — 대상은 AC-13과 동일하게 ①②③ `spec.md`·`plan.md`. 본 intent(120552)처럼 패턴을 검사 대상·폐기 대안으로 인용하는 메타 문서와 `intent.md`의 `D-n` 폐기 대안 문맥은 스크립트 내 명시 allowlist(경로 단위)로만 제외.
+  2. `forbidden-pattern`: AC-13 엄격 패턴(`claim=true`, `{ pid, port, token }`, `Authorization: Bearer`, `chrome.permissions.request`, 대소문자 무시) 0건 — 대상은 AC-13과 동일하게 ①②③ `spec.md`·`plan.md`. 본 intent(120552)처럼 패턴을 검사 대상·폐기 대안으로 인용하는 메타 문서는 스크립트 내 **ID 단위 allowlist**(`FORBIDDEN_ALLOWLIST_IDS` = `INT-20261204-120552` 1건)로만 제외한다(폴더 경로가 아닌 ID 기준이므로 intent 상태 이동에도 유지).
   3. `xref-exists`: `<INT-ID> D-n`·`<INT-ID> T-nn`·`<INT-ID> AC-nn` 형태 참조의 대상 intent 폴더가 `docs/intent/{planned,active,hold,done,cancel}/` 중에 실존하고 해당 ID가 그 문서(D-n·T-nn은 `intent.md`, AC-nn은 `spec.md`)에 정의되어 있을 것.
   4. `no-line-ref`: `(spec|plan|intent)\.md:\d+` 형태 줄번호 참조 0건(섹션 `§n`·`D-n` 지정 사용). 코드 파일 `경로:라인`은 대상 아님.
   5. `endpoint-registry`: ① `spec.md` §6.4.4 엔드포인트 표의 `METHOD /path` 집합을 추출하고, ②③ `spec.md`·`plan.md`에 등장하는 `(GET|POST|PUT|PATCH|DELETE) /path` 중 집합에 없는 것 0건(`/ws` 등 HTTP 외는 제외, 쿼리스트링 제거 후 비교).
@@ -267,7 +269,7 @@
 ### 9.3 리스크
 - **R-01 (연쇄 스테일)**: ①②③ `intent.md` 수정 시 각 spec/plan `Intent updated_at` 동기화 누락 → Spec/Plan Gate 차단(무결성 #13).
 - **R-02 (Next 15·16 포맷 변동)**: 패치·메이저 버전별 `webpack-internal://`·`[project]/`·`rsc://React/Server/` 차이, Next 16 Turbopack 기본화로 인한 스택 URI 변화 → 매트릭스별 설치 버전 고정·원시 샘플 동반 기록. 6매트릭스로 확장되어 타임박스 압박 증가 → 1일 초과 시 중단·부분 결과 기록(미실증 매트릭스 명시).
-- **R-06 (`verify-docs` 오탐·과차단)**: 메타 문서 인용·폐기 대안 문맥이 금지 패턴으로 잡혀 `pnpm lint` 전체가 차단될 위험 → 경로 단위 명시 allowlist + 초기 경고 모드(§6.10), allowlist 확장은 근거 1줄 기록.
+- **R-06 (`verify-docs` 오탐·과차단)**: 메타 문서 인용·폐기 대안 문맥이 금지 패턴으로 잡혀 `pnpm lint` 전체가 차단될 위험 → ID 단위 명시 allowlist + 초기 경고 모드(§6.10), allowlist 확장은 근거 1줄 기록.
 - **R-03 (`css-tree` 번들 비대)**: 실측 전 채택 확정 금지.
 - **R-04 (계약 선갱신 역전)**: T-06/T-07이 ① spec 갱신(T-03) 전에 계약을 전제하면 §4-2 위반 → `depends: T-03` 준수.
 - **R-05 (현행↔목표 혼동)**: 현행 코드(GET claim, `runtime.json` token, `600_000`)를 목표 계약과 혼동해 문서에 "구현 완료"로 기재할 위험 → §3 "미구현" 표기 유지.

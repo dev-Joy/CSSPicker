@@ -97,6 +97,80 @@ describe('createSourceMapResolver (FR-10 · AC-06)', () => {
     ]);
   });
 
+  it('Turbopack: external index map (sections) maps a line inside the second section', async () => {
+    const first = buildSourceMap(
+      [
+        {
+          source: 'app/layout.tsx',
+          generatedLine: 3,
+          generatedColumn: 0,
+          originalLine: 1,
+          originalColumn: 0,
+        },
+      ],
+      'chunk-a.js',
+    );
+    const second = buildSourceMap(
+      [
+        {
+          source: 'app/widget.tsx',
+          generatedLine: 6,
+          generatedColumn: 2,
+          originalLine: 16,
+          originalColumn: 2,
+        },
+      ],
+      'chunk-b.js',
+    );
+    const indexMap = JSON.stringify({
+      version: 3,
+      file: 'index.js',
+      sections: [
+        { offset: { line: 0, column: 0 }, map: JSON.parse(first) },
+        { offset: { line: 10, column: 0 }, map: JSON.parse(second) },
+      ],
+    });
+    server.set('/_next/static/chunks/index.js', { body: bundle(inlineSourceMapComment(indexMap)) });
+    const resolver = createSourceMapResolver();
+    const url = `${server.origin}/_next/static/chunks/index.js`;
+    expect(await resolver.resolve(url, 16, 3)).toEqual({
+      source: `${server.origin}/_next/static/chunks/app/widget.tsx`,
+      line: 16,
+      column: 3,
+    });
+  });
+
+  it('decodes a webpack eval inline map with a trailing escape after the base64 payload', async () => {
+    const map = buildSourceMap([
+      {
+        source: 'src/widget.tsx',
+        generatedLine: 10,
+        generatedColumn: 4,
+        originalLine: 14,
+        originalColumn: 2,
+      },
+    ]);
+    const encoded = Buffer.from(map, 'utf8').toString('base64');
+    server.set('/eval.js', {
+      body: `${'\n'.repeat(9)}x();\n//# sourceMappingURL=data:application/json;base64,${encoded}\\n!!\n`,
+    });
+    const resolver = createSourceMapResolver();
+    expect(await resolver.resolve(`${server.origin}/eval.js`, 10, 5)).toEqual({
+      source: `${server.origin}/src/widget.tsx`,
+      line: 14,
+      column: 3,
+    });
+  });
+
+  it('returns null without crashing when the base64 payload has no valid segment', async () => {
+    server.set('/broken.js', {
+      body: bundle('//# sourceMappingURL=data:application/json;base64,\\n!!'),
+    });
+    const resolver = createSourceMapResolver();
+    expect(await resolver.resolve(`${server.origin}/broken.js`, 10, 1)).toBeNull();
+    expect(decodeDataUrl('data:application/json;base64,\\n!!')).toBeNull();
+  });
+
   it('returns null when the .map is missing (404) and caches the failure briefly', async () => {
     let clock = 0;
     server.set('/_next/static/chunks/a.js', { body: bundle('//# sourceMappingURL=a.js.map') });

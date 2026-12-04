@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-04
 updated: 2026-12-04
-updated_at: 2026-12-04T23:08:59+09:00
+updated_at: 2026-12-05T01:05:29+09:00
 ---
 
 # Intent: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
@@ -35,7 +35,7 @@ updated_at: 2026-12-04T23:08:59+09:00
 - 프리뷰는 항상 `@layer` 밖 단일 Unlayered `<style id="__csspicker_preview__">` 1개만 사용한다(변경마다 다중 `<style>` 생성 금지).
 - `claimed` 상태 항목은 일반 Undo/Reset 대상에서 보호(잠금)하고 `draft` 항목만 정리한다. 강제 해제는 ① D-22의 기존 API를 사용하는 UI 소비 동작으로만 제공한다.
 - `changes`에는 실제 변경 속성만 포함(미수정 computed 값 `342.5px` 전송 금지), `instanceCount` 집계는 활성 React 루트 마운트 Fiber 트리 읽기 전용 순회로 렌더링 성능에 지장이 없어야 하며 `file:line:column` 미확정(`unresolved`) 시 추정하지 않고 `null`로 둔다.
-- `:hover` 고정은 스타일시트 규칙 복제 주입(`stylesheet-clone`) 기본, `chrome-debugger` 옵션은 `wxt.config.ts` 필수 `permissions`의 `debugger`(① spec A-11 — `optional_permissions`·런타임 `chrome.permissions.request` 미사용)로 `chrome.debugger.attach`해 사용(거부·`chrome.debugger.attach` 실패·Playwright CDP 충돌 시 `stylesheet-clone` 폴백 + 비차단 경고 배지).
+- `:hover` 고정은 스타일시트 규칙 복제 주입(`stylesheet-clone`) 기본, `chrome-debugger` 옵션은 `wxt.config.ts` 필수 `permissions`의 `debugger`(① spec A-11 — 선택 권한·런타임 권한 요청 미사용)로 `chrome.debugger.attach`해 사용(거부·`chrome.debugger.attach` 실패·Playwright CDP 충돌 시 `stylesheet-clone` 폴백 + 비차단 경고 배지).
 - `scope`별 수정 위치 안내는 `INT-20261204-120552` D-10 및 ① §6.1.9를 따른다.
 - `rawCss` 입력·변환 경계는 `INT-20261204-120552` `#8`·spec §6.6을 따른다. UI는 JSX 전략에서도 입력을 허용하고 변환 판정은 ③에 위임하며, 프리뷰 전용 스타일은 전송 데이터와 분리한다.
 - 3D 뷰는 실제 페이지 DOM에 `preserve-3d` 직접 적용 금지(독립 Extension 스테이지), 기본 Subtree Focus(10~40층), 전체 페이지 3D는 명시 토글 + `maxNodes = 250`·`maxDepth = 40` 절단(`truncated: true` 배너).
@@ -57,7 +57,7 @@ updated_at: 2026-12-04T23:08:59+09:00
 - D-12: 3D에서 층 또는 내부 슬롯(`.MuiOutlinedInput-notchedOutline` 등) 선택 후 편집하면 2D 원본 페이지 `<style id="__csspicker_preview__">`에 즉시 반영하고 Pending 큐에 `file:line:column` + `slotSelector`로 적재(사용자 코드 스냅 실패·실제 `node_modules`면 `warning(code: 'protected-area')`) — 근거: 3D 선택과 2D 편집 파이프라인 단일화 / 폐기 대안: 3D 전용 별도 편집 큐
 - D-13: `scope` 선택 UI는 ① D-21·§6.1.9 및 `INT-20261204-120552` D-10의 위치 계약을 소비한다.
 - D-14: UI는 JSX 전략에서도 `rawCss` 입력을 허용한다. 변환 정책과 프리뷰 경계는 `INT-20261204-120552` `#8`·§6.6을 따른다.
-- 참조: `packages/extension/wxt.config.ts:9-13` `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(필수, `optional_permissions` 없음), `packages/extension/scripts/verify-manifest.mjs:18-30` 검증
+- 참조: `packages/extension/wxt.config.ts:9-13` `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(필수, 선택 권한 미선언), `packages/extension/scripts/verify-manifest.mjs:18-30` 검증
 - 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.5~§6.6 — `scope`·`rawCss` 소비 계약
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-003704-runtime-edge-cases-and-bridge-security/intent.md` (및 `spec.md §4·§6.1·§7`) 이관 출처 — A1~A4·A6
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-011548-editor-panel-diff-units-and-instance-impact/intent.md` 이관 출처 — 변경 Diff·단위·Raw CSS·메모·`instanceCount`

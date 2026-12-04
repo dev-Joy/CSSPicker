@@ -4,8 +4,8 @@ title: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데�
 status: done
 priority: P2
 created: 2026-12-04
-updated: 2026-12-04
-updated_at: 2026-12-04T22:37:14+09:00
+updated: 2026-12-05
+updated_at: 2026-12-05T01:05:29+09:00
 ---
 
 # Intent: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
@@ -17,7 +17,7 @@ updated_at: 2026-12-04T22:37:14+09:00
 - 공유 계약이 intent별 스키마 버전 슬롯(`v1.1`~`v1.4`)으로 쪼개지고 `000207/spec.md §6` 마스터를 6개 intent가 순환 참조해 구현 단계에서 스키마·경로 충돌과 드리프트가 발생했다.
 
 ## 제안 결과 (Proposed outcome)
-- `pnpm workspace + TypeScript` 모노레포(`packages/shared`, `packages/extension`[WXT], `packages/daemon`, `packages/mcp-server`)와 확정 도구 스택(`WXT`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk` `stdio`, `zod` in `packages/shared`, `React + Tailwind + 순수 CSS 3D`, `Playwright --load-extension`, 데몬 HTTP `node:http + ws`(Hono 미채택), 포맷 `oxfmt`)이 구성되고 `pnpm lint`/`pnpm format:check`/`pnpm typecheck`/`pnpm test`/`pnpm build`가 Exit 0으로 통과한다.
+- `pnpm workspace + TypeScript` 모노레포(`packages/shared`, `packages/extension`[WXT], `packages/daemon`, `packages/mcp-server`)와 확정 도구 스택(`WXT`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk` `stdio`, `zod` in `packages/shared`, `React + Tailwind + 순수 CSS 3D`, `Playwright --load-extension`, 데몬 HTTP `node:http + ws`, 포맷 `oxfmt`)이 구성되고 `pnpm lint`/`pnpm format:check`/`pnpm typecheck`/`pnpm test`/`pnpm build`가 Exit 0으로 통과한다.
 - `packages/shared`(`zod`)가 **단일 스키마 버전**의 유일한 공유 계약 SSOT로 `PendingChange`·`ChangeStatus`·`ReactTarget`·`StyleContext`·`CssDeclarationDiff`·`SourceLocation`·`ProjectRootBinding`·`Layer3D*`·브리지 HTTP/WS·MCP 계약과 정규화 유틸(`normalizeOriginKey`, `file:line:column` 포맷터, `realpath` E-10 판정), 큐 상태 머신(`draft → pending → claimed → applied | skipped`)을 제공하고 ②·③ intent는 이를 참조만 한다.
 - Extension `MAIN` world가 React 16.8~19+ Fiber에서 소유 사용자 컴포넌트 `file:line:column`(`_debugSource` / `_debugStack` + Source Map 역매핑 / `_debugOwner` 사용자 코드 스냅)과 `styleContext.recommendedEdit`를 산출해, CSS 파일 위치 중심이 아닌 **컴포넌트(Fiber 소유 컴포넌트 `file:line:column`) 중심 반영**의 입력 데이터를 제공한다.
 - Local Bridge 데몬(`node:http + ws`, `127.0.0.1:19520` 기본·`19520~19529` 자동 할당, `~/.csspicker/runtime.json`, 영속 토큰 `~/.csspicker/pairing-token`(`0600`), `Host`/`Origin` + `X-CSSPicker-Token` 이중 검증, TTY 60초 1회용 코드 `/pair?code=...` 기반 1회 페어링)이 Source Map 역매핑·Origin↔`projectRoot` 3단 확정·경로 정규화·코드 앵커 `confidence` 판정·`workspaceRoot` 격리 큐(선점은 `POST /changes/claim`)를 수행하고, 경량 MCP `stdio` 프록시가 도구 4종 `list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes`를 노출한다.
@@ -65,13 +65,13 @@ updated_at: 2026-12-04T22:37:14+09:00
 - D-21: 2026-12-04 설계 공백 확정(INT-20261204-120552 G1~G5) — ① `ComponentNode`에 `definitionLocation`(`file:line:column`)을 추가해 `scope: component` 반영 위치를 데몬이 Source Map·함수명으로 산출·앵커 검증 ② `.map()` 반복 리스트의 특정 행 단독 수정은 범위 밖(`instance`는 호출부 전체 영향, 특정 행 의도는 `note`) ③ 비TTY 페어링은 `csspicker-daemon pair` CLI가 실행 중 데몬에서 60초 1회용 코드를 발급 ④ claim 타임아웃 기본 `7200000`ms(`CSSPICKER_CLAIM_TIMEOUT_MS` 재정의 유지, heartbeat/extend 미도입) ⑤ 인증 헤더는 `X-CSSPicker-Token` 단일 — 근거: 정합성 리뷰 설계 공백 / 폐기 대안: 에이전트 탐색으로 정의 파일 추정, listKey/index 힌트, TTY 전용 페어링, 짧은 타임아웃+heartbeat, `Authorization` 기반 Bearer 방식
 - D-22: claimed 강제 해제(사용자 결정 2026-12-04) — SidePanel의 `claimed` 항목에 [강제 해제] 버튼(확인 1회)을 두고 Extension이 기존 `POST /changes/release`(`{ ids }`)를 호출해 `claimed → pending` + WS `change:released`로 복귀시킨다. 에이전트 크래시 시 `7200000`ms claim 잠금을 즉시 해소하며, 기존 엔드포인트 재사용·신규 엔드포인트 없음. ①은 Extension 출처 `POST /changes/release` 허용(`Origin: chrome-extension://<id>` + `X-CSSPicker-Token` 검증)을 계약으로 명시하고(spec §6.4.4), 버튼·확인 UI는 ② 소관 — 근거: claim 고아(E-23) 시 사용자 Undo가 2시간 잠기는 문제 해소 / 폐기 대안: 현행 유지(2시간 대기), claim 타임아웃 단축
 - D-23: `/pair?code=` 토큰 자동 수령 + 검증(사용자 결정 2026-12-04) — 데몬 `/pair` 페이지 전용 content script(① Extension 코어 계층)가 페이지가 제공하는 토큰을 SW로 전달하고, SW는 같은 포트 `GET /health`(`service === "csspicker-daemon"` + `X-CSSPicker-Token` 인증 `200`) 성공 시에만 `chrome.storage.local`(`csspicker.pairing`)에 저장한다. 1회 복사 폴백은 유지하고, 위조 페이지(다른 로컬 서버의 `/pair`) 토큰은 검증 실패로 미저장한다. 토큰 전달 DOM 형식·content script `matches`는 spec §6.4.3·§6.7에서 [초안]으로 정의 — 근거: 복사·붙여넣기 실수·토큰 클립보드 잔류 제거 / 폐기 대안: 복사·붙여넣기 전용
-- D-24: 역매핑 스파이크 선행 의존(사용자 결정 2026-12-04) — `INT-20261204-120552` T-07(역매핑 스파이크)·T-08(spec §6.6.2 확정)이 끝나기 전에는 본 intent T-05(경로 정규화기·Source Map) 변경을 보류하고, 스파이크 결과로 §6.6.2 확정 후 보정한다. 스파이크 매트릭스에 Next 최신 메이저(Turbopack 기본)를 추가하고 기존 항목(Vite + React 19 + Next 15 Webpack·Turbopack·RSC)은 유지한다(사용자: "최신 추가, 기존 유지") — 근거: 번들러별 스택·경로 포맷이 최고 리스크 지점이므로 실증 전 정규화 규칙 고정 금지 / 폐기 대안: 스파이크 없이 T-05 선행 보정, 매트릭스를 Next 15로 한정
+- D-24: 역매핑 스파이크 선행 의존(사용자 결정 2026-12-04) — `INT-20261204-120552` T-07(역매핑 스파이크)·T-08(spec §6.6.2 확정)이 끝나기 전에는 본 intent T-05(경로 정규화기·Source Map) 변경을 보류하고, 스파이크 결과로 §6.6.2 확정 후 보정한다. 스파이크 매트릭스에 Next 최신 메이저(Turbopack 기본)를 추가하고 기존 항목(Vite + React 19 + Next 15 Webpack·Turbopack·RSC)은 유지한다(사용자: "최신 추가, 기존 유지") — 근거: 번들러별 스택·경로 포맷이 최고 리스크 지점이므로 실증 전 정규화 규칙 고정 금지 / 폐기 대안: 스파이크 없이 T-05 선행 보정, 매트릭스를 Next 15로 한정 → 결과(2026-12-05): 120552 T-07·T-08 완료로 의존 해제. §6.6.2 [확정: T-07 실측 2026-12-05].
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/AGENTS.md` (`§1~§3`) 검증 명령 `pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build`, UTF-8 No BOM·LF, `THIRD_PARTY_NOTICES.md`, Spec/Plan Gate 규약
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/tsconfig.base.json` `strict: true`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/.oxlintrc.json` `react`, `typescript`, `oxc` 플러그인
-- 참조: `docs/intent/planned/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §2 In-scope 4·§6.5-4·§9.2 A-08 MCP 도구 4종·`release_changes` 정의
+- 참조: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §2 In-scope 4·§6.5-4·§9.2 A-08 MCP 도구 4종·`release_changes` 정의
 - 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.1~§6.5 `POST /changes/claim`·영속 토큰·`/pair?code=`·포트 프로브·WS 핸드셰이크 확정 계약
-- 참조: `packages/daemon/src/server.ts:3` `node:http` `createServer`, `packages/daemon/package.json:25-30` `ws` 의존(Hono 없음), `packages/daemon/src/routes/changes.ts:52-76` `GET /changes/pending` 읽기 전용(`includeClaimed`)·`:77-112` `POST /changes/claim`·`:126-138` `POST /changes/release`(작업 트리 WIP 실측 2026-12-04)
+- 참조: `packages/daemon/src/server.ts:3` `node:http` `createServer`, `packages/daemon/package.json:25-30` `ws` 의존, `packages/daemon/src/routes/changes.ts:52-76` `GET /changes/pending` 읽기 전용(`includeClaimed`)·`:77-112` `POST /changes/claim`·`:126-138` `POST /changes/release`(작업 트리 WIP 실측 2026-12-04)
 - 참조: `/Users/dev-juhee/dev-Joy/zAgentSet/src/mcp/mcp-servers.json` 하네스 중립 MCP 레지스트리(`command`/`args`/`env` 또는 `url`)
 - 참조: `/Users/dev-juhee/dev-Joy/zAgentSet/src/roles/zAgent-code-implementer.md` 최소 수정·검증 루프 구현 계약
 - 참조: `/Users/dev-juhee/dev-Joy/zAgentSet/src/skills/z_skill_domirror/SKILL.md` CSS 파일 위치(`source.file:line`) 중심 반영 구조와 E-3·E-10 `skipped` 한계(보완 요구 원천)
@@ -80,7 +80,7 @@ updated_at: 2026-12-04T22:37:14+09:00
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-003704-runtime-edge-cases-and-bridge-security/intent.md` (A5) 및 `git show 4495a75:docs/intent/planned/INT-20261204-011547-mv3-connection-resilience-and-daemon-discovery/intent.md` 이관 출처 — 보안·멀티탭·MV3 복원력·CSP/iframe·디스커버리(DOMirror 공존 부분 폐기)
 - 범위 밖·전제: 프로덕션 난독화 번들(Source Map 비활성) 역추적, 원격 서버(로컬 소스 없음) 자동 매핑, Non-React 프레임워크(Vue/Svelte/Angular), 크로스-오리진 sandboxed iframe, Chrome Web Store 배포 자동화, Vite/Next dev 플러그인은 범위 밖이며 로컬 소스가 있는 Vite/Next dev(Source Map 활성)를 전제한다. Extension UI 화면 동작은 ②, Fixture·E2E·스킬은 ③ 소관.
 - 환경·재현: macOS(zsh), 작업 저장소 `/Users/dev-juhee/dev-Joy/CSSPicker`(루트 설정·`packages/{shared,daemon,mcp-server,extension}` 존재, `scripts/`·`examples/`·`e2e/` 미존재; 2026-12-04 작업 트리 미커밋 WIP 58파일(수정 46·신규 12) — 베이스라인 `pnpm lint`/`pnpm format:check`/`pnpm typecheck`/`pnpm test`(579건)/`pnpm build` 모두 Exit 0, 파일 존재·테스트 통과만으로 T 완료 판정 아님), 연동 저장소 `/Users/dev-juhee/dev-Joy/zAgentSet`, `node v22.22.0`, `pnpm 10.26.1`, Chrome Extension Manifest V3(`WXT`, `world: 'MAIN'`), React 16.8~19+ · Vite/Next.js dev, 검증 대상 OS macOS·Windows(네이티브/WSL)
-- 인계 지시: `spec.md`·`plan.md`는 본 `updated_at`(D-22~D-24 추가·D-16·D-17 보강)으로 재작성되어 최신이다. 작업 트리의 미커밋 WIP(Step 2 T-03·Step 3 T-04·Step 5 T-06·Step 6 T-07 구현, Step 7 T-08·Step 8·Step 9 부분, Step 4 T-05 변경 없음 — spec §3.2 실측)는 사용자가 ① 구현 진행분으로 인정했다(2026-12-04). 사용자 명시 지시 후 `plan.md` 순서대로 각 Step의 공백 보정(spec §3.3·§9.3)을 수행하고, 각 Step은 정합성 게이트(필수(하드) 2-pass) 통과 후에만 해당 T를 체크한다. T-05는 D-24에 따라 `INT-20261204-120552` T-07·T-08 완료 후 착수한다. 원문 상세 스키마 필드 정의는 `git show 4495a75:.../INT-20261204-000207-csspicker-initial-architecture/spec.md §6.4`를 단일 버전으로 병합해 재사용한다.
+- 인계 지시: `spec.md`·`plan.md`는 본 `updated_at`(D-22~D-24 추가·D-16·D-17 보강)으로 재작성되어 최신이다. 작업 트리의 미커밋 WIP(Step 2 T-03·Step 3 T-04·Step 5 T-06·Step 6 T-07 구현, Step 7 T-08·Step 8·Step 9 부분, Step 4 T-05 변경 없음 — spec §3.2 실측)는 사용자가 ① 구현 진행분으로 인정했다(2026-12-04). 사용자 명시 지시 후 `plan.md` 순서대로 각 Step의 공백 보정(spec §3.3·§9.3)을 수행하고, 각 Step은 정합성 게이트(필수(하드) 2-pass) 통과 후에만 해당 T를 체크한다. T-05는 완료됐고 D-24 의존은 `INT-20261204-120552` T-07·T-08 완료(2026-12-05)로 해제됐으며 §6.6.2는 T-07 실측으로 확정, 역매핑 갭 보정은 T-10으로 완료했다. 원문 상세 스키마 필드 정의는 `git show 4495a75:.../INT-20261204-000207-csspicker-initial-architecture/spec.md §6.4`를 단일 버전으로 병합해 재사용한다.
 - 관련 intent: INT-20261204-014557, INT-20261204-014558, INT-20261204-120552, INT-20261204-181100(cancel — 120552로 통합)
 
 ## 미해결 질문 (Open questions)
@@ -91,14 +91,15 @@ updated_at: 2026-12-04T22:37:14+09:00
 - [x] T-02 [P2] 2단계: 모노레포 초기화(`pnpm-workspace.yaml` `packages/*`·`apps/*`·`examples/*` 제외, 루트 `package.json` 스크립트·`oxlint`·`typescript`·`vitest`) (depends: T-01) (2026-12-04)
 - [x] T-03 [P2] 2단계: `packages/shared` 단일 버전 `zod` 스키마·`normalizeOriginKey`·`file:line:column` 포맷터·`realpath` E-10 판정·큐 상태 머신 + 단위 테스트 (depends: T-02) (2026-12-04)
 - [x] T-04 [P2] 2단계: `packages/daemon` 바인딩·포트 자동 할당·`runtime.json`·영속 토큰(`pairing-token` `0600`·`--rotate-token`)·`Host`/`Origin`/토큰 보안·`/pair?code=<one-time>`·HTTP/WS 엔드포인트(`POST /changes/claim`·`POST /changes/release`·읽기 전용 `GET /changes/pending`)·큐 스토어·멀티탭 태그 (depends: T-03) (2026-12-04)
-- [x] T-05 [P2] 2단계: Source Map 역매핑기(`@jridgewell/trace-mapping`) + 경로 정규화기 + Origin↔`projectRoot` 3단 확정(macOS + Windows(네이티브·WSL) 필수, Linux 최소) (depends: T-04, `INT-20261204-120552` T-07·T-08 — D-24) (2026-12-04)
+- [x] T-05 [P2] 2단계: Source Map 역매핑기(`@jridgewell/trace-mapping`) + 경로 정규화기 + Origin↔`projectRoot` 3단 확정(macOS + Windows(네이티브·WSL) 필수, Linux 최소) (depends: T-04, `INT-20261204-120552` T-07·T-08 — D-24) (2026-12-04) → T-10 보정
 - [x] T-06 [P2] 2단계: 코드 앵커 `line ± 5` `confidence` 판정 + `workspaceRoot` 격리 필터 (depends: T-05) (2026-12-04)
 - [x] T-07 [P2] 2단계: `packages/mcp-server` MCP `stdio` 프록시 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`·`release_changes`, `ECONNREFUSED` 진단) (depends: T-04) (2026-12-04)
 - [x] T-08 [P2] 2~3단계: Extension 코어 계층 — `wxt.config.ts`(`world: 'MAIN'`, `all_frames: true`), MAIN Fiber 소스 위치 탐지·스타일 시스템 감지·코드 지문 수집, ISOLATED nonce 중계, SidePanel/Offscreen WS 클라이언트(지수 백오프·재동기화)·1회 페어링(`/pair` 토큰 자동 수령·검증 저장 — D-23) + React 16.8~19+·스타일 시스템 합성 Fixture 단위 테스트 (depends: T-03) (2026-12-04)
 - [x] T-09 [P2] 2단계: 코어 Vertical Slice 통합 검증(`pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build` Exit 0, `POST /changes` → `list_pending_changes` → `mark_changes_applied` 통합 테스트) (depends: T-06, T-07, T-08) (2026-12-04)
+- [x] T-10 [P1] T-07 실측 반영 §6.6.2 확정 + 역매핑 갭 보정(FlattenMap·about://React/Server/·scheme 프레임 경고) + 실측 fixture 테스트 (depends: T-05) (2026-12-05)
 
 ## 결과 (Outcome)
 - `packages/shared`·`daemon`·`mcp-server`·`extension` 코어 계층과 `README.md`를 구현·보정해 커밋 `309b96a`로 완료(설계 `zAgent-code-planner` Step 1~9 배치 A/B/C, Tier 3).
 - `pnpm lint`/`typecheck`/`test`(606건)/`build`/`format:check` Exit 0, 정합성 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`(신규 결함 0건).
-- T-05는 구현·AC-06/07 검증 완료로 종료하되 §6.6.2 최종 확정은 D-24에 따라 `INT-20261204-120552` T-07·T-08 후속.
+- T-05는 구현·AC-06/07 검증 완료로 종료했고, §6.6.2는 T-07 실측(2026-12-05)으로 확정했으며 역매핑 갭 보정은 T-10으로 완료했다(120552 T-08).
 - 상세: [result.md](result.md)

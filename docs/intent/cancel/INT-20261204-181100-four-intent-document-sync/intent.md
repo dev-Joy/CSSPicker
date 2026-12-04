@@ -22,7 +22,7 @@ updated_at: 2026-12-04T18:13:13+09:00
 
 ## 영향 사용자 및 시스템 (Affected users and systems)
 - 사용자: CSSPicker 코어·Extension·Fixture/E2E 문서와 구현 계약을 검토·구현하는 개발자 및 후속 에이전트.
-- 문서 시스템: `docs/intent/planned/INT-20261204-014556-core-contract-bridge-daemon/`, `INT-20261204-014557-extension-picker-editor-ui/`, `INT-20261204-014558-fixture-e2e-and-csspicker-skill/`, `INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/`의 intent/spec/plan 문서.
+- 문서 시스템: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/`, `INT-20261204-014557-extension-picker-editor-ui/`, `INT-20261204-014558-fixture-e2e-and-csspicker-skill/`, `INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/`의 intent/spec/plan 문서.
 - 구현 참조(읽기 전용): `packages/extension/entrypoints/main-world.content.ts`, `packages/extension/entrypoints/content.ts`, `packages/extension/wxt.config.ts`, `packages/extension/scripts/verify-manifest.mjs`, `packages/daemon/src/server.ts`, `packages/daemon/package.json`, `packages/daemon/src/ws-hub.ts`, `packages/daemon/src/routes/changes.ts`.
 
 ## 제약 (Constraints)
@@ -44,7 +44,7 @@ updated_at: 2026-12-04T18:13:13+09:00
 - D-05: `014556`은 현행 `planned`, T-08 미완료 체크(`[ ]`) 상태로 취급하고 T-08 완료/진행 표기는 실제 구현·AC 검증 후에만 동기화한다 — 근거: `014556 intent.md:4,89`, `014556 plan.md:41-43` 및 두 content entrypoint의 존재만으로 완료 판정은 불가 / 폐기 대안: entrypoint 파일 존재만으로 active·T-08 진행/완료를 단정.
 - D-06: 원 아이디어 네 묶음은 서로 교차하는 동일 4개 문서군의 상태·결정·AC·계획을 함께 정합화해야 하므로 한 intent로 묶는다 — 근거: 변경 단위와 검증 대상이 공유되며 분리 시 결정·현황 간 드리프트를 유발 / 폐기 대안: 동일 문서군에 중복되는 별도 intent 4개.
 - D-07: `scope`별 수정 위치는 `instance`=JSX 호출부, `component`=컴포넌트 정의 파일, `slot`=`slotSelector` 내부 대상으로 일치시킨다 — 근거: 사용자가 확정한 120552 §6.5 계약 / 폐기 대안: component·instance를 모두 호출부에 적용하거나 scope별 위치를 문서마다 다르게 정의.
-- 참조: `docs/intent/planned/INT-20261204-014556-core-contract-bridge-daemon/intent.md:4,59-62,89`, `spec.md:32-33,45-53,296-304,350-366,416-421`, `plan.md:41-43,64-66` — 기존 상태·MCP 4종(`list_pending_changes`, `mark_changes_applied`, `get_screenshot`, `release_changes`)·D-15·D-16 claim GET·D-18 debugger·T-08 Step 7·계약 앵커.
+- 참조: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/intent.md:4,59-62,89`, `spec.md:32-33,45-53,296-304,350-366,416-421`, `plan.md:41-43,64-66` — 기존 상태·MCP 4종(`list_pending_changes`, `mark_changes_applied`, `get_screenshot`, `release_changes`)·D-15·D-16 claim GET·D-18 debugger·T-08 Step 7·계약 앵커.
 - 참조: `docs/intent/planned/INT-20261204-014557-extension-picker-editor-ui/intent.md:21,37,44,70`, `spec.md:19,36-37,63-69,106,130,201`, `plan.md:9,35-36,72,80` — `scope` UI·debugger 잔존 및 관련 FR/AC/계획 앵커.
 - 참조: `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/spec.md:30-31,148-156` — §3.1 현황·§6.3 정책 및 scope/rawCss 반영처.
 - 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md:36,51`, `spec.md:46-55,72,77,95-100,175`, `plan.md:11-19` — 기존 Hono/claim 제안, 5종 도구 매트릭스·Step 1 동기화 계획.

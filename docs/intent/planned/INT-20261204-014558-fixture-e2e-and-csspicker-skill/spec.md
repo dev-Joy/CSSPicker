@@ -1,6 +1,6 @@
 # Spec: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)
 - Intent: [INT-20261204-014558](intent.md) | Status: planned | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T23:08:59+09:00
+- Intent updated_at: 2026-12-05T01:05:29+09:00
 
 ## 1. 개요
 - **원 요구·출처**: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(① 코어 / ② Extension UI·편집 / ③ Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(E-3 `before.authored === null`, E-10 `node_modules` 보호 영역)을 보완한다. 본 문서는 그중 ③을 명세한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷, [INT-20261204-014558](intent.md))
@@ -30,10 +30,10 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 ### 3.1 실존 참조 (`경로:라인` ±0 확인, 2026-12-04 `zAgent-researcher` 실측)
 - **CSSPicker 현황** (`/Users/dev-juhee/dev-Joy/CSSPicker`, 저장소 루트 상대경로):
-  - 루트: `package.json:3` `"version": "0.1.3"`, `:6` `packageManager` `pnpm@10.26.1`, `:7-9` `engines` node `>=22.12`, `:10-17` scripts(`lint`·`format`·`format:check`·`typecheck`·`test`·`build`) — `test:e2e:core`·`test:e2e`·`typecheck:e2e` 미존재(신규). `pnpm-workspace.yaml:2-3` `packages/*`·`apps/*`(`examples/*` 미포함, `apps/` 디렉터리 미존재).
-  - `.oxlintrc.json:8-16` ignorePatterns에 `examples/**`(`:15`) 포함 → Fixture는 루트 `oxlint` 대상 외, `e2e/`는 대상.
+  - 루트: `package.json:3` `"version": "0.1.8"`(2026-12-05 실측), `:6` `packageManager` `pnpm@10.26.1`, `:7-9` `engines` node `>=22.12`, `:10-18` scripts(`lint`=`oxlint && node scripts/verify-invariants.mjs && node scripts/verify-docs.mjs`·`format`·`format:check`·`typecheck`·`test`·`build`) — `test:e2e:core`·`test:e2e`·`typecheck:e2e` 미존재(신규). `pnpm-workspace.yaml:2-3` `packages/*`·`apps/*`(`examples/*` 미포함, `apps/` 디렉터리 미존재).
+  - `.oxlintrc.json:8-16` ignorePatterns에 `examples/**`(`:15`) 포함 → Fixture는 루트 `oxlint` 대상 외, `e2e/`는 대상. `:17-` `overrides` 4종(`shared`/`daemon`/`mcp-server`/`extension`)에 `no-restricted-imports` 존재.
   - `THIRD_PARTY_NOTICES.md` 런타임 `:9-14`·개발 `:20-33` 고지 존재 — `@playwright/test`·Fixture 의존 미기재(신규 고지 대상).
-  - 루트 `scripts/`·`examples/`·`e2e/`·`docs/works/` 미존재(신규). `packages/{shared,daemon,mcp-server,extension}` 존재(① 산출).
+  - 루트 `scripts/` **존재**(`verify-invariants.mjs`·`verify-docs.mjs` 2종); `examples/`·`e2e/`·`docs/works/` 미존재(신규). `packages/{shared,daemon,mcp-server,extension}` 존재(① 산출).
   - `AGENTS.md:9-12` — `pnpm lint`→`oxlint`, `pnpm typecheck`→`pnpm -r typecheck`, `pnpm test`→`pnpm -r test`, `pnpm build`→`pnpm -r build`; `AGENTS.md:33` E2E는 루트 `e2e/`.
   - 상수: `packages/shared/src/constants.ts:2-3` `DAEMON_HOST` `'127.0.0.1'`·`DEFAULT_PORT` `19520`, `:4` `PORT_RANGE_END` `19529`, `:5` `TOKEN_HEADER` `'x-csspicker-token'`, `:9-10` `.csspicker`/`runtime.json`, `:24` `PREVIEW_STYLE_ID` `'__csspicker_preview__'`.
   - 실행 엔트리: `packages/mcp-server/package.json:5-7` `bin` `csspicker-mcp` → `./dist/index.js`(로컬 빌드 산출물 존재 — `pnpm build` 산출), `packages/daemon/package.json:5-7` `bin` `csspicker-daemon` → `./dist/bin.js`, MCP 오류 hint `packages/mcp-server/src/errors.ts:4-5`(`pnpm --filter ./packages/daemon start`).

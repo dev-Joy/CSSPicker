@@ -1,6 +1,6 @@
 # Plan: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
 - Intent: [INT-20261204-014557](intent.md) | Tier: 3 | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T23:08:59+09:00
+- Intent updated_at: 2026-12-05T01:05:29+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정

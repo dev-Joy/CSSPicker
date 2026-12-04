@@ -2,6 +2,26 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.9] - 2026-12-05
+
+### Added
+
+- `scripts/verify-invariants.mjs`(process.cwd 금지·shared 스키마 재선언 검출)와 `scripts/verify-docs.mjs`(문서 `updated_at`·금지 패턴·xref·줄번호 참조·엔드포인트·초안 수 검사) 추가, `pnpm lint` 체인 편입
+- T-07 6매트릭스 역매핑 스파이크 리포트(`spike-report.md`)와 실측 fixture 테스트
+
+### Changed
+
+- `.oxlintrc.json`에 `no-restricted-imports` overrides 4종(shared zod-only·역방향 의존·extension Node 내장 모듈) 추가, `format`/`format:check`가 `scripts` 포함
+- `sourcemap-resolver`가 Turbopack index map(`sections` → `FlattenMap`)과 webpack eval 인라인 base64 맵을 처리
+- `bundler-path-normalizer`가 `about://React/Server/`·방어적 `rsc://` 래퍼를 2단까지 제거하고 `.next/` 번들 산출물을 차단
+- `debug-stack-parser`가 RSC 서버 프레임(`about://`·`rsc://`)을 사용자 프레임에서 제외
+- 014556·014557·014558·120552 문서 `updated_at` 동기 및 §3.1 현황·§6.6.2 실측 확정
+
+### Fixed
+
+- Next Webpack `webpack-internal://`·RSC `about://` 프레임이 경고 없이 통과하던 문제를 `sourcemap-unresolved` 경고·경로 정규화로 수정
+- 문서 검사 allowlist를 ID 단위로 통일해 intent 폴더 상태 이동 후에도 검사가 유지되도록 수정
+
 ## [0.1.8] - 2026-12-04
 
 ### Added

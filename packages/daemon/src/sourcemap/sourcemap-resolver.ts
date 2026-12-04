@@ -1,4 +1,10 @@
-import { TraceMap, originalPositionFor, type SourceMapInput } from '@jridgewell/trace-mapping';
+import {
+  FlattenMap,
+  TraceMap,
+  originalPositionFor,
+  type SectionedSourceMapInput,
+  type SourceMapInput,
+} from '@jridgewell/trace-mapping';
 import { OS_QUERY_TIMEOUT_MS, isLoopbackHost } from '@csspicker/shared';
 
 // spec FR-10 · E-02 · NFR-05 — 번들 좌표 → 원본 file:line:column 역매핑.
@@ -73,9 +79,12 @@ export const decodeDataUrl = (dataUrl: string): string | null => {
   const meta = dataUrl.slice('data:'.length, comma);
   const payload = dataUrl.slice(comma + 1);
   try {
-    return meta.split(';').includes('base64')
-      ? Buffer.from(payload, 'base64').toString('utf8')
-      : decodeURIComponent(payload);
+    if (!meta.split(';').includes('base64')) {
+      return decodeURIComponent(payload);
+    }
+    // webpack eval 은 base64 뒤에 이스케이프(`\n`, `!` 등)를 붙여 JSON 이 깨진다 — base64 구간만 취한다.
+    const encoded = /^[A-Za-z0-9+/]+={0,2}/.exec(payload)?.[0];
+    return encoded === undefined ? null : Buffer.from(encoded, 'base64').toString('utf8');
   } catch {
     return null;
   }
@@ -162,7 +171,13 @@ export const createSourceMapResolver = (
       if (json === null) {
         return null;
       }
-      const map = new TraceMap(JSON.parse(json) as SourceMapInput);
+      // Turbopack 등은 `sections`(index map)를 쓰므로 FlattenMap 으로 평탄화한다(둘 다 TraceMap 타입).
+      // mapUrl 은 생성자에 넘기지 않는다 — `resolveMapSource(mapUrl)` 가 상대 source 만 해석하고
+      // 절대경로 source 를 URL 로 바꾸지 않도록 기존 동작을 유지한다.
+      const parsed = JSON.parse(json) as SourceMapInput & { readonly sections?: unknown };
+      const map = Array.isArray(parsed.sections)
+        ? new FlattenMap(parsed as unknown as SectionedSourceMapInput)
+        : new TraceMap(parsed);
       return { map, mapUrl };
     } catch {
       return null;

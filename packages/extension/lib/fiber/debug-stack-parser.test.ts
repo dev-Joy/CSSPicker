@@ -67,6 +67,58 @@ describe('pickUserFrame', () => {
       pickUserFrame(parseStack('    at a (http://localhost/node_modules/react-dom/index.js:1:1)')),
     ).toBeNull();
   });
+
+  it('skips RSC server frames (about://React/Server/) and picks the client Widget frame', () => {
+    const frames = parseStack(
+      [
+        '    at Widget (webpack-internal:///(app-pages-browser)/./app/widget.tsx:29:95)',
+        '    at ServerShell (about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4:5:3)',
+      ].join('\n'),
+    );
+    expect(pickUserFrame(frames)).toMatchObject({
+      functionName: 'Widget',
+      url: 'webpack-internal:///(app-pages-browser)/./app/widget.tsx',
+      line: 29,
+      column: 95,
+    });
+  });
+
+  it('returns null when only RSC server frames exist', () => {
+    expect(
+      pickUserFrame(
+        parseStack(
+          '    at ServerShell (about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4:5:3)',
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it('skips defensive rsc:// server frames and picks the client Widget frame', () => {
+    const frames = parseStack(
+      [
+        '    at Widget (webpack-internal:///(app-pages-browser)/./app/widget.tsx:29:95)',
+        '    at ServerShell (rsc://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx:16:3)',
+      ].join('\n'),
+    );
+    expect(pickUserFrame(frames)?.functionName).toBe('Widget');
+  });
+
+  it('returns null when only rsc:// server frames exist', () => {
+    expect(
+      pickUserFrame(
+        parseStack(
+          '    at ServerShell (rsc://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx:16:3)',
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it('parses Turbopack chunk URLs (http://127.0.0.1:3003/_next/static/chunks)', () => {
+    const url = 'http://127.0.0.1:3003/_next/static/chunks/_204244hhbx-ns._.js';
+    const [frame] = parseStack(`    at Widget (${url}:32:384)`);
+    expect(frame).toEqual({ functionName: 'Widget', url, line: 32, column: 384 });
+    expect(pickUserFrame(parseStack(`Error\n    at Widget (${url}:32:384)`))).toEqual(frame);
+  });
 });
 
 describe('stackTextOf', () => {

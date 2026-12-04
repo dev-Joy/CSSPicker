@@ -1,6 +1,6 @@
 {
   "name": "csspicker",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.26.1",
@@ -8,9 +8,11 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "lint": "oxlint",
-    "format": "oxfmt packages",
-    "format:check": "oxfmt --check packages",
+    "lint": "oxlint && node scripts/verify-invariants.mjs && node scripts/verify-docs.mjs",
+    "lint:invariants": "node scripts/verify-invariants.mjs",
+    "lint:docs": "node scripts/verify-docs.mjs",
+    "format": "oxfmt packages scripts",
+    "format:check": "oxfmt --check packages scripts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "build": "pnpm -r build"

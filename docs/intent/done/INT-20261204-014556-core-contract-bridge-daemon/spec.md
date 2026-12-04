@@ -1,6 +1,6 @@
 # Spec: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
-- Intent: [INT-20261204-014556](intent.md) | Status: planned | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T22:37:14+09:00
+- Intent: [INT-20261204-014556](intent.md) | Status: done | 작성일: 2026-12-04
+- Intent updated_at: 2026-12-05T01:05:29+09:00
 
 ## 1. 개요
 - **원 요구·출처**: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(① 코어 / ② Extension UI·편집 / ③ Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(domirror E-3 `before.authored === null`, domirror E-10 `node_modules` 보호 영역)을 보완한다. 본 문서는 그중 ① 코어를 명세한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷, [INT-20261204-014556](intent.md))
@@ -16,7 +16,7 @@
 
 ## 2. 범위 (In-scope / Out-of-scope)
 ### In-scope (① 소유)
-1. **모노레포·도구 스택 (T-02)**: `pnpm workspace + TypeScript` 루트(`pnpm-workspace.yaml` 패턴 `packages/*`·`apps/*`, `examples/*` 제외), 루트 `package.json`(`lint`/`typecheck`/`test`/`build` 스크립트, `oxlint`·`typescript`·`vitest` devDependencies), 4개 패키지 골격, `THIRD_PARTY_NOTICES.md`. 확정 도구 스택: `WXT`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk` `stdio`, `zod` in `packages/shared`, `React + Tailwind + 순수 CSS 3D`, `Playwright --load-extension`(E2E 하네스 구축 자체는 ③), 데몬 HTTP `node:http + ws`(Hono 미채택), 포맷 `oxfmt`(`pnpm format`/`pnpm format:check`).
+1. **모노레포·도구 스택 (T-02)**: `pnpm workspace + TypeScript` 루트(`pnpm-workspace.yaml` 패턴 `packages/*`·`apps/*`, `examples/*` 제외), 루트 `package.json`(`lint`/`typecheck`/`test`/`build` 스크립트, `oxlint`·`typescript`·`vitest` devDependencies), 4개 패키지 골격, `THIRD_PARTY_NOTICES.md`. 확정 도구 스택: `WXT`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk` `stdio`, `zod` in `packages/shared`, `React + Tailwind + 순수 CSS 3D`, `Playwright --load-extension`(E2E 하네스 구축 자체는 ③), 데몬 HTTP `node:http + ws`(Hono 미채택), 포맷 `oxfmt`(`pnpm format`/`pnpm format:check`). 역매핑 파서는 `stacktrace-parser` 미채택(자체 파서 유지)·`css-tree` 미채택(gzip +55KB > 50KB 임계, T-07 실측 2026-12-05 / `INT-20261204-120552` T-08).
 2. **공유 계약 SSOT (T-03)**: `packages/shared`(`@csspicker/shared`) `src/schemas/` 단일 버전 `zod` 스키마 전체(§6.1), 정규화 유틸(`normalizeOriginKey`, `file:line:column` 포맷터, `realpath` 보호 영역 판정 — §6.2), 큐 상태 머신(§6.3), 브리지 HTTP/WS·MCP 페이로드 스키마(§6.4·§6.5).
 3. **Local Bridge 데몬 (T-04~T-06)**: `packages/daemon`(`@csspicker/daemon`) — `127.0.0.1` 바인딩·포트 자동 할당·`~/.csspicker/runtime.json`(`{ pid, port, version }`)·영속 토큰 `~/.csspicker/pairing-token`(`0600`)·`--rotate-token`·`csspicker-daemon pair` CLI·`GET /pair?code=<one-time>`·`Host`/`Origin`/`X-CSSPicker-Token` 보안·HTTP/WS 엔드포인트(`POST /changes/claim`·`POST /changes/release`·읽기 전용 `GET /changes/pending`)·큐 스토어·멀티탭 태그, Source Map 역매핑기, 경로 정규화기, Origin↔`projectRoot` 확정, 코드 앵커 `confidence` 판정, `ComponentNode.definitionLocation` 산출·검증, `workspaceRoot` 격리 필터.
 4. **MCP 프록시 (T-07)**: `packages/mcp-server`(`@csspicker/mcp-server`) — `list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes` 도구 4종, `runtime.json`(포트·`pid`) + `~/.csspicker/pairing-token`(토큰) 자동 로드, `ECONNREFUSED` 진단.
@@ -494,9 +494,24 @@ export const BridgeEnvelopeSchema = z.object({
 3. **수동 바인딩(`manual-binding`)**: `PUT /project-roots`로 저장된 Origin 키별 `projectRoot`(**[초안]** `~/.csspicker/project-roots.json` `0600` 영속). 평가는 최우선(위 우선순위).
 - **폴백 — `workspaceRoot` 교차 확인(`workspace-root-cross-check`)**: 조회·선점 시 전달된 `workspaceRoot` 하위에 정규화 상대경로가 실존하고 앵커 재검증(§6.6.4) 결과가 `exact`/`anchored`일 때만 확정(`ambiguous`는 제외·스토어 불변 — §6.6.5-2).
 - 모두 실패 → `rootResolutionSource: 'unresolved'`(추측 금지).
-#### 6.6.2 번들러·경로 정규화 (순서 고정)
-- **[확정 보류: D-24]** 본 절은 `INT-20261204-120552` T-07(역매핑 스파이크 — Vite + React 19, Next 15 Webpack·Turbopack·RSC, **Next 최신 메이저(Turbopack 기본) 추가**)·T-08(본 절 최종 확정) 결과로 확정·보정한다. 그 전에는 아래 규칙을 현행 기준으로 유지하고 Step 4(T-05) 코드 변경을 하지 않는다.
-1. Query/Hash 제거(`?t=...`, `?v=...`, `#...`). 2. Prefix 제거: Vite `/@fs/` → `/`(`/@fs/C:/...` → `C:/...`), Next Webpack `webpack-internal:///(app-pages-browser)/./`·`webpack-internal:///(...)/./`·`webpack://_N_E/./`·`webpack://[^/]+/./`, Next Turbopack `[project]/`, `file://` 제거 + `decodeURIComponent`. 3. WSL 양방향 변환(§6.6.3), `\`↔`/`·드라이브 문자 대소문자 캐노니컬화(distro 미식별 시 `null`). 4. 절대경로면 `realpath` 후 `projectRoot` 포함 검증; 상대경로면 `path.resolve(projectRoot, p)` → 미존재 시 `pnpm-workspace.yaml`/`workspaces`(`apps/*`·`packages/*`) 패키지 루트별 후보 수집. 5. 최종 후보는 `fs.existsSync()` + `fs.realpathSync()` 기준 `projectRoot` 내부(`../`·외부 symlink 차단), 복수 후보는 추측 없이 앵커 단계로 전달.
+#### 6.6.2 번들러·경로 정규화 (순서 고정) — [확정: T-07 실측 2026-12-05]
+- **실측 근거 [확정: T-07 실측 2026-12-05]**: `INT-20261204-120552` T-07 6매트릭스(vite 8.4.1 + react 19.3.1, next 15.5.29 / 16.5.0, Playwright 1.65.2). 클라이언트 `_debugStack` mapped 6/6·ground truth 6/6, RSC 서버 프레임은 경로만 5/5(좌표 `unverified`). 상세: 120552 `spike-report.md`.
+- **적용 범위 [확정]**: dev 서버(소스맵 존재) 한정. 프로덕션 `next start`는 React가 `_debugStack`·`_debugInfo`를 제거해 역매핑 입력이 없으므로 `unmapped`로 종결한다(E-02·E-07).
+1. **Query/Hash 제거** — `?t=`·`?v=`·`#...`. RSC `?4`·`?5` 토큰은 라인으로 입증되지 않았으므로 **경로 복원에만** 절단하고 좌표로 사용하지 않는다.
+2. **2단 URI 래퍼 선제거** — `about://React/Server/`(+방어적 `rsc://React/Server/`)를 먼저 제거한 뒤 결과에 3단계를 재적용한다. 실측 프리픽스는 `about://`이며 literal `rsc://`는 0건이다.
+3. **Prefix 제거(반복 적용)** — Vite `/@fs/` → `/`; Next Webpack `webpack-internal:///(<ns>)/./`(`<ns>` = `(app-pages-browser)`·`(rsc)`·`(pages-browser)` 등)·`webpack://_N_E/./`·`webpack://<ns>/./`; `file://`; `turbopack://`·`[project]/`(실측 0건 — 방어 유지); `decodeURIComponent`.
+4. **좌표 획득 전략(파일 경로와 분리) — [확정: T-07 실측]**
+   | 프레임 | 경로 출처 | 좌표 |
+   | :--- | :--- | :--- |
+   | Vite `http://…/src/…` | URI pathname | 인라인 `data:` 맵(모듈별) |
+   | Next Webpack `webpack-internal:///…` | 스킴 제거 후 `./path` | 모듈별 인라인 eval 맵 — 청크 URL 미상이므로 **자동 역매핑 보류**, `sourcemap-unresolved` |
+   | Next Turbopack `http://127.0.0.1:<port>/_next/static/chunks/*.js` | 청크 URL | 청크 `sourceMappingURL` 외부 **index map(`sections`) → `FlattenMap`** |
+   | RSC 서버 `about://React/Server/…` | 래퍼 제거(webpack: 원본 경로, Turbopack: `.next` 서버 청크) | 미지원 → `fallback`(경로만), `mapped` 표기 금지 |
+5. **인라인 `data:` 맵 디코드** — base64 페이로드 뒤 webpack eval 이스케이프가 붙으므로 `^[A-Za-z0-9+/]+={0,2}` 구간만 잘라 디코드한다.
+6. **WSL 양방향 변환(§6.6.3)** + `\`↔`/`·드라이브 문자 대문자 캐노니컬화(distro 미식별 시 `null`).
+7. **경로 확정** — 절대경로 `realpath` → `projectRoot` 포함 검증; 상대경로 `path.resolve(projectRoot, p)` → 미존재 시 `pnpm-workspace.yaml`/`workspaces` 후보 수집. 최종 후보는 `fs.existsSync()`+`fs.realpathSync()` 기준 `projectRoot` 내부(`../`·외부 symlink 차단), 복수 후보는 추측 없이 앵커 단계 전달.
+8. **번들 산출물 차단** — `/_next/`·`.next/`(서버 청크 포함)·scheme 잔존 URL은 원본 소스 후보가 아니다(`null`). 추측 좌표·`path.resolve` 오염 금지.
+9. **미관측 패턴** — `/@fs/`·`[project]/`·`rsc://`·`turbopack://`는 6매트릭스 0건이므로 규칙만 유지하고 회귀 fixture로 고정한다(`unverified(패턴 미관측)`).
 #### 6.6.3 WSL 변환 표
 | 방향 | 입력 | 결과 | 수단 |
 | :--- | :--- | :--- | :--- |

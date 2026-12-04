@@ -197,6 +197,37 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
     expect(PendingChangeSchema.safeParse(change).success).toBe(true);
   });
 
+  it('E-02: webpack-internal scheme frame keeps rawFile, normalizes file and warns', async () => {
+    const frame = 'webpack-internal:///(app-pages-browser)/./app/widget.tsx';
+    const change = await pipeline.process(
+      withLocation({ file: frame, line: 29, column: 95, source: 'unresolved', rawFile: frame }),
+    );
+    expect(change.reactTarget.location).toEqual({
+      file: 'app/widget.tsx',
+      line: 29,
+      column: 95,
+      source: 'unresolved',
+      rawFile: frame,
+    });
+    expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
+    expect(change.verification).toBeDefined();
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('E-02: RSC about:// server frame is normalized after nested scheme stripping', async () => {
+    const frame = 'about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4';
+    const change = await pipeline.process(
+      withLocation({ file: frame, line: 7, column: 9, source: 'unresolved', rawFile: frame }),
+    );
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'app/server-shell.tsx',
+      rawFile: frame,
+    });
+    expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
+    expect(change.verification).toBeDefined();
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
   it('E-07: non-local origin skips Source Map fetch and port query', async () => {
     let queried = false;
     const local = createChangePipeline({

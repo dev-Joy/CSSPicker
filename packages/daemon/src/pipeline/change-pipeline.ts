@@ -103,6 +103,8 @@ export const PROTECTED_AREA_WARNING: ChangeWarning = Object.freeze({
 type Resolution = NonNullable<ChangePipelineDeps['resolution']>;
 
 const HTTP_URL = /^https?:\/\//i;
+/** webpack·Turbopack·RSC 서버 프레임 — http(s) 번들이 아니므로 역매핑 대상이 아니다. */
+const SCHEME_FRAME = /^(?:webpack-internal|webpack|about|turbopack):\/\//i;
 
 const bundleUrlOf = (location: SourceLocation): string | null => {
   const candidate = location.rawFile ?? location.file;
@@ -120,7 +122,12 @@ const reverseMap = async (
   }
   const bundleUrl = bundleUrlOf(location);
   if (bundleUrl === null) {
-    return { location, failed: false };
+    const raw = location.rawFile ?? location.file;
+    // 스킴 프레임(`webpack-internal://`·`about://React/Server/` 등)은 http(s) 번들이 아니라 역매핑할 수 없다.
+    // 실패로 기록해 원문을 rawFile 에 남긴다(E-02, 크래시 금지).
+    return SCHEME_FRAME.test(raw)
+      ? { location: { ...location, rawFile: raw }, failed: true }
+      : { location, failed: false };
   }
   const mapped = allowFetch
     ? await deps.sourceMap.resolve(bundleUrl, location.line, location.column)
@@ -149,7 +156,7 @@ const normalizeLocationPath = (
   location: SourceLocation,
   projectRoot?: string,
 ): NormalizedBundlerPath | null => {
-  if (location.source === 'unresolved') {
+  if (location.source === 'unresolved' && !SCHEME_FRAME.test(location.file)) {
     return null;
   }
   const normalized = normalizeBundlerPath(location.file);

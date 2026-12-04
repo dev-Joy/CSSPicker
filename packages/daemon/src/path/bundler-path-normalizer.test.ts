@@ -32,6 +32,19 @@ describe('normalizeBundlerPath (spec §6.6.2 · E-16)', () => {
       '[project]/apps/web/src/app/page.tsx',
       { path: 'apps/web/src/app/page.tsx', kind: 'project-relative' },
     ],
+    ['turbopack://[project]/app/widget.tsx', { path: 'app/widget.tsx', kind: 'project-relative' }],
+    [
+      'about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4',
+      { path: 'app/server-shell.tsx', kind: 'project-relative' },
+    ],
+    [
+      'rsc://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4',
+      { path: 'app/server-shell.tsx', kind: 'project-relative' },
+    ],
+    [
+      'about://React/Server/rsc://React/Server/webpack-internal:///(rsc)/./app/x.tsx',
+      { path: 'app/x.tsx', kind: 'project-relative' },
+    ],
     ['http://localhost:5173/src/App.tsx?t=123', { path: 'src/App.tsx', kind: 'project-relative' }],
     [
       'http://127.0.0.1:5173/@fs/Users/dev/My%20App/src/App.tsx',
@@ -67,5 +80,12 @@ describe('normalizeBundlerPath (spec §6.6.2 · E-16)', () => {
       normalizeBundlerPath('http://localhost:3000/_next/static/chunks/app/page.js'),
     ).toBeNull();
     expect(normalizeBundlerPath('http://localhost:3000/')).toBeNull();
+    expect(
+      normalizeBundlerPath('about://React/Server/file:///workspace/app/.next/server/chunk.js'),
+    ).toBeNull();
+    expect(normalizeBundlerPath('file:///workspace/app/.next/server/chunk.js')).toBeNull();
+    expect(
+      normalizeBundlerPath('rsc://React/Server/file:///workspace/app/.next/server/chunk.js'),
+    ).toBeNull();
   });
 });

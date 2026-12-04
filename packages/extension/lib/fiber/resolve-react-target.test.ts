@@ -6,6 +6,7 @@ import {
   createReact16Scenario,
   createReact18Scenario,
   createReact19DebugInfoScenario,
+  createReact19ServerDebugInfoScenario,
   createReact19StackScenario,
 } from '../testing/synthetic-fiber';
 import { reactVersionOf, resolveReactTarget } from './resolve-react-target';
@@ -83,6 +84,13 @@ describe('resolveReactTarget', () => {
     expect(reactTarget.componentChain).toEqual([
       { name: 'Page', isUserCode: true, location: reactTarget.location },
     ]);
+  });
+
+  it('React 19 RSC: server-only _debugInfo frames are not user frames (unresolved)', () => {
+    const { target } = createReact19ServerDebugInfoScenario(document);
+    const { reactTarget } = resolveReactTarget(target, NO_HOOK);
+    expect(reactTarget.location).toEqual({ file: '', line: 1, column: 1, source: 'unresolved' });
+    expect(reactTarget.componentChain).toEqual([{ name: 'Page', isUserCode: false }]);
   });
 
   it('snaps through node_modules owners to the first user component (_debugOwner)', () => {

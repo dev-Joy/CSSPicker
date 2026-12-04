@@ -12,12 +12,17 @@ export type NormalizedBundlerPath = {
 const WEBPACK_INTERNAL_PREFIX = /^webpack-internal:\/\/\/(?:\([^)]*\)\/)?(?:\.\/)?/;
 const WEBPACK_PREFIX = /^webpack:\/\/[^/]*\/(?:\.\/)?/;
 const TURBOPACK_PREFIX = /^\[project\]\//;
+const TURBOPACK_SCHEME = /^turbopack:\/\//;
+/** RSC 서버 프레임 래퍼 — 실제 관측은 `about://` 이고, 방어적 `rsc://` 도 스펙 규칙 2가 동일 취급한다. */
+const RSC_SERVER_PREFIX = /^(?:about|rsc):\/\/React\/Server\//;
 const HTTP_URL = /^https?:\/\//i;
 const FILE_URL = /^file:\/\//i;
 const DRIVE_PATH = /^([A-Za-z]):\//;
 const SLASH_DRIVE_PATH = /^\/([A-Za-z]):\//;
 /** 번들 산출물(소스 아님) — 역매핑 실패한 Next 청크 등. */
 const BUNDLE_OUTPUT_PATH = /^\/_next\//;
+/** Next 빌드 산출물(`.next/` 하위) — RSC Turbopack 서버 청크 등. */
+const NEXT_BUILD_DIR = /(?:^|\/)\.next\//;
 
 const safeDecode = (value: string): string => {
   try {
@@ -84,10 +89,36 @@ export const normalizeBundlerPath = (raw: string): NormalizedBundlerPath | null 
     return relative === '' ? null : { path: relative, kind: 'project-relative' };
   }
 
+  // RSC 서버 프레임: `about://`·`rsc://React/Server/` 뒤에 `webpack-internal://`·`file://`·`about://`·`rsc://`가
+  // 중첩된다(최대 2단). classify 이전에 제거해야 `//` 축약으로 인한 경로 오염을 막을 수 있다.
+  if (RSC_SERVER_PREFIX.test(value)) {
+    value = value.replace(RSC_SERVER_PREFIX, '');
+    for (let depth = 0; depth < 2; depth += 1) {
+      const before = value;
+      if (WEBPACK_INTERNAL_PREFIX.test(value)) {
+        value = value.replace(WEBPACK_INTERNAL_PREFIX, '');
+      } else if (FILE_URL.test(value)) {
+        value = safeDecode(stripQueryAndHash(value.replace(FILE_URL, '')));
+      } else if (TURBOPACK_SCHEME.test(value)) {
+        value = value.replace(TURBOPACK_SCHEME, '');
+      } else if (RSC_SERVER_PREFIX.test(value)) {
+        value = value.replace(RSC_SERVER_PREFIX, '');
+      }
+      if (value === before) {
+        break;
+      }
+    }
+    if (value === '') {
+      return null;
+    }
+  }
+  value = value.replace(TURBOPACK_SCHEME, '');
+
   if (FILE_URL.test(value)) {
-    value = safeDecode(stripQueryAndHash(value.replace(FILE_URL, '')));
+    const stripped = safeDecode(stripQueryAndHash(value.replace(FILE_URL, '')));
     // file://C:/x (비표준) → C:/x, file:///C:/x → /C:/x → C:/x
-    return classify(DRIVE_PATH.test(value) ? value : value.replace(/^(?!\/)/, '/'));
+    const candidate = DRIVE_PATH.test(stripped) ? stripped : stripped.replace(/^(?!\/)/, '/');
+    return NEXT_BUILD_DIR.test(candidate) ? null : classify(candidate);
   }
 
   value = stripQueryAndHash(value);
@@ -102,6 +133,9 @@ export const normalizeBundlerPath = (raw: string): NormalizedBundlerPath | null 
   }
   if (TURBOPACK_PREFIX.test(value)) {
     return classify(value.replace(TURBOPACK_PREFIX, ''));
+  }
+  if (NEXT_BUILD_DIR.test(value)) {
+    return null;
   }
   return classify(value);
 };

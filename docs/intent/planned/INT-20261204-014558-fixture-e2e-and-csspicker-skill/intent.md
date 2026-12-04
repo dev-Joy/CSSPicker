@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-04
 updated: 2026-12-04
-updated_at: 2026-12-04T23:08:59+09:00
+updated_at: 2026-12-05T01:05:29+09:00
 ---
 
 # Intent: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)

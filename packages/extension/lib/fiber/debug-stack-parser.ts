@@ -57,9 +57,12 @@ export const parseStack = (stack: string): StackFrame[] => {
   return frames;
 };
 
-/** react-dom·jsx-dev-runtime·node_modules·프레임워크 청크를 제외한 첫 사용자 프레임. */
+/** RSC 서버 프레임(`about://`·방어적 `rsc://React/Server/...`)은 클라이언트 사용자 프레임이 아니다. */
+const SERVER_FRAME_URL = /^(?:about|rsc):\/\/React\/Server\//;
+
+/** react-dom·jsx-dev-runtime·node_modules·프레임워크 청크·RSC 서버 프레임을 제외한 첫 사용자 프레임. */
 export const pickUserFrame = (frames: readonly StackFrame[]): StackFrame | null =>
-  frames.find((frame) => !isLibraryPath(frame.url)) ?? null;
+  frames.find((frame) => !SERVER_FRAME_URL.test(frame.url) && !isLibraryPath(frame.url)) ?? null;
 
 /** Error 객체 또는 스택 문자열에서 스택 텍스트를 얻는다. */
 export const stackTextOf = (value: unknown): string | null => {
