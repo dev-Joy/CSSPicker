@@ -68,7 +68,7 @@
 | T-08 | Extension 코어 계층(포트 프로브·1회 페어링 저장·`/pair` 토큰 자동 수령·검증 — D-23 포함) + 합성 Fixture 단위 테스트 | Step 7(WIP 부분 + 공백 보정) | FR-03~FR-07, §6.4.1·§6.4.2·§6.4.6·§6.7, AC-11 |
 | T-09 | 코어 Vertical Slice 통합 검증 | Step 8 (+ Step 9 정리) | AC-12·AC-13 |
 - 의존: T-02 → T-03 → {T-04 → T-05 → T-06, T-04 → T-07, T-03 → T-08} → T-09 (intent `depends` 그대로) + T-05는 `INT-20261204-120552` T-07·T-08 선행(D-24). WIP 구현으로 T-06 검증은 T-05와 독립 진행 가능하나 T-06 체크는 의존 순서를 따른다.
-- 인계 지시 반영: Spec/Plan Gate 통과 후 **사용자 명시 지시로** 착수한다. 작업 트리 WIP는 ① 구현 진행분(사용자 인정 2026-12-04)이며, Step별 정합성 게이트(필수(하드) 2-pass) 통과 후에만 해당 T를 체크한다(현재 T-01만 `[x]`). ②③ spec/plan은 본 §6 앵커를 참조해 정합화한다(`INT-20261204-120552` T-04·T-05).
+- 인계 지시 반영: Spec/Plan Gate 통과 후 **사용자 명시 지시로** 착수한다. 작업 트리 WIP는 ① 구현 진행분(사용자 인정 2026-12-04)이며, Step별 정합성 게이트(필수(하드) 2-pass) 통과 후에만 해당 T를 체크한다(2026-12-04 완료 시점 T-01~T-09 전부 `[x]`). ②③ spec/plan은 본 §6 앵커를 참조해 정합화한다(`INT-20261204-120552` T-04·T-05).
 - intent 태스크 문구에 없는 구현 항목(`csspicker-daemon pair`·포트 프로브·`/health` `service`·claim 기본값·`definitionLocation`·Extension 출처 release(D-22)·`/pair` 토큰 자동 수령(D-23))은 intent D-16·D-17·D-21~D-23 결정에서 도출되어 위 T-04·T-06·T-08 Step에 포함했다.
 
 ## 4. 검증 계획 (DoD)
@@ -88,6 +88,7 @@
 - **미확정·가정(⑩)**: intent 미해결 질문 0건. spec §9.2 [초안] A-13(페어링 코드 무효 `401`)·A-16(`definitionLocation` 알고리즘·`POST /pair/code`·`pair` 비TTY 동작·hex 인코딩)과 A-01~A-05는 구현 기본값이며 변경 시 spec §6 선갱신.
 - **기술 리스크**: React 19 `_debugStack` 포맷 편차, Windows/WSL·`icacls` 실환경 미검증(③ 위임), dev 서버 맵 조회 지연, 외부 의존성 버전 드리프트(`pnpm-lock.yaml` 고정), 포트 범위 소진(`19520~19529`), `definitionLocation` HOC/재-export 미해결(→ 경고·소비자 `skipped`), 영속 토큰 노출 기간 증가(→ `--rotate-token`), HTTP 계약 브레이킹(`GET /changes/pending` 선점 제거)으로 구현 중 MCP·Extension·테스트가 일시 불일치 → Step 2→3→6→7 순서로 같은 사이클 내 보정.
 - **D-22~D-24 리스크**: 강제 해제 경합(spec E-33 — 데몬 추가 잠금 없음, 확인 1회 UI로 완화), D-23 `/health` 모방 악성 로컬 프로세스 잔여 리스크(spec §9.3-11), D-24로 Step 4·Step 8 완료가 120552 스파이크에 종속(spec §9.3-12), `server.ts:164-169` 토큰 파일 생성 부작용(추정 — spec §9.3-10, Step 3에서 재현 후 수정), `POST /pair/code` Extension Origin `403` 미구현(Step 3).
+- **T-05 잔여 리스크(2026-12-04)**: D-24에 따라 §6.6.2 최종 확정은 `INT-20261204-120552` T-07·T-08 후속(AC-06·AC-07 검증은 완료, 현행 정규화 규칙 유지).
 - **파급 범위**: 실존 `packages/*` 구현 보정 + 잔여 신규 파일(기존 루트 설정 `tsconfig.base.json`·`.oxlintrc.json`·`.editorconfig`·`.gitattributes` 무변경 원칙, `packages/shared` 계약 변경은 `spec.md §6` 선갱신 후 반영), 사용자 홈 `~/.csspicker/`는 런타임에만 생성(테스트는 임시 홈), 미커밋 `code-anchor-verifier.ts` 변경은 Step 5에서 정합 확인 후 커밋.
 
 ## 6. 실행 흐름

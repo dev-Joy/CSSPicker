@@ -5,12 +5,11 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 0 | 0 | 0 | 1 | **5** |
+| 건수 | 3 | 0 | 0 | 1 | 1 | **5** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261204-014556](planned/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | P2 | 1/9 | 2026-12-04 |
 | [INT-20261204-014557](planned/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | P2 | 1/8 | 2026-12-04 |
 | [INT-20261204-014558](planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 1/8 | 2026-12-04 |
 | [INT-20261204-120552](planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | P2 | 5/8 | 2026-12-04 |
@@ -26,6 +25,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

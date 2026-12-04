@@ -1,7 +1,7 @@
 ---
 id: INT-20261204-014556
 title: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
-status: planned
+status: done
 priority: P2
 created: 2026-12-04
 updated: 2026-12-04
@@ -88,11 +88,17 @@ updated_at: 2026-12-04T22:37:14+09:00
 
 ## 작업 (Tasks)
 - [x] T-01 [P2] 1단계: `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md` 산출(단일 스키마 버전 계약 명세 포함) (2026-12-04)
-- [ ] T-02 [P2] 2단계: 모노레포 초기화(`pnpm-workspace.yaml` `packages/*`·`apps/*`·`examples/*` 제외, 루트 `package.json` 스크립트·`oxlint`·`typescript`·`vitest`) (depends: T-01)
-- [ ] T-03 [P2] 2단계: `packages/shared` 단일 버전 `zod` 스키마·`normalizeOriginKey`·`file:line:column` 포맷터·`realpath` E-10 판정·큐 상태 머신 + 단위 테스트 (depends: T-02)
-- [ ] T-04 [P2] 2단계: `packages/daemon` 바인딩·포트 자동 할당·`runtime.json`·영속 토큰(`pairing-token` `0600`·`--rotate-token`)·`Host`/`Origin`/토큰 보안·`/pair?code=<one-time>`·HTTP/WS 엔드포인트(`POST /changes/claim`·`POST /changes/release`·읽기 전용 `GET /changes/pending`)·큐 스토어·멀티탭 태그 (depends: T-03)
-- [ ] T-05 [P2] 2단계: Source Map 역매핑기(`@jridgewell/trace-mapping`) + 경로 정규화기 + Origin↔`projectRoot` 3단 확정(macOS + Windows(네이티브·WSL) 필수, Linux 최소) (depends: T-04, `INT-20261204-120552` T-07·T-08 — D-24)
-- [ ] T-06 [P2] 2단계: 코드 앵커 `line ± 5` `confidence` 판정 + `workspaceRoot` 격리 필터 (depends: T-05)
-- [ ] T-07 [P2] 2단계: `packages/mcp-server` MCP `stdio` 프록시 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`·`release_changes`, `ECONNREFUSED` 진단) (depends: T-04)
-- [ ] T-08 [P2] 2~3단계: Extension 코어 계층 — `wxt.config.ts`(`world: 'MAIN'`, `all_frames: true`), MAIN Fiber 소스 위치 탐지·스타일 시스템 감지·코드 지문 수집, ISOLATED nonce 중계, SidePanel/Offscreen WS 클라이언트(지수 백오프·재동기화)·1회 페어링(`/pair` 토큰 자동 수령·검증 저장 — D-23) + React 16.8~19+·스타일 시스템 합성 Fixture 단위 테스트 (depends: T-03)
-- [ ] T-09 [P2] 2단계: 코어 Vertical Slice 통합 검증(`pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build` Exit 0, `POST /changes` → `list_pending_changes` → `mark_changes_applied` 통합 테스트) (depends: T-06, T-07, T-08)
+- [x] T-02 [P2] 2단계: 모노레포 초기화(`pnpm-workspace.yaml` `packages/*`·`apps/*`·`examples/*` 제외, 루트 `package.json` 스크립트·`oxlint`·`typescript`·`vitest`) (depends: T-01) (2026-12-04)
+- [x] T-03 [P2] 2단계: `packages/shared` 단일 버전 `zod` 스키마·`normalizeOriginKey`·`file:line:column` 포맷터·`realpath` E-10 판정·큐 상태 머신 + 단위 테스트 (depends: T-02) (2026-12-04)
+- [x] T-04 [P2] 2단계: `packages/daemon` 바인딩·포트 자동 할당·`runtime.json`·영속 토큰(`pairing-token` `0600`·`--rotate-token`)·`Host`/`Origin`/토큰 보안·`/pair?code=<one-time>`·HTTP/WS 엔드포인트(`POST /changes/claim`·`POST /changes/release`·읽기 전용 `GET /changes/pending`)·큐 스토어·멀티탭 태그 (depends: T-03) (2026-12-04)
+- [x] T-05 [P2] 2단계: Source Map 역매핑기(`@jridgewell/trace-mapping`) + 경로 정규화기 + Origin↔`projectRoot` 3단 확정(macOS + Windows(네이티브·WSL) 필수, Linux 최소) (depends: T-04, `INT-20261204-120552` T-07·T-08 — D-24) (2026-12-04)
+- [x] T-06 [P2] 2단계: 코드 앵커 `line ± 5` `confidence` 판정 + `workspaceRoot` 격리 필터 (depends: T-05) (2026-12-04)
+- [x] T-07 [P2] 2단계: `packages/mcp-server` MCP `stdio` 프록시 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`·`release_changes`, `ECONNREFUSED` 진단) (depends: T-04) (2026-12-04)
+- [x] T-08 [P2] 2~3단계: Extension 코어 계층 — `wxt.config.ts`(`world: 'MAIN'`, `all_frames: true`), MAIN Fiber 소스 위치 탐지·스타일 시스템 감지·코드 지문 수집, ISOLATED nonce 중계, SidePanel/Offscreen WS 클라이언트(지수 백오프·재동기화)·1회 페어링(`/pair` 토큰 자동 수령·검증 저장 — D-23) + React 16.8~19+·스타일 시스템 합성 Fixture 단위 테스트 (depends: T-03) (2026-12-04)
+- [x] T-09 [P2] 2단계: 코어 Vertical Slice 통합 검증(`pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build` Exit 0, `POST /changes` → `list_pending_changes` → `mark_changes_applied` 통합 테스트) (depends: T-06, T-07, T-08) (2026-12-04)
+
+## 결과 (Outcome)
+- `packages/shared`·`daemon`·`mcp-server`·`extension` 코어 계층과 `README.md`를 구현·보정해 커밋 `309b96a`로 완료(설계 `zAgent-code-planner` Step 1~9 배치 A/B/C, Tier 3).
+- `pnpm lint`/`typecheck`/`test`(606건)/`build`/`format:check` Exit 0, 정합성 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`(신규 결함 0건).
+- T-05는 구현·AC-06/07 검증 완료로 종료하되 §6.6.2 최종 확정은 D-24에 따라 `INT-20261204-120552` T-07·T-08 후속.
+- 상세: [result.md](result.md)
