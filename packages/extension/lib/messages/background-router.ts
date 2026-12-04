@@ -68,6 +68,15 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
+  FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED,
+  FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
+];
+
+/** content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강하는 결과 타입(§6.4). */
+const TAB_ID_ENRICHED_TYPES: readonly string[] = [
+  FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
+  FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED,
+  FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -231,9 +240,9 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       if (type !== RUNTIME_MESSAGE_TYPES.PICK_RESULT && !isListed(TO_SIDEPANEL_TYPES, type)) {
         return false;
       }
-      // SNAPSHOT_DIRTY 는 content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강한다(§6.4).
+      // SNAPSHOT_DIRTY·LAYER3D_OVERLAY_* 는 content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 보강한다(§6.4).
       const forwardedPayload =
-        type === FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY && isRecord(message['payload'])
+        isListed(TAB_ID_ENRICHED_TYPES, type) && isRecord(message['payload'])
           ? { ...message['payload'], tabId: sender.tab.id }
           : message['payload'];
       swallow(

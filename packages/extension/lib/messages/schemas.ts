@@ -14,6 +14,8 @@ import type {
   EditContextRequestPayload,
   EditContextResult,
   Highlight2DNodePayload,
+  Layer3DOverlayClosedPayload,
+  Layer3DOverlaySelectedPayload,
   OverlayPickModePayload,
   PrepareCapturePayload,
   PreviewRemoveItemPayload,
@@ -296,11 +298,7 @@ export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSna
   });
 };
 
-const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = [
-  'capture-failed',
-  'quota',
-  'unsupported',
-];
+const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = ['capture-failed', 'quota', 'unsupported'];
 
 export const parseSnapshot3DResult = (value: unknown): ParseResult<Snapshot3DResultPayload> => {
   if (!isRecord(value)) {
@@ -355,6 +353,38 @@ export const parseSnapshotDirty = (value: unknown): ParseResult<SnapshotDirtyPay
     return fail();
   }
   return ok({ tabId: value['tabId'], reason });
+};
+
+export const parseLayer3DOverlayClosed = (
+  value: unknown,
+): ParseResult<Layer3DOverlayClosedPayload> => {
+  if (value === undefined || value === null) {
+    return ok({});
+  }
+  if (!isRecord(value)) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (tabId !== undefined && !isInteger(tabId)) {
+    return fail();
+  }
+  return ok(isInteger(tabId) ? { tabId } : {});
+};
+
+export const parseLayer3DOverlaySelected = (
+  value: unknown,
+): ParseResult<Layer3DOverlaySelectedPayload> => {
+  if (!isRecord(value) || !isNonEmptyString(value['nodeId'])) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (tabId !== undefined && !isInteger(tabId)) {
+    return fail();
+  }
+  return ok({
+    nodeId: value['nodeId'],
+    ...(isInteger(tabId) ? { tabId } : {}),
+  });
 };
 
 export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverlayModePayload> => {

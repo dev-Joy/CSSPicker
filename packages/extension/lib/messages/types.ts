@@ -34,6 +34,8 @@ export const FEATURE_MESSAGE_TYPES = {
   HIGHLIGHT_2D_NODE: 'HIGHLIGHT_2D_NODE',
   SNAPSHOT_DIRTY: 'SNAPSHOT_DIRTY',
   TOGGLE_OVERLAY_MODE: 'TOGGLE_OVERLAY_MODE',
+  LAYER3D_OVERLAY_CLOSED: 'LAYER3D_OVERLAY_CLOSED',
+  LAYER3D_OVERLAY_SELECTED: 'LAYER3D_OVERLAY_SELECTED',
 } as const;
 
 export type FeatureMessageType = (typeof FEATURE_MESSAGE_TYPES)[keyof typeof FEATURE_MESSAGE_TYPES];
@@ -168,6 +170,17 @@ export type ToggleOverlayModePayload = {
   readonly syncedState: Layer3DViewState;
   readonly snapshot: Layer3DSnapshot;
   readonly editDraft?: PendingChangeDraftInput;
+};
+
+/** content(top frame) → SW → SidePanel — Overlay 닫힘(Escape·닫기 버튼). tabId 는 SW 가 보강한다. */
+export type Layer3DOverlayClosedPayload = {
+  readonly tabId?: number;
+};
+
+/** content(top frame) → SW → SidePanel — Overlay 노드 선택 동기화. tabId 는 SW 가 보강한다. */
+export type Layer3DOverlaySelectedPayload = {
+  readonly tabId?: number;
+  readonly nodeId: string;
 };
 
 /** SW 가 content 발신 메시지에 tabId/frameId 를 덧붙여 SidePanel 로 중계하는 envelope. */

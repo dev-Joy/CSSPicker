@@ -7,6 +7,7 @@ import {
 } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
+import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import type { BridgeWindowWithEvents } from './bridge';
 import { installContentFeatures } from './install-content';
@@ -536,7 +537,17 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     const target = document.createElement('div');
     target.className = 'box';
     target.getBoundingClientRect = () =>
-      ({ x: 0, y: 0, left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10, toJSON: () => ({}) }) as DOMRect;
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        width: 10,
+        height: 10,
+        right: 10,
+        bottom: 10,
+        toJSON: () => ({}),
+      }) as DOMRect;
     document.body.append(target);
 
     const sendRuntime = vi.fn((message: unknown) => {
@@ -566,7 +577,17 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     vi.useFakeTimers();
     sendRuntime.mockClear();
     target.getBoundingClientRect = () =>
-      ({ x: 0, y: 0, left: 0, top: 0, width: 30, height: 10, right: 30, bottom: 10, toJSON: () => ({}) }) as DOMRect;
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        width: 30,
+        height: 10,
+        right: 30,
+        bottom: 10,
+        toJSON: () => ({}),
+      }) as DOMRect;
     features.handleMessage({
       type: 'PREVIEW_SET',
       payload: {
@@ -585,5 +606,133 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     );
 
     features.destroy();
+  });
+
+  it('mounts and unmounts the full-screen 3D overlay via TOGGLE_OVERLAY_MODE (FR-14)', () => {
+    const win = createBridgeWindow();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+    const hostElement = document.getElementById(OVERLAY_HOST_ID);
+    const shadow = hostElement?.shadowRoot;
+    expect(shadow).not.toBeNull();
+
+    expect(
+      features.handleMessage({
+        type: 'TOGGLE_OVERLAY_MODE',
+        payload: {
+          tabId: 1,
+          open: true,
+          syncedState: { ...DEFAULT_3D_VIEW_STATE, selectedNodeId: 'layer-1' },
+          snapshot: snapshot3dOf(),
+        },
+      }),
+    ).toBe(true);
+    expect(shadow?.querySelector('[data-overlay-stage]')).not.toBeNull();
+    expect(shadow?.querySelectorAll('[data-overlay-node]')).toHaveLength(1);
+
+    features.handleMessage({
+      type: 'TOGGLE_OVERLAY_MODE',
+      payload: {
+        tabId: 1,
+        open: false,
+        syncedState: DEFAULT_3D_VIEW_STATE,
+        snapshot: snapshot3dOf(),
+      },
+    });
+    expect(shadow?.querySelector('[data-overlay-stage]')).toBeNull();
+
+    features.destroy();
+  });
+
+  it('syncs overlay close and node selection back to the SidePanel (AC-09)', () => {
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+    features.handleMessage({
+      type: 'TOGGLE_OVERLAY_MODE',
+      payload: {
+        tabId: 1,
+        open: true,
+        syncedState: DEFAULT_3D_VIEW_STATE,
+        snapshot: snapshot3dOf(),
+      },
+    });
+    const shadow = document.getElementById(OVERLAY_HOST_ID)?.shadowRoot ?? null;
+    expect(shadow).not.toBeNull();
+    if (shadow === null) {
+      return;
+    }
+
+    const nodeBox = shadow.querySelector('[data-overlay-node][data-node-id="layer-1"]');
+    expect(nodeBox).not.toBeNull();
+    (nodeBox as HTMLElement).click();
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'LAYER3D_OVERLAY_SELECTED',
+      payload: { nodeId: 'layer-1' },
+    });
+    // 선택 시 2D 하이라이트도 같은 host 안에서 표시된다.
+    expect((shadow.querySelector('[data-cp-highlight]') as HTMLElement).style.display).toBe(
+      'block',
+    );
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const closed = sendRuntime.mock.calls.find(
+      ([message]) => (message as { type?: string }).type === 'LAYER3D_OVERLAY_CLOSED',
+    );
+    expect(closed).toBeDefined();
+
+    features.destroy();
+  });
+
+  it('forwards CAPTURE_3D_SNAPSHOT with the last pick point as the subtree focus target', () => {
+    const win = createBridgeWindow();
+    const button = document.createElement('button');
+    document.body.append(button);
+    const previousElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => button;
+
+    const requestPick = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick,
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    features.handleMessage({
+      type: 'OVERLAY_PICK_MODE',
+      payload: { tabId: 1, enabled: true },
+    });
+    document.dispatchEvent(
+      new MouseEvent('click', { clientX: 12, clientY: 34, bubbles: true, cancelable: true }),
+    );
+
+    features.handleMessage({
+      type: 'CAPTURE_3D_SNAPSHOT',
+      payload: { mode: 'subtree-focus' },
+    });
+    const forwarded = win.posted.find(
+      (message) => (message as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT',
+    ) as { payload?: { mode?: string; targetPoint?: { x: number; y: number } } } | undefined;
+    expect(forwarded?.payload?.mode).toBe('subtree-focus');
+    expect(forwarded?.payload?.targetPoint).toEqual({ x: 12, y: 34 });
+
+    features.destroy();
+    document.elementFromPoint = previousElementFromPoint;
   });
 });

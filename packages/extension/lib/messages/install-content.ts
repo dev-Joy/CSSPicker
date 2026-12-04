@@ -1,4 +1,10 @@
-import { PREVIEW_STYLE_ID, type Layer3DSnapshot, type LayerRect, type ReactTarget } from '@csspicker/shared';
+import {
+  PREVIEW_STYLE_ID,
+  type Layer3DSnapshot,
+  type Layer3DViewState,
+  type LayerRect,
+  type ReactTarget,
+} from '@csspicker/shared';
 import type { PickRequestPayload, PickResultPayload } from '../pick/run-pick';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { applyForceHover, clearForceHovers, cloneHoverRules } from '../hover-pin/stylesheet-clone';
@@ -9,6 +15,7 @@ import {
 } from '../layer-3d/capture-sequence';
 import { createOverlayHost, type OverlayHost } from '../overlay/host';
 import { createHighlight, type Highlight } from '../overlay/highlight';
+import { createOverlayStage, type OverlayStage } from '../overlay/overlay-stage';
 import { createPickController, type PickController } from '../overlay/controller';
 import {
   createPreviewController,
@@ -34,8 +41,13 @@ import {
   parseRestoreAfterCapture,
   parseSetHoverPin,
   parseSnapshot3DResult,
+  parseToggleOverlayMode,
 } from './schemas';
-import { FEATURE_MESSAGE_TYPES, type Snapshot3DResultPayload, type SnapshotDirtyReason } from './types';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type Snapshot3DResultPayload,
+  type SnapshotDirtyReason,
+} from './types';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계 + 3D 캡처.
 // top frame 에만 Overlay·프리뷰·3D 캡처를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
@@ -105,6 +117,10 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let previewEngine: PreviewEngine | null = null;
   let overlayHost: OverlayHost | null = null;
   let highlight: Highlight | null = null;
+  let overlayStage: OverlayStage | null = null;
+  let overlaySnapshot: Layer3DSnapshot | null = null;
+  let overlayViewState: Layer3DViewState | null = null;
+  let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
   const lastContext: PreviewContext = {};
   if (deps.isTopFrame) {
     const host = createOverlayHost(deps.doc);
@@ -117,6 +133,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       highlight: activeHighlight,
       onPick(point) {
         const requestId = newRequestId();
+        lastPickPoint = { x: point.x, y: point.y };
         picks.set(requestId, { point });
         deps.requestPick({ requestId, x: point.x, y: point.y });
       },
@@ -140,7 +157,8 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     cancel: (handle) => timers.clearTimeout(handle),
   });
 
-  let hiddenState: { readonly overlayVisibility: string; readonly previewDisplay: string } | null = null;
+  let hiddenState: { readonly overlayVisibility: string; readonly previewDisplay: string } | null =
+    null;
   let trackedRects: Array<{ readonly selector: string; readonly rect: LayerRect }> = [];
   let snapshotTask: Promise<void> = Promise.resolve();
 
@@ -328,6 +346,10 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
         const parsed = parseSnapshot3DResult(payload);
         if (parsed.ok) {
+          if (overlayStage !== null) {
+            overlaySnapshot = parsed.value.snapshot;
+            overlayStage.update({ snapshot: parsed.value.snapshot });
+          }
           finishSnapshot(parsed.value.snapshot);
         }
         return;
@@ -497,7 +519,82 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
-      channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, parsed.value);
+      // SidePanel 이 targetPoint 를 모르면 content 가 마지막 Pick 좌표로 보강한다(Subtree Focus 기준점).
+      const request =
+        parsed.value.targetPoint === undefined && lastPickPoint !== null
+          ? { ...parsed.value, targetPoint: { x: lastPickPoint.x, y: lastPickPoint.y } }
+          : parsed.value;
+      channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, request);
+    }),
+  );
+
+  const reportOverlayClosed = (): void => {
+    try {
+      void Promise.resolve(
+        deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED, payload: {} }),
+      ).catch(() => undefined);
+    } catch {
+      // 확장 컨텍스트 종료 등 — 무시한다.
+    }
+  };
+
+  const reportOverlaySelected = (nodeId: string): void => {
+    try {
+      void Promise.resolve(
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
+          payload: { nodeId },
+        }),
+      ).catch(() => undefined);
+    } catch {
+      // 확장 컨텍스트 종료 등 — 무시한다.
+    }
+  };
+
+  // FR-14·E-20 — Overlay 확대: Shadow DOM Overlay host 안에 3D 스테이지를 마운트/해제한다.
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE, (payload) => {
+      if (!deps.isTopFrame) {
+        return;
+      }
+      const parsed = parseToggleOverlayMode(payload);
+      if (!parsed.ok || overlayHost === null) {
+        return;
+      }
+      if (!parsed.value.open) {
+        overlayStage?.unmount();
+        overlayStage = null;
+        return;
+      }
+      overlaySnapshot = parsed.value.snapshot;
+      overlayViewState = parsed.value.syncedState;
+      if (overlayStage === null) {
+        overlayStage = createOverlayStage({
+          doc: deps.doc,
+          shadow: overlayHost.shadow,
+          onClose() {
+            overlayStage?.unmount();
+            overlayStage = null;
+            reportOverlayClosed();
+          },
+          onSelectNode(nodeId) {
+            const node = overlaySnapshot?.nodes.find((candidate) => candidate.nodeId === nodeId);
+            if (node !== undefined) {
+              highlight?.show(node.rect, node.componentName);
+            }
+            reportOverlaySelected(nodeId);
+          },
+        });
+        overlayStage.mount({
+          snapshot: overlaySnapshot,
+          viewState: overlayViewState,
+        });
+        return;
+      }
+      overlayStage.update({
+        snapshot: overlaySnapshot,
+        viewState: overlayViewState,
+      });
     }),
   );
 
@@ -557,6 +654,10 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       dirtyScheduler.cancel();
       restoreAfterCapture();
+      overlayStage?.destroy();
+      overlayStage = null;
+      overlaySnapshot = null;
+      overlayViewState = null;
       controller?.destroy();
       previewEngine?.destroy();
       overlayHost = null;
