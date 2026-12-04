@@ -1,0 +1,40 @@
+import { z } from 'zod';
+
+// spec §6.1.5
+export const ProjectRootResolutionSourceSchema = z.enum([
+  'manual-binding',
+  'absolute-path-walkup',
+  'port-process-cwd',
+  'wsl-bridge-cwd',
+  'workspace-root-cross-check',
+  'unresolved',
+]);
+export const SourceConfidenceSchema = z.enum(['exact', 'anchored', 'ambiguous']);
+
+export const SourceAnchorVerificationSchema = z.object({
+  confidence: SourceConfidenceSchema,
+  projectRoot: z.string().optional(),
+  rootResolutionSource: ProjectRootResolutionSourceSchema,
+  resolvedFile: z.string().optional(), // realpath 검증 완료 projectRoot 내부 절대경로
+  resolvedRelativeFile: z.string().optional(),
+  originalLine: z.number().int().min(1),
+  originalColumn: z.number().int().min(1),
+  resolvedLine: z.number().int().min(1).optional(),
+  resolvedColumn: z.number().int().min(1).optional(),
+  lineDelta: z.number().int().min(-5).max(5).optional(),
+  matchCount: z.number().int().min(0),
+  candidateFiles: z.array(z.string()).optional(), // 동명 파일 충돌 시 후보
+  reason: z.string().optional(), // §6.1.8 reason 코드
+});
+
+export const ProjectRootBindingSchema = z.object({
+  origin: z.string(), // normalizeOriginKey 적용 값
+  projectRoot: z.string(), // 실존 절대경로
+  source: ProjectRootResolutionSourceSchema,
+  updatedAt: z.string().datetime(),
+});
+
+export type ProjectRootResolutionSource = z.infer<typeof ProjectRootResolutionSourceSchema>;
+export type SourceConfidence = z.infer<typeof SourceConfidenceSchema>;
+export type SourceAnchorVerification = z.infer<typeof SourceAnchorVerificationSchema>;
+export type ProjectRootBinding = z.infer<typeof ProjectRootBindingSchema>;

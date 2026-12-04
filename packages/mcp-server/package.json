@@ -1,0 +1,27 @@
+{
+  "name": "@csspicker/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "csspicker-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@csspicker/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@csspicker/daemon": "workspace:*",
+    "@types/ws": "^8.18.2",
+    "ws": "^8.23.1"
+  }
+}

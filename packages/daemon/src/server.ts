@@ -1,0 +1,303 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { isAbsolute } from 'node:path';
+import {
+  CLAIM_TIMEOUT_MS_DEFAULT,
+  DAEMON_HOST,
+  DEFAULT_PORT,
+  PORT_RANGE_END,
+  TERMINAL_RETENTION_MS,
+  TOKEN_HEADER,
+  type WsServerEvent,
+} from '@csspicker/shared';
+import { createCodeAnchorVerifier } from './anchor/code-anchor-verifier.js';
+import { createChangeStore } from './change-store.js';
+import { nodeFsDeps, type FsDeps } from './fs-deps.js';
+import { HttpError, sendJson } from './http/json.js';
+import { createRouter, type RouteContext } from './http/router.js';
+import { createWorkspaceIsolationFilter } from './isolation/workspace-isolation-filter.js';
+import { createLogger, type Logger } from './logger.js';
+import { detectRuntimeEnv, type RuntimeEnv } from './path/wsl-path-bridge.js';
+import { createChangePipeline } from './pipeline/change-pipeline.js';
+import { listenInRange } from './port-allocator.js';
+import { createChangesRoutes } from './routes/changes.js';
+import { createHealthRoutes } from './routes/health.js';
+import { createPairRoutes } from './routes/pair.js';
+import { createManualBindingStore } from './root/manual-bindings.js';
+import { createCwdQuery, createNodeExecFile, type CwdQuery } from './root/os-adapters/index.js';
+import { createProjectRootResolver } from './root/project-root-resolver.js';
+import { createProjectRootsRoutes } from './routes/project-roots.js';
+import { createScreenshotRoutes, createScreenshotStore } from './routes/screenshots.js';
+import {
+  isPidAlive as defaultIsPidAlive,
+  readRuntimeFile,
+  removeRuntimeFile,
+  writeRuntimeFile,
+} from './runtime-file.js';
+import { FORBIDDEN_BODY, authorizeRequest, checkHostOnly, type AuthClient } from './security.js';
+import { createSourceMapResolver, type FetchFn } from './sourcemap/sourcemap-resolver.js';
+import { generateToken as defaultGenerateToken } from './token.js';
+import { attachWsHub, type WsHub } from './ws-hub.js';
+
+// spec §6.4.3~§6.4.5 · FR-08 · FR-09 — 데몬 기동·종료
+export type DaemonDeps = {
+  readonly fs: FsDeps;
+  readonly now: () => number;
+  readonly randomUUID: () => string;
+  readonly generateToken: () => string;
+  readonly isPidAlive: (pid: number) => boolean;
+  /** 기존 runtime.json 의 데몬이 /health 200 을 응답하는지. */
+  readonly probeHealth: (port: number, token: string) => Promise<boolean>;
+  readonly sweepIntervalMs: number;
+  readonly pid: number;
+  /** 데몬 런타임(darwin/win32/linux/wsl) — 경로 변환·OS 어댑터 선택. */
+  readonly runtime: RuntimeEnv;
+  /** WSL distro 이름(WSL_DISTRO_NAME). 미식별이면 undefined(§6.6.3 추측 금지). */
+  readonly wslDistro: string | undefined;
+  /** 포트 리스닝 프로세스 cwd 조회(§6.6.1-2). 기본은 런타임별 execFile 어댑터. */
+  readonly cwdQuery: CwdQuery;
+  /** Source Map 번들·맵 조회용 fetch(루프백만). */
+  readonly sourceMapFetch: FetchFn;
+};
+
+export type StartDaemonOptions = {
+  readonly homeDir: string;
+  readonly startPort?: number;
+  readonly portRangeEnd?: number;
+  readonly claimTimeoutMs?: number;
+  readonly extensionIds?: readonly string[] | null;
+  readonly logger?: Logger;
+  readonly deps?: Partial<DaemonDeps>;
+};
+
+export type DaemonHandle = {
+  readonly port: number;
+  /** 테스트·TTY 페어링 안내 전용. 로그·stdout(비TTY)에 기록 금지. */
+  readonly token: string;
+  readonly close: () => Promise<void>;
+};
+
+export class DaemonAlreadyRunningError extends Error {
+  override name = 'DaemonAlreadyRunningError';
+  readonly pid: number;
+  readonly port: number;
+
+  constructor(pid: number, port: number) {
+    super(`csspicker daemon is already running (pid ${pid}, port ${port})`);
+    this.pid = pid;
+    this.port = port;
+  }
+}
+
+const HEALTH_PROBE_TIMEOUT_MS = 1_000;
+const MAX_SWEEP_INTERVAL_MS = 10_000;
+
+export const readDaemonVersion = (): string => {
+  const raw: unknown = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  );
+  const version = (raw as { version?: unknown }).version;
+  return typeof version === 'string' ? version : '0.0.0';
+};
+
+const defaultProbeHealth = async (port: number, token: string): Promise<boolean> => {
+  try {
+    const response = await fetch(`http://${DAEMON_HOST}:${port}/health`, {
+      headers: { [TOKEN_HEADER]: token },
+      signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    return response.status === 200;
+  } catch {
+    return false;
+  }
+};
+
+const resolveDeps = (claimTimeoutMs: number, overrides: Partial<DaemonDeps> = {}): DaemonDeps => {
+  const fs = overrides.fs ?? nodeFsDeps;
+  const runtime = overrides.runtime ?? detectRuntimeEnv({ platform: process.platform, fs });
+  const distro = process.env.WSL_DISTRO_NAME;
+  return {
+    fs,
+    now: Date.now,
+    randomUUID,
+    generateToken: defaultGenerateToken,
+    isPidAlive: (pid) => defaultIsPidAlive(pid),
+    probeHealth: defaultProbeHealth,
+    sweepIntervalMs: Math.max(1, Math.min(MAX_SWEEP_INTERVAL_MS, claimTimeoutMs)),
+    pid: process.pid,
+    runtime,
+    wslDistro: runtime === 'wsl' && distro !== undefined && distro !== '' ? distro : undefined,
+    cwdQuery: overrides.cwdQuery ?? createCwdQuery({ runtime, execFile: createNodeExecFile(), fs }),
+    sourceMapFetch: (input, init) => fetch(input, init),
+    ...overrides,
+  };
+};
+
+const closeServer = (server: ReturnType<typeof createServer>): Promise<void> =>
+  new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(() => resolve());
+  });
+
+export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHandle> => {
+  if (!isAbsolute(options.homeDir)) {
+    throw new Error('homeDir must be an absolute path');
+  }
+  const homeDir = options.homeDir;
+  const claimTimeoutMs = options.claimTimeoutMs ?? CLAIM_TIMEOUT_MS_DEFAULT;
+  const startPort = options.startPort ?? DEFAULT_PORT;
+  const portRangeEnd =
+    options.portRangeEnd ?? (options.startPort === undefined ? PORT_RANGE_END : startPort);
+  const extensionIds = options.extensionIds ?? null;
+  const logger = options.logger ?? createLogger();
+  const deps = resolveDeps(claimTimeoutMs, options.deps);
+
+  // E-20 · E-21: 살아 있는 기존 데몬이면 거부, stale 이면 덮어쓴다.
+  const existing = readRuntimeFile(homeDir, deps.fs);
+  if (existing !== null) {
+    logger.addSecret(existing.token);
+    if (deps.isPidAlive(existing.pid) && (await deps.probeHealth(existing.port, existing.token))) {
+      throw new DaemonAlreadyRunningError(existing.pid, existing.port);
+    }
+  }
+
+  const token = deps.generateToken();
+  logger.addSecret(token);
+
+  let hub: WsHub | null = null;
+  const emit = (event: WsServerEvent): void => hub?.broadcast(event);
+  const store = createChangeStore({
+    claimTimeoutMs,
+    emit,
+    now: deps.now,
+    retentionMs: TERMINAL_RETENTION_MS,
+  });
+  const screenshots = createScreenshotStore({ now: deps.now, randomUUID: deps.randomUUID });
+  const projectRoots = createManualBindingStore({ homeDir, fs: deps.fs, logger, now: deps.now });
+  const rootResolver = createProjectRootResolver({
+    manual: projectRoots,
+    cwdQuery: deps.cwdQuery,
+    fs: deps.fs,
+    now: deps.now,
+  });
+  const anchor = createCodeAnchorVerifier(deps.fs);
+  const pipeline = createChangePipeline({
+    now: deps.now,
+    randomUUID: deps.randomUUID,
+    resolution: {
+      sourceMap: createSourceMapResolver({ fetchFn: deps.sourceMapFetch, now: deps.now }),
+      rootResolver,
+      fs: deps.fs,
+      runtime: deps.runtime,
+      ...(deps.wslDistro === undefined ? {} : { wslDistro: deps.wslDistro }),
+      anchor,
+    },
+  });
+  const isolation = createWorkspaceIsolationFilter({
+    fs: deps.fs,
+    verify: anchor,
+    runtime: deps.runtime,
+    ...(deps.wslDistro === undefined ? {} : { wslDistro: deps.wslDistro }),
+  });
+
+  let port = 0;
+  const router = createRouter([
+    ...createHealthRoutes({ store, version: readDaemonVersion() }),
+    ...createPairRoutes({ getPort: () => port, token }),
+    ...createChangesRoutes({ store, pipeline, isolation }),
+    ...createProjectRootsRoutes({ projectRoots }),
+    ...createScreenshotRoutes({ screenshots }),
+  ]);
+  const authOptions = (): {
+    port: number;
+    token: string;
+    extensionIds: readonly string[] | null;
+  } => ({
+    port,
+    token,
+    extensionIds,
+  });
+
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const url = new URL(req.url ?? '/', `http://${DAEMON_HOST}:${port}`);
+    const match = router.match(req.method ?? 'GET', url.pathname);
+    let client: AuthClient | null = null;
+    if (match.kind === 'matched' && match.route.auth === 'host-only') {
+      if (!checkHostOnly(req, port)) {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
+    } else {
+      const auth = authorizeRequest(req, authOptions());
+      if (!auth.ok) {
+        sendJson(res, auth.status, auth.body);
+        return;
+      }
+      client = auth.client;
+    }
+    if (match.kind === 'not-found') {
+      sendJson(res, 404, { error: 'not-found' });
+      return;
+    }
+    if (match.kind === 'method-not-allowed') {
+      sendJson(res, 405, { error: 'method-not-allowed' }, { Allow: match.allowed.join(', ') });
+      return;
+    }
+    const context: RouteContext = { req, res, url, params: match.params, client };
+    await match.route.handler(context);
+  };
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      if (error instanceof HttpError) {
+        sendJson(res, error.status, error.body, { Connection: 'close' });
+        return;
+      }
+      logger.error('request failed', { error });
+      sendJson(res, 500, { error: 'internal-error' });
+    });
+  });
+  server.on('clientError', (_error, socket) => {
+    socket.destroy();
+  });
+
+  port = await listenInRange(server, startPort, portRangeEnd);
+  hub = attachWsHub(server, { port, token, extensionIds, logger });
+
+  try {
+    writeRuntimeFile(homeDir, { pid: deps.pid, port, token }, deps.fs);
+  } catch (error) {
+    await hub.close();
+    await closeServer(server);
+    throw error;
+  }
+
+  const sweepTimer = setInterval(() => {
+    store.sweep();
+    screenshots.sweep();
+  }, deps.sweepIntervalMs);
+  sweepTimer.unref();
+
+  logger.info('daemon listening', { host: DAEMON_HOST, port });
+
+  let closing: Promise<void> | null = null;
+  const close = (): Promise<void> => {
+    closing ??= (async () => {
+      clearInterval(sweepTimer);
+      await hub?.close();
+      await closeServer(server);
+      removeRuntimeFile(homeDir, deps.pid, deps.fs);
+      store.dispose();
+      logger.info('daemon stopped', { port });
+    })();
+    return closing;
+  };
+
+  return { port, token, close };
+};

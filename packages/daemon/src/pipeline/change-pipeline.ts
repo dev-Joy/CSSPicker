@@ -1,0 +1,351 @@
+import { randomUUID } from 'node:crypto';
+import { join, relative } from 'node:path';
+import {
+  isProtectedArea,
+  normalizeOriginKey,
+  type ChangeWarning,
+  type ComponentNode,
+  type PendingChange,
+  type PendingChangeDraftInput,
+  type SourceAnchorVerification,
+  type SourceLocation,
+  type VerificationReason,
+} from '@csspicker/shared';
+import {
+  createCodeAnchorVerifier,
+  syncLocationWithVerification,
+} from '../anchor/code-anchor-verifier.js';
+import type { FsDeps } from '../fs-deps.js';
+import {
+  normalizeBundlerPath,
+  type NormalizedBundlerPath,
+} from '../path/bundler-path-normalizer.js';
+import { canonicalizeWslUnc, resolveCandidates } from '../path/path-candidates.js';
+import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
+import type { ProjectRootResolution, ProjectRootResolver } from '../root/project-root-resolver.js';
+import type { SourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
+
+// spec §6.4.4 POST /changes 파이프라인 · FR-10 · FR-11 (Step 4)
+// location 별: 1) 역매핑 → 2) 번들러 경로 정규화(+WSL 변환) → 3) projectRoot 확정 → 4) 후보 수집
+// → 5) realpath 기준 protected-area·isUserCode 보정(자동 skip 금지, A-03) → 6) 앵커 검증(§6.6.4, Step 5)
+// → 확정(exact/anchored) 시 location 을 resolved* 와 동기화.
+// §6.8: before 는 생성·보정하지 않고 입력 그대로 저장·전달한다.
+
+export type PipelineFs = Pick<
+  FsDeps,
+  'existsSync' | 'realpathSync' | 'readFileSync' | 'readdirSync' | 'statSync'
+>;
+
+/** 앵커 검증 입력 — C2 `verifyAnchor` 가 이 계약을 구현해 `anchor` 로 주입한다. */
+export type AnchorVerifierInput = {
+  /** realpath 검증 완료 projectRoot 내부 절대경로 후보(복수 가능). */
+  readonly candidates: readonly string[];
+  readonly projectRoot?: string;
+  readonly rootResolution: ProjectRootResolution;
+  /** 역매핑·정규화 후 location(file 은 정규화 경로, rawFile 보존). */
+  readonly location: SourceLocation;
+  readonly fingerprint?: PendingChangeDraftInput['reactTarget']['fingerprint'];
+  /** 후보 수집 전 단계에서 판정된 사유(경로 탈출·파일 미존재 등). */
+  readonly reason?: VerificationReason;
+};
+
+export type AnchorVerifier = (input: AnchorVerifierInput) => SourceAnchorVerification;
+
+/** 앵커 스텁 — 항상 ambiguous(롤백·테스트용. 기본 앵커는 code-anchor-verifier). */
+export const stubAnchorVerifier: AnchorVerifier = (input) => ({
+  confidence: 'ambiguous',
+  rootResolutionSource: input.rootResolution.source,
+  ...(input.projectRoot === undefined ? {} : { projectRoot: input.projectRoot }),
+  originalLine: input.location.line,
+  originalColumn: input.location.column,
+  matchCount: 0,
+  ...(input.candidates.length > 1 ? { candidateFiles: [...input.candidates] } : {}),
+  reason: input.reason ?? 'no-fingerprint-match',
+});
+
+export type ChangePipelineDeps = {
+  readonly now?: () => number;
+  readonly randomUUID?: () => string;
+  /** 경로 해석 의존성. 생략 시 Step 3 동작(식별자·origin 정규화만). */
+  readonly resolution?: {
+    readonly sourceMap: SourceMapResolver;
+    readonly rootResolver: ProjectRootResolver;
+    readonly fs: PipelineFs;
+    readonly runtime: RuntimeEnv;
+    readonly wslDistro?: string;
+    /** 생략 시 resolution.fs 기반 code-anchor-verifier. */
+    readonly anchor?: AnchorVerifier;
+  };
+};
+
+export type ChangePipelineContext = {
+  readonly signal?: AbortSignal;
+};
+
+export type ChangePipeline = {
+  process(input: PendingChangeDraftInput, context?: ChangePipelineContext): Promise<PendingChange>;
+};
+
+export const SOURCEMAP_UNRESOLVED_WARNING: ChangeWarning = Object.freeze({
+  code: 'sourcemap-unresolved',
+  message: 'source map reverse mapping failed; bundle coordinates are kept in rawFile',
+});
+
+export const PROTECTED_AREA_WARNING: ChangeWarning = Object.freeze({
+  code: 'protected-area',
+  message: 'resolved source is inside node_modules or outside the project root; do not edit it',
+});
+
+type Resolution = NonNullable<ChangePipelineDeps['resolution']>;
+
+const HTTP_URL = /^https?:\/\//i;
+
+const bundleUrlOf = (location: SourceLocation): string | null => {
+  const candidate = location.rawFile ?? location.file;
+  return HTTP_URL.test(candidate) ? candidate : null;
+};
+
+/** 1) 역매핑: source==='unresolved' 이고 번들 URL 이 있으면 원본 좌표로 교체. 실패 시 null. */
+const reverseMap = async (
+  deps: Resolution,
+  location: SourceLocation,
+  allowFetch: boolean,
+): Promise<{ location: SourceLocation; failed: boolean }> => {
+  if (location.source !== 'unresolved') {
+    return { location, failed: false };
+  }
+  const bundleUrl = bundleUrlOf(location);
+  if (bundleUrl === null) {
+    return { location, failed: false };
+  }
+  const mapped = allowFetch
+    ? await deps.sourceMap.resolve(bundleUrl, location.line, location.column)
+    : null;
+  if (mapped === null) {
+    return { location: { ...location, rawFile: bundleUrl }, failed: true };
+  }
+  return {
+    location: {
+      file: mapped.source,
+      line: mapped.line,
+      column: mapped.column,
+      source: 'debugStack+sourcemap',
+      rawFile: bundleUrl,
+    },
+    failed: false,
+  };
+};
+
+/**
+ * distro 는 설정값 우선, 없으면 확정된 projectRoot 의 WSL UNC 접두(`\\wsl$\<distro>\`)에서 얻는다
+ * (Windows 데몬 + WSL dev 서버의 Linux 루트 경로, §6.6.3 2행). 둘 다 없으면 변환 null(E-15).
+ */
+const normalizeLocationPath = (
+  deps: Resolution,
+  location: SourceLocation,
+  projectRoot?: string,
+): NormalizedBundlerPath | null => {
+  if (location.source === 'unresolved') {
+    return null;
+  }
+  const normalized = normalizeBundlerPath(location.file);
+  const distro =
+    deps.wslDistro ?? (projectRoot === undefined ? undefined : distroFromUncPath(projectRoot));
+  return normalized === null ? null : toRuntimePath(normalized, deps.runtime, distro);
+};
+
+/** §6.2-3 판정 — `\\wsl.localhost\`·`\\wsl$\` 접두 차이는 동일 공유로 보고 비교한다. */
+const isProtected = (realPath: string, projectRoot: string): boolean =>
+  isProtectedArea(canonicalizeWslUnc(realPath), canonicalizeWslUnc(projectRoot));
+
+const hasParentSegment = (path: string): boolean => path.split('/').includes('..');
+
+type ProtectionVerdict = 'user' | 'protected' | 'unknown';
+
+/** realpath 기준 E-10 판정(§6.2-3). 결정 불가면 unknown(Extension 값 유지). */
+const judgeProtection = (
+  deps: Resolution,
+  normalized: NormalizedBundlerPath | null,
+  candidates: readonly string[],
+  projectRoot: string | undefined,
+): ProtectionVerdict => {
+  if (normalized === null || projectRoot === undefined) {
+    return 'unknown';
+  }
+  if (candidates.length > 0) {
+    return candidates.every((candidate) => isProtected(candidate, projectRoot))
+      ? 'protected'
+      : 'user';
+  }
+  // 실존하지만 projectRoot 밖(외부 symlink 포함)이면 보호 영역
+  const path =
+    normalized.kind === 'project-relative' ? join(projectRoot, normalized.path) : normalized.path;
+  try {
+    if (deps.fs.existsSync(path)) {
+      return isProtected(deps.fs.realpathSync(path), projectRoot) ? 'protected' : 'user';
+    }
+  } catch {
+    return 'unknown';
+  }
+  return 'unknown';
+};
+
+const toRelative = (projectRoot: string, absolute: string): string =>
+  relative(canonicalizeWslUnc(projectRoot), canonicalizeWslUnc(absolute)).replace(/\\/g, '/');
+
+/** 정규화 결과를 location.file 에 반영(원시 경로는 rawFile 에 보존). */
+const withNormalizedFile = (
+  location: SourceLocation,
+  normalized: NormalizedBundlerPath | null,
+  candidates: readonly string[],
+  projectRoot: string | undefined,
+): SourceLocation => {
+  if (normalized === null) {
+    return location;
+  }
+  const only = candidates.length === 1 ? candidates[0] : undefined;
+  const file =
+    only !== undefined && projectRoot !== undefined && !isProtected(only, projectRoot)
+      ? toRelative(projectRoot, only)
+      : normalized.path;
+  if (file === location.file) {
+    return location;
+  }
+  return { ...location, file, rawFile: location.rawFile ?? location.file };
+};
+
+const appendWarning = (warnings: ChangeWarning[], warning: ChangeWarning): void => {
+  if (!warnings.some((existing) => existing.code === warning.code)) {
+    warnings.push({ ...warning });
+  }
+};
+
+const isLoopbackOriginKey = (originKey: string | null): boolean =>
+  originKey !== null && originKey.startsWith('http://127.0.0.1:');
+
+export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipeline => {
+  const now = deps.now ?? Date.now;
+  const uuid = deps.randomUUID ?? randomUUID;
+
+  const resolveLocations = async (
+    resolution: Resolution,
+    input: PendingChangeDraftInput,
+    originKey: string | null,
+  ): Promise<Pick<PendingChange, 'reactTarget' | 'verification' | 'warnings'>> => {
+    const warnings: ChangeWarning[] = (input.warnings ?? []).map((warning) => ({ ...warning }));
+    const local = isLoopbackOriginKey(originKey);
+    const target = input.reactTarget;
+
+    // 1) 역매핑(비로컬 Origin 은 Source Map 조회 미실행 — E-07)
+    const mapped = await reverseMap(resolution, target.location, local);
+    if (mapped.failed) {
+      appendWarning(warnings, SOURCEMAP_UNRESOLVED_WARNING);
+    }
+    // 2) 정규화
+    const hinted = normalizeLocationPath(resolution, mapped.location);
+    // 3) projectRoot 확정
+    const rootResolution = await resolution.rootResolver.resolve({
+      origin: input.origin,
+      absolutePathHints: hinted !== null && hinted.kind !== 'project-relative' ? [hinted.path] : [],
+      ...(hinted?.kind === 'project-relative' ? { relativePath: hinted.path } : {}),
+    });
+    const projectRoot = rootResolution.projectRoot;
+    // distro 미식별로 변환되지 않은 경로는 projectRoot(WSL UNC)에서 distro 를 얻어 재시도
+    const normalized = hinted ?? normalizeLocationPath(resolution, mapped.location, projectRoot);
+    // 4) 후보
+    const candidates =
+      normalized !== null && projectRoot !== undefined
+        ? resolveCandidates(normalized, projectRoot, resolution.fs)
+        : [];
+    // 5) protected-area · isUserCode 보정(자동 skip 금지)
+    const verdict = judgeProtection(resolution, normalized, candidates, projectRoot);
+    if (verdict === 'protected') {
+      appendWarning(warnings, PROTECTED_AREA_WARNING);
+    }
+    const location = withNormalizedFile(mapped.location, normalized, candidates, projectRoot);
+
+    const componentChain: ComponentNode[] = [];
+    for (const node of target.componentChain) {
+      componentChain.push(await resolveChainNode(resolution, node, projectRoot, local));
+    }
+
+    // 6) 앵커(§6.6.4)
+    let reason: VerificationReason | undefined = rootResolution.reason;
+    if (reason === undefined && normalized !== null && projectRoot !== undefined) {
+      if (candidates.length === 0) {
+        reason =
+          hasParentSegment(normalized.path) || verdict === 'protected'
+            ? 'path-outside-project-root'
+            : 'file-not-found';
+      }
+    }
+    const anchor = resolution.anchor ?? createCodeAnchorVerifier(resolution.fs);
+    const verification = anchor({
+      candidates,
+      ...(projectRoot === undefined ? {} : { projectRoot }),
+      rootResolution,
+      location,
+      ...(target.fingerprint === undefined ? {} : { fingerprint: target.fingerprint }),
+      ...(reason === undefined ? {} : { reason }),
+    });
+
+    return {
+      reactTarget: {
+        ...target,
+        location: syncLocationWithVerification(location, verification),
+        componentChain,
+      },
+      verification,
+      ...(warnings.length === 0 ? {} : { warnings }),
+    };
+  };
+
+  const resolveChainNode = async (
+    resolution: Resolution,
+    node: ComponentNode,
+    projectRoot: string | undefined,
+    local: boolean,
+  ): Promise<ComponentNode> => {
+    if (node.location === undefined) {
+      return node;
+    }
+    try {
+      const mapped = await reverseMap(resolution, node.location, local);
+      const normalized = normalizeLocationPath(resolution, mapped.location, projectRoot);
+      const candidates =
+        normalized !== null && projectRoot !== undefined
+          ? resolveCandidates(normalized, projectRoot, resolution.fs)
+          : [];
+      const verdict = judgeProtection(resolution, normalized, candidates, projectRoot);
+      return {
+        ...node,
+        location: withNormalizedFile(mapped.location, normalized, candidates, projectRoot),
+        isUserCode: verdict === 'unknown' ? node.isUserCode : verdict === 'user',
+      };
+    } catch {
+      return node;
+    }
+  };
+
+  return {
+    process: async (input) => {
+      const originKey = normalizeOriginKey(input.origin);
+      const base: PendingChange = {
+        ...input,
+        id: uuid(),
+        createdAt: new Date(now()).toISOString(),
+        status: 'pending',
+        origin: originKey ?? input.origin,
+      };
+      if (deps.resolution === undefined) {
+        return base;
+      }
+      try {
+        return { ...base, ...(await resolveLocations(deps.resolution, input, originKey)) };
+      } catch {
+        // NFR-04: 경로 해석 실패는 크래시 없이 입력 그대로 저장
+        return base;
+      }
+    },
+  };
+};

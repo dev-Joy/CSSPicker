@@ -1,0 +1,286 @@
+import {
+  AppliedResponseSchema,
+  DAEMON_HOST,
+  PendingResponseSchema,
+  ReleaseResponseSchema,
+  TOKEN_HEADER,
+  type AppliedResponse,
+  type GetScreenshotArgs,
+  type ListPendingChangesArgs,
+  type MarkChangesAppliedArgs,
+  type McpToolError,
+  type PendingResponse,
+  type ReleaseChangesArgs,
+  type ReleaseResponse,
+  type RuntimeFile,
+} from '@csspicker/shared';
+import type { z } from 'zod';
+import { createMcpToolError } from './errors.js';
+import type { Logger } from './logger.js';
+import { loadRuntime, type RuntimeDiscoveryDeps } from './runtime-discovery.js';
+
+// spec §6.4.3(2차 검증 a) · §6.4.4 · §6.5 — 데몬 HTTP 프록시 클라이언트(MCP 는 큐를 직접 조작하지 않는다)
+export type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
+
+export type DaemonResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: McpToolError };
+
+export type ScreenshotPayload = {
+  readonly screenshotId: string;
+  readonly mimeType: string;
+  /** base64 */
+  readonly data: string;
+};
+
+export type DaemonClient = {
+  listPending(args: ListPendingChangesArgs): Promise<DaemonResult<PendingResponse>>;
+  markApplied(args: MarkChangesAppliedArgs): Promise<DaemonResult<AppliedResponse>>;
+  release(args: ReleaseChangesArgs): Promise<DaemonResult<ReleaseResponse>>;
+  getScreenshot(args: GetScreenshotArgs): Promise<DaemonResult<ScreenshotPayload>>;
+};
+
+export type CreateDaemonClientOptions = {
+  readonly homeDir: string;
+  readonly fetchFn?: FetchFn;
+  readonly timeoutMs?: number;
+  readonly logger?: Logger;
+  readonly discovery?: Partial<RuntimeDiscoveryDeps>;
+};
+
+/** 401·구조화 오류 외의 데몬 응답(400·404·5xx·스키마 불일치). 도구 핸들러에서 SDK 오류 결과로 변환된다. */
+export class DaemonRequestError extends Error {
+  override name = 'DaemonRequestError';
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const DEFAULT_TIMEOUT_MS = 5_000;
+const ERROR_BODY_PREVIEW_LIMIT = 500;
+
+type HttpOutcome =
+  | {
+      readonly kind: 'response';
+      readonly status: number;
+      readonly contentType: string;
+      readonly body: Buffer;
+    }
+  | { readonly kind: 'network'; readonly reason: string };
+
+const networkReason = (error: unknown): string => {
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+      return 'timeout';
+    }
+    const cause = (error as { cause?: unknown }).cause;
+    const code = (cause as NodeJS.ErrnoException | undefined)?.code;
+    if (typeof code === 'string') {
+      return code;
+    }
+    return error.name;
+  }
+  return 'unknown';
+};
+
+const sameRuntime = (a: RuntimeFile, b: RuntimeFile): boolean =>
+  a.pid === b.pid && a.port === b.port && a.token === b.token;
+
+export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonClient => {
+  const fetchFn: FetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const logger = options.logger;
+  let cached: RuntimeFile | null = null;
+
+  const load = (): ReturnType<typeof loadRuntime> => {
+    const result = loadRuntime(options.homeDir, options.discovery);
+    if (result.ok) {
+      logger?.addSecret(result.runtime.token);
+    }
+    return result;
+  };
+
+  const attempt = async (
+    runtime: RuntimeFile,
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<HttpOutcome> => {
+    const headers: Record<string, string> = { [TOKEN_HEADER]: runtime.token };
+    if (body !== undefined) {
+      headers['content-type'] = 'application/json';
+    }
+    try {
+      const response = await fetchFn(`http://${DAEMON_HOST}:${runtime.port}${path}`, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const buffer = Buffer.from(await response.arrayBuffer());
+      return {
+        kind: 'response',
+        status: response.status,
+        contentType: response.headers.get('content-type') ?? '',
+        body: buffer,
+      };
+    } catch (error) {
+      return { kind: 'network', reason: networkReason(error) };
+    }
+  };
+
+  const unreachable = (runtime: RuntimeFile, reason: string): McpToolError =>
+    createMcpToolError(
+      'daemon-unreachable',
+      `CSSPicker daemon at ${DAEMON_HOST}:${runtime.port} is unreachable (${reason})`,
+    );
+
+  /**
+   * runtime.json 을 로드(캐시)해 요청한다. 401 이면 runtime.json 을 재로드해 1회 재시도하고,
+   * 연결 실패면 재로드 결과가 달라진 경우(데몬 재기동)에만 1회 재시도한다.
+   */
+  const send = async (
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<DaemonResult<Extract<HttpOutcome, { kind: 'response' }>>> => {
+    let runtime: RuntimeFile;
+    if (cached === null) {
+      const loaded = load();
+      if (!loaded.ok) {
+        return loaded;
+      }
+      runtime = loaded.runtime;
+    } else {
+      runtime = cached;
+    }
+    for (let retried = false; ; retried = true) {
+      const outcome = await attempt(runtime, method, path, body);
+      if (outcome.kind === 'response' && outcome.status !== 401) {
+        cached = runtime;
+        return { ok: true, value: outcome };
+      }
+      cached = null;
+      if (retried) {
+        if (outcome.kind === 'network') {
+          return { ok: false, error: unreachable(runtime, outcome.reason) };
+        }
+        return {
+          ok: false,
+          error: createMcpToolError(
+            'daemon-token-mismatch',
+            'CSSPicker daemon rejected the token from runtime.json (401) even after reloading it; restart the daemon',
+          ),
+        };
+      }
+      const reloaded = load();
+      if (!reloaded.ok) {
+        return reloaded;
+      }
+      if (outcome.kind === 'network' && sameRuntime(reloaded.runtime, runtime)) {
+        return { ok: false, error: unreachable(runtime, outcome.reason) };
+      }
+      logger?.info('reloaded runtime.json and retrying daemon request', {
+        method,
+        path: path.split('?')[0],
+        reason: outcome.kind === 'network' ? outcome.reason : 'unauthorized',
+      });
+      runtime = reloaded.runtime;
+    }
+  };
+
+  const describeFailure = (
+    method: string,
+    path: string,
+    response: Extract<HttpOutcome, { kind: 'response' }>,
+  ): DaemonRequestError => {
+    const preview = response.body.toString('utf8').slice(0, ERROR_BODY_PREVIEW_LIMIT);
+    return new DaemonRequestError(
+      `CSSPicker daemon responded ${response.status} to ${method} ${path.split('?')[0]}: ${preview}`,
+      response.status,
+    );
+  };
+
+  const requestJson = async <T>(
+    schema: z.ZodType<T>,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<DaemonResult<T>> => {
+    const result = await send(method, path, body);
+    if (!result.ok) {
+      return result;
+    }
+    const response = result.value;
+    if (response.status !== 200) {
+      throw describeFailure(method, path, response);
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(response.body.toString('utf8'));
+    } catch {
+      throw new DaemonRequestError(
+        `CSSPicker daemon returned a non-JSON body for ${method} ${path.split('?')[0]}`,
+        response.status,
+      );
+    }
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) {
+      throw new DaemonRequestError(
+        `CSSPicker daemon response for ${method} ${path.split('?')[0]} does not match the shared schema: ${parsed.error.message}`,
+        response.status,
+      );
+    }
+    return { ok: true, value: parsed.data };
+  };
+
+  return {
+    listPending: (args) => {
+      const query = new URLSearchParams();
+      if (args.limit !== undefined) {
+        query.set('limit', String(args.limit));
+      }
+      if (args.workspaceRoot !== undefined) {
+        query.set('workspaceRoot', args.workspaceRoot);
+      }
+      if (args.claim !== undefined) {
+        query.set('claim', String(args.claim));
+      }
+      const search = query.toString();
+      return requestJson(
+        PendingResponseSchema,
+        'GET',
+        `/changes/pending${search === '' ? '' : `?${search}`}`,
+      );
+    },
+    markApplied: (args) =>
+      requestJson(AppliedResponseSchema, 'POST', '/changes/applied', {
+        ids: args.ids,
+        ...(args.skipped === undefined ? {} : { skipped: args.skipped }),
+      }),
+    release: (args) =>
+      requestJson(ReleaseResponseSchema, 'POST', '/changes/release', { ids: args.ids }),
+    getScreenshot: async (args) => {
+      const path = `/screenshots/${encodeURIComponent(args.screenshotId)}`;
+      const result = await send('GET', path);
+      if (!result.ok) {
+        return result;
+      }
+      const response = result.value;
+      if (response.status !== 200) {
+        throw describeFailure('GET', path, response);
+      }
+      return {
+        ok: true,
+        value: {
+          screenshotId: args.screenshotId,
+          mimeType: response.contentType.split(';')[0]?.trim() || 'application/octet-stream',
+          data: response.body.toString('base64'),
+        },
+      };
+    },
+  };
+};

@@ -1,0 +1,125 @@
+import { z } from 'zod';
+import {
+  ChangeWarningSchema,
+  PendingChangeDraftInputSchema,
+  PendingChangeSchema,
+} from './pending-change.js';
+import { ProjectRootBindingSchema } from './verification.js';
+
+// spec §6.4.4 — 요청·응답 본문 스키마. 검증 실패 시 400 { error: 'invalid-request', issues }.
+
+/** 쿼리 문자열 불리언: 'true' | 'false' 문자열 또는 불리언을 받아 불리언으로 변환한다. */
+const QueryBooleanSchema = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .transform((value) => value === true || value === 'true');
+
+export const HealthResponseSchema = z.object({
+  ok: z.boolean(),
+  version: z.string(), // 데몬 패키지 버전
+  pendingCount: z.number().int().min(0),
+  claimedCount: z.number().int().min(0),
+});
+
+export const PostChangesRequestSchema = z
+  .object({ items: z.array(PendingChangeDraftInputSchema) })
+  .superRefine((value, ctx) => {
+    // [초안] 한 요청 내 clientChangeId 중복은 400 invalid-request
+    const seen = new Set<string>();
+    value.items.forEach((item, index) => {
+      if (seen.has(item.clientChangeId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'clientChangeId'],
+          message: 'duplicate clientChangeId in request',
+        });
+      }
+      seen.add(item.clientChangeId);
+    });
+  });
+export const PostChangesResponseSchema = z.object({ changes: z.array(PendingChangeSchema) });
+
+export const PendingQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).optional(),
+  workspaceRoot: z.string().min(1).optional(),
+  claim: QueryBooleanSchema.optional(),
+  includeClaimed: QueryBooleanSchema.optional(), // [초안] Extension 재동기화용
+});
+export const PendingResponseSchema = z.object({
+  changes: z.array(PendingChangeSchema),
+  warnings: z.array(ChangeWarningSchema).optional(),
+});
+
+export const SkippedItemSchema = z.object({ id: z.string(), reason: z.string() });
+export const AppliedRequestSchema = z.object({
+  ids: z.array(z.string()), // 최소 0개 — 빈 배열 허용(§6.5-2), .min(1) 금지
+  skipped: z.array(SkippedItemSchema).optional(),
+});
+export const AppliedResponseSchema = z.object({
+  appliedIds: z.array(z.string()),
+  skippedIds: z.array(z.string()),
+  notFoundIds: z.array(z.string()),
+});
+
+export const ReleaseRequestSchema = z.object({ ids: z.array(z.string()) });
+export const ReleaseResponseSchema = z.object({
+  releasedIds: z.array(z.string()),
+  notFoundIds: z.array(z.string()),
+});
+
+export const DeleteChangeResponseSchema = z.object({ deleted: z.boolean() });
+
+/** GET /changes?ids=a,b — [초안] 종결 포함 상태 조회(재동기화). */
+export const GetChangesQuerySchema = z.object({
+  ids: z.string().transform((value) => value.split(',').filter((id) => id.length > 0)),
+});
+export const GetChangesResponseSchema = z.object({
+  changes: z.array(PendingChangeSchema),
+  notFoundIds: z.array(z.string()),
+});
+
+export const ProjectRootsResponseSchema = z.object({ bindings: z.array(ProjectRootBindingSchema) });
+export const PutProjectRootRequestSchema = z.object({
+  origin: z.string(),
+  projectRoot: z.string(),
+});
+export const PutProjectRootResponseSchema = z.object({ binding: ProjectRootBindingSchema });
+export const DeleteProjectRootQuerySchema = z.object({ origin: z.string() });
+export const DeleteProjectRootResponseSchema = z.object({ deleted: z.boolean() });
+
+/** [초안] POST /screenshots 요청 본문(base64 data URL). */
+export const ScreenshotUploadRequestSchema = z.object({ dataUrl: z.string() });
+export const ScreenshotUploadResponseSchema = z.object({ screenshotId: z.string() });
+
+export const InvalidRequestErrorSchema = z.object({
+  error: z.literal('invalid-request'),
+  issues: z.array(z.unknown()),
+});
+export const UnauthorizedErrorSchema = z.object({
+  error: z.literal('unauthorized'),
+  repairRequired: z.literal(true),
+});
+export const ForbiddenErrorSchema = z.object({ error: z.literal('forbidden') });
+
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+export type PostChangesRequest = z.infer<typeof PostChangesRequestSchema>;
+export type PostChangesResponse = z.infer<typeof PostChangesResponseSchema>;
+export type PendingQuery = z.infer<typeof PendingQuerySchema>;
+export type PendingResponse = z.infer<typeof PendingResponseSchema>;
+export type SkippedItem = z.infer<typeof SkippedItemSchema>;
+export type AppliedRequest = z.infer<typeof AppliedRequestSchema>;
+export type AppliedResponse = z.infer<typeof AppliedResponseSchema>;
+export type ReleaseRequest = z.infer<typeof ReleaseRequestSchema>;
+export type ReleaseResponse = z.infer<typeof ReleaseResponseSchema>;
+export type DeleteChangeResponse = z.infer<typeof DeleteChangeResponseSchema>;
+export type GetChangesQuery = z.infer<typeof GetChangesQuerySchema>;
+export type GetChangesResponse = z.infer<typeof GetChangesResponseSchema>;
+export type ProjectRootsResponse = z.infer<typeof ProjectRootsResponseSchema>;
+export type PutProjectRootRequest = z.infer<typeof PutProjectRootRequestSchema>;
+export type PutProjectRootResponse = z.infer<typeof PutProjectRootResponseSchema>;
+export type DeleteProjectRootQuery = z.infer<typeof DeleteProjectRootQuerySchema>;
+export type DeleteProjectRootResponse = z.infer<typeof DeleteProjectRootResponseSchema>;
+export type ScreenshotUploadRequest = z.infer<typeof ScreenshotUploadRequestSchema>;
+export type ScreenshotUploadResponse = z.infer<typeof ScreenshotUploadResponseSchema>;
+export type InvalidRequestError = z.infer<typeof InvalidRequestErrorSchema>;
+export type UnauthorizedError = z.infer<typeof UnauthorizedErrorSchema>;
+export type ForbiddenError = z.infer<typeof ForbiddenErrorSchema>;

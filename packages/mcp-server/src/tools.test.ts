@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  AppliedResponseSchema,
+  PendingResponseSchema,
+  PostChangesResponseSchema,
+  ReleaseResponseSchema,
+  ScreenshotUploadResponseSchema,
+  type PendingChange,
+} from '@csspicker/shared';
+import {
+  getFreePort,
+  startTestDaemon,
+  type TestDaemon,
+  type WsClient,
+} from '../../daemon/src/testing/daemon-harness.js';
+import { draftInput } from '../../daemon/src/testing/fixtures.js';
+import { DAEMON_START_HINT } from './errors.js';
+import { createLogger } from './logger.js';
+import { createCssPickerMcpServer } from './server.js';
+import {
+  FAKE_TOKEN,
+  connectClient,
+  createTempHome,
+  firstText,
+  removeTempHome,
+  toolError,
+  writeRuntimeJson,
+  type ConnectedClient,
+} from './testing/mcp-test-utils.js';
+import { TOOL_NAMES } from './tools.js';
+
+// AC-10 — SDK Client + InMemoryTransport + 실제 데몬(임시 홈·동적 포트)
+describe('MCP tools (AC-10)', () => {
+  let home: string;
+  let daemon: TestDaemon | undefined;
+  let ws: WsClient | undefined;
+  let mcp: ConnectedClient | undefined;
+  const logs: string[] = [];
+
+  beforeEach(async () => {
+    home = createTempHome();
+    logs.length = 0;
+    mcp = await connectClient(
+      createCssPickerMcpServer({
+        homeDir: home,
+        logger: createLogger({ sink: (line) => logs.push(line) }),
+      }),
+    );
+  });
+  afterEach(async () => {
+    ws?.close();
+    ws = undefined;
+    await mcp?.close();
+    mcp = undefined;
+    await daemon?.stop();
+    daemon = undefined;
+    removeTempHome(home);
+  });
+
+  const startDaemon = async (): Promise<TestDaemon> => {
+    daemon = await startTestDaemon({ homeDir: home });
+    return daemon;
+  };
+
+  const seed = async (d: TestDaemon, count: number): Promise<PendingChange[]> => {
+    const items = Array.from({ length: count }, () => draftInput());
+    const res = await d.json('POST', '/changes', { items });
+    expect(res.status).toBe(200);
+    return PostChangesResponseSchema.parse(res.json()).changes;
+  };
+
+  it('lists exactly the 4 tools of spec §6.5', async () => {
+    const { tools } = await mcp!.client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
+    const markApplied = tools.find((tool) => tool.name === 'mark_changes_applied');
+    expect(markApplied?.inputSchema.required).toEqual(['ids']);
+  });
+
+  it('list_pending_changes claims items and emits change:claimed', async () => {
+    const d = await startDaemon();
+    ws = await d.connectWs();
+    const [a, b] = await seed(d, 2);
+    const result = await mcp!.call('list_pending_changes', { claim: true });
+    expect(result.isError).toBeFalsy();
+    const body = PendingResponseSchema.parse(result.structuredContent);
+    expect(JSON.parse(firstText(result))).toEqual(result.structuredContent);
+    expect(body.changes.map((change) => change.id).sort()).toEqual([a!.id, b!.id].sort());
+    expect(body.changes.every((change) => change.status === 'claimed')).toBe(true);
+    await ws.waitFor((event) => event.type === 'change:claimed');
+  });
+
+  it('list_pending_changes works without arguments', async () => {
+    await startDaemon();
+    const result = await mcp!.call('list_pending_changes');
+    expect(result.structuredContent).toMatchObject({
+      changes: [],
+      warnings: [{ code: 'workspace-root-not-provided' }],
+    });
+  });
+
+  it('mark_changes_applied({ ids: [] }) is a no-op success', async () => {
+    const d = await startDaemon();
+    const [a] = await seed(d, 1);
+    const result = await mcp!.call('mark_changes_applied', { ids: [] });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual({ appliedIds: [], skippedIds: [], notFoundIds: [] });
+    const pending = PendingResponseSchema.parse(
+      (await mcp!.call('list_pending_changes')).structuredContent,
+    );
+    expect(pending.changes.map((change) => [change.id, change.status])).toEqual([
+      [a!.id, 'pending'],
+    ]);
+  });
+
+  it('mark_changes_applied applies ids and skips with reason', async () => {
+    const d = await startDaemon();
+    ws = await d.connectWs();
+    const [a, b] = await seed(d, 2);
+    await mcp!.call('list_pending_changes', { claim: true });
+    const result = await mcp!.call('mark_changes_applied', {
+      ids: [a!.id],
+      skipped: [{ id: b!.id, reason: 'manual-review' }],
+    });
+    expect(AppliedResponseSchema.parse(result.structuredContent)).toEqual({
+      appliedIds: [a!.id],
+      skippedIds: [b!.id],
+      notFoundIds: [],
+    });
+    await ws.waitFor((event) => event.type === 'change:applied');
+    await ws.waitFor((event) => event.type === 'change:skipped');
+  });
+
+  it('release_changes moves claimed → pending and is idempotent (notFoundIds)', async () => {
+    const d = await startDaemon();
+    ws = await d.connectWs();
+    const [a] = await seed(d, 1);
+    await mcp!.call('list_pending_changes', { claim: true });
+
+    const first = await mcp!.call('release_changes', { ids: [a!.id] });
+    expect(ReleaseResponseSchema.parse(first.structuredContent)).toEqual({
+      releasedIds: [a!.id],
+      notFoundIds: [],
+    });
+    await ws.waitFor((event) => event.type === 'change:released');
+    const again = await mcp!.call('release_changes', { ids: [a!.id] });
+    expect(again.structuredContent).toEqual({ releasedIds: [], notFoundIds: [a!.id] });
+    const pending = PendingResponseSchema.parse(
+      (await mcp!.call('list_pending_changes')).structuredContent,
+    );
+    expect(pending.changes.map((change) => change.status)).toEqual(['pending']);
+    expect((await mcp!.call('release_changes', { ids: [] })).structuredContent).toEqual({
+      releasedIds: [],
+      notFoundIds: [],
+    });
+  });
+
+  it('get_screenshot returns the uploaded image', async () => {
+    const d = await startDaemon();
+    const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+    const upload = await d.json('POST', '/screenshots', {
+      dataUrl: `data:image/png;base64,${png}`,
+    });
+    const { screenshotId } = ScreenshotUploadResponseSchema.parse(upload.json());
+    const result = await mcp!.call('get_screenshot', { screenshotId });
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]).toEqual({ type: 'image', data: png, mimeType: 'image/png' });
+    expect(JSON.parse(firstText(result))).toEqual({
+      screenshotId,
+      mimeType: 'image/png',
+      bytes: 8,
+    });
+
+    const missing = await mcp!.call('get_screenshot', { screenshotId: 'missing' });
+    expect(missing.isError).toBe(true);
+    expect(firstText(missing)).toContain('404');
+  });
+
+  it('runtime.json missing → structured daemon-not-running error with hint', async () => {
+    const result = await mcp!.call('list_pending_changes', { claim: true });
+    expect(toolError(result)).toMatchObject({
+      code: 'daemon-not-running',
+      hint: DAEMON_START_HINT,
+    });
+  });
+
+  it('ECONNREFUSED → structured daemon-unreachable error', async () => {
+    writeRuntimeJson(home, { pid: process.pid, port: await getFreePort(), token: FAKE_TOKEN });
+    const result = await mcp!.call('mark_changes_applied', { ids: [] });
+    expect(toolError(result)).toMatchObject({
+      code: 'daemon-unreachable',
+      hint: DAEMON_START_HINT,
+    });
+  });
+
+  it('401 after reload → structured daemon-token-mismatch error, token never logged', async () => {
+    const d = await startDaemon();
+    writeRuntimeJson(home, { pid: process.pid, port: d.handle.port, token: FAKE_TOKEN });
+    const result = await mcp!.call('release_changes', { ids: [] });
+    expect(toolError(result).code).toBe('daemon-token-mismatch');
+    expect(firstText(result)).not.toContain(FAKE_TOKEN);
+    const joined = logs.join('\n');
+    expect(joined).not.toContain(FAKE_TOKEN);
+    expect(joined).not.toContain(d.handle.token);
+  });
+
+  it('rejects invalid arguments via the input schema', async () => {
+    const result = await mcp!.call('mark_changes_applied', { ids: 'nope' });
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toContain('Input validation error');
+  });
+});

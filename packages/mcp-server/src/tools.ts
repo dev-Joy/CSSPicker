@@ -1,0 +1,107 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import {
+  GetScreenshotArgsSchema,
+  ListPendingChangesArgsSchema,
+  MarkChangesAppliedArgsSchema,
+  ReleaseChangesArgsSchema,
+  type McpToolError,
+} from '@csspicker/shared';
+import type { DaemonClient } from './daemon-client.js';
+import type { Logger } from './logger.js';
+
+// spec §6.5 — MCP stdio 도구 4종(데몬 HTTP 프록시)
+export const TOOL_NAMES = [
+  'list_pending_changes',
+  'mark_changes_applied',
+  'get_screenshot',
+  'release_changes',
+] as const;
+
+export type ToolName = (typeof TOOL_NAMES)[number];
+
+export const successResult = (result: Record<string, unknown>): CallToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(result) }],
+  structuredContent: result,
+});
+
+/** spec §6.5-5 구조화 오류: text 는 { code, message, hint } JSON. */
+export const errorResult = (error: McpToolError): CallToolResult => ({
+  isError: true,
+  content: [{ type: 'text', text: JSON.stringify(error) }],
+});
+
+export const registerTools = (server: McpServer, client: DaemonClient, logger?: Logger): void => {
+  const fail = (tool: ToolName, error: McpToolError): CallToolResult => {
+    logger?.warn(`${tool} failed`, { code: error.code });
+    return errorResult(error);
+  };
+
+  server.registerTool(
+    'list_pending_changes',
+    {
+      description:
+        'List CSS changes waiting to be applied to source (GET /changes/pending). Returns { changes: PendingChange[], warnings? } including verification. Pass workspaceRoot to isolate to the current project and claim: true to mark them claimed.',
+      inputSchema: ListPendingChangesArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.listPending(args);
+      return result.ok ? successResult(result.value) : fail('list_pending_changes', result.error);
+    },
+  );
+
+  server.registerTool(
+    'mark_changes_applied',
+    {
+      description:
+        'Mark pending/claimed changes as applied, optionally skipping others with a reason (POST /changes/applied). ids may be empty: with no skipped items it is a no-op. Returns { appliedIds, skippedIds, notFoundIds }.',
+      inputSchema: MarkChangesAppliedArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.markApplied(args);
+      return result.ok ? successResult(result.value) : fail('mark_changes_applied', result.error);
+    },
+  );
+
+  server.registerTool(
+    'get_screenshot',
+    {
+      description:
+        'Fetch a screenshot uploaded by the extension (GET /screenshots/:id). Optional; returns the image.',
+      inputSchema: GetScreenshotArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.getScreenshot(args);
+      if (!result.ok) {
+        return fail('get_screenshot', result.error);
+      }
+      const { screenshotId, mimeType, data } = result.value;
+      return {
+        content: [
+          { type: 'image', data, mimeType },
+          {
+            type: 'text',
+            text: JSON.stringify({
+              screenshotId,
+              mimeType,
+              bytes: Buffer.byteLength(data, 'base64'),
+            }),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    'release_changes',
+    {
+      description:
+        'Release claimed changes back to pending without applying them (POST /changes/release). Idempotent: ids that are not claimed are returned in notFoundIds. Returns { releasedIds, notFoundIds }.',
+      inputSchema: ReleaseChangesArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.release(args);
+      return result.ok ? successResult(result.value) : fail('release_changes', result.error);
+    },
+  );
+};

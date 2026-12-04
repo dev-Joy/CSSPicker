@@ -1,0 +1,202 @@
+import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  AppliedResponseSchema,
+  GetChangesResponseSchema,
+  PendingResponseSchema,
+  PostChangesResponseSchema,
+  RUNTIME_DIR_NAME,
+  RUNTIME_FILE_NAME,
+  type PendingChange,
+  type PendingChangeDraftInput,
+} from '@csspicker/shared';
+import {
+  getFreePort,
+  startTestDaemon,
+  type TestDaemon,
+  type WsClient,
+} from '../../daemon/src/testing/daemon-harness.js';
+import { draftInput } from '../../daemon/src/testing/fixtures.js';
+import { DAEMON_START_HINT } from './errors.js';
+import { createLogger } from './logger.js';
+import { createCssPickerMcpServer } from './server.js';
+import {
+  FAKE_TOKEN,
+  connectClient,
+  createTempHome,
+  removeTempHome,
+  toolError,
+  writeRuntimeJson,
+  type ConnectedClient,
+} from './testing/mcp-test-utils.js';
+
+// plan Step 8 · AC-12 — 데몬(HTTP·WS) ↔ MCP 수직 슬라이스. 임시 홈·동적 포트만 사용(실제 ~ · 19520 미사용).
+const BUTTON_TSX = [
+  'export function Button() {',
+  '  return (',
+  '    <div>',
+  '      <button className="btn">Save</button>',
+  '    </div>',
+  '  );',
+  '}',
+  '',
+].join('\n');
+
+const ORIGIN_A = 'http://localhost:3000';
+const ORIGIN_B = 'http://localhost:5173';
+
+describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
+  let home: string | undefined;
+  let daemon: TestDaemon | undefined;
+  let ws: WsClient | undefined;
+  let mcp: ConnectedClient | undefined;
+
+  afterEach(async () => {
+    ws?.close();
+    ws = undefined;
+    await mcp?.close();
+    mcp = undefined;
+    await daemon?.stop();
+    daemon = undefined;
+    if (home !== undefined) {
+      removeTempHome(home);
+      home = undefined;
+    }
+  });
+
+  const makeProject = (base: string, name: string): string => {
+    const root = join(base, name);
+    mkdirSync(join(root, 'src', 'components'), { recursive: true });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name }));
+    writeFileSync(join(root, 'src', 'components', 'Button.tsx'), BUTTON_TSX);
+    return root;
+  };
+
+  const item = (origin: string): PendingChangeDraftInput => {
+    const input = draftInput({ origin, pageUrl: `${origin}/` });
+    return {
+      ...input,
+      reactTarget: {
+        ...input.reactTarget,
+        location: { file: 'src/components/Button.tsx', line: 4, column: 7, source: 'debugSource' },
+      },
+    };
+  };
+
+  const post = async (d: TestDaemon, items: unknown[]): Promise<PendingChange[]> => {
+    const res = await d.json('POST', '/changes', { items });
+    expect(res.status).toBe(200);
+    return PostChangesResponseSchema.parse(res.json()).changes;
+  };
+
+  it('posts over HTTP, claims/applies/skips via MCP, streams WS events, then reports daemon errors', async () => {
+    home = realpathSync(createTempHome());
+    const projects = join(home, 'projects');
+    const projectA = makeProject(projects, 'project-a');
+    const projectB = makeProject(projects, 'project-b');
+
+    // 1) 임시 홈 · 동적 포트 데몬 + runtime.json 0600
+    daemon = await startTestDaemon({ homeDir: home });
+    const { token } = daemon.handle;
+    expect(daemon.handle.port).not.toBe(19520);
+    const runtimePath = join(home, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME);
+    expect(statSync(runtimePath).mode & 0o777).toBe(0o600);
+
+    const mcpLogs: string[] = [];
+    mcp = await connectClient(
+      createCssPickerMcpServer({
+        homeDir: home,
+        logger: createLogger({ sink: (line) => mcpLogs.push(line) }),
+      }),
+    );
+
+    // 2) Extension 역할 WS 클라이언트(서브프로토콜 토큰 + chrome-extension:// Origin)
+    ws = await daemon.connectWs();
+
+    // 3) raw HTTP POST /changes — Origin ↔ projectRoot 수동 바인딩(절대경로)
+    for (const [origin, projectRoot] of [
+      [ORIGIN_A, projectA],
+      [ORIGIN_B, projectB],
+    ] as const) {
+      expect((await daemon.json('PUT', '/project-roots', { origin, projectRoot })).status).toBe(
+        200,
+      );
+    }
+    const [a, b] = await post(daemon, [item(ORIGIN_A), item(ORIGIN_A)]);
+    const [other] = await post(daemon, [item(ORIGIN_B)]);
+    expect(a?.verification).toMatchObject({
+      projectRoot: projectA,
+      rootResolutionSource: 'manual-binding',
+      confidence: 'exact',
+      resolvedRelativeFile: 'src/components/Button.tsx',
+    });
+    expect(other?.verification).toMatchObject({ projectRoot: projectB });
+
+    // 4) MCP list_pending_changes({ workspaceRoot, claim }) → project A 만 claimed + change:claimed
+    const listed = await mcp.call('list_pending_changes', { workspaceRoot: projectA, claim: true });
+    expect(listed.isError).toBeFalsy();
+    const pending = PendingResponseSchema.parse(listed.structuredContent);
+    expect(pending.changes.map((change) => [change.id, change.status])).toEqual([
+      [a!.id, 'claimed'],
+      [b!.id, 'claimed'],
+    ]);
+    expect(pending.warnings).toBeUndefined();
+    const claimed = await ws.waitFor((event) => event.type === 'change:claimed');
+    expect(claimed.type === 'change:claimed' ? [...claimed.payload.ids].sort() : []).toEqual(
+      [a!.id, b!.id].sort(),
+    );
+
+    // 5) mark_changes_applied → change:applied · change:skipped(reason)
+    const reason = 'manual-review: style system requires a human decision';
+    const marked = await mcp.call('mark_changes_applied', {
+      ids: [a!.id],
+      skipped: [{ id: b!.id, reason }],
+    });
+    expect(AppliedResponseSchema.parse(marked.structuredContent)).toEqual({
+      appliedIds: [a!.id],
+      skippedIds: [b!.id],
+      notFoundIds: [],
+    });
+    const applied = await ws.waitFor((event) => event.type === 'change:applied');
+    expect(applied.type === 'change:applied' ? applied.payload.ids : []).toContain(a!.id);
+    const skipped = await ws.waitFor((event) => event.type === 'change:skipped');
+    expect(skipped.type === 'change:skipped' ? skipped.payload.items : []).toContainEqual(
+      expect.objectContaining({ id: b!.id, reason }),
+    );
+
+    // workspaceRoot 격리: project B 항목은 끝까지 pending
+    const status = GetChangesResponseSchema.parse(
+      (await daemon.request({ path: `/changes?ids=${a!.id},${b!.id},${other!.id}` })).json(),
+    );
+    expect(status.changes.map((change) => [change.id, change.status])).toEqual([
+      [a!.id, 'applied'],
+      [b!.id, 'skipped'],
+      [other!.id, 'pending'],
+    ]);
+
+    // 토큰은 데몬·MCP 로그 어디에도 남지 않는다
+    for (const line of [...daemon.logs, ...mcpLogs]) {
+      expect(line).not.toContain(token);
+    }
+
+    // 6) close() 후 MCP → daemon-not-running (runtime.json 제거)
+    ws.close();
+    ws = undefined;
+    await daemon.stop();
+    daemon = undefined;
+    const notRunning = await mcp.call('list_pending_changes', { workspaceRoot: projectA });
+    expect(toolError(notRunning)).toMatchObject({
+      code: 'daemon-not-running',
+      hint: DAEMON_START_HINT,
+    });
+
+    // 닫힌 포트를 가리키는 runtime.json 수동 작성 → daemon-unreachable
+    writeRuntimeJson(home, { pid: process.pid, port: await getFreePort(), token: FAKE_TOKEN });
+    const unreachable = await mcp.call('list_pending_changes', { workspaceRoot: projectA });
+    expect(toolError(unreachable)).toMatchObject({
+      code: 'daemon-unreachable',
+      hint: DAEMON_START_HINT,
+    });
+  });
+});

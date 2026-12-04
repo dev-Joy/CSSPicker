@@ -5,14 +5,15 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 3 | 0 | 0 | 0 | 0 | **3** |
+| 건수 | 4 | 0 | 0 | 0 | 1 | **5** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261204-014556](planned/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | P2 | 0/9 | 2026-12-04 |
-| [INT-20261204-014557](planned/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | P2 | 0/8 | 2026-12-04 |
-| [INT-20261204-014558](planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 0/8 | 2026-12-04 |
+| [INT-20261204-014556](planned/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | P2 | 1/9 | 2026-12-04 |
+| [INT-20261204-014557](planned/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | P2 | 1/8 | 2026-12-04 |
+| [INT-20261204-014558](planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 1/8 | 2026-12-04 |
+| [INT-20261204-120552](planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | P2 | 1/8 | 2026-12-04 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -29,3 +30,4 @@
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261204-181100](cancel/INT-20261204-181100-four-intent-document-sync/intent.md) | CSSPicker 4개 intent 문서·구현 현황 정합화 | 문서 동기화 소유권 중복 해소 — 120552 D-11로 4개 문서군 정합화를 단일 intent로 통합 | 2026-12-04 |

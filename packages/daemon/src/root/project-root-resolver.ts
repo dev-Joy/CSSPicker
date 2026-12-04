@@ -1,0 +1,202 @@
+import { isAbsolute } from 'node:path';
+import {
+  ORIGIN_CACHE_TTL_MS,
+  normalizeOriginKey,
+  type ProjectRootResolutionSource,
+  type VerificationReason,
+} from '@csspicker/shared';
+import type { FsDeps } from '../fs-deps.js';
+import { resolveCandidates } from '../path/path-candidates.js';
+import type { ManualBindingStore } from './manual-bindings.js';
+import type { CwdQuery } from './os-adapters/types.js';
+import { findWorkspaceRoot } from './workspace-root.js';
+
+// spec §6.6.1 · FR-11 — Origin ↔ projectRoot 확정.
+// 우선순위: 수동 바인딩 > ① 절대경로 walkup > ② 포트 리스닝 프로세스 cwd(루프백만) > ③ workspaceRoot 교차 확인 > unresolved.
+// 데몬 작업 디렉터리(cwd)는 어떤 단계에서도 사용하지 않는다(NFR-03).
+
+export type ResolverFs = Pick<
+  FsDeps,
+  'existsSync' | 'realpathSync' | 'readFileSync' | 'readdirSync' | 'statSync'
+>;
+
+export type ProjectRootResolveInput = {
+  readonly origin: string;
+  /** 데몬 런타임 형식의 절대경로 힌트(정규화·WSL 변환 완료). */
+  readonly absolutePathHints?: readonly string[];
+  /** 정규화된 project-relative 경로(교차 확인용). */
+  readonly relativePath?: string;
+  /** 소비자(MCP)가 전달한 워크스페이스 루트(절대경로). */
+  readonly workspaceRoot?: string;
+};
+
+export type ProjectRootResolution = {
+  /** realpath 완료 절대경로. */
+  readonly projectRoot?: string;
+  readonly source: ProjectRootResolutionSource;
+  readonly reason?: VerificationReason;
+};
+
+export type ProjectRootResolver = {
+  resolve(input: ProjectRootResolveInput): Promise<ProjectRootResolution>;
+  /** originKey(또는 원시 Origin) 단위, 생략 시 전체 포트 조회 캐시 무효화. */
+  invalidate(origin?: string): void;
+};
+
+export type ProjectRootResolverOptions = {
+  readonly manual: ManualBindingStore;
+  readonly cwdQuery: CwdQuery;
+  readonly fs: ResolverFs;
+  readonly now?: () => number;
+  readonly ttlMs?: number;
+};
+
+const UNRESOLVED: ProjectRootResolution = Object.freeze({ source: 'unresolved' });
+
+/** normalizeOriginKey 결과가 루프백(`http://127.0.0.1:<port>`)이면 포트, 아니면 null. */
+export const loopbackPortOf = (originKey: string): number | null => {
+  try {
+    const url = new URL(originKey);
+    if (url.hostname !== '127.0.0.1') {
+      return null;
+    }
+    const port = Number(url.port);
+    return Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : null;
+  } catch {
+    return null;
+  }
+};
+
+const realDirectory = (fs: ResolverFs, path: string): string | null => {
+  if (!isAbsolute(path)) {
+    return null;
+  }
+  try {
+    if (!fs.existsSync(path)) {
+      return null;
+    }
+    const real = fs.realpathSync(path);
+    return fs.statSync(real).isDirectory() ? real : null;
+  } catch {
+    return null;
+  }
+};
+
+type CacheEntry = { readonly value: ProjectRootResolution | null; readonly expiresAt: number };
+
+export const createProjectRootResolver = (
+  options: ProjectRootResolverOptions,
+): ProjectRootResolver => {
+  const now = options.now ?? Date.now;
+  const ttlMs = options.ttlMs ?? ORIGIN_CACHE_TTL_MS;
+  const { fs } = options;
+  const portCache = new Map<string, CacheEntry>();
+
+  const invalidate = (origin?: string): void => {
+    if (origin === undefined) {
+      portCache.clear();
+      return;
+    }
+    const key = normalizeOriginKey(origin) ?? origin;
+    portCache.delete(key);
+  };
+  options.manual.onChange((originKey) => invalidate(originKey));
+
+  const fromManual = (originKey: string): ProjectRootResolution | null => {
+    const binding = options.manual.get(originKey);
+    if (binding === undefined) {
+      return null;
+    }
+    const root = realDirectory(fs, binding.projectRoot);
+    return root === null ? null : { projectRoot: root, source: 'manual-binding' };
+  };
+
+  const fromAbsoluteHints = (hints: readonly string[]): ProjectRootResolution | null => {
+    for (const hint of hints) {
+      if (!isAbsolute(hint)) {
+        continue;
+      }
+      try {
+        if (!fs.existsSync(hint)) {
+          continue;
+        }
+        const root = findWorkspaceRoot(fs.realpathSync(hint), fs);
+        if (root !== null) {
+          return { projectRoot: root, source: 'absolute-path-walkup' };
+        }
+      } catch {
+        // 권한 거부·경합 → 다음 힌트
+      }
+    }
+    return null;
+  };
+
+  const fromPortQuery = async (
+    originKey: string,
+    port: number,
+  ): Promise<ProjectRootResolution | null> => {
+    const cached = portCache.get(originKey);
+    if (cached !== undefined && cached.expiresAt > now()) {
+      return cached.value;
+    }
+    let value: ProjectRootResolution | null = null;
+    try {
+      const result = await options.cwdQuery(port);
+      const cwd = result === null ? null : realDirectory(fs, result.cwd);
+      const root = cwd === null ? null : findWorkspaceRoot(cwd, fs);
+      if (result !== null && root !== null) {
+        value = { projectRoot: root, source: result.source };
+      }
+    } catch {
+      value = null;
+    }
+    portCache.set(originKey, { value, expiresAt: now() + ttlMs });
+    return value;
+  };
+
+  const fromWorkspaceCrossCheck = (
+    workspaceRoot: string | undefined,
+    relativePath: string | undefined,
+  ): ProjectRootResolution | null => {
+    if (workspaceRoot === undefined || relativePath === undefined || relativePath === '') {
+      return null;
+    }
+    const root = realDirectory(fs, workspaceRoot);
+    if (root === null) {
+      return null;
+    }
+    const candidates = resolveCandidates(
+      { path: relativePath, kind: 'project-relative' },
+      root,
+      fs,
+    );
+    return candidates.length === 1
+      ? { projectRoot: root, source: 'workspace-root-cross-check' }
+      : null;
+  };
+
+  return {
+    invalidate,
+    async resolve(input) {
+      const originKey = normalizeOriginKey(input.origin);
+      if (originKey === null) {
+        return { ...UNRESOLVED, reason: 'non-local-origin' };
+      }
+      const manual = fromManual(originKey);
+      if (manual !== null) {
+        return manual;
+      }
+      const port = loopbackPortOf(originKey);
+      if (port === null) {
+        // E-07: 비로컬 Origin 은 수동 바인딩만 확인
+        return { ...UNRESOLVED, reason: 'non-local-origin' };
+      }
+      return (
+        fromAbsoluteHints(input.absolutePathHints ?? []) ??
+        (await fromPortQuery(originKey, port)) ??
+        fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath) ??
+        UNRESOLVED
+      );
+    },
+  };
+};

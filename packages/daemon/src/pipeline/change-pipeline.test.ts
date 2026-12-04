@@ -1,0 +1,499 @@
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  PendingChangeSchema,
+  PostChangesResponseSchema,
+  type PendingChangeDraftInput,
+  type SourceLocation,
+} from '@csspicker/shared';
+import { nodeFsDeps } from '../fs-deps.js';
+import { createLogger } from '../logger.js';
+import { createManualBindingStore, type ManualBindingStore } from '../root/manual-bindings.js';
+import type { CwdQueryResult } from '../root/os-adapters/types.js';
+import { createProjectRootResolver } from '../root/project-root-resolver.js';
+import { createSourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
+import { startTestDaemon } from '../testing/daemon-harness.js';
+import { draftInput } from '../testing/fixtures.js';
+import { PACKAGE_DIR, createProjectTree, type ProjectTree } from '../testing/project-tree.js';
+import {
+  buildSourceMap,
+  inlineSourceMapComment,
+  startSourceMapServer,
+  type SourceMapServer,
+} from '../testing/sourcemap-server.js';
+import { createChangePipeline, type ChangePipeline, type PipelineFs } from './change-pipeline.js';
+
+describe('createChangePipeline without resolution deps (Step 3 behavior)', () => {
+  it('assigns id, createdAt, pending status and normalizes origin', async () => {
+    const pipeline = createChangePipeline({ now: () => 0, randomUUID: () => 'id-1' });
+    const input = draftInput({
+      origin: 'http://localhost:5173',
+      warnings: [{ code: 'x', message: 'y' }],
+    });
+    const change = await pipeline.process(input);
+    expect(change).toMatchObject({
+      id: 'id-1',
+      createdAt: '1970-01-01T00:00:00.000Z',
+      status: 'pending',
+      origin: 'http://127.0.0.1:5173',
+      clientChangeId: input.clientChangeId,
+      pageUrl: input.pageUrl,
+      tabId: input.tabId,
+      warnings: [{ code: 'x', message: 'y' }],
+    });
+    expect(change.verification).toBeUndefined();
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('keeps an unparseable origin as-is and never fills in before (§6.8)', async () => {
+    const pipeline = createChangePipeline();
+    const change = await pipeline.process(draftInput({ origin: 'not a url' }));
+    expect(change.origin).toBe('not a url');
+    expect(change.changes[0]?.before).toBeNull();
+  });
+});
+
+describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () => {
+  let tree: ProjectTree;
+  let server: SourceMapServer;
+  let manual: ManualBindingStore;
+  let cwdResult: CwdQueryResult | null;
+  let pipeline: ChangePipeline;
+
+  beforeEach(async () => {
+    tree = createProjectTree();
+    server = await startSourceMapServer();
+    manual = createManualBindingStore({
+      homeDir: join(tree.base, 'home'),
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: () => {} }),
+    });
+    cwdResult = null;
+    pipeline = createChangePipeline({
+      resolution: {
+        sourceMap: createSourceMapResolver({ timeoutMs: 500 }),
+        rootResolver: createProjectRootResolver({
+          manual,
+          cwdQuery: async () => cwdResult,
+          fs: nodeFsDeps,
+        }),
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+  });
+  afterEach(async () => {
+    await server.close();
+    tree.remove();
+  });
+
+  const withLocation = (
+    location: SourceLocation,
+    overrides: Partial<PendingChangeDraftInput> = {},
+  ): PendingChangeDraftInput => {
+    const base = draftInput({ origin: server.origin.replace('127.0.0.1', 'localhost') });
+    return { ...base, ...overrides, reactTarget: { ...base.reactTarget, location } };
+  };
+
+  const debugStackLocation = (url: string, line: number, column: number): SourceLocation => ({
+    file: url,
+    line,
+    column,
+    source: 'unresolved',
+    rawFile: url,
+  });
+
+  const serveViteApp = (): string => {
+    const map = buildSourceMap([
+      {
+        source: 'App.tsx',
+        generatedLine: 10,
+        generatedColumn: 4,
+        originalLine: 1,
+        originalColumn: 30,
+      },
+    ]);
+    const path = `/@fs${tree.files.appTsx}`;
+    server.set(path, { body: `${'\n'.repeat(9)}    x();\n${inlineSourceMapComment(map)}\n` });
+    return `${server.origin}${path}?t=1733240000`;
+  };
+
+  it('Vite /@fs/ inline map → original file:line:column, absolute walkup root, rawFile kept', async () => {
+    const url = serveViteApp();
+    const change = await pipeline.process(withLocation(debugStackLocation(url, 10, 5)));
+    expect(change.reactTarget.location).toEqual({
+      file: 'src/App.tsx',
+      line: 1,
+      column: 31,
+      source: 'debugStack+sourcemap',
+      rawFile: url,
+    });
+    expect(change.verification).toMatchObject({
+      confidence: 'ambiguous',
+      projectRoot: tree.root,
+      rootResolutionSource: 'absolute-path-walkup',
+      originalLine: 1,
+      originalColumn: 31,
+      reason: 'no-fingerprint-match',
+    });
+    expect(change.warnings).toBeUndefined();
+    expect(change.status).toBe('pending');
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('Next external .map + webpack://_N_E/./ → port cwd root + workspace package candidate', async () => {
+    const map = buildSourceMap([
+      {
+        source: 'webpack://_N_E/./src/app/page.tsx',
+        generatedLine: 3,
+        generatedColumn: 0,
+        originalLine: 1,
+        originalColumn: 0,
+      },
+    ]);
+    server.set('/_next/static/chunks/app/page.js', {
+      body: '\n\nrender();\n//# sourceMappingURL=page.js.map\n',
+    });
+    server.set('/_next/static/chunks/app/page.js.map', { body: map });
+    cwdResult = { cwd: join(tree.root, 'apps', 'web'), source: 'port-process-cwd' };
+    const url = `${server.origin}/_next/static/chunks/app/page.js`;
+    const change = await pipeline.process(withLocation(debugStackLocation(url, 3, 1)));
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'apps/web/src/app/page.tsx',
+      line: 1,
+      column: 1,
+      source: 'debugStack+sourcemap',
+      rawFile: url,
+    });
+    expect(change.verification).toMatchObject({
+      projectRoot: tree.root,
+      rootResolutionSource: 'port-process-cwd',
+    });
+  });
+
+  it('E-02: missing .map keeps bundle coordinates in rawFile + sourcemap-unresolved warning', async () => {
+    server.set('/_next/static/chunks/b.js', { body: 'x();\n//# sourceMappingURL=b.js.map\n' });
+    const url = `${server.origin}/_next/static/chunks/b.js`;
+    const input = withLocation(debugStackLocation(url, 1, 1), {
+      warnings: [{ code: 'custom', message: 'kept' }],
+    });
+    const change = await pipeline.process(input);
+    expect(change.reactTarget.location).toEqual({ ...input.reactTarget.location, rawFile: url });
+    expect(change.warnings).toEqual([
+      { code: 'custom', message: 'kept' },
+      expect.objectContaining({ code: 'sourcemap-unresolved' }),
+    ]);
+    expect(change.verification).toMatchObject({
+      confidence: 'ambiguous',
+      rootResolutionSource: 'unresolved',
+    });
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('E-07: non-local origin skips Source Map fetch and port query', async () => {
+    let queried = false;
+    const local = createChangePipeline({
+      resolution: {
+        sourceMap: createSourceMapResolver({
+          fetchFn: async () => {
+            throw new Error('must not fetch');
+          },
+        }),
+        rootResolver: createProjectRootResolver({
+          manual,
+          cwdQuery: async () => {
+            queried = true;
+            return null;
+          },
+          fs: nodeFsDeps,
+        }),
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+    const change = await local.process(
+      withLocation(debugStackLocation('http://localhost:3000/a.js', 1, 1), {
+        origin: 'https://app.example.com',
+      }),
+    );
+    expect(queried).toBe(false);
+    expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
+    expect(change.verification).toMatchObject({
+      rootResolutionSource: 'unresolved',
+      reason: 'non-local-origin',
+    });
+  });
+
+  it('E-03: real node_modules → protected-area warning (no auto skip) and isUserCode corrected by realpath', async () => {
+    manual.set(server.origin, tree.root);
+    const libPath = join(tree.root, 'node_modules', 'lib', 'index.js');
+    const uiViaSymlink = join(
+      tree.root,
+      'node_modules',
+      '@scope',
+      'ui',
+      'src',
+      'components',
+      'Button.tsx',
+    );
+    const base = withLocation({ file: libPath, line: 1, column: 1, source: 'debugSource' });
+    const change = await pipeline.process({
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        componentChain: [
+          {
+            name: 'Lib',
+            isUserCode: true,
+            location: { file: libPath, line: 1, column: 1, source: 'debugSource' },
+          },
+          {
+            name: 'Button',
+            isUserCode: false,
+            location: { file: uiViaSymlink, line: 1, column: 1, source: 'debugSource' },
+          },
+          { name: 'Unknown', isUserCode: true },
+        ],
+      },
+    });
+    expect(change.status).toBe('pending');
+    expect(change.warnings?.map((w) => w.code)).toEqual(['protected-area']);
+    expect(change.reactTarget.componentChain.map((n) => [n.name, n.isUserCode])).toEqual([
+      ['Lib', false],
+      ['Button', true],
+      ['Unknown', true],
+    ]);
+    expect(change.reactTarget.componentChain[1]?.location).toMatchObject({
+      file: 'packages/ui/src/components/Button.tsx',
+      rawFile: uiViaSymlink,
+    });
+    expect(change.verification).toMatchObject({ rootResolutionSource: 'manual-binding' });
+  });
+
+  it('E-14: ../ and external symlink paths are outside the project root', async () => {
+    manual.set(server.origin, tree.root);
+    for (const file of ['../outside/secret.tsx', 'linked-outside/secret.tsx']) {
+      const change = await pipeline.process(
+        withLocation({ file, line: 1, column: 1, source: 'debugSource' }),
+      );
+      expect(change.verification).toMatchObject({ reason: 'path-outside-project-root' });
+      expect(change.warnings?.map((w) => w.code)).toEqual(['protected-area']);
+    }
+    const missing = await pipeline.process(
+      withLocation({ file: 'src/Missing.tsx', line: 1, column: 1, source: 'debugSource' }),
+    );
+    expect(missing.verification).toMatchObject({ reason: 'file-not-found' });
+    expect(missing.warnings).toBeUndefined();
+  });
+
+  it('passes multiple same-name candidates to the anchor stub (candidateFiles)', async () => {
+    manual.set(server.origin, tree.root);
+    const change = await pipeline.process(
+      withLocation({
+        file: 'webpack://_N_E/./src/components/Button.tsx',
+        line: 1,
+        column: 1,
+        source: 'debugSource',
+      }),
+    );
+    expect(change.verification?.candidateFiles?.sort()).toEqual(
+      [tree.files.uiButton, tree.files.webButton].sort(),
+    );
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'src/components/Button.tsx',
+      rawFile: 'webpack://_N_E/./src/components/Button.tsx',
+    });
+  });
+
+  it('results do not depend on the daemon working directory (process.chdir to an unrelated dir)', async () => {
+    const url = serveViteApp();
+    const expected = await pipeline.process(withLocation(debugStackLocation(url, 10, 5)));
+    process.chdir(tree.unrelated);
+    try {
+      const change = await pipeline.process(withLocation(debugStackLocation(url, 10, 5)));
+      expect(change.reactTarget.location).toEqual(expected.reactTarget.location);
+      expect(change.verification).toEqual(expected.verification);
+    } finally {
+      process.chdir(PACKAGE_DIR);
+    }
+  });
+});
+
+describe('createChangePipeline on a Windows daemon with a WSL dev server (§6.6.3 row 2)', () => {
+  const UNC = '//wsl$/Ubuntu';
+  let tree: ProjectTree;
+  let manual: ManualBindingStore;
+
+  beforeEach(() => {
+    tree = createProjectTree();
+    manual = createManualBindingStore({
+      homeDir: join(tree.base, 'home'),
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: () => {} }),
+    });
+  });
+  afterEach(() => tree.remove());
+
+  // `\\wsl$\Ubuntu\...`·`\\wsl.localhost\Ubuntu\...`(posix join 이 선행 `//`를 `/`로 축약해도)
+  // → mkdtemp 트리로 대응시키는 모의 FS. realpath 는 입력과 같은 UNC 호스트 접두로 돌려준다(Windows 동작).
+  const UNC_PREFIX = /^\/{1,2}(wsl\$|wsl\.localhost)\/Ubuntu(?=\/|$)/i;
+  const toReal = (path: string): string => path.replace(/\\/g, '/').replace(UNC_PREFIX, tree.base);
+  const fromReal = (path: string, host: string): string =>
+    path.startsWith(tree.base) ? `//${host}/Ubuntu${path.slice(tree.base.length)}` : path;
+  const wslFs = (): PipelineFs => ({
+    existsSync: (path) => nodeFsDeps.existsSync(toReal(path)),
+    realpathSync: (path) => {
+      const real = nodeFsDeps.realpathSync(toReal(path));
+      const host = path.replace(/\\/g, '/').match(UNC_PREFIX)?.[1];
+      return host === undefined ? real : fromReal(real, host);
+    },
+    readFileSync: (path, encoding) => nodeFsDeps.readFileSync(toReal(path), encoding),
+    readdirSync: (path) => nodeFsDeps.readdirSync(toReal(path)),
+    statSync: (path) => nodeFsDeps.statSync(toReal(path)),
+  });
+
+  const createWin32Pipeline = (cwd: CwdQueryResult | null): ChangePipeline => {
+    const fs = wslFs();
+    return createChangePipeline({
+      resolution: {
+        sourceMap: createSourceMapResolver({
+          fetchFn: async () => {
+            throw new Error('must not fetch');
+          },
+        }),
+        rootResolver: createProjectRootResolver({ manual, cwdQuery: async () => cwd, fs }),
+        fs,
+        runtime: 'win32',
+      },
+    });
+  };
+
+  const linuxRootInput = (): PendingChangeDraftInput => {
+    const base = draftInput({ origin: 'http://localhost:5173' });
+    return {
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location: { file: '/monorepo/src/App.tsx', line: 1, column: 1, source: 'debugSource' },
+      },
+    };
+  };
+
+  it('resolves a Linux-root path via the distro of the wsl-bridge-cwd projectRoot', async () => {
+    const pipeline = createWin32Pipeline({
+      cwd: `${UNC}/monorepo/apps/web`,
+      source: 'wsl-bridge-cwd',
+    });
+    const change = await pipeline.process(linuxRootInput());
+    expect(change.verification).toMatchObject({
+      projectRoot: `${UNC}/monorepo`,
+      rootResolutionSource: 'wsl-bridge-cwd',
+      reason: 'no-fingerprint-match',
+    });
+    expect(change.reactTarget.location).toEqual({
+      file: 'src/App.tsx',
+      line: 1,
+      column: 1,
+      source: 'debugSource',
+      rawFile: '/monorepo/src/App.tsx',
+    });
+    expect(change.warnings).toBeUndefined();
+  });
+
+  it('resolves against a \\\\wsl.localhost\\ projectRoot (Windows 11 wslpath -w form) without protected-area false positives', async () => {
+    const pipeline = createWin32Pipeline({
+      cwd: '//wsl.localhost/Ubuntu/monorepo/apps/web',
+      source: 'wsl-bridge-cwd',
+    });
+    const base = linuxRootInput();
+    const change = await pipeline.process({
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: false,
+            location: {
+              file: '/monorepo/node_modules/@scope/ui/src/components/Button.tsx',
+              line: 1,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+    });
+    expect(change.verification).toMatchObject({
+      projectRoot: '//wsl.localhost/Ubuntu/monorepo',
+      rootResolutionSource: 'wsl-bridge-cwd',
+      reason: 'no-fingerprint-match',
+    });
+    expect(change.verification?.candidateFiles).toBeUndefined();
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'src/App.tsx',
+      rawFile: '/monorepo/src/App.tsx',
+    });
+    expect(change.warnings).toBeUndefined();
+    expect(change.reactTarget.componentChain[0]).toMatchObject({
+      isUserCode: true,
+      location: { file: 'packages/ui/src/components/Button.tsx' },
+    });
+  });
+
+  it('E-15: without an identifiable distro the path stays unconverted (no guessing)', async () => {
+    const unresolved = await createWin32Pipeline(null).process(linuxRootInput());
+    expect(unresolved.verification).toMatchObject({ rootResolutionSource: 'unresolved' });
+    expect(unresolved.reactTarget.location.file).toBe('/monorepo/src/App.tsx');
+
+    manual.set('http://localhost:5173', tree.root);
+    const nonUnc = await createWin32Pipeline(null).process(linuxRootInput());
+    // 경로 미변환 → 후보 0건 → 앵커는 file-not-found(Step 5)
+    expect(nonUnc.verification).toMatchObject({
+      rootResolutionSource: 'manual-binding',
+      confidence: 'ambiguous',
+      reason: 'file-not-found',
+    });
+    expect(nonUnc.reactTarget.location.file).toBe('/monorepo/src/App.tsx');
+  });
+});
+
+describe('POST /changes integration with manual bindings', () => {
+  it('uses a PUT /project-roots binding for the next POST /changes', async () => {
+    const tree = createProjectTree();
+    const daemon = await startTestDaemon();
+    try {
+      const origin = 'http://localhost:4173';
+      const item = draftInput({
+        origin,
+        reactTarget: {
+          ...draftInput().reactTarget,
+          location: { file: 'src/App.tsx', line: 1, column: 1, source: 'debugSource' },
+        },
+      });
+      const before = PostChangesResponseSchema.parse(
+        (await daemon.json('POST', '/changes', { items: [item] })).json(),
+      );
+      expect(before.changes[0]?.verification).toMatchObject({ rootResolutionSource: 'unresolved' });
+
+      expect(
+        (await daemon.json('PUT', '/project-roots', { origin, projectRoot: tree.root })).status,
+      ).toBe(200);
+      const after = PostChangesResponseSchema.parse(
+        (
+          await daemon.json('POST', '/changes', {
+            items: [{ ...item, clientChangeId: crypto.randomUUID() }],
+          })
+        ).json(),
+      );
+      expect(after.changes[0]?.verification).toMatchObject({
+        rootResolutionSource: 'manual-binding',
+        projectRoot: tree.root,
+      });
+      expect(after.changes[0]?.status).toBe('pending');
+    } finally {
+      await daemon.stop();
+      tree.remove();
+    }
+  });
+});

@@ -1,6 +1,6 @@
 # Plan: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
 - Intent: [INT-20261204-014556](intent.md) | Tier: 3 | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T01:50:51+09:00
+- Intent updated_at: 2026-12-04T17:56:36+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
@@ -68,7 +68,7 @@
 
 ## 4. 검증 계획 (DoD)
 - **Tier 3 전수 확인**: 루트에서 `pnpm lint`(`oxlint`), `pnpm typecheck`(`pnpm -r typecheck`), `pnpm test`(`pnpm -r test`), `pnpm build`(`pnpm -r build`) 모두 Exit 0 + spec AC-01~AC-13 전부 충족.
-- **정적 불변식 검사**: `rg -n "v1\.[1-4]" packages/shared/src` 0건, `rg -n "process\.cwd" packages/daemon/src` 0건, 인라인 `<script>` 주입 0건, 토큰 문자열 로그/stdout 0건(테스트 내 캡처 검사), CORS 헤더 0건.
+- **정적 불변식 검사**: `rg -n "v1\.[1-4]" packages/shared/src` 0건, `rg -n "process\.cwd" packages/daemon/src` 0건, 인라인 `<script>` 주입 0건(범위: `packages/extension`이 호스트 페이지에 주입하는 스크립트 — 데몬 자체 `GET /pair` 페이지의 CSP nonce 스크립트는 FR-08 요구로 대상 외), 토큰 문자열 로그/stdout 0건(테스트 내 캡처 검사), CORS 헤더 0건.
 - **인코딩**: 변경 텍스트 파일 BOM 0건(`head -c3` ≠ `EF BB BF`)·CR 0건(`grep -c $'\r'` = 0).
 - **F-E 브라우저 검증**: Extension 실브라우저 E2E(`Playwright --load-extension`)·실앱 Fixture는 ③ 소관. 본 intent는 `pnpm build` 산출 매니페스트 검사 + 합성 Fixture 단위 테스트로 대체하고, 브라우저 체인(`ego-browser` → `Aside MCP` → `Playwright`) 가용 시 빌드 산출 Extension 로드 스모크(콘솔 에러 0건)를 추가 수행한다(불가 시 미수행 사유 보고).
 - **OS 크로스**: macOS 실행 + Windows/WSL/Linux 어댑터 모의 테스트(실환경 크로스는 ③ 5단계).

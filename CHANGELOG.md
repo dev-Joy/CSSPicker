@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.2] - 2026-12-04
+
+### Added
+
+- WIP 체크포인트: CSSPicker 코어 모노레포(shared·daemon·mcp-server·extension) 구현 베이스라인
+
+### Fixed
+
+- 코드 앵커 E-12 결함 수정(약한 지문 확정 차단·owner 선언 컨텍스트 대조)
+
 ## [0.1.1] - 2026-12-04
 
 ### Added

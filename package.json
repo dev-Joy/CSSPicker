@@ -1,0 +1,25 @@
+{
+  "name": "csspicker",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.26.1",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "format": "oxfmt packages",
+    "format:check": "oxfmt --check packages",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

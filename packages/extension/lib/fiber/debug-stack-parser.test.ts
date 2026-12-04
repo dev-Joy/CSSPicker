@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { parseStack, pickUserFrame, stackTextOf } from './debug-stack-parser';
+
+describe('parseStack', () => {
+  it('parses V8 frames with and without function names', () => {
+    const frames = parseStack(
+      [
+        'Error: react-stack-top-frame',
+        '    at exports.jsxDEV (http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=abc:250:33)',
+        '    at App (http://localhost:5173/src/App.tsx?t=1700000000:12:5)',
+        '    at http://localhost:5173/src/main.tsx:4:1',
+        '    at async Loader (http://localhost:5173/src/Loader.tsx:2:3)',
+        'not a frame',
+      ].join('\n'),
+    );
+    expect(frames).toEqual([
+      {
+        functionName: 'exports.jsxDEV',
+        url: 'http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=abc',
+        line: 250,
+        column: 33,
+      },
+      {
+        functionName: 'App',
+        url: 'http://localhost:5173/src/App.tsx?t=1700000000',
+        line: 12,
+        column: 5,
+      },
+      { functionName: null, url: 'http://localhost:5173/src/main.tsx', line: 4, column: 1 },
+      { functionName: 'Loader', url: 'http://localhost:5173/src/Loader.tsx', line: 2, column: 3 },
+    ]);
+  });
+
+  it.each([
+    ['/@fs/', 'http://localhost:5173/@fs/C:/Users/dev/app/src/App.tsx?t=1:3:9'],
+    ['/_next/static/', 'http://localhost:3000/_next/static/chunks/app/page.js:120:17'],
+    ['webpack-internal://', 'webpack-internal:///(app-pages-browser)/./src/app/page.tsx:7:9'],
+  ])('supports %s URLs', (_label, location) => {
+    const [frame] = parseStack(`Error\n    at Page (${location})`);
+    const match = /^(.*):(\d+):(\d+)$/.exec(location);
+    expect(frame).toEqual({
+      functionName: 'Page',
+      url: match?.[1],
+      line: Number(match?.[2]),
+      column: Number(match?.[3]),
+    });
+  });
+});
+
+describe('pickUserFrame', () => {
+  it('skips react-dom, jsx-dev-runtime, node_modules, .vite/deps and Next framework chunks', () => {
+    const frames = parseStack(
+      [
+        '    at jsxDEV (http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js:1:1)',
+        '    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js:2:2)',
+        '    at x (http://localhost:3000/_next/static/chunks/framework-abc.js:3:3)',
+        '    at y (http://localhost:3000/_next/static/chunks/main-app-abc.js:4:4)',
+        '    at z (webpack-internal:///(app-pages-browser)/./node_modules/next/dist/client/a.js:5:5)',
+        '    at Card (http://localhost:3000/_next/static/chunks/src_components_Card_tsx._.js:6:6)',
+      ].join('\n'),
+    );
+    expect(pickUserFrame(frames)?.functionName).toBe('Card');
+  });
+
+  it('returns null when all frames are library frames', () => {
+    expect(
+      pickUserFrame(parseStack('    at a (http://localhost/node_modules/react-dom/index.js:1:1)')),
+    ).toBeNull();
+  });
+});
+
+describe('stackTextOf', () => {
+  it('reads Error.stack or a string', () => {
+    expect(stackTextOf('abc')).toBe('abc');
+    expect(stackTextOf({ stack: 'def' })).toBe('def');
+    expect(stackTextOf({})).toBeNull();
+    expect(stackTextOf(null)).toBeNull();
+  });
+});

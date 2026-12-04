@@ -1,0 +1,35 @@
+{
+  "name": "@csspicker/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "csspicker-daemon": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@csspicker/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node dist/bin.js"
+  },
+  "dependencies": {
+    "@csspicker/shared": "workspace:*",
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@jridgewell/gen-mapping": "^0.3.13",
+    "@types/ws": "^8.18.2"
+  }
+}

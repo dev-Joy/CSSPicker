@@ -1,0 +1,24 @@
+// spec §6.2·§6.3·§6.4.3~§6.4.6·§6.6·NFR-05 수치 상수
+export const DAEMON_HOST = '127.0.0.1' as const;
+export const DEFAULT_PORT = 19520 as const;
+export const PORT_RANGE_END = 19529 as const;
+export const TOKEN_HEADER = 'x-csspicker-token' as const;
+export const WS_PATH = '/ws' as const;
+export const WS_PROTOCOL = 'csspicker' as const;
+export const WS_TOKEN_PROTOCOL_PREFIX = 'csspicker.token.' as const;
+export const RUNTIME_DIR_NAME = '.csspicker' as const;
+export const RUNTIME_FILE_NAME = 'runtime.json' as const;
+export const PROJECT_ROOTS_FILE_NAME = 'project-roots.json' as const;
+export const CLAIM_TIMEOUT_MS_DEFAULT = 600_000 as const;
+export const TERMINAL_RETENTION_MS = 3_600_000 as const;
+export const OS_QUERY_TIMEOUT_MS = 2_000 as const;
+export const ORIGIN_CACHE_TTL_MS = 10_000 as const;
+export const ANCHOR_WINDOW = 5 as const;
+export const ANCHOR_MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const BACKOFF = {
+  initialMs: 500,
+  factor: 2,
+  maxMs: 30_000,
+  jitter: 0.2,
+} as const;
+export const PREVIEW_STYLE_ID = '__csspicker_preview__' as const;
