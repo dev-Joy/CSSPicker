@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.8] - 2026-12-04
+
+### Added
+
+- `docs/code-asset-index/COMPONENTS.md` 생성 — `z_skill_code_asset_indexer` 스캔 기준 공통 자산 202건(유틸 77·타입 125) 색인, 링크 검증 통과
+
 ## [0.1.7] - 2026-12-04
 
 ### Changed
