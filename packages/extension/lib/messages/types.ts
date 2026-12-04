@@ -10,6 +10,7 @@ import type {
   PendingChangeDraftInput,
   ReactTarget,
 } from '@csspicker/shared';
+import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 
 // spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
 // SidePanel → SW → ISOLATED 구간은 payload 에 tabId 를 포함하고, content → SW → SidePanel 중계 시
@@ -25,6 +26,7 @@ export const FEATURE_MESSAGE_TYPES = {
   PREVIEW_RESET_TAB: 'PREVIEW_RESET_TAB',
   PREVIEW_REKEY: 'PREVIEW_REKEY',
   SET_HOVER_PIN: 'SET_HOVER_PIN',
+  SET_HOVER_PIN_RESULT: 'SET_HOVER_PIN_RESULT',
   CAPTURE_3D_SNAPSHOT: 'CAPTURE_3D_SNAPSHOT',
   SNAPSHOT_3D_RESULT: 'SNAPSHOT_3D_RESULT',
   PREPARE_CAPTURE_HIDE: 'PREPARE_CAPTURE_HIDE',
@@ -116,11 +118,14 @@ export type SetHoverPinPayload = {
   readonly tabId: number;
   readonly enabled: boolean;
   readonly mode: HoverPinMode;
+  /** MAIN 이 스탬프한 타깃 토큰. 미지정 시 content 가 마지막 EDIT_CONTEXT_RESULT 토큰을 쓴다. */
+  readonly mountTokens?: readonly string[];
 };
 
 export type SetHoverPinResult = {
+  readonly tabId?: number;
   readonly appliedMode: HoverPinMode;
-  readonly fallbackReason?: string;
+  readonly fallbackReason?: HoverPinFallbackReason;
 };
 
 export type Capture3DSnapshotPayload = {

@@ -165,4 +165,61 @@ describe('EditPanel', () => {
     act(() => send.click());
     expect(onSend).toHaveBeenCalledTimes(1);
   });
+
+  it('surfaces authored token hints with the resolved value (FR-11)', () => {
+    const authoredBaseline = createBaseline(
+      [
+        {
+          property: 'color',
+          before: 'var(--primary)',
+          beforeComputed: '#2563eb',
+          matchedToken: 'var(--primary)',
+          resolvedTokenValue: '#2563eb',
+        },
+      ],
+      [],
+    );
+    const { container } = render(
+      <EditPanel
+        item={createItem({ baseline: authoredBaseline })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+
+    expect(container.querySelector('[data-authored-token-hint="true"]')?.textContent).toContain(
+      '기존 토큰 유지 권장: var(--primary) (#2563eb)',
+    );
+  });
+
+  it('wires the hover pin toggle and renders its fallback badge (FR-09)', () => {
+    const onHoverPinToggle = vi.fn();
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+        hoverPinActive
+        hoverPinMode="chrome-debugger"
+        hoverPinFallback="attach-failed"
+        onHoverPinToggle={onHoverPinToggle}
+      />,
+    );
+
+    expect(container.querySelector('[aria-label="hover 고정"]')).not.toBeNull();
+    expect(container.textContent).toContain('JS hover 미재현 시 debugger 옵션 사용');
+    expect(container.querySelector('[data-hover-fallback="true"]')?.textContent).toContain(
+      '스타일 복제 모드로 전환',
+    );
+
+    const button = container.querySelector(
+      'button[aria-label="hover 고정 토글"]',
+    ) as HTMLButtonElement;
+    act(() => button.click());
+    expect(onHoverPinToggle).toHaveBeenCalledWith(false, 'chrome-debugger');
+  });
 });

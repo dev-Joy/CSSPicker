@@ -2,6 +2,7 @@ import {
   ChangeScopeSchema,
   ColorSchemeSchema,
   CssVariableEntrySchema,
+  HoverPinModeSchema,
   Layer3DSnapshotSchema,
   Layer3DViewStateSchema,
   LayerRectSchema,
@@ -22,6 +23,7 @@ import type {
   PreviewToggleItemPayload,
   RestoreAfterCapturePayload,
   SetHoverPinPayload,
+  SetHoverPinResult,
   Snapshot3DResultPayload,
   SnapshotDirtyPayload,
   ToggleOverlayModePayload,
@@ -218,11 +220,56 @@ export const parseSetHoverPin = (value: unknown): ParseResult<SetHoverPinPayload
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
     return fail();
   }
-  const mode = value['mode'];
-  if (mode !== 'stylesheet-clone' && mode !== 'chrome-debugger') {
+  const mode = HoverPinModeSchema.safeParse(value['mode']);
+  if (!mode.success) {
     return fail();
   }
-  return ok({ tabId: value['tabId'], enabled: value['enabled'], mode });
+  const mountTokens = value['mountTokens'];
+  if (
+    mountTokens !== undefined &&
+    (!Array.isArray(mountTokens) || !mountTokens.every((token) => typeof token === 'string'))
+  ) {
+    return fail();
+  }
+  return ok({
+    tabId: value['tabId'],
+    enabled: value['enabled'],
+    mode: mode.data,
+    ...(Array.isArray(mountTokens) ? { mountTokens: mountTokens as string[] } : {}),
+  });
+};
+
+const FALLBACK_REASONS: readonly string[] = [
+  'attach-failed',
+  'cdp-conflict',
+  'selector-not-found',
+  'debugger-detached',
+  'unavailable',
+];
+
+export const parseSetHoverPinResult = (value: unknown): ParseResult<SetHoverPinResult> => {
+  if (!isRecord(value)) {
+    return fail();
+  }
+  const appliedMode = HoverPinModeSchema.safeParse(value['appliedMode']);
+  if (!appliedMode.success) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (tabId !== undefined && !isInteger(tabId)) {
+    return fail();
+  }
+  const fallbackReason = value['fallbackReason'];
+  if (fallbackReason !== undefined && !FALLBACK_REASONS.includes(fallbackReason as string)) {
+    return fail();
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    appliedMode: appliedMode.data,
+    ...(typeof fallbackReason === 'string'
+      ? { fallbackReason: fallbackReason as SetHoverPinResult['fallbackReason'] }
+      : {}),
+  });
 };
 
 export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSnapshotPayload> => {

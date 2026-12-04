@@ -1,8 +1,10 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { describe, expect, it, vi } from 'vitest';
+import type { ForceHoverSession, HoverPinAttachResult } from '../hover-pin/chrome-debugger';
 import {
   createFeatureListener,
   createFeatureRouter,
+  onDebuggerDetach,
   onTabRemoved,
   type FeatureRouterDeps,
 } from './background-router';
@@ -13,6 +15,22 @@ const createDeps = (overrides: Partial<FeatureRouterDeps> = {}): FeatureRouterDe
   broadcast: vi.fn(async () => undefined),
   ...overrides,
 });
+
+const createHover = (
+  attach: (tabId: number, selector: string) => Promise<HoverPinAttachResult> = async () => ({
+    ok: true,
+  }),
+): ForceHoverSession => ({
+  attach: vi.fn(attach),
+  release: vi.fn(async () => undefined),
+  releaseAll: vi.fn(async () => undefined),
+  activeTabIds: () => [],
+  dispose: vi.fn(),
+});
+
+const flush = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 
 describe('feature background router', () => {
   it('forwards SidePanel commands to the top frame of the target tab', () => {
@@ -121,5 +139,211 @@ describe('feature background router', () => {
     const router = createFeatureRouter(createDeps({ clearTabState }));
     onTabRemoved(12, router);
     expect(clearTabState).toHaveBeenCalledWith(12);
+  });
+
+  it('forwards stylesheet-clone hover pin to content (FR-09)', () => {
+    const hover = createHover();
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+    const payload = {
+      tabId: 101,
+      enabled: true,
+      mode: 'stylesheet-clone' as const,
+      mountTokens: ['i-a'],
+    };
+
+    expect(router.handle({ type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN, payload }, {})).toBe(true);
+    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+      101,
+      { type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN, payload },
+      { frameId: 0 },
+    );
+    expect(hover.attach).not.toHaveBeenCalled();
+  });
+
+  it('attaches chrome-debugger on the first mount token and broadcasts the success', async () => {
+    const hover = createHover();
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+
+    expect(
+      router.handle(
+        {
+          type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+          payload: { tabId: 101, enabled: true, mode: 'chrome-debugger', mountTokens: ['i-a'] },
+        },
+        {},
+      ),
+    ).toBe(true);
+    await flush();
+
+    expect(hover.attach).toHaveBeenCalledWith(101, '[data-cp-mount~="i-a"]');
+    expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(deps.broadcast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+        payload: { appliedMode: 'chrome-debugger', tabId: 101 },
+        tabId: 101,
+      }),
+    );
+  });
+
+  it('falls back to stylesheet-clone when chrome-debugger attach fails (E-05)', async () => {
+    const hover = createHover(async () => ({ ok: false, reason: 'cdp-conflict' }));
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+
+    router.handle(
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 101, enabled: true, mode: 'chrome-debugger', mountTokens: ['i-a'] },
+      },
+      {},
+    );
+    await flush();
+
+    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+      101,
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 101, enabled: true, mode: 'stylesheet-clone', mountTokens: ['i-a'] },
+      },
+      { frameId: 0 },
+    );
+    expect(deps.broadcast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+        payload: { appliedMode: 'stylesheet-clone', fallbackReason: 'cdp-conflict', tabId: 101 },
+      }),
+    );
+  });
+
+  it('falls back with selector-not-found when mount tokens are missing', async () => {
+    const hover = createHover();
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+
+    router.handle(
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 7, enabled: true, mode: 'chrome-debugger' },
+      },
+      {},
+    );
+    await flush();
+
+    expect(hover.attach).not.toHaveBeenCalled();
+    expect(deps.broadcast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({ fallbackReason: 'selector-not-found' }),
+      }),
+    );
+  });
+
+  it('releases the debugger and forwards disable on hover pin off', () => {
+    const hover = createHover();
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+    const payload = { tabId: 5, enabled: false, mode: 'chrome-debugger' as const };
+
+    router.handle({ type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN, payload }, {});
+
+    expect(hover.release).toHaveBeenCalledWith(5);
+    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+      5,
+      { type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN, payload },
+      { frameId: 0 },
+    );
+  });
+
+  it('releases hover sessions on tab removal', () => {
+    const hover = createHover();
+    const router = createFeatureRouter(createDeps({ hover }));
+
+    onTabRemoved(12, router);
+
+    expect(hover.release).toHaveBeenCalledWith(12);
+  });
+
+  it('falls back to clone when an active debugger session detaches (E-05)', async () => {
+    const hover = createHover();
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+    router.handle(
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 9, enabled: true, mode: 'chrome-debugger', mountTokens: ['i-z'] },
+      },
+      {},
+    );
+    await flush();
+    vi.mocked(deps.broadcast).mockClear();
+    vi.mocked(deps.tabs.sendMessage).mockClear();
+
+    onDebuggerDetach(9, 'canceled_by_user', router);
+
+    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+      9,
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 9, enabled: true, mode: 'stylesheet-clone', mountTokens: ['i-z'] },
+      },
+      { frameId: 0 },
+    );
+    expect(deps.broadcast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          appliedMode: 'stylesheet-clone',
+          fallbackReason: 'debugger-detached',
+        }),
+      }),
+    );
+  });
+
+  it('does not fall back on detach when the session was already released', async () => {
+    const hover = createHover();
+    const deps = createDeps({ hover });
+    const router = createFeatureRouter(deps);
+    router.handle(
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 9, enabled: true, mode: 'chrome-debugger', mountTokens: ['i-z'] },
+      },
+      {},
+    );
+    await flush();
+    router.handle(
+      {
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        payload: { tabId: 9, enabled: false, mode: 'chrome-debugger' },
+      },
+      {},
+    );
+    vi.mocked(deps.broadcast).mockClear();
+    vi.mocked(deps.tabs.sendMessage).mockClear();
+
+    onDebuggerDetach(9, 'canceled_by_user', router);
+
+    expect(deps.broadcast).not.toHaveBeenCalled();
+    expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('relays SET_HOVER_PIN_RESULT from content to the SidePanel', () => {
+    const deps = createDeps();
+    const router = createFeatureRouter(deps);
+    const payload = { appliedMode: 'stylesheet-clone' };
+
+    expect(
+      router.handle(
+        { type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT, payload },
+        { tab: { id: 3 }, frameId: 0 },
+      ),
+    ).toBe(true);
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+      payload,
+      tabId: 3,
+      frameId: 0,
+    });
   });
 });

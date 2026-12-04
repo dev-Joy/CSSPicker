@@ -1,5 +1,6 @@
 import type { ReactTarget } from '@csspicker/shared';
 import type { PickRequestPayload, PickResultPayload } from '../pick/run-pick';
+import { applyForceHover, clearForceHovers, cloneHoverRules } from '../hover-pin/stylesheet-clone';
 import { createOverlayHost } from '../overlay/host';
 import { createHighlight } from '../overlay/highlight';
 import { createPickController, type PickController } from '../overlay/controller';
@@ -9,6 +10,7 @@ import {
   type PreviewController,
 } from '../preview/controller';
 import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
+import { resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
 import {
@@ -20,6 +22,7 @@ import {
   parsePreviewResetTab,
   parsePreviewSet,
   parsePreviewToggleItem,
+  parseSetHoverPin,
 } from './schemas';
 import { FEATURE_MESSAGE_TYPES } from './types';
 
@@ -196,6 +199,48 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       preview.rekey(parsed.value.fromId, parsed.value.toId);
+    }),
+  );
+
+  /** FR-09 — content 는 결과를 올리기만 한다(SW 라우터가 SidePanel 로 중계). top frame 전용. */
+  const reportHoverPinResult = (appliedMode: 'stylesheet-clone' | 'chrome-debugger'): void => {
+    try {
+      void Promise.resolve(
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+          payload: { appliedMode },
+        }),
+      ).catch(() => undefined);
+    } catch {
+      // 확장 컨텍스트 종료 등 — 무시한다.
+    }
+  };
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.SET_HOVER_PIN, (payload) => {
+      const parsed = parseSetHoverPin(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      const { enabled, mode, mountTokens } = parsed.value;
+
+      if (!enabled) {
+        clearForceHovers(deps.doc);
+        preview.setHoverPinRule(null);
+        reportHoverPinResult(mode);
+        return;
+      }
+
+      const tokens = mountTokens ?? lastContext.mountTokens ?? [];
+      const elements = resolveTargetElements(deps.doc, { scope: 'instance', mountTokens: tokens });
+      const target = elements[0] ?? null;
+      clearForceHovers(deps.doc);
+      if (target !== null) {
+        applyForceHover(target, true);
+      }
+      const clone = cloneHoverRules(target, deps.doc);
+      preview.setHoverPinRule(clone.css.length === 0 ? null : clone.css);
+      reportHoverPinResult(mode);
     }),
   );
 

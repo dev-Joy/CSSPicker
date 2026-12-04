@@ -4,6 +4,7 @@ import type {
   ChangeWarning,
   CssDeclarationDiff,
   CssValueUnit,
+  HoverPinMode,
   PendingChangeDraftInput,
   PseudoState,
   ReactTarget,
@@ -11,6 +12,7 @@ import type {
   WsServerEvent,
 } from '@csspicker/shared';
 import type { SyncResolved } from '../daemon-client/resync';
+import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { PreviewTargets } from '../messages/types';
 import type { Baseline } from '../diff/baseline';
 
@@ -46,6 +48,8 @@ export type EditItem = {
   readonly unknownAfterSync?: boolean;
   readonly detachedTarget?: boolean;
   readonly forceReleaseOpen?: boolean;
+  /** FR-09 — 마지막 hover 고정 폴백 사유(비차단 배지). */
+  readonly hoverPinFallbackReason?: HoverPinFallbackReason;
 };
 
 export type EditState = {
@@ -76,6 +80,9 @@ export type DraftPatch = {
   readonly note?: string;
   readonly pseudoState?: PseudoState;
   readonly scope?: ChangeScope;
+  readonly hoverPinMode?: HoverPinMode;
+  /** null 이면 배지를 지운다(새 시도 성공 시). */
+  readonly hoverPinFallbackReason?: HoverPinFallbackReason | null;
 };
 
 export type EditAction =

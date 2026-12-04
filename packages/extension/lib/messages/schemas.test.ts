@@ -6,6 +6,7 @@ import {
   parseOverlayPickMode,
   parsePreviewSet,
   parseSetHoverPin,
+  parseSetHoverPinResult,
   parseSnapshot3DResult,
   parseToggleOverlayMode,
 } from './schemas';
@@ -89,7 +90,25 @@ describe('feature payload guards', () => {
 
   it('validates hover pin and 3D payloads', () => {
     expect(parseSetHoverPin({ tabId: 1, enabled: true, mode: 'chrome-debugger' }).ok).toBe(true);
+    expect(
+      parseSetHoverPin({
+        tabId: 1,
+        enabled: true,
+        mode: 'chrome-debugger',
+        mountTokens: ['i-a'],
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseSetHoverPin({ tabId: 1, enabled: true, mode: 'chrome-debugger', mountTokens: [1] }).ok,
+    ).toBe(false);
     expect(parseSetHoverPin({ tabId: 1, enabled: true, mode: 'permissions' }).ok).toBe(false);
+    expect(
+      parseSetHoverPinResult({ appliedMode: 'stylesheet-clone', fallbackReason: 'cdp-conflict' })
+        .ok,
+    ).toBe(true);
+    expect(
+      parseSetHoverPinResult({ appliedMode: 'stylesheet-clone', fallbackReason: 'x' }).ok,
+    ).toBe(false);
     expect(parseCapture3DSnapshot({ mode: 'subtree-focus', maxNodes: 250 }).ok).toBe(true);
     expect(parseCapture3DSnapshot({ mode: 'full-page', targetPoint: { x: 1 } }).ok).toBe(false);
     expect(parseHighlight2DNode({ tabId: 1, nodeId: null }).ok).toBe(true);

@@ -1,11 +1,18 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
+import type { ForceHoverSession } from '../hover-pin/chrome-debugger';
+import { fallbackReasonFromDetach } from '../hover-pin/mode';
+import { parseSetHoverPin } from './schemas';
 import { swallow, type TabsSend } from './runtime';
-import { FEATURE_MESSAGE_TYPES } from './types';
+import { FEATURE_MESSAGE_TYPES, type SetHoverPinPayload, type SetHoverPinResult } from './types';
 
 // FR-16 — Background Service Worker 라우터(② 소유).
 // ① 리스너(handleRuntimeMessage)가 먼저 등록되며, ① 메시지(DAEMON_REQUEST·PAIR·CAPTURE 등)는
 // 이 라우터가 건드리지 않고 false 를 반환한다. ② 는 자체 리스너에서 sendResponse 채널을 잡지 않는다
 // (전달은 fire-and-forget) — ① 응답 흐름을 방해하지 않기 위해서다.
+//
+// FR-09 — SET_HOVER_PIN 은 SW 가 직접 분기한다(TO_CONTENT_TYPES 포워딩 예외).
+// stylesheet-clone 은 content 로 포워딩하고, chrome-debugger 는 탭당 세션을 attach 한 뒤
+// 실패 시 마지막 payload 로 clone 폴백 + 결과 broadcast 를 수행한다.
 
 export type FeatureMessageSender = {
   readonly tab?: { readonly id?: number };
@@ -17,13 +24,15 @@ export type FeatureRouterDeps = {
   readonly broadcast: (message: unknown) => Promise<void> | void;
   /** 탭 종료·debugger 해제 시 정리 훅(이후 배치의 hover-pin 상태 등). */
   readonly clearTabState?: (tabId: number) => void;
+  /** chrome.debugger 세션(미지정 시 chrome-debugger 모드는 clone 폴백). */
+  readonly hover?: ForceHoverSession;
 };
 
 export type FeatureRouter = {
   /** 처리했으면 true, ① 소유·미지원이면 false. */
   handle(message: unknown, sender: FeatureMessageSender): boolean;
   onTabRemoved(tabId: number): void;
-  onDebuggerDetach(tabId: number | undefined): void;
+  onDebuggerDetach(tabId: number | undefined, reason?: string): void;
   dispose(): void;
 };
 
@@ -37,7 +46,7 @@ const CORE_OWNED_TYPES: readonly string[] = [
   RUNTIME_MESSAGE_TYPES.TAB_REMOVED,
 ];
 
-/** SidePanel → content 로 내려보내는 ② 명령. */
+/** SidePanel → content 로 내려보내는 ② 명령. SET_HOVER_PIN 은 SW 가 직접 분기하므로 제외. */
 const TO_CONTENT_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET,
@@ -45,7 +54,6 @@ const TO_CONTENT_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM,
   FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB,
   FEATURE_MESSAGE_TYPES.PREVIEW_REKEY,
-  FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
   FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
   FEATURE_MESSAGE_TYPES.PREPARE_CAPTURE_HIDE,
   FEATURE_MESSAGE_TYPES.RESTORE_AFTER_CAPTURE,
@@ -57,6 +65,7 @@ const TO_CONTENT_TYPES: readonly string[] = [
 /** content → SidePanel 로 중계하는 ② 결과(요청성 메시지는 제외). */
 const TO_SIDEPANEL_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+  FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
 ];
@@ -87,7 +96,105 @@ const tabIdOf = (record: Record<string, unknown>, payload: unknown): number | nu
 const frameIdOf = (record: Record<string, unknown>): number =>
   isInteger(record['frameId']) ? record['frameId'] : 0;
 
+/** chrome.debugger 의 hover 고정 대상 셀렉터(첫 마운트 토큰). */
+const forceHoverSelectorOf = (mountTokens: readonly string[] | undefined): string | null => {
+  const token = mountTokens?.find((value) => value.length > 0);
+  return token === undefined ? null : `[data-cp-mount~="${token}"]`;
+};
+
 export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
+  /** 탭별 마지막 SET_HOVER_PIN payload — debugger 실패·detach 폴백 재포워딩용. */
+  const hoverRequests = new Map<number, SetHoverPinPayload>();
+
+  const forwardHover = (payload: SetHoverPinPayload): void => {
+    swallow(
+      deps.tabs.sendMessage(
+        payload.tabId,
+        { type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN, payload },
+        { frameId: 0 },
+      ),
+    );
+  };
+
+  const broadcastHoverResult = (tabId: number, result: SetHoverPinResult): void => {
+    swallow(
+      Promise.resolve(
+        deps.broadcast({
+          type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+          payload: { ...result, tabId },
+          tabId,
+          frameId: 0,
+        }),
+      ),
+    );
+  };
+
+  const fallbackToClone = (tabId: number, reason: SetHoverPinResult['fallbackReason']): void => {
+    const stored = hoverRequests.get(tabId);
+    const clonePayload: SetHoverPinPayload = {
+      tabId,
+      enabled: true,
+      mode: 'stylesheet-clone',
+      ...(stored?.mountTokens === undefined ? {} : { mountTokens: stored.mountTokens }),
+    };
+    hoverRequests.set(tabId, clonePayload);
+    forwardHover(clonePayload);
+    if (reason !== undefined) {
+      broadcastHoverResult(tabId, { appliedMode: 'stylesheet-clone', fallbackReason: reason });
+    }
+  };
+
+  const releaseHover = (payload: SetHoverPinPayload): void => {
+    const { tabId } = payload;
+    const stored = hoverRequests.get(tabId);
+    hoverRequests.delete(tabId);
+    void deps.hover?.release(tabId);
+    // content 측 clone 규칙·강제 속성 정리(disable 포워딩).
+    forwardHover({
+      ...payload,
+      ...(payload.mountTokens === undefined && stored?.mountTokens !== undefined
+        ? { mountTokens: stored.mountTokens }
+        : {}),
+    });
+  };
+
+  const handleHoverPin = (payload: SetHoverPinPayload): void => {
+    const { tabId, enabled, mode } = payload;
+    if (!enabled) {
+      releaseHover(payload);
+      return;
+    }
+
+    hoverRequests.set(tabId, payload);
+    if (mode === 'stylesheet-clone') {
+      // 이전 chrome-debugger 세션이 남아 있으면 정리하고 clone 규칙만 유지한다.
+      void deps.hover?.release(tabId);
+      forwardHover(payload);
+      return;
+    }
+
+    const selector = forceHoverSelectorOf(payload.mountTokens);
+    if (deps.hover === undefined) {
+      fallbackToClone(tabId, 'unavailable');
+      return;
+    }
+    if (selector === null) {
+      fallbackToClone(tabId, 'selector-not-found');
+      return;
+    }
+
+    void deps.hover.attach(tabId, selector).then(
+      (result) => {
+        if (result.ok) {
+          broadcastHoverResult(tabId, { appliedMode: 'chrome-debugger' });
+          return;
+        }
+        fallbackToClone(tabId, result.reason);
+      },
+      () => fallbackToClone(tabId, 'attach-failed'),
+    );
+  };
+
   const router: FeatureRouter = {
     handle(message, sender) {
       if (!isRecord(message) || typeof message['type'] !== 'string') {
@@ -100,10 +207,18 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
 
       // SidePanel(확장 페이지) → content.
       if (sender.tab?.id === undefined) {
+        const payload = message['payload'];
+        if (type === FEATURE_MESSAGE_TYPES.SET_HOVER_PIN) {
+          const parsed = parseSetHoverPin(payload);
+          if (!parsed.ok) {
+            return false;
+          }
+          handleHoverPin(parsed.value);
+          return true;
+        }
         if (type !== RUNTIME_MESSAGE_TYPES.PICK_REQUEST && !isListed(TO_CONTENT_TYPES, type)) {
           return false;
         }
-        const payload = message['payload'];
         const tabId = tabIdOf(message, payload);
         if (tabId === null) {
           return false;
@@ -129,16 +244,24 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       return true;
     },
     onTabRemoved(tabId) {
+      hoverRequests.delete(tabId);
+      void deps.hover?.release(tabId);
       deps.clearTabState?.(tabId);
     },
-    onDebuggerDetach(tabId) {
-      // detach 는 실패 폴백 신호다 — 탭 단위 상태 정리만 수행하고 예외를 삼킨다(E-05).
-      if (tabId !== undefined) {
-        deps.clearTabState?.(tabId);
+    onDebuggerDetach(tabId, reason) {
+      if (tabId === undefined) {
+        return;
       }
+      const stored = hoverRequests.get(tabId);
+      if (stored !== undefined && stored.enabled && stored.mode === 'chrome-debugger') {
+        fallbackToClone(tabId, fallbackReasonFromDetach(reason ?? 'target_closed'));
+      } else {
+        hoverRequests.delete(tabId);
+      }
+      deps.clearTabState?.(tabId);
     },
     dispose() {
-      // 등록형 상태 없음(이후 배치에서 추가 시 해제 지점).
+      hoverRequests.clear();
     },
   };
   return router;
@@ -163,6 +286,10 @@ export const onTabRemoved = (tabId: number, router: FeatureRouter): void => {
 };
 
 /** chrome.debugger.onDetach → ② 폴백 정리. */
-export const onDebuggerDetach = (tabId: number | undefined, router: FeatureRouter): void => {
-  router.onDebuggerDetach(tabId);
+export const onDebuggerDetach = (
+  tabId: number | undefined,
+  reason: string | undefined,
+  router: FeatureRouter,
+): void => {
+  router.onDebuggerDetach(tabId, reason);
 };

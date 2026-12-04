@@ -70,6 +70,19 @@ describe('Breadcrumb', () => {
     expect(badges[0]?.parentElement?.textContent).toContain('MuiPaper');
   });
 
+  it('shows one Portal badge per nested portal boundary (E-06)', () => {
+    const { container } = render(
+      <Breadcrumb chain={chain} portalBoundaryIndexes={[3, 5]} onSelect={() => undefined} />,
+    );
+    const badges = Array.from(container.querySelectorAll('span')).filter(
+      (element) => element.textContent === 'Portal',
+    );
+    expect(badges).toHaveLength(2);
+    const labels = badges.map((badge) => badge.parentElement?.textContent ?? '');
+    expect(labels.some((label) => label.includes('MuiPaper'))).toBe(true);
+    expect(labels.some((label) => label.includes('Page'))).toBe(true);
+  });
+
   it('renders an empty state when the chain is empty', () => {
     const { container } = render(<Breadcrumb chain={[]} onSelect={() => undefined} />);
     expect(container.textContent).toContain('컴포넌트 체인을 찾지 못했습니다');

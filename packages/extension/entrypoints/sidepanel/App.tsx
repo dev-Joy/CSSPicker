@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeScope, ChangeWarning, ReactTarget, StyleContext } from '@csspicker/shared';
+import type {
+  ChangeScope,
+  ChangeWarning,
+  HoverPinMode,
+  ReactTarget,
+  StyleContext,
+} from '@csspicker/shared';
 import {
   createDaemonConnection,
   type DaemonConnection,
@@ -8,9 +14,10 @@ import {
 import type { FetchLike } from '../../lib/daemon-client/daemon-fetch';
 import { RUNTIME_MESSAGE_TYPES } from '../../lib/constants';
 import { activeTabIdOf } from '../../lib/chrome/tabs-activity';
+import type { HoverPinFallbackReason } from '../../lib/hover-pin/chrome-debugger';
 import { isPickResultPayload } from '../../lib/pick/run-pick';
 import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
-import { parseEditContextResult } from '../../lib/messages/schemas';
+import { parseEditContextResult, parseSetHoverPinResult } from '../../lib/messages/schemas';
 import { createBaseline } from '../../lib/diff/baseline';
 import type { EditItem } from '../../lib/edit-store/types';
 import type { SendDraftsResult } from '../../lib/edit-store/batch';
@@ -41,6 +48,37 @@ type Selection = {
 type ActiveTab = {
   readonly id: number;
   readonly url: string;
+};
+
+type HoverPinState = {
+  readonly active: boolean;
+  readonly mode: HoverPinMode;
+  readonly tabId: number | null;
+  readonly fallbackReason?: HoverPinFallbackReason;
+};
+
+const sendSetHoverPin = (
+  tabId: number,
+  enabled: boolean,
+  mode: HoverPinMode,
+  mountTokens?: readonly string[],
+): void => {
+  try {
+    void Promise.resolve(
+      browser.runtime.sendMessage({
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+        tabId,
+        payload: {
+          tabId,
+          enabled,
+          mode,
+          ...(mountTokens === undefined ? {} : { mountTokens }),
+        },
+      }),
+    ).catch(() => undefined);
+  } catch {
+    // 확장 컨텍스트 종료 등 — hover 고정 실패가 편집 흐름을 막지 않는다.
+  }
 };
 
 const newChangeId = (): string => {
@@ -161,12 +199,66 @@ function SidePanel() {
   const [repairRequired, setRepairRequired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoverPin, setHoverPin] = useState<HoverPinState>({
+    active: false,
+    mode: 'stylesheet-clone',
+    tabId: null,
+  });
   const connectionRef = useRef<DaemonConnection | null>(null);
 
   const storeRef = useRef(store);
   const selectionRef = useRef<Selection | null>(selection);
   const scopeRef = useRef<ChangeScope>(scope);
   const contextPickRef = useRef<string | null>(null);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  const hoverPinRef = useRef<HoverPinState>(hoverPin);
+
+  const applyHoverPin = (next: HoverPinState): void => {
+    hoverPinRef.current = next;
+    setHoverPin(next);
+  };
+
+  const releaseHoverPin = (clearItemId: string | null = selectedIdRef.current): void => {
+    const previous = hoverPinRef.current;
+    if (!previous.active) {
+      return;
+    }
+    if (previous.tabId !== null) {
+      sendSetHoverPin(previous.tabId, false, previous.mode);
+    }
+    applyHoverPin({ active: false, mode: previous.mode, tabId: previous.tabId });
+    if (clearItemId !== null) {
+      storeRef.current.dispatch({
+        type: 'item/update',
+        changeId: clearItemId,
+        patch: { hoverPinFallbackReason: null },
+      });
+    }
+  };
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  const previousSelectedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const previous = previousSelectedRef.current;
+    previousSelectedRef.current = selectedId;
+    if (previous !== null && previous !== selectedId) {
+      releaseHoverPin(previous);
+    }
+  }, [selectedId]);
+
+  const previousActiveTabRef = useRef<number | null>(store.state.activeTabId);
+
+  useEffect(() => {
+    const previous = previousActiveTabRef.current;
+    previousActiveTabRef.current = store.state.activeTabId;
+    if (previous !== null && previous !== store.state.activeTabId) {
+      releaseHoverPin();
+    }
+  }, [store.state.activeTabId]);
 
   useEffect(() => {
     storeRef.current = store;
@@ -307,6 +399,39 @@ function SidePanel() {
         return false;
       }
 
+      if (record.type === FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT) {
+        const parsed = parseSetHoverPinResult(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const current = hoverPinRef.current;
+        const resultTab = parsed.value.tabId ?? tabId;
+        if (resultTab !== null && current.tabId !== null && resultTab !== current.tabId) {
+          return false;
+        }
+        // content 결과에는 fallbackReason 이 없으므로 SW 폴백 배지를 유지한다(E-05).
+        const fallback =
+          parsed.value.fallbackReason ??
+          (parsed.value.appliedMode === 'stylesheet-clone' ? current.fallbackReason : undefined);
+        applyHoverPin({
+          active: true,
+          mode: parsed.value.appliedMode,
+          tabId: resultTab ?? current.tabId,
+          ...(fallback === undefined ? {} : { fallbackReason: fallback }),
+        });
+        if (selectedIdRef.current !== null) {
+          storeRef.current.dispatch({
+            type: 'item/update',
+            changeId: selectedIdRef.current,
+            patch: {
+              hoverPinMode: parsed.value.appliedMode,
+              hoverPinFallbackReason: fallback ?? null,
+            },
+          });
+        }
+        return false;
+      }
+
       if (record.type === RUNTIME_MESSAGE_TYPES.TAB_REMOVED) {
         if (tabId !== null) {
           storeRef.current.handleTabRemoved(tabId);
@@ -362,6 +487,34 @@ function SidePanel() {
     setScope(next);
     if (selectedDraft !== null) {
       store.updateDraft(selectedDraft.changeId, { scope: next });
+    }
+  };
+
+  const handleHoverPinToggle = (enabled: boolean, mode: HoverPinMode): void => {
+    const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+    if (tabId === null) {
+      setNotice('활성 탭을 찾지 못했습니다.');
+      return;
+    }
+    const item = storeRef.current.state.items.find(
+      (entry) => entry.changeId === selectedIdRef.current && entry.tabId === tabId,
+    );
+    const mountTokens = item?.previewTargets.mountTokens;
+    applyHoverPin({
+      active: enabled,
+      mode,
+      tabId,
+      ...(enabled || hoverPinRef.current.fallbackReason === undefined
+        ? {}
+        : { fallbackReason: hoverPinRef.current.fallbackReason }),
+    });
+    sendSetHoverPin(tabId, enabled, mode, mountTokens);
+    if (!enabled && item !== undefined) {
+      storeRef.current.dispatch({
+        type: 'item/update',
+        changeId: item.changeId,
+        patch: { hoverPinFallbackReason: null },
+      });
     }
   };
 
@@ -428,6 +581,15 @@ function SidePanel() {
               onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
               onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
               onSend={() => void handleSend()}
+              hoverPinActive={hoverPin.active}
+              hoverPinMode={hoverPin.mode}
+              {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) === undefined
+                ? {}
+                : {
+                    hoverPinFallback:
+                      selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason,
+                  })}
+              onHoverPinToggle={handleHoverPinToggle}
             />
           )}
         </section>

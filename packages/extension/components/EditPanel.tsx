@@ -1,9 +1,11 @@
 import { formatSourceLocation } from '@csspicker/shared';
-import type { CssValueUnit, PseudoState } from '@csspicker/shared';
+import type { CssValueUnit, HoverPinMode, PseudoState } from '@csspicker/shared';
 import { parseNumeric, parseNumericWithUnit } from '../lib/diff/units';
+import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import type { EditItem, DraftPatch } from '../lib/edit-store/types';
 import { selectSendBlockReason } from '../lib/edit-store/selectors';
 import { DeclarationRow } from './DeclarationRow';
+import { HoverPinToggle } from './HoverPinToggle';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { NoteInput } from './NoteInput';
 import { RawCssInput } from './RawCssInput';
@@ -24,6 +26,10 @@ export type EditPanelProps = {
   readonly onConfirmInstance: () => void;
   readonly onSend: () => void;
   readonly sendDisabled?: boolean;
+  readonly hoverPinActive?: boolean;
+  readonly hoverPinMode?: HoverPinMode;
+  readonly hoverPinFallback?: HoverPinFallbackReason;
+  readonly onHoverPinToggle?: (enabled: boolean, mode: HoverPinMode) => void;
 };
 
 export function EditPanel({
@@ -34,12 +40,22 @@ export function EditPanel({
   onConfirmInstance,
   onSend,
   sendDisabled = false,
+  hoverPinActive = false,
+  hoverPinMode = 'stylesheet-clone',
+  hoverPinFallback,
+  onHoverPinToggle,
 }: EditPanelProps) {
   const pseudoState = item.styleContext.pseudoState ?? 'default';
   const blockReason = selectSendBlockReason(item);
   const tokens = (item.styleContext.cssVariables ?? [])
     .slice(0, 3)
     .map((entry) => `var(${entry.name})`);
+  const authoredTokens = Array.from(item.baseline.values())
+    .filter((entry) => entry.matchedToken !== undefined)
+    .map((entry) => ({
+      token: entry.matchedToken as string,
+      resolved: entry.resolvedTokenValue,
+    }));
   const chain = item.reactTarget.componentChain
     .map((node) => node.name)
     .reverse()
@@ -85,6 +101,26 @@ export function EditPanel({
         <p className="text-[11px] text-emerald-700" data-token-hint="true">
           기존 토큰 유지 권장: {tokens.join(', ')}
         </p>
+      )}
+
+      {authoredTokens.length === 0 ? null : (
+        <p className="text-[11px] text-emerald-700" data-authored-token-hint="true">
+          기존 토큰 유지 권장:{' '}
+          {authoredTokens
+            .map(({ token, resolved }) =>
+              resolved === undefined ? token : `${token} (${resolved})`,
+            )
+            .join(', ')}
+        </p>
+      )}
+
+      {onHoverPinToggle === undefined ? null : (
+        <HoverPinToggle
+          active={hoverPinActive}
+          mode={hoverPinMode}
+          {...(hoverPinFallback === undefined ? {} : { fallbackReason: hoverPinFallback })}
+          onToggle={onHoverPinToggle}
+        />
       )}
 
       <div className="space-y-1.5">

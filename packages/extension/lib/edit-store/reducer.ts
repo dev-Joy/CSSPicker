@@ -46,6 +46,20 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
       styleContext: { ...next.styleContext, pseudoState: patch.pseudoState },
     };
   }
+  if (patch.hoverPinMode !== undefined) {
+    next = {
+      ...next,
+      styleContext: { ...next.styleContext, hoverPinMode: patch.hoverPinMode },
+    };
+  }
+  if (patch.hoverPinFallbackReason === null) {
+    if (next.hoverPinFallbackReason !== undefined) {
+      const { hoverPinFallbackReason: _removed, ...rest } = next;
+      next = rest;
+    }
+  } else if (patch.hoverPinFallbackReason !== undefined) {
+    next = { ...next, hoverPinFallbackReason: patch.hoverPinFallbackReason };
+  }
   if (patch.rawCss !== undefined) {
     next = { ...next, rawCss: patch.rawCss };
   }

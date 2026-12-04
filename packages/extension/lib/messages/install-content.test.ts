@@ -209,6 +209,76 @@ describe('installContentFeatures', () => {
     features.destroy();
   });
 
+  it('applies and clears force hover via SET_HOVER_PIN (FR-09)', () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-a');
+    document.body.append(target);
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    expect(
+      features.handleMessage({
+        type: 'SET_HOVER_PIN',
+        payload: {
+          tabId: 1,
+          enabled: true,
+          mode: 'stylesheet-clone',
+          mountTokens: ['i-a'],
+        },
+      }),
+    ).toBe(true);
+    expect(target.getAttribute('data-cp-force-hover')).toBe('true');
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'SET_HOVER_PIN_RESULT',
+      payload: { appliedMode: 'stylesheet-clone' },
+    });
+
+    features.handleMessage({
+      type: 'SET_HOVER_PIN',
+      payload: { tabId: 1, enabled: false, mode: 'stylesheet-clone' },
+    });
+    expect(target.hasAttribute('data-cp-force-hover')).toBe(false);
+
+    features.destroy();
+  });
+
+  it('falls back to the last edit-context mount tokens for hover pin', () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-b');
+    document.body.append(target);
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { ...editContext, targetKeySet: ['i-b'] },
+    });
+    features.handleMessage({
+      type: 'SET_HOVER_PIN',
+      payload: { tabId: 1, enabled: true, mode: 'stylesheet-clone' },
+    });
+
+    expect(target.getAttribute('data-cp-force-hover')).toBe('true');
+    features.destroy();
+  });
+
   it('drops invalid edit context results and requests without a cached pick point', () => {
     const win = createBridgeWindow();
     const requestPick = vi.fn();
