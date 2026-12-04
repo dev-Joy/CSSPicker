@@ -1,13 +1,14 @@
 # Spec: 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크
 - Intent: [INT-20261204-120552](intent.md) | Status: planned | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T21:33:36+09:00
+- Intent updated_at: 2026-12-04T22:39:56+09:00
 
 ## 1. 개요
 - **배경 및 목적**: 통합 3개 문서군(`INT-20261204-014556`·`014557`·`014558`) 사이의 드리프트(`A-11` `debugger` 필수 권한, MCP 4종 소급 누락, §3.1 "미존재" 서술 ↔ 실제 스캐폴딩 불일치)와 보안·계약·실행 리스크(영속 토큰 ↔ `/pair` 탈취, `SKILL.md` 프롬프트 인젝션, `GET` `claim` 부작용, 포트 프로브 미비, `rawCss` JSX·프리뷰 `!important`, Next 역매핑 미실증, 운영/온보딩)를 코어 본구현(Step 2) 착수 전에 해소한다.
 - **원 요구 요약**: 3개 통합 spec의 최종 통합 보완 목록 `#1~#11`, 보완 도구 채택 매트릭스, Risk-First 실행 순서(Step 0~5)를 intent로 등록하고 결정을 확정해 착수 전 동기화·스파이크 기반을 마련한다(출처: 대화 요청) + `[IDEA-20261204-173607]` 네 요구 묶음을 `INT-20261204-181100` 경유로 통합(2026-12-04 사용자 결정, 181100은 cancel).
-- **확정 전제**: intent 미해결 질문 `#4`·`#5+#6`·`#8`·도구 매트릭스·A2·G1~G5 전부 `[x]` 확정. 도구 매트릭스 중 Hono 채택은 번복(D-05 — `node:http + ws` 유지).
-- **본 명세의 산출 범위**: Step 0(문서 동기화 T-03~T-05 + 가드레일 T-06)과 Step 1(역매핑 스파이크 T-07 → 확정 T-08)의 기술 규격·완료 기준. T-02(본 spec/plan 재작성)는 본 문서로 충족된다.
-- **인계 지시(원문 요지)**: Spec/Plan Gate 통과 후 **사용자 명시 지시로 T-03부터** 진행한다. 기존 문서군 상태 전이·데몬 동작 코드 수정은 하지 않는다.
+- **확정 전제**: intent 미해결 질문 `#4`·`#5+#6`·`#8`·도구 매트릭스·A2·G1~G5 전부 `[x]` 확정. 도구 매트릭스 중 Hono 채택은 번복(D-05 — `node:http + ws` 유지). 스파이크 매트릭스는 D-13으로 6매트릭스(Next 16 추가), 문서 정합성 자동 검사는 D-15로 T-06에 포함.
+- **현행 진행(D-14, 2026-12-04)**: 사용자가 미커밋 WIP를 ① 구현 진행분으로 인정했고, ① intent에 D-22(SidePanel claimed 강제 해제 → 기존 `POST /changes/release`)·D-23(`/pair?code=` 토큰 자동 수령 + 같은 포트 `/health` 인증 검증 후 저장, 복사 폴백)·D-24(① T-05 경로 정규화기는 본 intent T-07/T-08 이후) 추가가 진행 중이다. T-03~T-05는 이 문서 정합화 라운드 2로 수행되며 완료 체크는 검증 후에만 한다.
+- **본 명세의 산출 범위**: Step 0(문서 동기화 T-03~T-05 + 가드레일·문서 정합성 검사 T-06)과 Step 1(역매핑 스파이크 T-07 → 확정 T-08)의 기술 규격·완료 기준. T-02(본 spec/plan 재작성)는 본 문서로 충족된다.
+- **인계 지시(원문 요지)**: T-02 완료. T-03~T-05는 D-14 라운드로 수행 중(완료 체크는 검증 후)이며, 이후 T-06(가드레일 + `verify-docs.mjs`, D-15)·T-07(6매트릭스 스파이크, D-13)·T-08을 사용자 명시 지시 후 진행한다. 기존 문서군 상태 전이·데몬 동작 코드 수정은 하지 않는다.
 
 ### 1.1 통합 보완 목록 `#1~#11` ↔ FR 대응
 | # | 보완 항목 | 대상 문서군 | FR | 태스크 |
@@ -19,18 +20,19 @@
 | `#5+#6` | 영속 토큰·`--rotate-token`·`/pair?code=` 1회용·`pair` CLI·포트 프로브·`runtime.json` 축소(A2) | ①③ | FR-05 | T-03·T-05 |
 | `#7` | 보안·프로토콜(`SKILL.md` 순수 데이터, WS 기충족 명시, `POST /changes/claim`, `X-CSSPicker-Token`, claim 타임아웃) | ①③ | FR-06 | T-03·T-05 |
 | `#8` | `rawCss`+JSX 변환·프리뷰 `!important`·입력 거부 경계 | ②③ | FR-07 | T-04·T-05 |
-| `#9` | Vite + React 19 + Next 15 `_debugStack` 역매핑 스파이크 | 스파이크 → ① §6.6.2 | FR-12 | T-07·T-08 |
+| `#9` | Vite + React 19 + Next 15 + Next 16(D-13) `_debugStack` 역매핑 스파이크(6매트릭스) | 스파이크 → ① §6.6.2 | FR-12 | T-07·T-08 |
 | `#10~#11` | 운영/온보딩(`bin`·README·Windows `icacls`·`https://localhost`·`mcp-servers.json` 경로) | ①③ | FR-08 | T-03·T-05 |
 | (도구) | 보완 도구 채택 매트릭스 선갱신(Hono 번복) | ① §2·§3.2 | FR-09 | T-03·T-08 |
 | (정합) | ① 내부 모순 정정(상태 다이어그램/표, E 번호, "3단 확정", E-19) | ① | FR-10 | T-03 |
 | (가드) | `oxlint` `no-restricted-imports` + `scripts/verify-invariants.mjs` | 루트 | FR-11 | T-06 |
+| (문서) | 문서 정합성 자동 검사 `scripts/verify-docs.mjs`(D-15) | 루트 → `docs/intent/` | FR-13 | T-06 |
 
 > 문서군 약칭: ① = `INT-20261204-014556-core-contract-bridge-daemon`, ② = `INT-20261204-014557-extension-picker-editor-ui`, ③ = `INT-20261204-014558-fixture-e2e-and-csspicker-skill`.
 
 ### 1.2 Risk-First 실행 순서 Step 0~5
 | Step | 내용 | 소관 | 본 intent 범위 |
 | :--- | :--- | :--- | :--- |
-| Step 0 | 문서 동기화·보안/계약 보완·도구 채택 + 가드레일 | 본 intent (T-03~T-06) | 포함 |
+| Step 0 | 문서 동기화·보안/계약 보완·도구 채택 + 가드레일·문서 정합성 검사 | 본 intent (T-03~T-06) | 포함 |
 | Step 1 | 역매핑 스파이크 + ① §6.6.2·`stacktrace-parser`·`css-tree` 확정 | 본 intent (T-07·T-08) | 포함 |
 | Step 2 | 코어 본구현(claim 분리·영속 토큰·`definitionLocation`·claim 타임아웃 등 코드 반영) | ① `014556` | 범위 밖 |
 | Step 3~4 | 2D/3D 피커·에디터 UI 본구현 | ② `014557` | 범위 밖 |
@@ -39,8 +41,8 @@
 ## 2. 범위 (In-scope / Out-of-scope)
 ### In-scope
 1. **Step 0 문서 동기화(T-03~T-05)**: ①②③의 `intent.md`·`spec.md`·`plan.md`에 FR-01~FR-10 반영. ① 갱신은 `z_skill_intent_to_specplan` 재실행 경로를 따르며, `AGENTS.md §4-2`에 따라 ① spec(§2·§3.2·§6)을 ②③보다 먼저 갱신한다. ③ 완료 시 `docs/intent/INDEX.md` 재작성.
-2. **가드레일(T-06)**: `.oxlintrc.json` `no-restricted-imports` + 신규 `scripts/verify-invariants.mjs` + 연동 루트 `package.json` 스크립트.
-3. **Step 1 스파이크(T-07)·확정(T-08)**: 격리 하네스에서 Vite + React 19 + Next 15(Webpack `webpack-internal://`·Turbopack `[project]/`·RSC `rsc://React/Server/`) `_debugStack → file:line:column` 실증, `css-tree` content script 번들 실측, 결과로 ① §6.6.2·`stacktrace-parser`·`css-tree` 채택 확정 및 `THIRD_PARTY_NOTICES.md` 정리(신규 의존성 해당 시).
+2. **가드레일(T-06)**: `.oxlintrc.json` `no-restricted-imports` + 신규 `scripts/verify-invariants.mjs` + 신규 `scripts/verify-docs.mjs`(D-15) + 연동 루트 `package.json` 스크립트(`pnpm lint` 체인 또는 `lint:docs`).
+3. **Step 1 스파이크(T-07)·확정(T-08)**: 격리 하네스에서 §6.9 6매트릭스(Vite + React 19 + Next 15(Webpack `webpack-internal://`·Turbopack `[project]/`·RSC `rsc://React/Server/`) + Next 16(Turbopack 기본·`--webpack`), D-13) `_debugStack → file:line:column` 실증, `css-tree` content script 번들 실측, 결과로 ① §6.6.2·`stacktrace-parser`·`css-tree` 채택 확정 및 `THIRD_PARTY_NOTICES.md` 정리(신규 의존성 해당 시).
 
 ### Out-of-scope
 - 데몬/MCP/Extension 동작 코드 변경(claim 분리, 영속 토큰, `pair` CLI, `--rotate-token`, `/health` `service`, 포트 프로브, `definitionLocation`, claim 타임아웃 `7200000`, `runtime.json` 축소) — ① `014556` Step 2 소관(본 intent는 문서 계약만 확정).
@@ -105,7 +107,7 @@
 - ①: `intent.md`(MCP 4종·D-18 debugger·T-08 상태), `spec.md` §2 도구 스택·§3.1·§3.2·§6.1.2 `ComponentNode`·§6.1.9 scope 판정·§6.3 상태 전이·§6.4.3 포트·토큰·§6.4.4 HTTP 엔드포인트·§6.4.5 WS·§6.4.6 Extension 연결·§6.5-5 실행 명령·§6.6.2 경로 정규화·§6.7 `A-11`·§7 E-19·§9.2 `A-06~A-11`, `plan.md`.
 - ②: `intent.md`(제약·D-04·T-06의 선택 권한 서술), `spec.md` §3.1·FR-04·FR-09·§6.1 매니페스트·§6.3 프리뷰·AC-06·E-08, `plan.md`.
 - ③: `spec.md` §3.1·NFR-05·§6.3 `SKILL.md` 정책·§6.3.4 scope/`rawCss`·§6.4 `mcp-servers.json`, `plan.md`.
-- intent 원문 참조 앵커(181100 조사 시점 기준, 재실측 대상): ① `intent.md:4,59-62,89`, `spec.md:32-33,45-53,296-304,350-366,416-421`, `plan.md:41-43,64-66`; ② `intent.md:21,37,44,70`, `spec.md:19,36-37,63-69,106,130,201`, `plan.md:9,35-36,72,80`; ③ `spec.md:30-31,148-156`.
+- intent 원문 참조 앵커(섹션 지정 — 줄번호 참조 금지, D-15): ① intent frontmatter `status`·D-15·D-16·D-18·T-08, spec §3.1·§3.2·§6.1.10·§6.4.3·§6.4.4·§6.7, plan §2 Step 7·§3; ② intent `## 제약`·D-04·T-06, spec §2·§3.1·FR-04·FR-09·§6.1·§6.3·E-08·AC-06, plan §1·§2·§3; ③ spec §3.1·§6.3.3·§6.3.4.
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-01 (`#1` debugger 문서 정합화)**: ② `intent.md`·`spec.md`(FR-09·§6.1·AC-06)·`plan.md`와 ① `intent.md` D-18에서 선택 권한 선언(`optional_permissions`) 및 런타임 권한 요청(`chrome.permissions.request`) 서술을 제거하고 "`debugger`는 필수 `permissions`(`A-11`), `wxt.config.ts:11`·`verify-manifest.mjs:23-26,30`로 검증"으로 통일한다. 소스 권한 변경 태스크는 두지 않는다(D-08).
@@ -119,7 +121,8 @@
 - **FR-09 (도구 채택 매트릭스 선갱신)**: `AGENTS.md §4-2`에 따라 ① §2·§3.2에 §6.7 매트릭스를 선갱신한다. 데몬 HTTP는 `node:http + ws` 유지(D-05). 신규 런타임/개발 의존성 추가가 확정되는 경우에만 `THIRD_PARTY_NOTICES.md`에 고지한다(T-03 시점 신규 의존성 0건 예상, `@modelcontextprotocol/inspector`는 `npx` 사용으로 고지 불요).
 - **FR-10 (① 내부 정합 정정)**: ① §6.3 상태 다이어그램과 전이 표를 `transitions.ts:8-14`(pending→applied/skipped 허용) 기준 하나로 통일, domirror 예외 번호는 "domirror E-10"처럼 접두 표기, "3단 확정" 실제 우선순위(수동 > 절대경로 > 포트 cwd > 교차확인) 명시, E-19 "재기동 시 토큰 변경" 서술을 영속 토큰 기준으로 정정한다.
 - **FR-11 (가드레일, T-06)**: `.oxlintrc.json`에 `no-restricted-imports`(①`shared`의 `zod` 외 런타임 import 금지 ② `extension`의 Node 내장 모듈 import 금지 ③ 역방향 패키지 의존 금지)를 추가하고, `scripts/verify-invariants.mjs`(§6.8)를 신규 작성해 루트 `package.json` 스크립트로 연동한다.
-- **FR-12 (`#9` 역매핑 스파이크·확정, T-07·T-08)**: 반나절~1일 타임박스·격리 하네스에서 §6.9 4매트릭스 `_debugStack → file:line:column` 실증과 `css-tree` content script 번들 실측을 수행하고, 결과로 ① §6.6.2 경로 정규화·`stacktrace-parser` 채택 여부·`css-tree` 채택/폴백을 확정한다.
+- **FR-12 (`#9` 역매핑 스파이크·확정, T-07·T-08, D-13)**: 1일 타임박스(6매트릭스 기준)·격리 하네스에서 §6.9 6매트릭스 `_debugStack → file:line:column` 실증과 `css-tree` content script 번들 실측을 수행하고, 결과로 ① §6.6.2 경로 정규화·`stacktrace-parser` 채택 여부·`css-tree` 채택/폴백을 확정한다. 각 매트릭스는 실측 설치 버전(`next`·`react`·`react-dom`·`vite`·번들러 모드)을 리포트에 고정 기록한다.
+- **FR-13 (문서 정합성 자동 검사, T-06, D-15)**: 신규 `scripts/verify-docs.mjs`(Node 내장 모듈만)를 작성해 `pnpm lint` 체인 또는 `lint:docs` 스크립트로 연결하고, `docs/intent/{planned,active,hold}/**`를 대상으로 §6.10 규칙(`updated_at` 일치, AC-13 엄격 금지 패턴, `D-n`·`T-nn`·`AC-nn` 교차 참조 실존, 줄번호 참조 0건, ① §6.4.4 미등재 엔드포인트 0건, `[초안]` 수 경고 보고)을 검사한다. 위반 시 Exit 1 + `파일:라인 규칙명`. 초기 도입 시 기존 문서 위반이 남아 있으면 §6.10 경고 모드 규칙을 따른다.
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-01 (보안 불변식)**: `AGENTS.md:34` — 토큰은 로그·stdout·커밋 노출 금지(대화형 TTY 1회 출력만), `~/.csspicker/` 파일 `0600`(Windows `icacls` 소유자 전용), 데몬 `127.0.0.1` 바인딩 전용. `/pair`는 유효 1회용 코드 없이 토큰을 반환하지 않는다. 영속 토큰은 `/pair` 1회용 코드 보호와 반드시 결합한다.
@@ -127,8 +130,8 @@
 - **NFR-03 (번들 상한)**: `css-tree`는 content script 번들 증분 실측 후 과대 시(판정 기준: gzip 증분 50KB 초과 또는 프로젝트 번들 예산 초과) 경량 선언 파서로 폴백한다.
 - **NFR-04 (인코딩·문법)**: `AGENTS.md` §2 — UTF-8 No BOM·순수 LF(CR 0건)·파일 끝 개행·2-space; TS는 `erasableSyntaxOnly`·`verbatimModuleSyntax`·Node 대상 `.js` 확장자.
 - **NFR-05 (문서 최신성)**: ①②③ `intent.md` 요구 변경 시 `updated_at` 갱신 + 해당 `spec.md`·`plan.md` `Intent updated_at` 문자열 완전 일치, `.bak` 0건, 상태 변경 시 `INDEX.md` 전체 재작성.
-- **NFR-06 (재현 환경)**: macOS(zsh), `/Users/dev-juhee/dev-Joy/CSSPicker`, `pnpm@10.26.1`·node `>=22.12`, TypeScript `^6.0.3`, `oxlint` `^1.96.0`, `oxfmt` `^0.81.0`, `vitest` `^5.1.2`, 스파이크는 Vite + React 19 · Next 15(Webpack·Turbopack·RSC), 조사 기준일 `2026-12-04`.
-- **NFR-07 (코드 변경 경계)**: 본 intent의 코드 변경은 `.oxlintrc.json`·`scripts/verify-invariants.mjs`·연동 `package.json` 스크립트·격리 스파이크 하네스로 한정한다.
+- **NFR-06 (재현 환경)**: macOS(zsh), `/Users/dev-juhee/dev-Joy/CSSPicker`, `pnpm@10.26.1`·node `>=22.12`, TypeScript `^6.0.3`, `oxlint` `^1.96.0`, `oxfmt` `^0.81.0`, `vitest` `^5.1.2`, 스파이크는 Vite + React 19 · Next 15(Webpack·Turbopack·RSC) · Next 16(Turbopack 기본·`--webpack`), npm 실측(2026-12-04, D-13): next latest `16.5.0`(15.x 최신 `15.5.29`, backport 태그), react `19.3.1` / `18.3.1`, antd `6.7.2` / `5.29.3`, @mui/material `9.6.0` / `5.18.0`(8.x 정식판 없음), tailwindcss `4.3.5`, vite `8.4.1`, @playwright/test `1.65.2`, wxt `0.21.5`; 조사 기준일 `2026-12-04`.
+- **NFR-07 (코드 변경 경계)**: 본 intent의 코드 변경은 `.oxlintrc.json`·`scripts/verify-invariants.mjs`·`scripts/verify-docs.mjs`·연동 `package.json` 스크립트·격리 스파이크 하네스로 한정한다.
 
 ## 6. 인터페이스 · 데이터 스키마
 > `[확정]`=사용자 결정 반영, `[초안]`=T-03에서 ① spec 확정. 모든 코드 반영은 ① Step 2 소관.
@@ -184,10 +187,23 @@
 - Rule `no-duplicate-shared-schema`: `packages/{daemon,mcp-server,extension}/src/**`에서 `@csspicker/shared` export 스키마/타입명(예: `PendingChangeSchema`) 동명 재선언 검출.
 - 출력·종료: 위반 0건 `Exit 0`, 1건 이상 `파일:라인 [규칙명] 상세` 후 `Exit 1`. Node 내장 모듈만 사용(신규 의존성 없음).
 
-### 6.9 `[초안 → T-08 확정]` 역매핑 스파이크 입출력 (#9)
-- 매트릭스: ① Vite + React 19(ESM dev sourcemap) ② Next 15 Webpack(`webpack-internal:///...`) ③ Next 15 Turbopack(`[project]/...`) ④ Next 15 RSC(`rsc://React/Server/...`).
+### 6.9 `[초안 → T-08 확정]` 역매핑 스파이크 입출력 (#9, D-13)
+- 매트릭스(6종, 기존 4종 유지 + Next 16 2종 추가): ① Vite + React 19(ESM dev sourcemap) ② Next 15 Webpack(`webpack-internal:///...`) ③ Next 15 Turbopack(`[project]/...`) ④ Next 15 RSC(`rsc://React/Server/...`) ⑤ Next 16 Turbopack(기본 — `next dev`/`next build`) ⑥ Next 16 Webpack(옵트인 — `next dev --webpack`/`next build --webpack`).
+- 기준 버전(npm 실측 2026-12-04, D-13): Next 15 = `15.5.29`(backport 태그), Next 16 = `16.5.0`(latest), react `19.3.1`, vite `8.4.1`. 출처: Next 16 기본 번들러 Turbopack·webpack 옵트인은 nextjs.org/blog/next-16(2025-10-21). 실제 설치 버전이 다르면 리포트에 실측값을 고정 기록한다.
 - 입력: React 19 요소 `_debugStack` 원시 문자열 + 번들러 소스맵. 출력: 프로젝트 상대 `file:line:column` + `mapped`/`fallback`/`unmapped`.
-- 기록: 설치 버전·원시 스택 샘플·성공률·정규화 규칙·`stacktrace-parser` vs 자체 파서 비교·`css-tree` gzip 번들 증분.
+- 기록: 매트릭스별 설치 버전(고정)·번들러 모드·원시 스택 샘플·성공률·정규화 규칙·`stacktrace-parser` vs 자체 파서 비교·`css-tree` gzip 번들 증분.
+
+### 6.10 `[초안]` `scripts/verify-docs.mjs` (D-15)
+- 대상: `docs/intent/{planned,active,hold}/**`의 `intent.md`·`spec.md`·`plan.md`. Node 내장 모듈(`node:fs`·`node:path`)만 사용, 신규 의존성 없음. 연결: 루트 `package.json` `lint:docs` = `node scripts/verify-docs.mjs`, `pnpm lint` 체인에 포함(또는 별도 실행 — T-06에서 택1 기록).
+- 규칙(위반 시 `파일:라인 규칙명 상세` 출력):
+  1. `updated-at-sync`: 각 intent 폴더의 `intent.md` `updated_at` = `spec.md`·`plan.md` `- Intent updated_at:` 문자열 완전 일치(spec/plan 부재 폴더는 건너뜀).
+  2. `forbidden-pattern`: AC-13 엄격 패턴(`claim=true`, `{ pid, port, token }`, `Authorization: Bearer`, `chrome.permissions.request`, 대소문자 무시) 0건 — 대상은 AC-13과 동일하게 ①②③ `spec.md`·`plan.md`. 본 intent(120552)처럼 패턴을 검사 대상·폐기 대안으로 인용하는 메타 문서와 `intent.md`의 `D-n` 폐기 대안 문맥은 스크립트 내 명시 allowlist(경로 단위)로만 제외.
+  3. `xref-exists`: `<INT-ID> D-n`·`<INT-ID> T-nn`·`<INT-ID> AC-nn` 형태 참조의 대상 intent 폴더가 `docs/intent/{planned,active,hold,done,cancel}/` 중에 실존하고 해당 ID가 그 문서(D-n·T-nn은 `intent.md`, AC-nn은 `spec.md`)에 정의되어 있을 것.
+  4. `no-line-ref`: `(spec|plan|intent)\.md:\d+` 형태 줄번호 참조 0건(섹션 `§n`·`D-n` 지정 사용). 코드 파일 `경로:라인`은 대상 아님.
+  5. `endpoint-registry`: ① `spec.md` §6.4.4 엔드포인트 표의 `METHOD /path` 집합을 추출하고, ②③ `spec.md`·`plan.md`에 등장하는 `(GET|POST|PUT|PATCH|DELETE) /path` 중 집합에 없는 것 0건(`/ws` 등 HTTP 외는 제외, 쿼리스트링 제거 후 비교).
+  6. `draft-count`(경고): 파일별 `[초안]` 항목 수를 보고만 하고 종료 코드에 영향 없음.
+- 종료: 규칙 1~5 위반 0건 `Exit 0`, 1건 이상 `Exit 1`.
+- 초기 도입 경고 모드: 도입 시점 기존 문서 위반이 남아 있으면 `--warn-only`(또는 `CSSPICKER_VERIFY_DOCS_WARN=1`)로 위반을 출력하되 `Exit 0`을 허용한다. 경고 모드는 T-03~T-05(D-14 라운드) 완료 전까지만 허용하고, 완료 후 `pnpm lint` 체인은 차단 모드(기본)로 전환한다. 경고 모드 사용 시 위반 목록을 본 intent 리포트에 기록한다.
 
 ## 7. 예외 · 엣지 케이스
 - **E-01 (1회용 코드 만료·재사용)**: 60초 초과·재사용 시 토큰 미노출 거부, `csspicker-daemon pair` 재발급 안내.
@@ -203,6 +219,8 @@
 - **E-11 (`definitionLocation` 산출 실패)**: 소스맵·함수명으로 정의 위치를 못 찾으면 필드 생략 → `scope=component` 반영은 에이전트 수동 판단(`note`)으로 강등, 호출부로 조용히 대체 금지.
 - **E-12 (`.map()` 특정 행 의도)**: 계약상 지원 안 함 — UI·SKILL 안내로 `note` 유도(G2).
 - **E-13 (문서 동기화 중 grep 잔존)**: §8 AC-13 패턴이 ①②③ spec/plan에 남으면 해당 태스크 미완료. intent.md의 `D-n` 폐기 대안·변경 주석 문맥은 허용.
+- **E-14 (`verify-docs` 기존 위반)**: 도입 시점 ①②③ 문서(D-14 라운드 진행 중)에 위반이 남으면 §6.10 경고 모드로 도입하고 위반 목록을 기록, 라운드 완료 후 차단 모드 전환. 경고 모드 상시화 금지.
+- **E-15 (Next 16 설치 버전 상이)**: 스파이크 시점 npm latest가 D-13 실측값과 다르면 실제 설치 버전을 리포트에 고정 기록하고 D-13 값과의 차이를 명시(매트릭스 구성은 유지).
 
 ## 8. 수용 기준 (AC-n)
 - **AC-01 (FR-01)**: ②의 intent/spec/plan과 ① intent에서 `debugger`가 필수 `permissions`(`A-11`)로 일치하고 선택 권한·런타임 권한 요청 서술이 0건(AC-13 grep 포함).
@@ -216,12 +234,13 @@
 - **AC-09 (FR-09)**: ① §2·§3.2에 §6.7 매트릭스 반영, 데몬 HTTP `node:http + ws`, 신규 의존성 확정분만 `THIRD_PARTY_NOTICES.md` 고지.
 - **AC-10 (FR-10)**: ① §6.3 다이어그램·표 단일화(`pending→applied/skipped` 허용), domirror 접두 표기, "3단 확정" 우선순위, E-19 정정 반영.
 - **AC-11 (FR-11)**: `pnpm lint` Exit 0, `node scripts/verify-invariants.mjs` 현 코드베이스 Exit 0 + 의도적 위반 주입 시 Exit 1·`파일:라인` 출력(주입 파일 정리).
-- **AC-12 (FR-12)**: 4매트릭스 스파이크 리포트(버전·샘플·성공률·한계)와 `css-tree` 번들 실측치가 기록되고 ① §6.6.2·`stacktrace-parser`·`css-tree` 결정이 확정.
+- **AC-12 (FR-12)**: 6매트릭스(D-13) 스파이크 리포트(매트릭스별 고정 설치 버전·샘플·성공률·한계)와 `css-tree` 번들 실측치가 기록되고 ① §6.6.2·`stacktrace-parser`·`css-tree` 결정이 확정.
 - **AC-13 (공통 grep)**: ①②③ `spec.md`·`plan.md` 및 `THIRD_PARTY_NOTICES.md` 대상(대소문자 무시) — (엄격) `claim=true`, `{ pid, port, token }`, `Authorization: Bearer`, `chrome.permissions.request` 출력 0줄; (문맥 판정) `Hono`, `optional_permissions`는 계약 서술로서의 잔존 0건 — `D-n` 폐기 대안·미채택·현행 코드 인용·0건 검사 명령 문맥 라인은 허용하되 각 잔존 라인을 `파일:라인`으로 열거해 문맥 판정을 기록. ①②③ `intent.md`는 6패턴 모두 `D-n` 폐기 대안·변경 주석 문맥 외 0건.
+- **AC-15 (FR-13)**: `node scripts/verify-docs.mjs`가 (a) 규칙 1~5 각각에 대한 의도적 위반 주입(임시 사본 또는 주입 후 원복) 시 `Exit 1` + `파일:라인 규칙명` 출력, (b) 현 문서군 대상 실행 결과(규칙별 위반 건수·`[초안]` 경고 수·모드)가 본 intent 리포트에 기록, (c) `lint:docs` 또는 `pnpm lint` 체인으로 실행 가능, (d) 기존 위반 잔존 시 경고 모드 사용 여부·전환 조건(§6.10)이 기록됨.
 - **AC-14 (NFR-05)**: ①②③ 각 `intent.md` `updated_at` = `spec.md`·`plan.md` `Intent updated_at`(문자열 완전 일치), `.bak` 0건, `INDEX.md` 드리프트 0건, 변경 파일 UTF-8 No BOM·CR 0건.
 
 ## 9. 가정과 리스크
-### 9.1 결정 (`D-01~D-12`) 및 폐기 대안
+### 9.1 결정 (`D-01~D-15`) 및 폐기 대안
 - **D-01**: 그룹 1/1(Step 0 + Step 1) 묶음 — 근거 ④ 의존 / 폐기: 문서 동기화·스파이크 별도 intent 분리.
 - **D-02**: 무논쟁 보안·프로토콜 보완(`SKILL.md` 순수 데이터, WS `'csspicker'` 단독 에코, `POST /changes/claim` + `icacls` + `https://localhost`)을 Step 0에 반영 / 폐기: 구현 단계로 미룸·현행 유지 — 변경: WS는 기충족(D-07)이므로 문서 명시만.
 - **D-03**: Step 2 전 Vite + React 19 + Next 15(`webpack-internal://`·Turbopack `[project]/`·`rsc://React/Server/`) 스파이크(반나절~1일, `#9`) 선행 / 폐기: 가정 기반 데몬 구현 착수.
@@ -234,16 +253,21 @@
 - **D-10**: scope 위치 `instance`=호출부·`component`=정의 파일·`slot`=`slotSelector` 대상 전 문서군 일치 / 폐기: 호출부 일괄·문서별 상이 정의.
 - **D-11**: `INT-20261204-181100` 통합·cancel / 폐기: 병행 유지.
 - **D-12 (A2)**: `runtime.json` `{ pid, port, version }`, MCP 토큰 `pairing-token`, `icacls` 두 파일, 구 토큰 무시·제거 + `401` 재페어링 / 폐기: `runtime.json` token 병행 유지.
+- **D-13**: 스파이크 매트릭스 최신화(사용자 결정 2026-12-04 "최신 추가, 기존 유지") — 기존 4매트릭스 + Next 16 Turbopack(기본)·Next 16 `--webpack` = 6매트릭스, npm 실측 버전은 NFR-06·§6.9 / 폐기: 전부 최신 교체, 현행 유지.
+- **D-14**: 문서 정합화 라운드 2(2026-12-04) — 미커밋 WIP를 ① 구현 진행분으로 인정, ① D-22·D-23·D-24 추가 진행 중, T-03~T-05는 이 라운드로 수행(완료 체크는 검증 후) / 폐기: WIP 무시 후 별도 수행.
+- **D-15**: 문서 정합성 자동 검사 `scripts/verify-docs.mjs`(§6.10)를 T-06에 포함, 운영 원칙 (1) 결정은 소유 intent `D-n`에 1회만 기록·타 문서는 ID 링크 참조 (2) 결정 변경은 ①→②③ 같은 라운드 일괄 갱신 후 `verify-docs` 실행 / 폐기: 수동 리뷰만 유지.
 - **G1~G5 확정**: G1 `definitionLocation` / G2 `.map()` 특정 행 범위 밖 / G3 `pair` CLI + E2E 직접 주입 / G4 `7200000`ms / G5 `X-CSSPicker-Token` 단일 — §6·FR-04~FR-06 반영.
 
 ### 9.2 가정
 - A-01: ①②③ 문서 라인 앵커는 미커밋 수정으로 변동 중이며 T-03~T-05에서 각 문서군 specplan 재실행 시 재실측한다.
 - A-02: T-03 시점 신규 외부 의존성은 0건(도구 결정은 문서 계약), 의존성 추가는 T-08 확정 이후에만 발생한다.
 - A-03: 스파이크 하네스는 저장소 밖 또는 커밋 제외 위치에서 운용하고 결과만 본 intent 폴더에 기록한다.
+- A-04: `verify-docs` 도입 전 기준선(2026-12-04 본 spec 작성 시 `grep -rnoE "(spec|plan|intent)\.md:[0-9]+" docs/intent/planned` 실측): ② `intent.md` 1건·② `spec.md` 6건(본 intent 문서는 0건으로 정리). ①②③는 D-14 라운드로 수정 중이므로 T-06 착수 시 재측정한다. `[초안]` 표기 수(같은 시점): ① spec 43·② spec 7·③ spec 15.
 
 ### 9.3 리스크
 - **R-01 (연쇄 스테일)**: ①②③ `intent.md` 수정 시 각 spec/plan `Intent updated_at` 동기화 누락 → Spec/Plan Gate 차단(무결성 #13).
-- **R-02 (Next 15 포맷 변동)**: 패치 버전별 `webpack-internal://`·`[project]/`·`rsc://React/Server/` 차이 → 설치 버전·원시 샘플 동반 기록.
+- **R-02 (Next 15·16 포맷 변동)**: 패치·메이저 버전별 `webpack-internal://`·`[project]/`·`rsc://React/Server/` 차이, Next 16 Turbopack 기본화로 인한 스택 URI 변화 → 매트릭스별 설치 버전 고정·원시 샘플 동반 기록. 6매트릭스로 확장되어 타임박스 압박 증가 → 1일 초과 시 중단·부분 결과 기록(미실증 매트릭스 명시).
+- **R-06 (`verify-docs` 오탐·과차단)**: 메타 문서 인용·폐기 대안 문맥이 금지 패턴으로 잡혀 `pnpm lint` 전체가 차단될 위험 → 경로 단위 명시 allowlist + 초기 경고 모드(§6.10), allowlist 확장은 근거 1줄 기록.
 - **R-03 (`css-tree` 번들 비대)**: 실측 전 채택 확정 금지.
 - **R-04 (계약 선갱신 역전)**: T-06/T-07이 ① spec 갱신(T-03) 전에 계약을 전제하면 §4-2 위반 → `depends: T-03` 준수.
 - **R-05 (현행↔목표 혼동)**: 현행 코드(GET claim, `runtime.json` token, `600_000`)를 목표 계약과 혼동해 문서에 "구현 완료"로 기재할 위험 → §3 "미구현" 표기 유지.
@@ -251,20 +275,20 @@
 ### 9.4 11범주 인계 충실성 대조표
 | 범주 | `intent.md` 기록 위치 | `spec.md` 반영 | `plan.md` 반영 | 판정 |
 | :--- | :--- | :--- | :--- | :--- |
-| ① 원 요구·출처 | `- 원 요구:`(:41) | §1 원 요구 요약 | §2 Step 개요 | 통과 |
-| ② 문제·영향 | `## 문제`(:13-16) | §1 배경·§2 범위 | §5 | 통과 |
-| ③ 제안 결과 | `## 제안 결과`(:18-21) | §1.1·§4 FR-01~12·§8 AC-01~14 | §3 | 통과 |
-| ④ 영향 시스템·`경로:라인` | `## 영향`(:23-28)+`- 참조:`(:54-66) | §3.1~§3.7(researcher 실측) | §2 대상 파일 | 통과 |
-| ⑤ 제약·금지·불변 계약 | `## 제약`(:30-38) | §2 Out-of-scope·§5·§7 | §5 | 통과 |
-| ⑥ 결정 `D-n` | `- D-01`~`- D-12`(:42-53) | §9.1 | §5 | 통과 |
-| ⑦ 범위 밖·전제 | `- 범위 밖·전제:`(:67) | §1.2·§2 Out-of-scope | §5 | 통과 |
+| ① 원 요구·출처 | `- 원 요구:` | §1 원 요구 요약 | §2 Step 개요 | 통과 |
+| ② 문제·영향 | `## 문제` | §1 배경·§2 범위 | §5 | 통과 |
+| ③ 제안 결과 | `## 제안 결과` | §1.1·§4 FR-01~13·§8 AC-01~15 | §3 | 통과 |
+| ④ 영향 시스템·`경로:라인` | `## 영향`+`- 참조:` | §3.1~§3.7(researcher 실측) | §2 대상 파일 | 통과 |
+| ⑤ 제약·금지·불변 계약 | `## 제약` | §2 Out-of-scope·§5·§7 | §5 | 통과 |
+| ⑥ 결정 `D-n` | `- D-01`~`- D-15` | §1·§6.9·§6.10·§9.1 | §5 | 통과 |
+| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` | §1.2·§2 Out-of-scope | §5 | 통과 |
 | ⑧ 용어·표기·기각 접근 | D-n 폐기 대안·`Vite + React 19` 표기 | §6.1~§6.9·§7 | §5 | 통과 |
-| ⑨ 환경·재현 | `- 환경·재현:`(:68) | §5 NFR-06·§9.2 | §2·§4 | 통과 |
-| ⑩ 미확정·가정 | `## 미해결 질문`(:72-82, 전부 `[x]`) | §9.2·§10 | §5 | 통과 |
-| ⑪ 다음 단계·인계 지시 | `- 인계 지시:`(:69) | §1·§9.4 모의 독해 | §3·§6 | 통과 |
+| ⑨ 환경·재현 | `- 환경·재현:`(D-13 버전 포함) | §5 NFR-06·§9.2 | §2·§4 | 통과 |
+| ⑩ 미확정·가정 | `## 미해결 질문`(전부 `[x]`) | §9.2·§10 | §5 | 통과 |
+| ⑪ 다음 단계·인계 지시 | `- 인계 지시:`(D-14 라운드) | §1·§9.4 모의 독해 | §3·§6 | 통과 |
 
-- **원문 보존 확인**: 수치(`19520~19529`, `0600`, `60초`, `7200000`, `600_000`, `#1~#11`, Step 0~5, 반나절~1일, 50KB), 명령(`pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `node scripts/verify-invariants.mjs`, `--rotate-token`, `csspicker-daemon pair`, `POST /changes/claim`, `GET /pair?code=<one-time>`, `icacls`, `npx`), 헤더 `X-CSSPicker-Token`, 버전(Vite + React 19, Next 15, `pnpm@10.26.1`, node `>=22.12`, `oxlint` `^1.96.0`, `oxfmt` `^0.81.0`, `typescript` `^6.0.3`, `vitest` `^5.1.2`, `@types/node` `^22.20.7`), `경로:라인`(§3 전 항목 researcher 실측값, 일부 ±0 재확인: `server.ts:3,166,252-253,274`, `constants.ts:12`, `runtime-file.ts:7`, `changes.ts:59`, `ws-hub.ts:43`, `wxt.config.ts:11`, `verify-manifest.mjs:30`, `daemon-client.ts:249-257`) 보존.
-- **새 세션 모의 독해 판정**: 통과 — 새 세션이 spec/plan만으로 T-03~T-08의 대상 문서 섹션, 반영할 확정 계약(§6), 금지 범위(코드 미변경·상태 전이 금지), 완료 grep·검증 명령을 추가 질문 없이 수행 가능하다.
+- **원문 보존 확인**: 수치(`19520~19529`, `0600`, `60초`, `7200000`, `600_000`, `#1~#11`, Step 0~5, 1일(6매트릭스), 50KB, `16.5.0`, `15.5.29`, `19.3.1`, `18.3.1`, `6.7.2`, `5.29.3`, `9.6.0`, `5.18.0`, `4.3.5`, `8.4.1`, `1.65.2`, `0.21.5`), 명령(`pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `node scripts/verify-invariants.mjs`, `node scripts/verify-docs.mjs`, `next dev --webpack`, `next build --webpack`, `--rotate-token`, `csspicker-daemon pair`, `POST /changes/claim`, `GET /pair?code=<one-time>`, `icacls`, `npx`), 헤더 `X-CSSPicker-Token`, 버전(Vite + React 19, Next 15, `pnpm@10.26.1`, node `>=22.12`, `oxlint` `^1.96.0`, `oxfmt` `^0.81.0`, `typescript` `^6.0.3`, `vitest` `^5.1.2`, `@types/node` `^22.20.7`), `경로:라인`(§3 전 항목 researcher 실측값, 일부 ±0 재확인: `server.ts:3,166,252-253,274`, `constants.ts:12`, `runtime-file.ts:7`, `changes.ts:59`, `ws-hub.ts:43`, `wxt.config.ts:11`, `verify-manifest.mjs:30`, `daemon-client.ts:249-257`) 보존.
+- **새 세션 모의 독해 판정**: 통과 — 새 세션이 spec/plan만으로 T-03~T-08(6매트릭스 스파이크·`verify-docs.mjs` 포함)의 대상 문서 섹션, 반영할 확정 계약(§6), 금지 범위(코드 미변경·상태 전이 금지), 완료 grep·검증 명령을 추가 질문 없이 수행 가능하다.
 
 ## 10. 미해결 질문 (Open questions)
 - [x] `#4` scope별 수정 위치 → instance=JSX 호출부, component=컴포넌트 정의 파일, slot=slotSelector 내부 대상 (2026-12-04) — §6.5
@@ -277,3 +301,5 @@
 - [x] (G3) 비TTY 페어링 → 운영 `csspicker-daemon pair` CLI, E2E 임시 홈 `pairing-token` SW 직접 주입 (2026-12-04) — §6.2
 - [x] (G4) claim 타임아웃 → 기본 `7200000`ms, `CSSPICKER_CLAIM_TIMEOUT_MS` 유지, heartbeat/extend 미도입 (2026-12-04) — §6.1
 - [x] (G5) 인증 헤더 → `X-CSSPicker-Token` 단일 (2026-12-04) — §6.1
+- [x] (D-13) 스파이크 매트릭스 → 최신 추가, 기존 유지(Next 16 Turbopack 기본·`--webpack` 추가, 6매트릭스) (2026-12-04) — §6.9
+- [x] (D-15) 문서 정합성 자동 검사 → `scripts/verify-docs.mjs`를 T-06에 포함, 기존 위반 잔존 시 초기 경고 모드 허용(D-14 라운드 완료 후 차단 모드) (2026-12-04) — §6.10

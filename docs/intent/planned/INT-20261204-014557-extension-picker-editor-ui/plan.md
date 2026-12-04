@@ -1,23 +1,23 @@
 # Plan: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
 - Intent: [INT-20261204-014557](intent.md) | Tier: 3 | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T18:56:04+09:00
+- Intent updated_at: 2026-12-04T23:08:59+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
 - **Tier 3 (Strict)** — 근거:
   1. F-E Chrome MV3 Extension UI 신규 구축: `entrypoints/sidepanel/`·`content.ts`·`main-world.content.ts`·`background.ts` 4개 엔트리에 걸친 다수 모듈(`components/` 10종 이상, `lib/` 7개 ② 모듈 신규) — 국소 수정(Tier 2) 범위 초과, 브라우저 검증 필수.
-  2. 권한·보안 경계: 필수 `debugger` 권한(① spec A-11, `wxt.config.ts:11`) 기반 `chrome.debugger.attach/detach` 수명 관리, 페어링 토큰 입력·저장 UI(① `savePairing`, 토큰 비노출), `captureVisibleTab` 데이터 URL 처리, `rawCss` 규칙 탈출 차단(E-08), MAIN↔ISOLATED 메시지(① nonce 브리지 위 ② 타입).
+  2. 권한·보안 경계: 필수 `debugger` 권한(① spec A-11, `wxt.config.ts:11`) 기반 `chrome.debugger.attach/detach` 수명 관리, D-23 자동 페어링 결과 소비·복사 폴백 UI, 토큰 비노출, `captureVisibleTab` 데이터 URL 처리, `rawCss` 규칙 탈출 차단(E-08), MAIN↔ISOLATED 메시지(① nonce 브리지 위 ② 타입).
   3. ① 공유 계약(`@csspicker/shared`) 소비자로서 계약 정합(재정의 0건) 검증 필요, 상태 머신 연동(`claimed` 잠금·`409`·`pending → applied` 직접 전이·재동기화), `scope` 수정 위치(D-13)·`definitionLocation` 경고 처리.
-- 3D 레이어 뷰(T-08)는 **P3 후순위 4단계 태스크**로 Step 8에 분리하며, 3단계(Step 1~7) 완료·검증과 독립적으로 착수한다.
+- 3D 레이어 뷰(T-08)는 **P3 후순위 4단계 태스크**로 Step 8에 분리하며 3단계 완료와 별도 4단계로 진행한다(① 코어 T-08 완료와 혼동하지 않는다).
 - 하드 게이트 후보 경로: 본 저장소는 `[배포·계약 자산 경로]`(zAgentSet 기준)에 해당하지 않으며, ②는 공개 계약(`packages/shared`)·manifest 권한(`wxt.config.ts`, ① 소유)을 변경하지 않는다(변경 필요 시 ① §6 선갱신).
 
 ## 2. 실행 순서 (Steps)
 > **공통 전제**: 환경 macOS(zsh), `node v22.22.0`, `pnpm 10.26.1`. 공통 검증 명령(저장소 루트, `AGENTS.md:9-13`): `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build`(단일 패키지 반복 검증은 `pnpm --filter @csspicker/extension test` — `AGENTS.md:35`). 공통 롤백: Step별 독립 커밋, 실패 시 해당 Step 신규 파일 삭제 또는 `git restore`/`git clean`으로 직전 Step 복귀(① 소유 파일은 ② 모듈 마운트 줄만 되돌림, intent 문서 무변경).
-> **① 선행 의존 (착수 게이트)**: ① [INT-20261204-014556 plan](../INT-20261204-014556-core-contract-bridge-daemon/plan.md) Step 2(T-03 `packages/shared` 단일 계약 — `definitionLocation`·`HealthResponseSchema.service`·`ClaimRequestSchema` 포함)·Step 7(T-08 Extension 코어 계층: `wxt.config.ts` 필수 `debugger`·`storage`, nonce 브리지, `PICK_*`, `lib/daemon-client` 포트 프로브·`pairing` 상태, `background.ts` 라우팅, sidepanel 셸) 완료가 Step 1 착수 조건이다. 데몬 실연동 통합(Step 3·4·7)은 ① Step 3(T-04 데몬 HTTP/WS — `POST /changes/claim`·`change:claimed`·영속 토큰·`/pair?code=`) 완료 후 수행하며, 그 전에는 WS·HTTP·① 상태 모의로 단위 검증한다.
+> **① 선행 의존 (착수 게이트)**: ① [INT-20261204-014556 plan](../INT-20261204-014556-core-contract-bridge-daemon/plan.md)의 Step 2(T-03 shared 계약)·Step 7(T-08 Extension 코어 계층) 완료가 Step 1 착수 조건이다. T-08 완료는 실제 구현·검증 후에만 인정한다. 데몬 실연동 통합(Step 3·4·7)은 ① Step 3(T-04 HTTP/WS) 완료 후 수행하며, 그 전에는 모의 검증한다.
 
-- **Step 1 — SidePanel 셸·연결 상태·페어링 입력·2D Pick·Breadcrumb·`scope` (T-02)** — 선행: ① Step 2·Step 7
-  - 대상: `entrypoints/sidepanel/{index.html,main.tsx,App.tsx}`(① 최소 셸 `App.tsx:8`에 ② 화면 장착), `components/`(`ConnectionStatus` — ① 연결·프로브·`pairing` 상태 4종 표시, `PairingBanner` — `csspicker-daemon pair`·`/pair?code=<one-time>` 안내 + 토큰 입력 → ① `savePairing`, `PickToolbar`, `Breadcrumb`, `ScopeSelector` — D-13 수정 위치 안내·기본 `instance`·`.map()` 호출부 전체 영향/`note` 안내, `EditPanel` 골격), `lib/overlay/`(Shadow DOM Overlay·캡처 단계 Pick·`Escape`·자기 요소 제외 — `content.ts` 마운트), `lib/messages/`(`OVERLAY_PICK_MODE`, `EDIT_CONTEXT_REQUEST/RESULT` 스키마), `lib/main-world/` 수집기 진입점(`EDIT_CONTEXT_REQUEST` 핸들러 골격). spec FR-01·FR-02·FR-03·FR-16, §6.4·§6.6, E-23.
-  - 검증: spec AC-01(토큰 비노출·`savePairing` 1회 호출 포함), `pnpm lint`(`react/rules-of-hooks` error 0건 — `.oxlintrc.json:5-6`), `pnpm typecheck`.
+- **Step 1 — SidePanel 셸·연결 상태·페어링 UX·2D Pick·Breadcrumb·`scope` (T-02)** — 선행: ① Step 2·Step 7
+  - 대상: `entrypoints/sidepanel/{index.html,main.tsx,App.tsx}`(① 최소 셸 `App.tsx:8`에 ② 화면 장착), `components/`(`ConnectionStatus` — ① 연결·프로브·`pairing` 상태 4종 표시, `PairingBanner` — `/pair?code=` 자동 수령 상태 표시·자동 경로 실패 시 1회 복사 폴백(D-23 소비), `PickToolbar`, `Breadcrumb`, `ScopeSelector` — D-13 수정 위치 안내·기본 `instance`·`.map()` 호출부 전체 영향/`note` 안내, `EditPanel` 골격), `lib/overlay/`(Shadow DOM Overlay·캡처 단계 Pick·`Escape`·자기 요소 제외 — `content.ts` 마운트), `lib/messages/`(`OVERLAY_PICK_MODE`, `EDIT_CONTEXT_REQUEST/RESULT` 스키마), `lib/main-world/` 수집기 진입점(`EDIT_CONTEXT_REQUEST` 핸들러 골격). spec FR-01·FR-02·FR-03·FR-16, §6.4·§6.6, E-23.
+  - 검증: spec AC-01(자동 페어링 상태·실패 시 복사 폴백 소비·토큰 비노출 포함), `pnpm lint`(`react/rules-of-hooks` error 0건 — `.oxlintrc.json:5-6`), `pnpm typecheck`.
   - 롤백: 위 신규 파일 삭제, ① 셸 마운트 줄 복구.
 - **Step 2 — 편집 Diff·단위·Raw CSS·메모 + `instanceCount` (T-05)** — 선행: Step 1
   - 대상: `lib/diff/`(기준선 고정·변경 속성만 `changes`·원복 제거·단위 파싱/`px`↔`rem` 환산·`rawCss` 입력 검증 E-08 단일 경계 — `{`·`}`·`<`·미종결 주석/문자열만 거부, JSX 전략에서도 입력 허용·원문 전송·프리뷰용 선언 파싱), `lib/main-world/`(authored `before` 추출 B-02, `instanceCount` 호출부 소스 키 순회 spec §6.5·상한 `20000`), `components/`(`DeclarationRow`, `UnitSelect`, `RawCssInput`(거부 시 조건부 컨텍스트 안내), `NoteInput`, `InstanceImpactBadge` + 확인 체크). spec FR-04·FR-05, E-08·E-09·E-12·E-13.
@@ -28,8 +28,8 @@
   - 검증: spec AC-02·AC-03(재직렬화 20개 `5ms` 벤치·`!important` 중복 0건 포함).
   - 롤백: `lib/preview/`·`lib/edit-store/` 제거(편집 패널은 프리뷰 없이 동작하던 Step 2 상태).
 - **Step 4 — A6 배치 편집 + `tabId` 격리 UI (T-04)** — 선행: Step 3(+ Step 2 전송 가드)
-  - 대상: `components/BatchQueue`·`QueueItemRow`(On/Off·Undo·Reset·`[Pending 일괄 전송]`·활성 탭 필터/전체 탭 보기·`scope: 'component'` 항목의 응답 `definitionLocation` 표시), `POST /changes` 묶음 전송(`items[i].clientChangeId` = 로컬 `changeId`) + 응답 `clientChangeId` 짝짓기 재키잉(B-01 — ① §6.4.4, 응답 순서 비의존), `DELETE /changes/:id`·`409` 잠금, `change:claimed`(에이전트 `POST /changes/claim` 유래) 잠금·`change:released` 해제, `tab:removed` 정리, `PREVIEW_TOGGLE_ITEM`/`PREVIEW_RESET_TAB`. spec FR-08, §6.6, E-07·E-10·E-11·E-21·E-22.
-  - 검증: spec AC-04(`tabId: 101`/`102` 격리 포함), ① Step 3 완료 시 테스트 데몬 대상 통합 테스트 1회.
+  - 대상: `components/BatchQueue`·`QueueItemRow`(On/Off·Undo·Reset·`[Pending 일괄 전송]`·활성 탭 필터/전체 탭 보기·`scope: 'component'` 항목의 응답 `definitionLocation` 표시·claimed [강제 해제]와 확인 1회(D-22 소비)), `POST /changes` 묶음 전송(`items[i].clientChangeId` = 로컬 `changeId`) + 응답 `clientChangeId` 짝짓기 재키잉(B-01 — ① §6.4.4, 응답 순서 비의존), `DELETE /changes/:id`·`409` 잠금, `change:claimed` 잠금·claimed [강제 해제] 확인 1회 후 기존 `POST /changes/release` 호출·`change:released` 해제 및 재선점 가능 상태, `tab:removed` 정리, `PREVIEW_TOGGLE_ITEM`/`PREVIEW_RESET_TAB`. spec FR-08, §6.6, E-07·E-10·E-11·E-21·E-22.
+  - 검증: spec AC-04(`tabId: 101`/`102` 격리 및 강제 해제 후 재선점 가능 상태 포함), ① Step 3 완료 시 테스트 데몬 대상 통합 테스트 1회.
   - 롤백: 큐 컴포넌트·전송 로직 제거(Step 3 상태).
 - **Step 5 — A2 컨텍스트·`:hover` 고정 (T-06)** — 선행: Step 1, Step 3(`__hover-pin__` 예약 키 B-06)
   - 대상: `lib/main-world/`(`viewportWidth`·`colorScheme` 4단 판정), 편집 패널 `pseudoState` 선택, `lib/hover-pin/`(`stylesheet-clone` 복제기 — content, `chrome-debugger` 핸들러 — `background.ts` 등록: 필수 `debugger` 권한(① A-11) 전제로 사용자 명시 선택 시에만 `attach` → `CSS.forcePseudoState` → `detach` 보장, `onDetach`(`canceled_by_user`)·`attach` 실패·CDP 충돌 시 폴백 — 권한 요청 코드 없음), `HoverPinToggle`(`C-8` 안내·경고 배지), `SET_HOVER_PIN`. spec FR-09, E-02·E-03·E-05.
@@ -43,7 +43,7 @@
   - 대상: Extension ↔ 테스트 데몬 통합 테스트(페어링 저장 모의 → Pick 합성 결과 → 편집 → `draft` 6건 → 묶음 전송 → 모의 에이전트 `POST /changes/claim`(`change:claimed` 잠금) → `mark_changes_applied` 모의 → `change:applied`/`change:skipped` 프리뷰 해제), 정적 검사(NFR-06 공유 스키마 재선언 0건), 빌드 Extension 실브라우저 스모크.
   - 검증: 4개 명령 Exit 0 + spec AC-01~AC-07·AC-10, 브라우저 체인 `ego-browser` → `Aside MCP` → `Playwright`(③ Fixture 또는 가용 React dev 페이지 — 불가 시 미수행 사유 보고).
   - 롤백: 통합 테스트 파일 제거(제품 코드 무변경).
-- **Step 8 — 3D 레이어 뷰 (T-08, P3·4단계 후순위 별도)** — 선행: Step 3(T-03)·Step 6(T-07)·Step 7 통과
+- **Step 8 — 3D 레이어 뷰 (T-08, P3·2D 작업과 분리된 4단계 후순위 별도)** — 선행: Step 3(T-03)·Step 6(T-07)·Step 7 통과
   - 대상: `lib/layer-3d/snapshot.ts`(Subtree Focus 10~40층, 전체 페이지 `maxNodes = 250`·`maxDepth = 40`·`truncated`, 0×0·`display: contents`·`React.Fragment` 보정, `isLibrarySource`), `wrapper-grouper.ts`(`±2px`·혼합 분할), `scene-math.ts`(`translateZ(depth * explodeGap)`·Portal Z-밴드·프리셋 3종·Billboard 역회전), `capture-sequence.ts`(숨김 → `rAF` 1프레임 → ① `captureVisibleTab` 라우팅 → `finally` 복원, 그리드 폴백, dirty `500ms` 디바운스), `components/layer-3d/`(`Scene3DStage`, `BillboardLabel`, `CameraControls`, `LayerInspectorPanel`), SidePanel 분할 + Shadow DOM Overlay 확대(`TOGGLE_OVERLAY_MODE`·`chrome.sidePanel` 부재 폴백), 3D 선택 → `HIGHLIGHT_2D_NODE`·동일 편집 패널/`PreviewEngine`/큐. spec FR-12~FR-15, §6.7, E-15~E-20.
   - 검증: spec AC-08·AC-09·AC-10(3D 렌더 콘솔 에러 0건 브라우저 확인 포함).
   - 롤백: `lib/layer-3d/`·`components/layer-3d/`·분할 영역 마운트 제거(3단계 기능 무영향).
@@ -61,7 +61,7 @@
 | T-08 | 3D 레이어 뷰(P3·4단계) | Step 8 | FR-12~FR-15, §6.7, AC-08·AC-09 |
 | (통합) | 3단계 통합 검증 | Step 7 | AC-10 |
 - 의존: intent `depends` 그대로 — T-02 → {T-03 → T-04, T-05, T-06, T-07}, {T-03, T-07} → T-08. 추가 제약: T-06(Step 5)은 B-06(`__hover-pin__` 예약 키)으로 T-03(Step 3) 이후 수행(intent 의존보다 엄격, 위반 아님). Step 순서(T-05를 T-03보다 앞)는 편집 Diff가 프리뷰 규칙 입력이므로 선행 구현하는 것이며 intent 의존과 충돌하지 않는다.
-- 인계 지시 반영: Spec/Plan Gate 통과 후 **사용자 명시 지시 + ① T-08(① plan Step 7) 완료 확인** 후 T-02(Step 1)부터 착수, 3D는 T-08(Step 8, 4단계).
+- 인계 지시 반영: Spec/Plan Gate 통과 후 **사용자 명시 지시 + ① T-08(① plan Step 7) 실제 완료 확인** 후 T-02(Step 1)부터 착수, 3D는 별도 T-08(Step 8, 4단계).
 
 ## 4. 검증 계획 (DoD)
 - **Tier 3 전수 확인**: 루트 `pnpm lint`(`oxlint`), `pnpm typecheck`(`pnpm -r typecheck`), `pnpm test`(`pnpm -r test`), `pnpm build`(`pnpm -r build`, WXT 빌드 + `verify-manifest.mjs`) 모두 Exit 0 + spec AC-01~AC-10 충족(T-08 착수 전 3단계 완료 판정은 AC-01~AC-07·AC-10).
