@@ -1,6 +1,6 @@
 import type { PseudoState } from '@csspicker/shared';
-import { validateRawCss } from '../diff/raw-css';
-import type { EditItem, EditState } from './types';
+import { buildDraft } from '../diff/draft';
+import { draftInputOf, type EditItem, type EditState } from './types';
 
 // FR-05·FR-08·§6.6 — 큐 목록·전송 가능성·영향 배지 선택자(순수 함수).
 
@@ -19,15 +19,10 @@ export const selectSendBlockReason = (item: EditItem): string | null => {
   if (item.status !== 'draft') {
     return '초안 상태에서만 전송할 수 있습니다';
   }
-  const rawCss = item.rawCss?.trim() ?? '';
-  if (item.changes.length === 0 && rawCss.length === 0) {
-    return '속성 변경 또는 Raw CSS가 1개 이상 필요';
-  }
-  if (item.rawCss !== undefined) {
-    const validation = validateRawCss(item.rawCss);
-    if (!validation.ok) {
-      return validation.message;
-    }
+  // E-08·E-09 — 전송 refine 선검증은 buildDraft 한 곳에서 수행한다(메모 단독·규칙 탈출·선언 0건).
+  const built = buildDraft(draftInputOf(item));
+  if (!built.ok) {
+    return built.issues[0] ?? '전송할 수 없는 초안입니다';
   }
   if (item.instanceCount !== null && item.instanceCount >= 2 && !item.instanceConfirmed) {
     return '영향 인스턴스 확인이 필요합니다';

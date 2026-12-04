@@ -6,6 +6,7 @@ import {
   createFeatureRouter,
   onDebuggerDetach,
   onTabRemoved,
+  onTabUpdated,
   type FeatureRouterDeps,
 } from './background-router';
 import { FEATURE_MESSAGE_TYPES } from './types';
@@ -374,10 +375,32 @@ describe('feature background router', () => {
     ).toBe(true);
     expect(deps.broadcast).toHaveBeenCalledWith({
       type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
-      payload,
+      payload: { ...payload, tabId: 3 },
       tabId: 3,
       frameId: 0,
     });
+  });
+
+  it('releases the debugger session and clears tab state on navigation (NFR-05)', () => {
+    const hover = createHover();
+    const clearTabState = vi.fn();
+    const router = createFeatureRouter(createDeps({ hover, clearTabState }));
+
+    onTabUpdated(9, { status: 'loading' }, router);
+
+    expect(hover.release).toHaveBeenCalledWith(9);
+    expect(clearTabState).toHaveBeenCalledWith(9);
+  });
+
+  it('treats a url change as navigation and ignores unrelated updates (NFR-05)', () => {
+    const hover = createHover();
+    const router = createFeatureRouter(createDeps({ hover }));
+
+    onTabUpdated(9, { status: 'complete' }, router);
+    expect(hover.release).not.toHaveBeenCalled();
+
+    onTabUpdated(9, { url: 'http://localhost:5173/next' }, router);
+    expect(hover.release).toHaveBeenCalledWith(9);
   });
 
   it('relays PREVIEW_SET_RESULT with the sender tabId injected (E-14)', () => {

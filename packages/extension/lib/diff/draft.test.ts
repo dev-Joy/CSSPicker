@@ -60,4 +60,18 @@ describe('buildDraft — E-09 refine pre-validation', () => {
       expect(result.issues.some((issue) => issue.includes('pseudoState'))).toBe(true);
     }
   });
+
+  it('blocks at-rule-only rawCss with zero parsed declarations (E-08)', () => {
+    const result = buildDraft(draft({ changes: [], rawCss: '@import url("x.css");' }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues).toContain(
+        '전송 가능한 CSS 선언이 없습니다 — at-rule 단독 입력은 프리뷰/전송할 수 없습니다',
+      );
+    }
+  });
+
+  it('allows at-rule rawCss when at least one change exists', () => {
+    expect(buildDraft(draft({ rawCss: '@import url("x.css");' })).ok).toBe(true);
+  });
 });

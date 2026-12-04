@@ -95,6 +95,10 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
           return;
         }
 
+        case 'item/updateMeta':
+          // PREVIEW_SET_RESULT 등 결과 수신 메타 갱신 — PREVIEW_SET 재전송 루프를 막는다.
+          return;
+
         case 'tab/removed': {
           const changeIds = selectDraftsOfTab(state, action.tabId).map((item) => item.changeId);
           if (changeIds.length > 0) {

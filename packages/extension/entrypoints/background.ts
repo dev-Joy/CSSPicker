@@ -11,6 +11,7 @@ import {
   createFeatureRouter,
   onDebuggerDetach,
   onTabRemoved,
+  onTabUpdated,
   type FeatureRouter,
 } from '../lib/messages/background-router';
 
@@ -73,5 +74,9 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener(createFeatureListener(featureRouter));
   browser.tabs.onRemoved.addListener((tabId) => {
     onTabRemoved(tabId, featureRouter);
+  });
+  // NFR-05 — 탭 네비게이션(status 'loading'·url 변경)에서 debugger 세션·탭 상태를 정리한다.
+  browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    onTabUpdated(tabId, changeInfo, featureRouter);
   });
 });

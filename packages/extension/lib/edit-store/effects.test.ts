@@ -41,6 +41,7 @@ const createHarness = (items: EditItem[], batchOverrides: Partial<BatchDeps> = {
     batch,
     sent,
     dispatched,
+    dispatch,
     getState: () => state,
   };
 };
@@ -76,6 +77,22 @@ describe('createEditEffects', () => {
       'PREVIEW_TOGGLE_ITEM',
     ]);
     expect(disabled.sent[1]?.payload).toMatchObject({ enabled: false });
+  });
+
+  it('updates meta fields without resending PREVIEW_SET (B2 loop guard)', () => {
+    const harness = createHarness([createEditItem({ changeId: UUID_A })]);
+    harness.sent.length = 0;
+
+    const action: EditAction = {
+      type: 'item/updateMeta',
+      changeId: UUID_A,
+      patch: { detachedTarget: true },
+    };
+    harness.effects.handle(action);
+    harness.dispatch(action);
+
+    expect(harness.sent).toHaveLength(0);
+    expect(harness.getState().items[0]?.detachedTarget).toBe(true);
   });
 
   it('forwards preview toggles and tab resets', () => {

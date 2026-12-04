@@ -97,6 +97,8 @@ export type EditAction =
   | { readonly type: 'draft/add'; readonly item: EditItem }
   | { readonly type: 'draft/update'; readonly changeId: string; readonly patch: DraftPatch }
   | { readonly type: 'item/update'; readonly changeId: string; readonly patch: DraftPatch }
+  /** PREVIEW_SET_RESULT 등 프리뷰 재전송이 필요 없는 메타 갱신(detachedTarget·hover 배지). */
+  | { readonly type: 'item/updateMeta'; readonly changeId: string; readonly patch: DraftPatch }
   | { readonly type: 'draft/resetTab'; readonly tabId: number }
   | { readonly type: 'send/success'; readonly pairs: readonly SendPair[] }
   | { readonly type: 'ws/event'; readonly event: WsServerEvent }

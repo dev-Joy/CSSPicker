@@ -1,8 +1,10 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
-import { createEditItem } from '../lib/testing/edit-item';
+import { UUID_A, UUID_B, createEditItem } from '../lib/testing/edit-item';
 import { BatchQueue } from './BatchQueue';
+
+const UUID_C = '7d4e2f10-3b6c-4a8d-9e1f-2a3b4c5d6e7f';
 
 afterEach(() => {
   cleanupDom();
@@ -21,9 +23,9 @@ const baseProps = {
 };
 
 const items = [
-  createEditItem({ changeId: 'tab-101-draft', tabId: 101, status: 'draft' }),
-  createEditItem({ changeId: 'tab-101-pending', tabId: 101, status: 'pending', serverId: 's1' }),
-  createEditItem({ changeId: 'tab-102-draft', tabId: 102, status: 'draft' }),
+  createEditItem({ changeId: UUID_A, tabId: 101, status: 'draft' }),
+  createEditItem({ changeId: UUID_B, tabId: 101, status: 'pending', serverId: 's1' }),
+  createEditItem({ changeId: UUID_C, tabId: 102, status: 'draft' }),
 ];
 
 describe('BatchQueue', () => {
@@ -39,7 +41,7 @@ describe('BatchQueue', () => {
       />,
     );
     expect(filtered.container.querySelectorAll('[data-change-id]')).toHaveLength(2);
-    expect(filtered.container.textContent).not.toContain('tab-102-draft');
+    expect(filtered.container.textContent).not.toContain(UUID_C);
 
     const allTabs = Array.from(filtered.container.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('전체 탭 보기'),

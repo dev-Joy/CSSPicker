@@ -52,9 +52,6 @@ export function EditPanel({
   const pseudoState = item.styleContext.pseudoState ?? 'default';
   const blockReason = selectSendBlockReason(item);
   const matchedTokenHints = tokenHintOf(item.changes, item.styleContext.cssVariables ?? []);
-  const tokens = (item.styleContext.cssVariables ?? [])
-    .slice(0, 3)
-    .map((entry) => `var(${entry.name})`);
   const authoredTokens = Array.from(item.baseline.values())
     .filter((entry) => entry.matchedToken !== undefined)
     .map((entry) => ({
@@ -110,13 +107,9 @@ export function EditPanel({
         </select>
       </label>
 
-      {matchedTokenHints.length > 0 ? (
+      {matchedTokenHints.length === 0 ? null : (
         <p className="text-[11px] text-emerald-700" data-token-match-hint="true">
           기존 토큰 유지 권장: {matchedTokenHints.join(', ')}
-        </p>
-      ) : tokens.length === 0 ? null : (
-        <p className="text-[11px] text-emerald-700" data-token-hint="true">
-          기존 토큰 유지 권장: {tokens.join(', ')}
         </p>
       )}
 

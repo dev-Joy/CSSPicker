@@ -52,7 +52,9 @@ describe('EditPanel', () => {
       />,
     );
     expect(container.textContent).toContain('선택:');
-    expect(container.textContent).toContain('기존 토큰 유지 권장: var(--primary)');
+    // FR-11 — 매칭이 없으면 cssVariables 상위 N개를 나열하지 않는다(fallback 제거).
+    expect(container.querySelector('[data-token-hint="true"]')).toBeNull();
+    expect(container.querySelector('[data-token-match-hint="true"]')).toBeNull();
     expect(container.textContent).toContain('기존 토큰 유지 권장: var(--space)');
     expect(container.querySelector('[data-property="width"]')).not.toBeNull();
   });
@@ -219,6 +221,7 @@ describe('EditPanel', () => {
       />,
     );
     expect(mismatch.container.querySelector('[data-token-match-hint="true"]')).toBeNull();
+    expect(mismatch.container.querySelector('[data-token-hint="true"]')).toBeNull();
   });
 
   it('renders the detached target badge (E-14)', () => {

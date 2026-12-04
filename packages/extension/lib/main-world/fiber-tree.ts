@@ -45,18 +45,27 @@ export const ascendHostRoot = (fiber: FiberLike | null): FiberLike | null => {
   return null;
 };
 
-/** HostRoot 하위 전체를 순회해 (sourceKey, typeKey) 를 함께 가진 컴포넌트 Fiber 를 수집한다. */
-export const collectMountedInstances = (
-  hostRoot: FiberLike,
+/**
+ * NFR-02 — 여러 React 루트(HostRoot)를 하나의 방문 예산(기본 20000)으로 합산 순회한다.
+ * 루트별 상한을 따로 주면 전체 비용이 루트 수만큼 늘어나므로 방문 수를 공유한다.
+ */
+export const collectMountedInstancesFromRoots = (
+  hostRoots: readonly FiberLike[],
   limit: number = MAX_TRAVERSAL,
 ): MountedInstanceScan => {
   const instances: MountedInstance[] = [];
   let visited = 0;
   let truncated = false;
-  const stack: Array<{ readonly fiber: FiberLike; readonly depth: number }> = [];
-  const firstChild = hostRoot.child;
-  if (firstChild !== null && firstChild !== undefined) {
-    stack.push({ fiber: firstChild, depth: 0 });
+  const stack: Array<{
+    readonly fiber: FiberLike;
+    readonly depth: number;
+    readonly root: FiberLike;
+  }> = [];
+  for (const hostRoot of hostRoots) {
+    const firstChild = hostRoot.child;
+    if (firstChild !== null && firstChild !== undefined) {
+      stack.push({ fiber: firstChild, depth: 0, root: hostRoot });
+    }
   }
 
   while (stack.length > 0) {
@@ -80,23 +89,29 @@ export const collectMountedInstances = (
           name,
           sourceKey,
           typeKey,
-          hostRoot,
+          hostRoot: next.root,
           depth: next.depth,
         });
       }
     }
     const sibling = fiber.sibling;
     if (sibling !== null && sibling !== undefined) {
-      stack.push({ fiber: sibling, depth: next.depth });
+      stack.push({ fiber: sibling, depth: next.depth, root: next.root });
     }
     const child = fiber.child;
     if (child !== null && child !== undefined) {
-      stack.push({ fiber: child, depth: next.depth + 1 });
+      stack.push({ fiber: child, depth: next.depth + 1, root: next.root });
     }
   }
 
   return { instances, truncated };
 };
+
+/** HostRoot 하위 전체를 순회해 (sourceKey, typeKey) 를 함께 가진 컴포넌트 Fiber 를 수집한다. */
+export const collectMountedInstances = (
+  hostRoot: FiberLike,
+  limit: number = MAX_TRAVERSAL,
+): MountedInstanceScan => collectMountedInstancesFromRoots([hostRoot], limit);
 
 export const countInstancesBySourceKey = (
   instances: readonly MountedInstance[],

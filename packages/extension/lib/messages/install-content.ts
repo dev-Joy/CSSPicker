@@ -692,6 +692,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
       preview?.clear();
       clearAllPreviewMarks(deps.doc);
+      for (const element of Array.from(deps.doc.querySelectorAll('[data-cp-mount]'))) {
+        element.removeAttribute('data-cp-mount');
+      }
       clearForceHovers(deps.doc);
       controller?.destroy();
       previewEngine?.destroy();

@@ -16,23 +16,13 @@ import type { BatchDeps } from './batch';
 
 type ProviderTabs = Pick<ChromeTabsApi, 'onActivated' | 'onRemoved'>;
 
-type BrowserBridge = {
-  readonly runtime?: RuntimeSend;
-  readonly tabs?: ProviderTabs;
-};
-
-const browserBridge = (): BrowserBridge | undefined =>
-  (globalThis as { readonly browser?: BrowserBridge }).browser;
-
-const createBrowserRuntime = (): RuntimeSend => ({
-  sendMessage: (message) => {
-    const bridge = browserBridge();
-    if (bridge?.runtime === undefined) {
-      return Promise.resolve(undefined);
-    }
-    return bridge.runtime.sendMessage(message);
-  },
-});
+/**
+ * B1 — 브라우저 API 는 SidePanel 엔트리(App)가 명시 주입한다.
+ * WXT 는 `browser` 를 auto-import 심볼로만 주입하고 전역 `browser` 는 채우지 않으므로,
+ * Provider 가 전역을 직접 읽으면 실브라우저에서 모든 ② 메시지가 no-op 이 된다.
+ * 미주입 시에는 안전하게 no-op 으로 동작한다.
+ */
+const NOOP_RUNTIME: RuntimeSend = { sendMessage: () => Promise.resolve(undefined) };
 
 const newChangeId = (): string => {
   const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -87,7 +77,7 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
     reactDispatch(action);
   }, []);
 
-  const resolvedRuntime = useMemo(() => runtime ?? createBrowserRuntime(), [runtime]);
+  const resolvedRuntime = useMemo(() => runtime ?? NOOP_RUNTIME, [runtime]);
   const resolvedBatch = useMemo(
     () => batch ?? createDaemonAdapter(resolvedRuntime),
     [batch, resolvedRuntime],
@@ -130,7 +120,7 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
     [applyAction],
   );
 
-  const tabsApi = tabs ?? browserBridge()?.tabs;
+  const tabsApi = tabs;
 
   useEffect(() => {
     if (tabsApi === undefined) {

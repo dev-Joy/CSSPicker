@@ -9,7 +9,7 @@ import {
   readStyleDeclarations,
 } from './css-variables';
 import {
-  collectMountedInstances,
+  collectMountedInstancesFromRoots,
   countInstancesBySourceKey,
   hostRootsOf,
   nearestComponentOf,
@@ -187,16 +187,8 @@ export const collectAuthoredDeclarations = (deps: CollectAuthoredDeps): Authored
 
 const collectInstances = (
   roots: readonly FiberLike[],
-): { readonly instances: MountedInstance[]; readonly truncated: boolean } => {
-  const instances: MountedInstance[] = [];
-  let truncated = false;
-  for (const root of roots) {
-    const scan = collectMountedInstances(root);
-    instances.push(...scan.instances);
-    truncated = truncated || scan.truncated;
-  }
-  return { instances, truncated };
-};
+): { readonly instances: MountedInstance[]; readonly truncated: boolean } =>
+  collectMountedInstancesFromRoots(roots);
 
 export const collectEditContext = (deps: CollectEditContextDeps): EditContextResult => {
   const variables =
@@ -214,6 +206,7 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
   const { instances, truncated } = collectInstances(roots);
 
   const counted = sourceKey === null ? 0 : countInstancesBySourceKey(instances, sourceKey);
+  // 공유 계약 instanceCount 는 min(1) — 0건은 0 이 아니라 null 로 전달해야 스키마 검증을 통과한다.
   const instanceCount = counted === 0 ? null : counted;
 
   // NFR-04 — 새 Pick 스탬프 전 이전 Pick 누적분을 제거한다.

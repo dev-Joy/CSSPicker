@@ -150,6 +150,8 @@ describe('EditStoreProvider', () => {
       }),
     );
     setup(createBatch({ postChanges }));
+    const impactId = '7d4e2f10-3b6c-4a8d-9e1f-2a3b4c5d6e7f';
+    const readyId = '1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
 
     const items = [
       createEditItem({
@@ -165,14 +167,14 @@ describe('EditStoreProvider', () => {
         rawCss: '.x { color: red; }',
       }),
       createEditItem({
-        changeId: 'impact',
+        changeId: impactId,
         baseline: createBaseline([], []),
         changes: [sampleChange],
         instanceCount: 20,
         instanceConfirmed: false,
       }),
       createEditItem({
-        changeId: 'ready',
+        changeId: readyId,
         baseline: createBaseline([], []),
         changes: [sampleChange],
       }),
@@ -186,14 +188,14 @@ describe('EditStoreProvider', () => {
     });
     expect(postChanges).toHaveBeenCalledTimes(1);
     const firstCall = postChanges.mock.calls[0]?.[0] as readonly { clientChangeId: string }[];
-    expect(firstCall.map((entry) => entry.clientChangeId)).toEqual(['ready']);
+    expect(firstCall.map((entry) => entry.clientChangeId)).toEqual([readyId]);
 
-    act(() => store?.confirmInstance('impact'));
+    act(() => store?.confirmInstance(impactId));
     await act(async () => {
       await store?.sendPending(101);
     });
     const secondCall = postChanges.mock.calls[1]?.[0] as readonly { clientChangeId: string }[];
-    expect(secondCall.map((entry) => entry.clientChangeId)).toEqual(['impact']);
+    expect(secondCall.map((entry) => entry.clientChangeId)).toEqual([impactId]);
   });
 
   it('resets only drafts of the active tab', () => {
@@ -321,5 +323,62 @@ describe('EditStoreProvider', () => {
     );
     act(() => store?.dispatch({ type: 'draft/add', item: createEditItem({ changeId: 'c' }) }));
     expect(store?.getLocalUnresolvedIds()).toEqual(['s1', 's2']);
+  });
+
+  it('uses the injected runtime for PREVIEW_SET and DAEMON_REQUEST (B1)', async () => {
+    const sent: SentMessage[] = [];
+    const runtime: RuntimeSend = {
+      sendMessage: vi.fn(async (message) => {
+        const record = message as { readonly type?: unknown; readonly payload?: unknown };
+        if (typeof record.type === 'string') {
+          sent.push({ type: record.type, payload: record.payload });
+        }
+        return record.type === 'csspicker:daemon-request'
+          ? { kind: 'pairing-required' }
+          : undefined;
+      }),
+    };
+    render(
+      <EditStoreProvider runtime={runtime}>
+        <Probe />
+      </EditStoreProvider>,
+    );
+
+    act(() => store?.dispatch({ type: 'draft/add', item: createEditItem({ changeId: UUID_A }) }));
+    expect(sent.some((message) => message.type === 'PREVIEW_SET')).toBe(true);
+
+    await act(async () => {
+      await store?.sendPending(101);
+    });
+    expect(sent.some((message) => message.type === 'csspicker:daemon-request')).toBe(true);
+  });
+
+  it('does not fall back to the global browser when runtime is not injected (B1)', () => {
+    const spy = vi.fn(async () => undefined);
+    const record = globalThis as { browser?: unknown };
+    const previous = record.browser;
+    record.browser = {
+      runtime: { sendMessage: spy },
+      tabs: {
+        onActivated: { addListener: () => undefined, removeListener: () => undefined },
+        onRemoved: { addListener: () => undefined, removeListener: () => undefined },
+      },
+    };
+
+    try {
+      render(
+        <EditStoreProvider>
+          <Probe />
+        </EditStoreProvider>,
+      );
+      act(() => store?.dispatch({ type: 'draft/add', item: createEditItem({ changeId: UUID_A }) }));
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete record.browser;
+      } else {
+        record.browser = previous;
+      }
+    }
   });
 });

@@ -56,5 +56,18 @@ export default defineContentScript({
         bridge.requestPick(payload);
       }
     });
+
+    // NFR-04 — 페이지 이탈(pagehide·beforeunload) 시 프리뷰·Overlay host·data-cp-* 흔적을 정리한다.
+    let destroyed = false;
+    const dispose = (): void => {
+      if (destroyed) {
+        return;
+      }
+      destroyed = true;
+      features?.destroy();
+      features = null;
+    };
+    window.addEventListener('pagehide', dispose, { once: true });
+    window.addEventListener('beforeunload', dispose, { once: true });
   },
 });

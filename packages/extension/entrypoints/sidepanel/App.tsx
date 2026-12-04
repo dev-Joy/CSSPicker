@@ -46,6 +46,7 @@ import { draftInputOf, type EditItem } from '../../lib/edit-store/types';
 import type { SendDraftsResult } from '../../lib/edit-store/batch';
 import { EditStoreProvider } from '../../lib/edit-store/provider';
 import { useEditStore } from '../../lib/edit-store/use-edit-store';
+import { createEditStoreProviderBridges } from './provider-bridges';
 import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { PairingBanner, type PairingAutoStatus } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';
@@ -119,6 +120,16 @@ const originOf = (url: string): string => {
     return '';
   }
 };
+
+/** B5 — Overlay 동기화 재전송 여부 판단용 초안 서명(changes·rawCss 변화 감지). */
+const draftSignatureOf = (item: EditItem | null): string =>
+  item === null
+    ? ''
+    : [
+        item.changeId,
+        item.changes.map((change) => `${change.property}:${change.after}`).join('|'),
+        item.rawCss ?? '',
+      ].join('\u0001');
 
 const resolveActiveTab = async (): Promise<ActiveTab | null> => {
   try {
@@ -243,8 +254,9 @@ const noticeOfSend = (result: SendDraftsResult): string => {
 };
 
 export function App() {
+  // B1 — WXT auto-import `browser` 를 명시 주입한다(globalThis.browser 미설정 대응).
   return (
-    <EditStoreProvider>
+    <EditStoreProvider {...createEditStoreProviderBridges(browser)}>
       <SidePanel />
     </EditStoreProvider>
   );
@@ -275,6 +287,7 @@ function SidePanel() {
   const connectionRef = useRef<DaemonConnection | null>(null);
   const layer3dRef = useRef<Layer3DController | null>(null);
   const snapshotRef = useRef<Layer3DSnapshot | null>(null);
+  const overlaySyncedSignatureRef = useRef<string | null>(null);
 
   const storeRef = useRef(store);
   const selectionRef = useRef<Selection | null>(selection);
@@ -301,7 +314,7 @@ function SidePanel() {
     applyHoverPin({ active: false, mode: previous.mode, tabId: previous.tabId });
     if (clearItemId !== null) {
       storeRef.current.dispatch({
-        type: 'item/update',
+        type: 'item/updateMeta',
         changeId: clearItemId,
         patch: { hoverPinFallbackReason: null },
       });
@@ -612,7 +625,7 @@ function SidePanel() {
         );
         if (item !== undefined) {
           storeRef.current.dispatch({
-            type: 'item/update',
+            type: 'item/updateMeta',
             changeId: item.changeId,
             patch: { detachedTarget: parsed.value.marked > 0 ? false : parsed.value.detached },
           });
@@ -677,7 +690,7 @@ function SidePanel() {
         });
         if (selectedIdRef.current !== null) {
           storeRef.current.dispatch({
-            type: 'item/update',
+            type: 'item/updateMeta',
             changeId: selectedIdRef.current,
             patch: {
               hoverPinMode: parsed.value.appliedMode,
@@ -739,6 +752,7 @@ function SidePanel() {
         item.status === 'draft' &&
         (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
     ) ?? null;
+  const overlayDraftSignature = draftSignatureOf(selectedDraft);
 
   /** FR-03 — Breadcrumb 층 클릭 시 그 층의 호스트 요소로 컨텍스트를 재수집한다. */
   const handleChainSelect = (index: number): void => {
@@ -789,7 +803,7 @@ function SidePanel() {
     sendSetHoverPin(tabId, enabled, mode, mountTokens);
     if (!enabled && item !== undefined) {
       storeRef.current.dispatch({
-        type: 'item/update',
+        type: 'item/updateMeta',
         changeId: item.changeId,
         patch: { hoverPinFallbackReason: null },
       });
@@ -867,6 +881,7 @@ function SidePanel() {
       setNotice('Overlay 모드를 요청하지 못했습니다.');
       return;
     }
+    overlaySyncedSignatureRef.current = open ? draftSignatureOf(draftItem ?? null) : null;
     layer3dRef.current?.toggleOverlay(open);
     if (open && !sidePanelAvailable()) {
       setNotice(
@@ -874,6 +889,41 @@ function SidePanel() {
       );
     }
   };
+
+  useEffect(() => {
+    // B5 — Overlay 가 열린 동안 선택 draft 의 changes/rawCss 변화를 200ms 디바운스로 재동기화한다.
+    if (layer3d?.overlayOpen !== true || selectedDraft === null) {
+      overlaySyncedSignatureRef.current = null;
+      return;
+    }
+    if (overlaySyncedSignatureRef.current === overlayDraftSignature) {
+      return;
+    }
+    const current = layer3dRef.current?.getState();
+    const snapshot = current?.snapshot ?? null;
+    if (current === null || current === undefined || snapshot === null) {
+      return;
+    }
+    const tabId = selectedDraft.tabId;
+    const syncedState = current.viewState;
+    const editDraft = draftInputOf(selectedDraft);
+    const signature = overlayDraftSignature;
+    const handle = window.setTimeout(() => {
+      overlaySyncedSignatureRef.current = signature;
+      try {
+        void Promise.resolve(
+          browser.runtime.sendMessage({
+            type: FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE,
+            tabId,
+            payload: { tabId, open: true, syncedState, snapshot, editDraft },
+          }),
+        ).catch(() => undefined);
+      } catch {
+        // 확장 컨텍스트 종료 등 — Overlay 동기화 실패가 편집 흐름을 막지 않는다.
+      }
+    }, 200);
+    return () => window.clearTimeout(handle);
+  }, [layer3d?.overlayOpen, overlayDraftSignature, selectedDraft]);
 
   const handle3DFullPageToggle = (): void => {
     const controller = layer3dRef.current;
@@ -911,7 +961,11 @@ function SidePanel() {
       {daemon.pairing === 'required' || repairRequired ? (
         <PairingBanner
           autoStatus={pairingAuto}
-          onCopyFallback={() => setNotice('페이지에서 복사한 토큰을 연결 입력에 붙여넣어 주세요.')}
+          onCopyFallback={() =>
+            setNotice(
+              '자동 연결이 지연되고 있습니다 — 페이지의 /pair 안내를 다시 열거나 csspicker-daemon pair를 다시 실행하세요.',
+            )
+          }
         />
       ) : null}
 

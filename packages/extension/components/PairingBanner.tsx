@@ -47,7 +47,8 @@ export function PairingBanner({ autoStatus, onCopyFallback }: PairingBannerProps
         자동 페어링에 실패했습니다. 저장된 페어링은 변경되지 않았습니다.
       </p>
       <p className="text-amber-700">
-        페이지의 복사 버튼으로 토큰을 1회 복사한 뒤 연결 입력에 붙여넣어 주세요.
+        자동 연결이 지연되고 있습니다 — 페이지의 /pair 안내를 다시 열거나 csspicker-daemon pair를
+        다시 실행하세요.
       </p>
       <button
         type="button"

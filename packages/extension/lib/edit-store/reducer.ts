@@ -173,6 +173,7 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
       );
 
     case 'item/update':
+    case 'item/updateMeta':
       return updateItem(state, action.changeId, (item) => applyDraftPatch(item, action.patch));
 
     case 'draft/resetTab': {

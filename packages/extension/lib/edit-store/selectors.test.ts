@@ -5,11 +5,15 @@ import {
   selectDraftsOfTab,
   selectImpact,
   selectPseudoState,
+  selectSendBlockReason,
   selectSendable,
   selectVisibleItems,
 } from './selectors';
 import { INITIAL_EDIT_STATE, type EditItem, type EditState } from './types';
-import { createEditItem } from '../testing/edit-item';
+import { UUID_A, UUID_B, createEditItem } from '../testing/edit-item';
+
+const UUID_C = '7d4e2f10-3b6c-4a8d-9e1f-2a3b4c5d6e7f';
+const UUID_D = '1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
 
 const stateOf = (items: EditItem[], overrides: Partial<EditState> = {}): EditState => ({
   ...INITIAL_EDIT_STATE,
@@ -42,28 +46,50 @@ describe('edit-store selectors (FR-05·FR-08·§6.6)', () => {
   });
 
   it('blocks unsendable drafts (note only, invalid rawCss, unconfirmed instance impact)', () => {
-    const ready = createEditItem({ changeId: 'ready' });
-    const noteOnly = createEditItem({ changeId: 'note', changes: [], note: '메모만' });
+    const ready = createEditItem({ changeId: UUID_A });
+    const noteOnly = createEditItem({ changeId: UUID_B, changes: [], note: '메모만' });
     const invalidRaw = createEditItem({
-      changeId: 'raw',
+      changeId: UUID_C,
       changes: [],
       rawCss: '.x { color: red; }',
     });
     const unconfirmed = createEditItem({
-      changeId: 'impact',
+      changeId: UUID_D,
       instanceCount: 20,
       instanceConfirmed: false,
     });
     const state = stateOf([ready, noteOnly, invalidRaw, unconfirmed]);
 
     const sendable = selectSendable(state, 101);
-    expect(sendable.map((item) => item.changeId)).toEqual(['ready']);
+    expect(sendable.map((item) => item.changeId)).toEqual([UUID_A]);
 
     const confirmed = stateOf([ready, { ...unconfirmed, instanceConfirmed: true }]);
-    expect(selectSendable(confirmed, 101).map((item) => item.changeId)).toEqual([
-      'ready',
-      'impact',
-    ]);
+    expect(selectSendable(confirmed, 101).map((item) => item.changeId)).toEqual([UUID_A, UUID_D]);
+  });
+
+  it('blocks zero-declaration at-rule rawCss but allows real declarations (E-08)', () => {
+    const atRuleOnly = createEditItem({
+      changeId: UUID_A,
+      changes: [],
+      rawCss: '@import url("x.css");',
+    });
+    const declarationOnly = createEditItem({
+      changeId: UUID_B,
+      changes: [],
+      rawCss: 'color: red;',
+    });
+    const mixed = createEditItem({
+      changeId: UUID_C,
+      changes: createEditItem().changes,
+      rawCss: '@import url("x.css");',
+    });
+
+    expect(selectSendBlockReason(atRuleOnly)).toBe(
+      '전송 가능한 CSS 선언이 없습니다 — at-rule 단독 입력은 프리뷰/전송할 수 없습니다',
+    );
+    expect(selectSendable(stateOf([atRuleOnly]), 101)).toEqual([]);
+    expect(selectSendable(stateOf([declarationOnly]), 101)).toEqual([declarationOnly]);
+    expect(selectSendable(stateOf([mixed]), 101)).toEqual([mixed]);
   });
 
   it('renders instance impact including the truncated suffix', () => {

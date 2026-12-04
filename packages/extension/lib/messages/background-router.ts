@@ -32,6 +32,8 @@ export type FeatureRouter = {
   /** 처리했으면 true, ① 소유·미지원이면 false. */
   handle(message: unknown, sender: FeatureMessageSender): boolean;
   onTabRemoved(tabId: number): void;
+  /** NFR-05 — 탭 네비게이션 시 hover(debugger)·탭 상태를 정리한다. */
+  onTabNavigated(tabId: number): void;
   onDebuggerDetach(tabId: number | undefined, reason?: string): void;
   dispose(): void;
 };
@@ -76,6 +78,7 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
 /** content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강하는 결과 타입(§6.4). */
 const TAB_ID_ENRICHED_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
+  FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
   FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED,
   FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
@@ -264,6 +267,12 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       void deps.hover?.release(tabId);
       deps.clearTabState?.(tabId);
     },
+    onTabNavigated(tabId) {
+      // NFR-05 — 네비게이션 시 debugger 세션을 예외 없이 detach 하고 탭 상태를 초기화한다.
+      hoverRequests.delete(tabId);
+      void deps.hover?.release(tabId);
+      deps.clearTabState?.(tabId);
+    },
     onDebuggerDetach(tabId, reason) {
       if (tabId === undefined) {
         return;
@@ -299,6 +308,22 @@ export const createFeatureListener = (
 /** chrome.tabs.onRemoved → ② 탭 상태 정리. */
 export const onTabRemoved = (tabId: number, router: FeatureRouter): void => {
   router.onTabRemoved(tabId);
+};
+
+export type TabUpdatedInfo = {
+  readonly status?: string;
+  readonly url?: string;
+};
+
+/** chrome.tabs.onUpdated — status 'loading' 또는 url 변경(문서 이동) 시 네비게이션 정리를 트리거한다. */
+export const onTabUpdated = (
+  tabId: number,
+  changeInfo: TabUpdatedInfo,
+  router: FeatureRouter,
+): void => {
+  if (changeInfo.status === 'loading' || changeInfo.url !== undefined) {
+    router.onTabNavigated(tabId);
+  }
 };
 
 /** chrome.debugger.onDetach → ② 폴백 정리. */

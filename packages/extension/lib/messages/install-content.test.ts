@@ -407,6 +407,8 @@ describe('installContentFeatures', () => {
     expect(document.getElementById(PREVIEW_STYLE_ID)).toBeNull();
     expect(target.hasAttribute('data-cp-preview')).toBe(false);
     expect(target.hasAttribute('data-cp-force-hover')).toBe(false);
+    expect(target.hasAttribute('data-cp-mount')).toBe(false);
+    expect(document.querySelectorAll('[data-cp-mount]')).toHaveLength(0);
   });
 });
 
