@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.3] - 2026-12-04
+
+### Added
+
+- README.md 추가: 요구사항·빠른 시작(5단계)·패키지 구성·데몬/확장/MCP 사용법·HTTP API 요약·현재 구현 범위·검증 명령·문제 해결 7종·보안 안내
+
 ## [0.1.2] - 2026-12-04
 
 ### Added
