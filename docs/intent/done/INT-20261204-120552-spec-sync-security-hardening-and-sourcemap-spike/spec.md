@@ -61,7 +61,7 @@
 - `.oxlintrc.json:3` plugins `react,typescript,oxc`; `:5` `react/rules-of-hooks` error; `:6` `react/only-export-components` warn; `:8-16` ignorePatterns(`examples/**`:15 포함); `:17-` `overrides` 4종(`shared` `:19`, `daemon` `:36`, `mcp-server` `:53`, `extension` `:70`)에 `no-restricted-imports` **존재**(`shared`는 `zod` 외 런타임 금지, `daemon`/`mcp-server`는 역방향 의존 금지, `extension`은 Node 내장 모듈 금지).
 - `tsconfig.base.json:3-11` target es2023, `verbatimModuleSyntax`, `strict`, `erasableSyntaxOnly` 등.
 - `THIRD_PARTY_NOTICES.md` 런타임 `:9-14`(zod, @jridgewell/trace-mapping, ws, @modelcontextprotocol/sdk, react, react-dom), 개발 `:20-33`(typescript, vitest, oxlint, oxfmt, @types/node, @jridgewell/gen-mapping, @types/ws, wxt, @wxt-dev/module-react, tailwindcss, @tailwindcss/vite, @types/react, @types/react-dom, happy-dom). Hono 계열 없음.
-- 루트 `scripts/` **존재**(`scripts/verify-invariants.mjs`·`scripts/verify-docs.mjs` 2종, `oxfmt` 포맷 대상), `docs/intent/planned/INT-20261204-120552-.../spike-report.md` 존재.
+- 루트 `scripts/` **존재**(`scripts/verify-invariants.mjs`·`scripts/verify-docs.mjs` 2종, `oxfmt` 포맷 대상), `docs/intent/done/INT-20261204-120552-.../spike-report.md` 존재.
 - `examples/`, `e2e/`, `docs/works/` 부재.
 - `AGENTS.md` §4 헤더 `:27`, `:29` 의존 방향, `:30` 공유 계약 변경 순서(§4-2), `:31` TS 문법, `:32` export, `:33` 명명·테스트 위치(E2E 루트 `e2e/`), `:34` 보안 불변, `:35` 검증 범위.
 

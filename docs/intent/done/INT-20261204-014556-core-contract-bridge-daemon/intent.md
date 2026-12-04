@@ -70,7 +70,7 @@ updated_at: 2026-12-05T01:05:29+09:00
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/tsconfig.base.json` `strict: true`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/.oxlintrc.json` `react`, `typescript`, `oxc` 플러그인
 - 참조: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §2 In-scope 4·§6.5-4·§9.2 A-08 MCP 도구 4종·`release_changes` 정의
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.1~§6.5 `POST /changes/claim`·영속 토큰·`/pair?code=`·포트 프로브·WS 핸드셰이크 확정 계약
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.1~§6.5 `POST /changes/claim`·영속 토큰·`/pair?code=`·포트 프로브·WS 핸드셰이크 확정 계약
 - 참조: `packages/daemon/src/server.ts:3` `node:http` `createServer`, `packages/daemon/package.json:25-30` `ws` 의존, `packages/daemon/src/routes/changes.ts:52-76` `GET /changes/pending` 읽기 전용(`includeClaimed`)·`:77-112` `POST /changes/claim`·`:126-138` `POST /changes/release`(작업 트리 WIP 실측 2026-12-04)
 - 참조: `/Users/dev-juhee/dev-Joy/zAgentSet/src/mcp/mcp-servers.json` 하네스 중립 MCP 레지스트리(`command`/`args`/`env` 또는 `url`)
 - 참조: `/Users/dev-juhee/dev-Joy/zAgentSet/src/roles/zAgent-code-implementer.md` 최소 수정·검증 루프 구현 계약

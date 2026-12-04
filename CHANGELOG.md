@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.10] - 2026-12-05
+
+### Changed
+
+- `INT-20261204-120552`(통합 Spec 동기화·보안/계약 보완·역매핑 스파이크)를 `done`으로 전이 — `result.md`(5개 필수 섹션)·T-01~T-08 8/8·`INDEX.md` 재작성(planned 2 / done 2 / cancel 1)
+- 120552 이동에 따른 스테일 경로를 `done/`으로 치환(014556·cancel 문서 포함), `verify-docs --include-done` Exit 0
+
 ## [0.1.9] - 2026-12-05
 
 ### Added

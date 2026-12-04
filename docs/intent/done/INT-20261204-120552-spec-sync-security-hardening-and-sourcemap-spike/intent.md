@@ -1,7 +1,7 @@
 ---
 id: INT-20261204-120552
 title: 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크
-status: planned
+status: done
 priority: P2
 created: 2026-12-04
 updated: 2026-12-05
@@ -59,8 +59,8 @@ updated_at: 2026-12-05T01:05:29+09:00
 - 참조: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §2 In-scope·§4 FR-13·§6.5 MCP 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes`) — `release_changes(args: { ids: string[] })` → `{ releasedIds, notFoundIds }`, `POST /changes/release` 프록시, 멱등(A-08)
 - 참조: `docs/intent/planned/INT-20261204-014557-extension-picker-editor-ui/spec.md` §4 FR-09 `chrome.permissions.request`·§6.1 `optional_permissions` 드리프트 및 §6.3 `rawCss` 프리뷰 확인
 - 참조: `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/spec.md` §6.3 `z_skill_csspicker` 정책·§6.3.4 `rawCss` JSX 전략 스킵 확인
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.1 `POST /changes/claim`·§6.2 영속 토큰·`--rotate-token`·`GET /pair?code=<one-time>`·§6.3 포트 프로브·§6.4 WS·§6.5 `scope` 표·§6.6 `rawCss`+JSX·프리뷰 `!important`
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §1.1·§4 FR-01~FR-12 ↔ 보완 목록 `#1~#11` 대응(`#1` A-11 드리프트, `#2` 014556 intent 소급, `#3` §3.1 현황, `#4` scope, `#5+#6` 영속 토큰·`/pair`·포트 프로브, `#7` 보안·프로토콜 3종, `#8` `rawCss`+JSX·프리뷰 `!important`, `#9` 역매핑 스파이크, `#10~#11` 운영/온보딩)
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.1 `POST /changes/claim`·§6.2 영속 토큰·`--rotate-token`·`GET /pair?code=<one-time>`·§6.3 포트 프로브·§6.4 WS·§6.5 `scope` 표·§6.6 `rawCss`+JSX·프리뷰 `!important`
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §1.1·§4 FR-01~FR-12 ↔ 보완 목록 `#1~#11` 대응(`#1` A-11 드리프트, `#2` 014556 intent 소급, `#3` §3.1 현황, `#4` scope, `#5+#6` 영속 토큰·`/pair`·포트 프로브, `#7` 보안·프로토콜 3종, `#8` `rawCss`+JSX·프리뷰 `!important`, `#9` 역매핑 스파이크, `#10~#11` 운영/온보딩)
 - 참조: `AGENTS.md:20-35` §4 패키지 의존 방향·공유 계약 선갱신(`§4-2`)·보안 불변 규칙 확인
 - 참조: `packages/daemon/src/server.ts:3,252-253`; `packages/daemon/package.json:25-30`; `packages/daemon/src/ws-hub.ts:38-44`; `packages/daemon/src/routes/changes.ts:50-79` — node:http, ws, handleProtocols, 현행 GET claim 근거
 - 참조: `packages/extension/entrypoints/main-world.content.ts:7`; `packages/extension/entrypoints/content.ts:7`; `packages/extension/wxt.config.ts:9-13`; `packages/extension/scripts/verify-manifest.mjs:18-30` — 두 entrypoint 존재 및 debugger 필수 권한·검증 근거
@@ -94,3 +94,9 @@ updated_at: 2026-12-05T01:05:29+09:00
 - [x] T-06 [P1] 가드레일: `.oxlintrc.json` `no-restricted-imports` + `scripts/verify-invariants.mjs`(`process.cwd` allowlist·계약 스키마 동명 재선언 검출) + `scripts/verify-docs.mjs`(문서 정합성 자동 검사, D-15 — `pnpm lint` 체인 또는 `lint:docs` 스크립트 연결) 구축 (depends: T-03) (2026-12-05)
 - [x] T-07 [P1] Step 1 역매핑 스파이크: Vite + React 19 + Next 15(Webpack `webpack-internal://`·Turbopack `[project]/`·RSC `rsc://React/Server/`) + Next 16(Turbopack 기본·`--webpack`, D-13) `_debugStack → file:line:column` 실증 + `css-tree` content script 번들 실측(6매트릭스 기준 1일 타임박스, 격리 하네스) (depends: T-03) (2026-12-05)
 - [x] T-08 [P2] 스파이크 결과로 ① `014556/spec.md` §6.6.2·`stacktrace-parser`·`css-tree` 채택 여부 최종 확정 및 `THIRD_PARTY_NOTICES.md` 정리 (depends: T-07) (2026-12-05, + 014556 T-10)
+
+## 결과 (Outcome)
+- ①②③ 문서 정합화·가드레일·6매트릭스 역매핑 스파이크·① §6.6.2/도구 채택 확정을 커밋 `3e5138b`(v`0.1.9`)로 완료(T-01~T-08 전부 `[x]`, 미완료 0건).
+- `pnpm lint`/`typecheck`/`test`(621건)/`build`/`format:check` Exit 0, 정합성 게이트 `필수(하드)` 2-pass 최종 `PASS_WITH_NOTES`(범위 내 신규 결함 0).
+- 잔여(F-1): Next Webpack 인라인 eval 자동 연계·RSC 서버 라인 좌표·Turbopack 프로덕션 빌드.
+- 상세: [result.md](result.md)

@@ -22,10 +22,10 @@
   - `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/`
   - `docs/intent/planned/INT-20261204-014557-extension-picker-editor-ui/`
   - `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`
-  - `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/`
+  - `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/`
 - 014556 현재 MCP 도구 목록의 구현 사실은 `packages/mcp-server/src/tools.ts:13–19`에 네 도구로 확인되어 있다. 기존 intent는 세 도구를 열거하고, 기존 spec/plan은 네 도구를 반영한다. 동일 문서군에서 상태와 T-08 표기를 실제 구현·AC 검증과 대조하며, 두 Extension content entrypoint의 존재만으로 완료를 판단하지 않는다.
 - 014557의 debugger 권한/요청 문구, UI, `rawCss` 및 preview 관련 기술은 문서와 현재 구현 사실을 대조해 정합화한다. 현재 필수 권한 및 검증 사실은 `packages/extension/wxt.config.ts:9–13`, `packages/extension/scripts/verify-manifest.mjs:18–30`이다.
-- 014558의 현황 및 scope별 reverse-mapping 문구를 120552의 계약과 대조한다. 기존 표는 `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md:122–127`에 있다.
+- 014558의 현황 및 scope별 reverse-mapping 문구를 120552의 계약과 대조한다. 기존 표는 `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md:122–127`에 있다.
 - 120552는 서버 선택, claim, 보안·토큰, scope, SKILL, reverse mapping 및 운영 문서 관련 계약과 계획을 다룬다. 현재 서버 근거는 `packages/daemon/src/server.ts:3,252–253`, `packages/daemon/package.json:25–30`, `packages/daemon/src/ws-hub.ts:38–44`, `packages/daemon/src/routes/changes.ts:50–79`이다.
 - 네 문서군은 모두 planned로 보고하며 기존 상태를 그대로 유지한다. 특히 014556의 intent는 `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/intent.md:4,89`에서 planned로 확인되고, T-08은 미완료 체크(`[ ]`)이며 plan의 Step 7(`plan.md:41–43,64–66`)에 놓여 있다.
 - 토큰 목표 문서의 기준은 `~/.csspicker/pairing-token` 권한 `0600`, `--rotate-token`, TTY 전용 60초 1회용 코드 및 `GET /pair?code=<one-time>`이다. 기존 runtime 및 Extension 저장 정보의 이관/재페어링 방식은 미결정이다.

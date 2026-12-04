@@ -58,7 +58,7 @@ updated_at: 2026-12-05T01:05:29+09:00
 - D-13: `scope` 선택 UI는 ① D-21·§6.1.9 및 `INT-20261204-120552` D-10의 위치 계약을 소비한다.
 - D-14: UI는 JSX 전략에서도 `rawCss` 입력을 허용한다. 변환 정책과 프리뷰 경계는 `INT-20261204-120552` `#8`·§6.6을 따른다.
 - 참조: `packages/extension/wxt.config.ts:9-13` `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(필수, 선택 권한 미선언), `packages/extension/scripts/verify-manifest.mjs:18-30` 검증
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.5~§6.6 — `scope`·`rawCss` 소비 계약
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.5~§6.6 — `scope`·`rawCss` 소비 계약
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-003704-runtime-edge-cases-and-bridge-security/intent.md` (및 `spec.md §4·§6.1·§7`) 이관 출처 — A1~A4·A6
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-011548-editor-panel-diff-units-and-instance-impact/intent.md` 이관 출처 — 변경 Diff·단위·Raw CSS·메모·`instanceCount`
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-002044-3d-component-layer-view/intent.md` (및 `spec.md §6.1·§7`) 이관 출처 — 3D 레이어 뷰

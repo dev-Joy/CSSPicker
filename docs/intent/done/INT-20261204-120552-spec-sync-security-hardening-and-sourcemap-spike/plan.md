@@ -45,7 +45,7 @@
 - **롤백**: `git checkout -- .oxlintrc.json package.json && rm -f scripts/verify-invariants.mjs scripts/verify-docs.mjs`(위반 주입 문서는 `git checkout -- docs/intent/`로 원복)
 
 ### Step 5: 역매핑 스파이크 (T-07 · FR-12, depends: Step 1, 타임박스 1일 — 6매트릭스 기준) — 완료(2026-12-05)
-- **대상**: 격리 하네스(저장소 밖 또는 커밋 제외) + 결과 기록 `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/` 내 리포트.
+- **대상**: 격리 하네스(저장소 밖 또는 커밋 제외) + 결과 기록 `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/` 내 리포트.
 - **타임박스 근거**: 기존 반나절~1일은 4매트릭스 기준이며, D-13으로 Next 16 2종(Turbopack 기본·`--webpack`)이 추가되었으나 Next 15 하네스를 버전만 바꿔 재사용하므로 상한을 1일로 고정한다. 초과 시 중단·미실증 매트릭스 명시(R-02).
 - **작업**: 6매트릭스(spec §6.9 — Vite + React 19 / Next 15 Webpack `webpack-internal://` / Next 15 Turbopack `[project]/` / Next 15 RSC `rsc://React/Server/` / Next 16 Turbopack(기본 `next dev`·`next build`) / Next 16 Webpack(`next dev --webpack`·`next build --webpack`)) `_debugStack` 샘플·역매핑 결과, 기준 버전 next `15.5.29`·`16.5.0`, react `19.3.1`, vite `8.4.1`(D-13 npm 실측, 상이 시 실측값 고정 기록 — E-15), `stacktrace-parser` vs 자체 파서 비교, `css-tree` content script gzip 번들 증분 실측.
 - **검증**: 6매트릭스 각각 고정 설치 버전·번들러 모드·원시 샘플·`mapped`/`fallback`/`unmapped` 결과·번들 수치 기록; `git status`에 하네스 잔여물 0건.

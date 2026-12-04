@@ -47,11 +47,11 @@ updated_at: 2026-12-04T18:13:13+09:00
 - 참조: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/intent.md:4,59-62,89`, `spec.md:32-33,45-53,296-304,350-366,416-421`, `plan.md:41-43,64-66` — 기존 상태·MCP 4종(`list_pending_changes`, `mark_changes_applied`, `get_screenshot`, `release_changes`)·D-15·D-16 claim GET·D-18 debugger·T-08 Step 7·계약 앵커.
 - 참조: `docs/intent/planned/INT-20261204-014557-extension-picker-editor-ui/intent.md:21,37,44,70`, `spec.md:19,36-37,63-69,106,130,201`, `plan.md:9,35-36,72,80` — `scope` UI·debugger 잔존 및 관련 FR/AC/계획 앵커.
 - 참조: `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/spec.md:30-31,148-156` — §3.1 현황·§6.3 정책 및 scope/rawCss 반영처.
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md:36,51`, `spec.md:46-55,72,77,95-100,175`, `plan.md:11-19` — 기존 Hono/claim 제안, 5종 도구 매트릭스·Step 1 동기화 계획.
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md:122-127` — 확정 `scope`별 수정 위치(`instance`·`component`·`slot`) 표.
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md:36,51`, `spec.md:46-55,72,77,95-100,175`, `plan.md:11-19` — 기존 Hono/claim 제안, 5종 도구 매트릭스·Step 1 동기화 계획.
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md:122-127` — 확정 `scope`별 수정 위치(`instance`·`component`·`slot`) 표.
 - 참조: `packages/daemon/src/server.ts:3,252-253`; `packages/daemon/package.json:25-30`; `packages/daemon/src/ws-hub.ts:38-44`; `packages/daemon/src/routes/changes.ts:50-79` — node:http, ws, handleProtocols, 현행 GET claim 근거.
 - 참조: `packages/extension/entrypoints/main-world.content.ts:7`; `packages/extension/entrypoints/content.ts:7`; `packages/extension/wxt.config.ts:9-13`; `packages/extension/scripts/verify-manifest.mjs:18-30` — 두 entrypoint 존재 및 debugger 필수 권한·검증 근거.
-- 참조: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md:95-100,175`; `intent.md:36,51`; `plan.md:16-19` — POST claim 확정 반영 대상 앵커.
+- 참조: `docs/intent/done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md:95-100,175`; `intent.md:36,51`; `plan.md:16-19` — POST claim 확정 반영 대상 앵커.
 - 범위 밖·전제: 코드·패키지 의존성·가드레일·실제 reverse-mapping spike·배포는 이번 intent 및 문서 동기화의 범위 밖이다. 4개 기존 intent의 폴더 상태는 유지하며, source의 동작 변경은 별도 승인된 구현 작업에서 수행한다.
 - 환경·재현: macOS(zsh), 저장소 `/Users/dev-juhee/dev-Joy/CSSPicker`, pnpm 모노레포, 로컬 daemon HTTP `node:http` + WebSocket `ws`; 사용자 조사 기준일 `2026-12-04`.
 - 인계 지시: 다음 단계에서 `z_skill_intent_to_specplan`으로 이 intent의 `spec.md`·`plan.md`를 작성한다. Spec/Plan Gate 전에는 기존 문서군의 상태 전이·코드 수정·4개 문서군 동기화 구현에 착수하지 않는다. 이후 각 문서 변경 시 관련 `intent.md`의 `updated_at`과 `spec.md`·`plan.md` `Intent updated_at`을 함께 정합화한다.
