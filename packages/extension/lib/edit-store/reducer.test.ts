@@ -125,6 +125,28 @@ describe('editReducer — queue transitions (FR-07·FR-08)', () => {
     expect(again).toBe(next);
   });
 
+  it('applies sync:resolved appliedIds and skipped to statuses (E-01·AC-03)', () => {
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [
+        pendingItem({ changeId: 'a', serverId: 's1' }),
+        pendingItem({ changeId: 'b', serverId: 's2' }),
+      ],
+    };
+
+    const next = editReducer(state, {
+      type: 'sync/resolved',
+      resolved: {
+        appliedIds: ['s1'],
+        skipped: [{ id: 's2', reason: 'protected-area' }],
+        unknownIds: [],
+      },
+    });
+
+    expect(next.items.map((item) => item.status)).toEqual(['applied', 'skipped']);
+    expect(next.items[1]?.skipReason).toBe('protected-area');
+  });
+
   it('treats change:pending as idempotent and reopens claimed on release', () => {
     const claimed: EditState = {
       ...INITIAL_EDIT_STATE,

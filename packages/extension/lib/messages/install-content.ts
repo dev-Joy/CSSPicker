@@ -3,6 +3,7 @@ import {
   type Layer3DSnapshot,
   type Layer3DViewState,
   type LayerRect,
+  type PendingChangeDraftInput,
   type ReactTarget,
 } from '@csspicker/shared';
 import type { PickRequestPayload, PickResultPayload } from '../pick/run-pick';
@@ -120,6 +121,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let overlayStage: OverlayStage | null = null;
   let overlaySnapshot: Layer3DSnapshot | null = null;
   let overlayViewState: Layer3DViewState | null = null;
+  let overlayEditDraft: PendingChangeDraftInput | null = null;
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
   const lastContext: PreviewContext = {};
   if (deps.isTopFrame) {
@@ -564,10 +566,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.value.open) {
         overlayStage?.unmount();
         overlayStage = null;
+        overlayEditDraft = null;
         return;
       }
       overlaySnapshot = parsed.value.snapshot;
       overlayViewState = parsed.value.syncedState;
+      overlayEditDraft = parsed.value.editDraft ?? null;
       if (overlayStage === null) {
         overlayStage = createOverlayStage({
           doc: deps.doc,
@@ -588,12 +592,14 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         overlayStage.mount({
           snapshot: overlaySnapshot,
           viewState: overlayViewState,
+          ...(overlayEditDraft === null ? {} : { editDraft: overlayEditDraft }),
         });
         return;
       }
       overlayStage.update({
         snapshot: overlaySnapshot,
         viewState: overlayViewState,
+        ...(overlayEditDraft === null ? {} : { editDraft: overlayEditDraft }),
       });
     }),
   );
@@ -658,6 +664,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       overlayStage = null;
       overlaySnapshot = null;
       overlayViewState = null;
+      overlayEditDraft = null;
       controller?.destroy();
       previewEngine?.destroy();
       overlayHost = null;

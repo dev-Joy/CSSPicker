@@ -142,6 +142,40 @@ describe('createEditEffects', () => {
     });
   });
 
+  it('removes previews and applies statuses for sync appliedIds/skipped (E-01·AC-03)', () => {
+    const applied = createEditItem({
+      changeId: 'server-1',
+      serverId: 'server-1',
+      status: 'pending',
+      tabId: 101,
+    });
+    const skipped = createEditItem({
+      changeId: 'server-2',
+      serverId: 'server-2',
+      status: 'pending',
+      tabId: 101,
+    });
+    const harness = createHarness([applied, skipped]);
+
+    harness.effects.handle({
+      type: 'sync/resolved',
+      resolved: {
+        appliedIds: ['server-1'],
+        skipped: [{ id: 'server-2', reason: 'protected-area' }],
+        unknownIds: [],
+      },
+    });
+
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 101, changeId: 'server-1' },
+    });
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 101, changeId: 'server-2' },
+    });
+  });
+
   it('sends only sendable drafts and dispatches rekeying on success', async () => {
     let received: readonly unknown[] = [];
     const harness = createHarness(

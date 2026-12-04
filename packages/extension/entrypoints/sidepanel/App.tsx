@@ -39,7 +39,7 @@ import { Scene3DStage } from '../../components/layer-3d/Scene3DStage';
 import { CameraControls } from '../../components/layer-3d/CameraControls';
 import { LayerInspectorPanel } from '../../components/layer-3d/LayerInspectorPanel';
 import { createBaseline } from '../../lib/diff/baseline';
-import type { EditItem } from '../../lib/edit-store/types';
+import { draftInputOf, type EditItem } from '../../lib/edit-store/types';
 import type { SendDraftsResult } from '../../lib/edit-store/batch';
 import { EditStoreProvider } from '../../lib/edit-store/provider';
 import { useEditStore } from '../../lib/edit-store/use-edit-store';
@@ -710,6 +710,16 @@ function SidePanel() {
       return;
     }
     const open = !current.overlayOpen;
+    // FR-14 — Overlay 에도 현재 편집 초안을 넘겨 SidePanel ↔ Overlay 동기화를 유지한다(읽기 전용 표시).
+    const items = storeRef.current.state.items;
+    const draftItem = open
+      ? (items.find(
+          (item) =>
+            item.changeId === selectedIdRef.current &&
+            item.status === 'draft' &&
+            item.tabId === tabId,
+        ) ?? items.find((item) => item.status === 'draft' && item.tabId === tabId))
+      : undefined;
     try {
       void Promise.resolve(
         browser.runtime.sendMessage({
@@ -720,6 +730,7 @@ function SidePanel() {
             open,
             syncedState: current.viewState,
             snapshot: current.snapshot,
+            ...(draftItem === undefined ? {} : { editDraft: draftInputOf(draftItem) }),
           },
         }),
       ).catch(() => undefined);

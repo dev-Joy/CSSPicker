@@ -54,6 +54,41 @@ describe('sendDrafts — B-01 clientChangeId pairing', () => {
     });
   });
 
+  it('pairs six drafts in one POST even when the response order is shuffled (AC-04)', async () => {
+    const ids = Array.from(
+      { length: 6 },
+      (_, index) => `00000000-0000-4000-8000-00000000000${index}`,
+    );
+    const postChanges = vi.fn(
+      async (inputs: readonly PendingChangeDraftInput[]): Promise<PostOutcome> => ({
+        kind: 'ok',
+        response: {
+          changes: [...inputs]
+            .reverse()
+            .map((input) =>
+              change(input.clientChangeId, `server-${input.clientChangeId.slice(-1)}`),
+            ),
+        },
+      }),
+    );
+    const deps = createDeps({ postChanges });
+    const drafts = ids.map((changeId) => createEditItem({ changeId }));
+
+    const result = await sendDrafts(deps, drafts);
+
+    expect(postChanges).toHaveBeenCalledTimes(1);
+    const payload = postChanges.mock.calls[0]?.[0] as readonly { clientChangeId: string }[];
+    expect(payload.map((item) => item.clientChangeId)).toEqual(ids);
+    expect(result).toEqual({
+      kind: 'ok',
+      pairs: ids.map((id) => ({
+        fromId: id,
+        toId: `server-${id.slice(-1)}`,
+        serverId: `server-${id.slice(-1)}`,
+      })),
+    });
+  });
+
   it('reports partial responses without guessing missing ids', async () => {
     const deps = createDeps({
       postChanges: async () => ({

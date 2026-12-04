@@ -1,4 +1,4 @@
-import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
+import type { Layer3DSnapshot, Layer3DViewState, PendingChangeDraftInput } from '@csspicker/shared';
 import {
   inDepthRange,
   portalBandZOf,
@@ -16,6 +16,8 @@ import { OVERLAY_Z_INDEX } from './host';
 export type OverlayStageInput = {
   readonly snapshot: Layer3DSnapshot;
   readonly viewState: Layer3DViewState;
+  /** FR-14 — Overlay 는 읽기 전용이지만 편집 초안을 표시해 유실 없이 동기화됨을 보인다. */
+  readonly editDraft?: PendingChangeDraftInput;
 };
 
 export type OverlayStageDeps = {
@@ -67,6 +69,7 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
   let snapshot: Layer3DSnapshot | null = null;
   let viewState: Layer3DViewState | null = null;
   let selectedNodeId: string | null = null;
+  let editDraft: PendingChangeDraftInput | null = null;
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || root === null) {
@@ -102,6 +105,25 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
     });
     const title = deps.doc.createElement('span');
     title.textContent = 'CSSPicker 3D 레이어 — 읽기 전용 (편집은 SidePanel)';
+    let draftBadge: HTMLSpanElement | null = null;
+    if (editDraft !== null) {
+      const changeCount = editDraft.changes.length + (editDraft.rawCss === undefined ? 0 : 1);
+      const badge = deps.doc.createElement('span');
+      badge.setAttribute('data-overlay-draft', '');
+      badge.textContent = `편집 초안: ${changeCount}개 변경`;
+      applyStyle(badge, {
+        marginLeft: 'auto',
+        marginRight: '8px',
+        font: '11px/1.4 system-ui, sans-serif',
+        color: '#fde68a',
+        background: 'rgba(180, 83, 9, 0.35)',
+        border: '1px solid rgba(251, 191, 36, 0.5)',
+        borderRadius: '3px',
+        padding: '1px 6px',
+        whiteSpace: 'nowrap',
+      });
+      draftBadge = badge;
+    }
     const closeButton = deps.doc.createElement('button');
     closeButton.type = 'button';
     closeButton.setAttribute('data-overlay-close', '');
@@ -116,7 +138,11 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       font: '11px/1.4 system-ui, sans-serif',
     });
     closeButton.addEventListener('click', close);
-    header.append(title, closeButton);
+    if (draftBadge === null) {
+      header.append(title, closeButton);
+    } else {
+      header.append(title, draftBadge, closeButton);
+    }
     root.append(header);
 
     const body = deps.doc.createElement('div');
@@ -305,6 +331,7 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       snapshot = input.snapshot;
       viewState = input.viewState;
       selectedNodeId = input.viewState.selectedNodeId;
+      editDraft = input.editDraft ?? null;
       if (root === null) {
         root = deps.doc.createElement('div');
         root.setAttribute('data-overlay-stage', '');
@@ -330,6 +357,9 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
         viewState = input.viewState;
         selectedNodeId = input.viewState.selectedNodeId;
       }
+      if (input.editDraft !== undefined) {
+        editDraft = input.editDraft;
+      }
       render();
     },
     unmount() {
@@ -339,6 +369,7 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       snapshot = null;
       viewState = null;
       selectedNodeId = null;
+      editDraft = null;
     },
     isOpen: () => root !== null,
     destroy() {

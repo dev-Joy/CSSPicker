@@ -45,6 +45,24 @@ describe('fiber tree', () => {
     expect(scan.instances.filter((instance) => instance.name === 'Row')).toHaveLength(20);
   });
 
+  it('traverses without writing to the DOM or Fiber nodes (NFR-02·AC-05)', () => {
+    const tree = createMountTree(document, { rows: 20 });
+    trees.push(tree);
+    const htmlBefore = document.body.innerHTML;
+    const attributesBefore = tree.elements.map((element) => element.getAttributeNames());
+    const childBefore = tree.targetRow.child;
+    const siblingBefore = tree.targetRow.sibling;
+    const keysBefore = Object.keys(tree.targetRow);
+
+    collectMountedInstances(tree.hostRoot);
+
+    expect(document.body.innerHTML).toBe(htmlBefore);
+    expect(tree.elements.map((element) => element.getAttributeNames())).toEqual(attributesBefore);
+    expect(tree.targetRow.child).toBe(childBefore);
+    expect(tree.targetRow.sibling).toBe(siblingBefore);
+    expect(Object.keys(tree.targetRow)).toEqual(keysBefore);
+  });
+
   it('marks the scan truncated when the traversal cap is exceeded', () => {
     const tree = createMountTree(document, { rows: 20 });
     trees.push(tree);

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Layer3DViewState } from '@csspicker/shared';
+import type { Layer3DViewState, PendingChangeDraftInput } from '@csspicker/shared';
 import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
+import { UUID_A, testStyleContext } from '../testing/edit-item';
 import { createOverlayHost, type OverlayHost } from './host';
 import { createOverlayStage } from './overlay-stage';
-import { create3DNode, create3DSnapshot } from '../testing/layer-3d';
+import { create3DNode, create3DSnapshot, test3DReactTarget } from '../testing/layer-3d';
 
 let host: OverlayHost | null = null;
 
@@ -31,6 +32,27 @@ const setup = () => {
   });
   return { stage, onClose, onSelectNode, shadow: host.shadow };
 };
+
+const draftOf = (
+  changes: PendingChangeDraftInput['changes'],
+  rawCss?: string,
+): PendingChangeDraftInput => ({
+  clientChangeId: UUID_A,
+  origin: 'http://localhost:5173',
+  pageUrl: 'http://localhost:5173/',
+  tabId: 101,
+  reactTarget: test3DReactTarget,
+  styleContext: testStyleContext,
+  changes,
+  ...(rawCss === undefined ? {} : { rawCss }),
+});
+
+const changeOf = (after: string): PendingChangeDraftInput['changes'][number] => ({
+  property: 'color',
+  before: null,
+  beforeComputed: 'rgb(0, 0, 0)',
+  after,
+});
 
 const snapshotOfWork = (baseScreenshotDataUrl?: string) =>
   create3DSnapshot({
@@ -114,6 +136,29 @@ describe('overlay 3D stage', () => {
     expect(closeButton).not.toBeNull();
     (closeButton as HTMLElement).click();
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the synced edit draft badge and updates it (FR-14)', () => {
+    const { stage, shadow } = setup();
+    stage.mount({ snapshot: snapshotOfWork(), viewState: viewState() });
+    expect(shadow.querySelector('[data-overlay-draft]')).toBeNull();
+
+    stage.update({ editDraft: draftOf([changeOf('red')]) });
+    expect(shadow.querySelector('[data-overlay-draft]')?.textContent).toBe('편집 초안: 1개 변경');
+
+    stage.update({ editDraft: draftOf([changeOf('red'), changeOf('blue')], 'background: black') });
+    expect(shadow.querySelector('[data-overlay-draft]')?.textContent).toBe('편집 초안: 3개 변경');
+  });
+
+  it('renders the draft badge on mount when the SidePanel sends it', () => {
+    const { stage, shadow } = setup();
+    stage.mount({
+      snapshot: snapshotOfWork(),
+      viewState: viewState(),
+      editDraft: draftOf([changeOf('red')]),
+    });
+
+    expect(shadow.querySelector('[data-overlay-draft]')?.textContent).toBe('편집 초안: 1개 변경');
   });
 
   it('updates camera preset and unmounts cleanly', () => {

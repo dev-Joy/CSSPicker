@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
 import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_HOST_ID } from '../overlay/host';
+import { UUID_A } from '../testing/edit-item';
 import type { BridgeWindowWithEvents } from './bridge';
 import { installContentFeatures } from './install-content';
 import type { EditContextResult } from './types';
@@ -630,11 +631,25 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
           open: true,
           syncedState: { ...DEFAULT_3D_VIEW_STATE, selectedNodeId: 'layer-1' },
           snapshot: snapshot3dOf(),
+          editDraft: {
+            clientChangeId: UUID_A,
+            origin: 'http://localhost:5173',
+            pageUrl: 'http://localhost:5173/',
+            tabId: 1,
+            reactTarget,
+            styleContext,
+            changes: [
+              { property: 'color', before: null, beforeComputed: 'rgb(0, 0, 0)', after: 'red' },
+            ],
+          },
         },
       }),
     ).toBe(true);
     expect(shadow?.querySelector('[data-overlay-stage]')).not.toBeNull();
     expect(shadow?.querySelectorAll('[data-overlay-node]')).toHaveLength(1);
+    const draftBadge =
+      shadow === undefined || shadow === null ? null : shadow.querySelector('[data-overlay-draft]');
+    expect(draftBadge?.textContent).toBe('편집 초안: 1개 변경');
 
     features.handleMessage({
       type: 'TOGGLE_OVERLAY_MODE',
