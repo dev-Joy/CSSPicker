@@ -1,9 +1,49 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { join } from 'node:path';
+import { PAIRING_TOKEN_BYTES, PAIRING_TOKEN_FILE_NAME } from '@csspicker/shared';
+import { nodeFsDeps, type FsDeps } from './fs-deps.js';
+import { runtimeDirPath, writePrivateFileAtomic } from './runtime-file.js';
 
-// spec §6.4.3 [초안] — 32바이트 CSPRNG base64url, 기동마다 재발급
-export const TOKEN_BYTES = 32;
+// spec §6.1.10 · §6.4.3 — 영속 토큰 ~/.csspicker/pairing-token (0600, 32바이트 hex 64자)
+export const pairingTokenFilePath = (homeDir: string): string =>
+  join(runtimeDirPath(homeDir), PAIRING_TOKEN_FILE_NAME);
 
-export const generateToken = (): string => randomBytes(TOKEN_BYTES).toString('base64url');
+/** CSPRNG 32바이트를 hex(64자)로 인코딩한다. */
+export const generatePairingToken = (): string => randomBytes(PAIRING_TOKEN_BYTES).toString('hex');
+
+/** 영속 토큰을 파일 생성·회전 없이 읽기만 한다. 부재·손상·빈 값이면 null. */
+export const readPairingToken = (homeDir: string, fs: FsDeps = nodeFsDeps): string | null => {
+  const path = pairingTokenFilePath(homeDir);
+  try {
+    if (!fs.existsSync(path)) {
+      return null;
+    }
+    const existing = fs.readFileSync(path, 'utf8').trim();
+    return existing.length > 0 ? existing : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * 영속 토큰을 로드한다. 부재·손상이면 새로 생성해 0600 원자 기록한다.
+ * `rotate: true` 면 기존 값을 덮어쓴다. 기록은 runtime-file 의 원자 기록(tmp→0600→rename)을 재사용한다.
+ */
+export const loadOrCreatePairingToken = (
+  homeDir: string,
+  options: { readonly fs?: FsDeps; readonly rotate?: boolean } = {},
+): string => {
+  const fs = options.fs ?? nodeFsDeps;
+  if (options.rotate !== true) {
+    const existing = readPairingToken(homeDir, fs);
+    if (existing !== null) {
+      return existing;
+    }
+  }
+  const token = generatePairingToken();
+  writePrivateFileAtomic(homeDir, PAIRING_TOKEN_FILE_NAME, `${token}\n`, fs);
+  return token;
+};
 
 /** 길이 선검사 후 상수 시간 비교. 어느 한쪽이 비어 있으면 false. */
 export const tokensEqual = (expected: string, actual: string | undefined): boolean => {

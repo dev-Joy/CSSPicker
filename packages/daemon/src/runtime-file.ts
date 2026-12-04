@@ -8,6 +8,7 @@ import {
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 
 // spec §6.4.3 · NFR-02 — ~/.csspicker 0700, runtime.json 0600, 임시 파일 → chmod → rename 원자 기록
+// runtime.json 은 { pid, port, version } 만 기록하며 토큰은 pairing-token 파일에만 둔다.
 export const RUNTIME_DIR_MODE = 0o700;
 export const PRIVATE_FILE_MODE = 0o600;
 
@@ -65,7 +66,7 @@ export const writeRuntimeFile = (
 ): string => {
   const parsed = RuntimeFileSchema.safeParse(data);
   if (!parsed.success) {
-    // 토큰 값이 오류 메시지에 섞이지 않도록 상세 issues 를 노출하지 않는다.
+    // 토큰 등 비밀 값이 오류 메시지에 섞이지 않도록 상세 issues 를 노출하지 않는다.
     throw new Error('invalid runtime file data');
   }
   return writePrivateFileAtomic(homeDir, RUNTIME_FILE_NAME, `${JSON.stringify(parsed.data)}\n`, fs);

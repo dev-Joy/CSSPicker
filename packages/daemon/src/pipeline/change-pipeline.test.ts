@@ -1,8 +1,12 @@
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  ANCHOR_MAX_FILE_BYTES,
   PendingChangeSchema,
   PostChangesResponseSchema,
+  type ComponentNode,
   type PendingChangeDraftInput,
   type SourceLocation,
 } from '@csspicker/shared';
@@ -10,7 +14,10 @@ import { nodeFsDeps } from '../fs-deps.js';
 import { createLogger } from '../logger.js';
 import { createManualBindingStore, type ManualBindingStore } from '../root/manual-bindings.js';
 import type { CwdQueryResult } from '../root/os-adapters/types.js';
-import { createProjectRootResolver } from '../root/project-root-resolver.js';
+import {
+  createProjectRootResolver,
+  type ProjectRootResolver,
+} from '../root/project-root-resolver.js';
 import { createSourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 import { startTestDaemon } from '../testing/daemon-harness.js';
 import { draftInput } from '../testing/fixtures.js';
@@ -136,7 +143,7 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
       originalColumn: 31,
       reason: 'no-fingerprint-match',
     });
-    expect(change.warnings).toBeUndefined();
+    expect(change.warnings?.map((w) => w.code)).toEqual(['definition-location-unresolved']);
     expect(change.status).toBe('pending');
     expect(PendingChangeSchema.safeParse(change).success).toBe(true);
   });
@@ -257,7 +264,10 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
       },
     });
     expect(change.status).toBe('pending');
-    expect(change.warnings?.map((w) => w.code)).toEqual(['protected-area']);
+    expect(change.warnings?.map((w) => w.code)).toEqual([
+      'protected-area',
+      'definition-location-unresolved',
+    ]);
     expect(change.reactTarget.componentChain.map((n) => [n.name, n.isUserCode])).toEqual([
       ['Lib', false],
       ['Button', true],
@@ -277,13 +287,16 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
         withLocation({ file, line: 1, column: 1, source: 'debugSource' }),
       );
       expect(change.verification).toMatchObject({ reason: 'path-outside-project-root' });
-      expect(change.warnings?.map((w) => w.code)).toEqual(['protected-area']);
+      expect(change.warnings?.map((w) => w.code)).toEqual([
+        'protected-area',
+        'definition-location-unresolved',
+      ]);
     }
     const missing = await pipeline.process(
       withLocation({ file: 'src/Missing.tsx', line: 1, column: 1, source: 'debugSource' }),
     );
     expect(missing.verification).toMatchObject({ reason: 'file-not-found' });
-    expect(missing.warnings).toBeUndefined();
+    expect(missing.warnings?.map((w) => w.code)).toEqual(['definition-location-unresolved']);
   });
 
   it('passes multiple same-name candidates to the anchor stub (candidateFiles)', async () => {
@@ -397,7 +410,7 @@ describe('createChangePipeline on a Windows daemon with a WSL dev server (§6.6.
       source: 'debugSource',
       rawFile: '/monorepo/src/App.tsx',
     });
-    expect(change.warnings).toBeUndefined();
+    expect(change.warnings?.map((w) => w.code)).toEqual(['definition-location-unresolved']);
   });
 
   it('resolves against a \\\\wsl.localhost\\ projectRoot (Windows 11 wslpath -w form) without protected-area false positives', async () => {
@@ -434,7 +447,7 @@ describe('createChangePipeline on a Windows daemon with a WSL dev server (§6.6.
       file: 'src/App.tsx',
       rawFile: '/monorepo/src/App.tsx',
     });
-    expect(change.warnings).toBeUndefined();
+    expect(change.warnings?.map((w) => w.code)).toEqual(['definition-location-unresolved']);
     expect(change.reactTarget.componentChain[0]).toMatchObject({
       isUserCode: true,
       location: { file: 'packages/ui/src/components/Button.tsx' },
@@ -495,5 +508,226 @@ describe('POST /changes integration with manual bindings', () => {
       await daemon.stop();
       tree.remove();
     }
+  });
+});
+
+// AC-14 · spec §6.6.6 · FR-15 — 사용자 컴포넌트 노드의 유일 선언 위치(definitionLocation) 부착/경고.
+describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
+  const BUTTON_TSX = [
+    "import { useState } from 'react';",
+    '',
+    'export function Button() {',
+    '  return <button type="button" />;',
+    '}',
+    '',
+  ].join('\n');
+
+  let dir: string;
+  let projectRoot: string;
+
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-definition-pipeline-')));
+    projectRoot = dir;
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const write = (relative: string, content: string): string => {
+    const file = join(projectRoot, relative);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+    return file;
+  };
+
+  const createPipeline = (
+    options: { readonly fs?: PipelineFs; readonly sources?: readonly string[] } = {},
+  ): ChangePipeline =>
+    createChangePipeline({
+      resolution: {
+        sourceMap: {
+          resolve: async () => null,
+          listSources: async () => options.sources ?? [],
+        },
+        rootResolver: {
+          resolve: async () => ({ projectRoot, source: 'manual-binding' }),
+          invalidate: () => {},
+        } satisfies ProjectRootResolver,
+        fs: options.fs ?? nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+
+  const inputAt = (
+    file: string,
+    line: number,
+    componentChain: readonly ComponentNode[] = [{ name: 'Button', isUserCode: true }],
+    overrides: Partial<SourceLocation> = {},
+  ): PendingChangeDraftInput => {
+    const base = draftInput({ origin: 'http://localhost:5173' });
+    return {
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location: { file, line, column: 1, source: 'debugSource', ...overrides },
+        componentChain: [...componentChain],
+      },
+    };
+  };
+
+  const unresolved = createPipeline();
+
+  const expectUnresolved = async (input: PendingChangeDraftInput): Promise<void> => {
+    const change = await unresolved.process(input);
+    expect(change.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+    expect(change.warnings?.map((warning) => warning.code)).toEqual([
+      'definition-location-unresolved',
+    ]);
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  };
+
+  it('attaches the unique declaration to the first user-code node (schema §6.1.2 passes)', async () => {
+    const file = write('src/components/Button.tsx', BUTTON_TSX);
+    const change = await unresolved.process(inputAt('src/components/Button.tsx', 6));
+    expect(change.reactTarget.componentChain[0]?.definitionLocation).toEqual({
+      file,
+      line: 3,
+      column: 8,
+      source: 'debugSource',
+    });
+    expect(change.warnings).toBeUndefined();
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('skips library nodes and uses the first isUserCode node (leaf → ancestor)', async () => {
+    const file = write('src/components/Button.tsx', BUTTON_TSX);
+    const change = await unresolved.process(
+      inputAt('src/components/Button.tsx', 6, [
+        { name: 'Inner', isUserCode: false },
+        { name: 'Button', isUserCode: true },
+        { name: 'App', isUserCode: true },
+      ]),
+    );
+    const chain = change.reactTarget.componentChain;
+    expect(chain[0]?.definitionLocation).toBeUndefined();
+    expect(chain[1]?.definitionLocation).toMatchObject({ file, line: 3 });
+    expect(chain[2]?.definitionLocation).toBeUndefined();
+  });
+
+  it('replaces an Extension-supplied definitionLocation with the daemon-resolved one', async () => {
+    write('src/components/Button.tsx', BUTTON_TSX);
+    const bogus: SourceLocation = {
+      file: '/bogus/Button.tsx',
+      line: 99,
+      column: 1,
+      source: 'debugSource',
+    };
+    const change = await unresolved.process(
+      inputAt('src/components/Button.tsx', 6, [
+        { name: 'Button', isUserCode: true, definitionLocation: bogus },
+      ]),
+    );
+    expect(change.reactTarget.componentChain[0]?.definitionLocation?.line).toBe(3);
+  });
+
+  it('E-30: declaration not found', async () => {
+    write('src/pages/App.tsx', 'export const App = () => <main />;\n');
+    await expectUnresolved(inputAt('src/pages/App.tsx', 1));
+  });
+
+  it('E-30: duplicate declarations of the same name (ambiguous)', async () => {
+    write(
+      'src/pages/App.tsx',
+      [
+        'function Button() {}',
+        '',
+        'function Button() {}',
+        '',
+        'export const App = () => <main />;',
+        '',
+      ].join('\n'),
+    );
+    await expectUnresolved(inputAt('src/pages/App.tsx', 5));
+  });
+
+  it('E-30: anonymous HOC (memo/forwardRef) is not a declaration name match', async () => {
+    write('src/pages/App.tsx', 'export const Button = memo(() => <button />);\n');
+    await expectUnresolved(inputAt('src/pages/App.tsx', 1));
+  });
+
+  it('E-30: candidate file missing', async () => {
+    await expectUnresolved(inputAt('src/pages/Missing.tsx', 1));
+  });
+
+  it('E-30: candidate file over 5MB is not verified', async () => {
+    const file = write('src/components/Button.tsx', BUTTON_TSX);
+    const bigFs: PipelineFs = {
+      ...nodeFsDeps,
+      statSync: (path) =>
+        path === file
+          ? { ...nodeFsDeps.statSync(path), size: ANCHOR_MAX_FILE_BYTES + 1 }
+          : nodeFsDeps.statSync(path),
+    };
+    const change = await createPipeline({ fs: bigFs }).process(
+      inputAt('src/components/Button.tsx', 6),
+    );
+    expect(change.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+    expect(change.warnings?.map((warning) => warning.code)).toEqual([
+      'definition-location-unresolved',
+    ]);
+  });
+
+  it('E-30: candidate outside projectRoot (path escape) is rejected without a crash', async () => {
+    mkdirSync(join(dir, 'outside'), { recursive: true });
+    writeFileSync(join(dir, 'outside', 'Button.tsx'), BUTTON_TSX);
+    await expectUnresolved(inputAt('../outside/Button.tsx', 1));
+  });
+
+  it('adds the warning once per item even when several nodes/attempts fail', async () => {
+    write('src/pages/App.tsx', 'export const App = () => <main />;\n');
+    const change = await unresolved.process(
+      inputAt('src/pages/App.tsx', 1, [
+        { name: 'Button', isUserCode: true },
+        { name: 'App', isUserCode: true },
+      ]),
+    );
+    expect(
+      change.warnings?.filter((w) => w.code === 'definition-location-unresolved'),
+    ).toHaveLength(1);
+  });
+
+  it('uses Source Map sources to find the defining file when the location file yields no candidate', async () => {
+    const declarationFile = write('src/components/Button.tsx', BUTTON_TSX);
+    const cardFile = write('src/components/Card.tsx', 'export function Card() {}\n');
+    const pipeline = createPipeline({ sources: [declarationFile, cardFile] });
+    const change = await pipeline.process(
+      inputAt('src/App.tsx', 4, [{ name: 'Button', isUserCode: true }], {
+        rawFile: 'http://127.0.0.1:3000/src/App.tsx',
+      }),
+    );
+    expect(change.reactTarget.componentChain[0]?.definitionLocation).toEqual({
+      file: declarationFile,
+      line: 3,
+      column: 8,
+      source: 'debugSource',
+    });
+  });
+
+  it('does not warn when projectRoot is unresolved (no candidate verification is possible)', async () => {
+    const pipeline = createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: async () => null },
+        rootResolver: {
+          resolve: async () => ({ source: 'unresolved' }),
+          invalidate: () => {},
+        } satisfies ProjectRootResolver,
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+    const change = await pipeline.process(inputAt('src/pages/App.tsx', 1));
+    expect(change.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+    expect(change.warnings).toBeUndefined();
   });
 });

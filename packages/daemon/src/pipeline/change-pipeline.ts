@@ -15,6 +15,10 @@ import {
   createCodeAnchorVerifier,
   syncLocationWithVerification,
 } from '../anchor/code-anchor-verifier.js';
+import {
+  DEFINITION_LOCATION_UNRESOLVED_WARNING,
+  resolveDefinitionLocation,
+} from '../anchor/definition-location-resolver.js';
 import type { FsDeps } from '../fs-deps.js';
 import {
   normalizeBundlerPath,
@@ -28,7 +32,7 @@ import type { SourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 // spec §6.4.4 POST /changes 파이프라인 · FR-10 · FR-11 (Step 4)
 // location 별: 1) 역매핑 → 2) 번들러 경로 정규화(+WSL 변환) → 3) projectRoot 확정 → 4) 후보 수집
 // → 5) realpath 기준 protected-area·isUserCode 보정(자동 skip 금지, A-03) → 6) 앵커 검증(§6.6.4, Step 5)
-// → 확정(exact/anchored) 시 location 을 resolved* 와 동기화.
+// → 확정(exact/anchored) 시 location 을 resolved* 와 동기화 → 7) 사용자 컴포넌트 노드 definitionLocation(§6.6.6).
 // §6.8: before 는 생성·보정하지 않고 입력 그대로 저장·전달한다.
 
 export type PipelineFs = Pick<
@@ -223,6 +227,117 @@ const appendWarning = (warnings: ChangeWarning[], warning: ChangeWarning): void 
 const isLoopbackOriginKey = (originKey: string | null): boolean =>
   originKey !== null && originKey.startsWith('http://127.0.0.1:');
 
+/** 정규화 경로 → realpath 검증 완료 projectRoot 내부 절대경로 후보(§6.6.2-4·5). */
+const toCandidateFiles = (resolution: Resolution, file: string, projectRoot: string): string[] => {
+  const normalized = normalizeBundlerPath(file);
+  if (normalized === null) {
+    return [];
+  }
+  const distro = resolution.wslDistro ?? distroFromUncPath(projectRoot);
+  const runtimePath = toRuntimePath(normalized, resolution.runtime, distro);
+  return runtimePath === null ? [] : resolveCandidates(runtimePath, projectRoot, resolution.fs);
+};
+
+/**
+ * §6.6.6-2 후보 보강: Source Map `sources` 중 노드 이름을 포함하는 원본 파일.
+ * `listSources` 미지원 의존성(테스트 스텁 포함)이면 빈 배열(추측 금지).
+ */
+const sourceMapCandidates = async (
+  resolution: Resolution,
+  name: string,
+  projectRoot: string,
+  bundles: readonly string[],
+): Promise<string[]> => {
+  const listSources = resolution.sourceMap.listSources;
+  if (listSources === undefined) {
+    return [];
+  }
+  const files = new Set<string>();
+  for (const bundle of bundles) {
+    let sources: readonly string[] | null;
+    try {
+      sources = await listSources.call(resolution.sourceMap, bundle);
+    } catch {
+      sources = null;
+    }
+    if (sources === null) {
+      continue;
+    }
+    for (const source of sources) {
+      if (!source.includes(name)) {
+        continue;
+      }
+      for (const file of toCandidateFiles(resolution, source, projectRoot)) {
+        files.add(file);
+      }
+    }
+  }
+  return [...files];
+};
+
+/** 데몬만 definitionLocation 을 산출한다 — Extension 이 보낸 값은 폐기한다(§6.1.2). */
+const stripDefinitionLocation = ({
+  definitionLocation: _existing,
+  ...rest
+}: ComponentNode): ComponentNode => rest;
+
+/**
+ * §6.6.6 · FR-15 — componentChain(leaf→ancestor)의 첫 `isUserCode` 노드에 선언 위치를 부착한다.
+ * 후보: ① reactTarget.location 원본 파일 → ② 노드 location 파일 → ③ Source Map sources 중 이름 포함 파일.
+ * 산출 실패는 필드를 비우고 `definition-location-unresolved` 경고 1회(크래시 금지, NFR-04).
+ */
+const attachDefinitionLocation = async (
+  resolution: Resolution,
+  target: PendingChangeDraftInput['reactTarget'],
+  componentChain: ComponentNode[],
+  projectRoot: string | undefined,
+  warnings: ChangeWarning[],
+): Promise<void> => {
+  const index = componentChain.findIndex((node) => node.isUserCode);
+  const node = index < 0 ? undefined : componentChain[index];
+  if (node === undefined) {
+    return;
+  }
+  // projectRoot 미확정·원 좌표 unresolved 는 후보 검증 자체가 불가능하다 — 산출 생략(E-30 목록 외).
+  if (projectRoot === undefined || target.location.source === 'unresolved') {
+    return;
+  }
+  let resolved: SourceLocation | null = null;
+  try {
+    let candidates = toCandidateFiles(resolution, target.location.file, projectRoot);
+    if (candidates.length === 0 && node.location !== undefined) {
+      candidates = toCandidateFiles(resolution, node.location.file, projectRoot);
+    }
+    if (candidates.length === 0) {
+      const bundles = [
+        target.location.rawFile,
+        target.location.file,
+        node.location?.rawFile,
+        node.location?.file,
+      ].filter((value): value is string => value !== undefined && HTTP_URL.test(value));
+      candidates = await sourceMapCandidates(resolution, node.name, projectRoot, [
+        ...new Set(bundles),
+      ]);
+    }
+    resolved = resolveDefinitionLocation(
+      {
+        name: node.name,
+        candidateFiles: candidates,
+        ownerLine: target.location.line,
+        source: node.location?.source ?? target.location.source,
+      },
+      resolution.fs,
+    );
+  } catch {
+    resolved = null;
+  }
+  if (resolved === null) {
+    appendWarning(warnings, DEFINITION_LOCATION_UNRESOLVED_WARNING);
+    return;
+  }
+  componentChain[index] = { ...node, definitionLocation: resolved };
+};
+
 export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipeline => {
   const now = deps.now ?? Date.now;
   const uuid = deps.randomUUID ?? randomUUID;
@@ -268,7 +383,6 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     for (const node of target.componentChain) {
       componentChain.push(await resolveChainNode(resolution, node, projectRoot, local));
     }
-
     // 6) 앵커(§6.6.4)
     let reason: VerificationReason | undefined = rootResolution.reason;
     if (reason === undefined && normalized !== null && projectRoot !== undefined) {
@@ -289,6 +403,15 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       ...(reason === undefined ? {} : { reason }),
     });
 
+    // 7) 사용자 컴포넌트 노드 definitionLocation(§6.6.6) — 정규화·역매핑된 좌표 기준
+    await attachDefinitionLocation(
+      resolution,
+      { ...target, location },
+      componentChain,
+      projectRoot,
+      warnings,
+    );
+
     return {
       reactTarget: {
         ...target,
@@ -307,7 +430,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     local: boolean,
   ): Promise<ComponentNode> => {
     if (node.location === undefined) {
-      return node;
+      return stripDefinitionLocation(node);
     }
     try {
       const mapped = await reverseMap(resolution, node.location, local);
@@ -317,13 +440,13 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
           ? resolveCandidates(normalized, projectRoot, resolution.fs)
           : [];
       const verdict = judgeProtection(resolution, normalized, candidates, projectRoot);
-      return {
+      return stripDefinitionLocation({
         ...node,
         location: withNormalizedFile(mapped.location, normalized, candidates, projectRoot),
         isUserCode: verdict === 'unknown' ? node.isUserCode : verdict === 'user',
-      };
+      });
     } catch {
-      return node;
+      return stripDefinitionLocation(node);
     }
   };
 

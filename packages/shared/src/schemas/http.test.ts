@@ -8,10 +8,13 @@ import {
 import {
   AppliedRequestSchema,
   AppliedResponseSchema,
+  ClaimRequestSchema,
+  ClaimResponseSchema,
   ForbiddenErrorSchema,
   GetChangesQuerySchema,
   HealthResponseSchema,
   InvalidRequestErrorSchema,
+  PairCodeResponseSchema,
   PendingQuerySchema,
   PendingResponseSchema,
   PostChangesRequestSchema,
@@ -53,22 +56,22 @@ describe('POST /changes schemas', () => {
 });
 
 describe('GET /changes/pending schemas', () => {
-  it('coerces query strings', () => {
+  it('coerces query strings and drops the retired claim parameter', () => {
     expect(
       PendingQuerySchema.parse({
         limit: '10',
         workspaceRoot: '/work/app',
-        claim: 'true',
         includeClaimed: 'false',
       }),
-    ).toEqual({ limit: 10, workspaceRoot: '/work/app', claim: true, includeClaimed: false });
+    ).toEqual({ limit: 10, workspaceRoot: '/work/app', includeClaimed: false });
     expect(PendingQuerySchema.parse({})).toEqual({});
+    expect(PendingQuerySchema.parse({ claim: 'true' })).toEqual({});
   });
 
   it('rejects invalid limit and boolean strings', () => {
     expect(PendingQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
     expect(PendingQuerySchema.safeParse({ limit: 'abc' }).success).toBe(false);
-    expect(PendingQuerySchema.safeParse({ claim: 'yes' }).success).toBe(false);
+    expect(PendingQuerySchema.safeParse({ includeClaimed: 'yes' }).success).toBe(false);
   });
 
   it('accepts response with optional warnings', () => {
@@ -78,6 +81,52 @@ describe('GET /changes/pending schemas', () => {
         warnings: [{ code: 'workspace-root-not-provided', message: 'all projects' }],
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('POST /changes/claim schemas', () => {
+  it('accepts required/optional fields', () => {
+    expect(ClaimRequestSchema.safeParse({}).success).toBe(true);
+    expect(
+      ClaimRequestSchema.safeParse({
+        ids: ['a'],
+        limit: 5,
+        workspaceRoot: '/work/app',
+        consumerId: 'agent-1',
+      }).success,
+    ).toBe(true);
+    expect(ClaimRequestSchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(ClaimRequestSchema.safeParse({ ids: ['a'] }).success).toBe(true);
+  });
+
+  it('accepts a claim response with a datetime claimedAt and warnings', () => {
+    const change = samplePendingChange({ status: 'claimed' });
+    expect(
+      ClaimResponseSchema.safeParse({
+        claimed: [change],
+        claimedAt: '2026-12-04T01:02:03.000Z',
+      }).success,
+    ).toBe(true);
+    expect(
+      ClaimResponseSchema.safeParse({
+        claimed: [change],
+        claimedAt: '2026-12-04T01:02:03.000Z',
+        warnings: [{ code: 'workspace-root-not-provided', message: 'all projects' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      ClaimResponseSchema.safeParse({ claimed: [change], claimedAt: 'yesterday' }).success,
+    ).toBe(false);
+  });
+
+  it('validates the pair code response', () => {
+    expect(
+      PairCodeResponseSchema.safeParse({
+        code: 'abc123',
+        expiresAt: '2026-12-04T01:03:03.000Z',
+      }).success,
+    ).toBe(true);
+    expect(PairCodeResponseSchema.safeParse({ code: 'abc123' }).success).toBe(false);
   });
 });
 
@@ -105,6 +154,7 @@ describe('misc endpoint schemas', () => {
     expect(
       HealthResponseSchema.safeParse({
         ok: true,
+        service: 'csspicker-daemon',
         version: '0.1.0',
         pendingCount: 0,
         claimedCount: 0,
@@ -113,8 +163,33 @@ describe('misc endpoint schemas', () => {
     expect(
       HealthResponseSchema.safeParse({
         ok: true,
+        service: 'csspicker-daemon',
         version: '0.1.0',
         pendingCount: -1,
+        claimedCount: 0,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects ok:false and a missing or wrong service identifier', () => {
+    const base = { ok: true, service: 'csspicker-daemon', version: '0.1.0' };
+    expect(
+      HealthResponseSchema.safeParse({ ...base, ok: false, pendingCount: 0, claimedCount: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      HealthResponseSchema.safeParse({
+        ...base,
+        service: undefined,
+        pendingCount: 0,
+        claimedCount: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      HealthResponseSchema.safeParse({
+        ...base,
+        service: 'someone-else',
+        pendingCount: 0,
         claimedCount: 0,
       }).success,
     ).toBe(false);

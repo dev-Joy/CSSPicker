@@ -2,6 +2,27 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.6] - 2026-12-04
+
+### Added
+
+- 영속 페어링 토큰(`~/.csspicker/pairing-token`, `0600`)·`--rotate-token`·60초 1회용 코드(`GET /pair?code=`)·`csspicker-daemon pair` CLI
+- `POST /changes/claim` 선점 엔드포인트와 Extension 포트 프로브(`GET /health` `service` 확인)·`/pair` 토큰 자동 수령·SW `/health` 검증 저장
+- `ComponentNode.definitionLocation` 산출·앵커 검증과 `definition-location-unresolved` 경고
+- Extension 출처 `POST /changes/release`(강제 해제) 계약과 테스트
+
+### Changed
+
+- `runtime.json`에서 토큰 제거(`{ pid, port, version }`), `GET /changes/pending` 읽기 전용화(선점은 `POST /changes/claim`으로 분리)
+- MCP 프록시 토큰 출처를 `~/.csspicker/pairing-token`으로 전환하고 `claim: true`를 `POST /changes/claim`에 매핑
+- claim 타임아웃 기본값을 `7200000`ms로 변경, 인증 헤더를 `X-CSSPicker-Token` 단일로 유지
+
+### Fixed
+
+- `POST /pair/code`의 Extension Origin 요청을 `403`으로 거부(Origin 없는 Node 클라이언트 전용)
+- 프로브 `401`은 본문 `repairRequired: true`일 때만 재페어링으로 판정(그 외 포트는 다음 후보로 진행)
+- 중복 기동 확인이 토큰 파일을 생성·회전하지 않도록 읽기 전용 로드로 변경, rotate 후 이전 토큰 HTTP·WS `401` 단언 추가
+
 ## [0.1.3] - 2026-12-04
 
 ### Added

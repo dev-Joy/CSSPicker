@@ -179,6 +179,34 @@ describe('createSourceMapResolver (FR-10 · AC-06)', () => {
     expect(fetched).toEqual(['http://localhost:3000/a.js']);
   });
 
+  it('lists the map sources resolved against the map URL (§6.6.6-2 definitionLocation candidates)', async () => {
+    const map = buildSourceMap([
+      {
+        source: 'components/Button.tsx',
+        generatedLine: 10,
+        generatedColumn: 0,
+        originalLine: 1,
+        originalColumn: 0,
+      },
+      {
+        source: 'components/Card.tsx',
+        generatedLine: 11,
+        generatedColumn: 0,
+        originalLine: 1,
+        originalColumn: 0,
+      },
+    ]);
+    server.set('/@fs/Users/dev/app/src/App.tsx', { body: bundle(inlineSourceMapComment(map)) });
+    const resolver = createSourceMapResolver();
+    const bundleUrl = `${server.origin}/@fs/Users/dev/app/src/App.tsx`;
+    expect(await resolver.listSources?.(bundleUrl)).toEqual([
+      `${server.origin}/@fs/Users/dev/app/src/components/Button.tsx`,
+      `${server.origin}/@fs/Users/dev/app/src/components/Card.tsx`,
+    ]);
+    expect(await resolver.listSources?.('https://example.com/app.js')).toBeNull();
+    expect(await resolver.listSources?.(`${server.origin}/missing.js`)).toBeNull();
+  });
+
   it('returns null for missing comment, corrupt map, unmapped position and bad coordinates', async () => {
     server.set('/plain.js', { body: 'console.log(1);\n' });
     server.set('/corrupt.js', {

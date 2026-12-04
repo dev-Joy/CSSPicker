@@ -19,6 +19,10 @@ export const RUNTIME_MESSAGE_TYPES = {
   PICK_REQUEST: 'csspicker:pick-request',
   PICK_RESULT: 'csspicker:pick-result',
   TAB_REMOVED: 'tab:removed',
+  /** D-23 — `/pair` content script → SW 토큰 수령 메시지. */
+  PAIR_TOKEN: 'csspicker:pair-token',
+  /** D-23 — SW 저장 성공 공지(연결 재시작 트리거). */
+  PAIRING_UPDATED: 'csspicker:pairing-updated',
 } as const;
 
 export type RuntimeMessageType = (typeof RUNTIME_MESSAGE_TYPES)[keyof typeof RUNTIME_MESSAGE_TYPES];

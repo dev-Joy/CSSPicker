@@ -10,6 +10,8 @@ export type FetchLike = (
     headers: Record<string, string>;
     body?: string;
     cache?: 'no-store';
+    /** 포트 프로브 타임아웃용(§6.4.6). */
+    signal?: AbortSignal;
   },
 ) => Promise<{ readonly ok: boolean; readonly status: number; json(): Promise<unknown> }>;
 
@@ -43,6 +45,23 @@ export const isSafeDaemonPath = (path: string): boolean =>
 export const daemonUrl = (port: number, path: string): string =>
   `http://${DAEMON_HOST}:${port}${path}`;
 
+/** 401 본문의 `repairRequired` 플래그. 파싱 실패·필드 부재·비불리언은 null(기존 동작 유지). */
+const readRepairRequired = async (
+  response: Awaited<ReturnType<FetchLike>>,
+): Promise<boolean | null> => {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return null;
+  }
+  if (typeof body !== 'object' || body === null) {
+    return null;
+  }
+  const flag = (body as { repairRequired?: unknown }).repairRequired;
+  return typeof flag === 'boolean' ? flag : null;
+};
+
 export const daemonFetch = async <T = unknown>(
   path: string,
   init: DaemonRequestInit,
@@ -71,7 +90,12 @@ export const daemonFetch = async <T = unknown>(
     return { kind: 'error', status: 0 };
   }
   if (response.status === 401) {
-    return { kind: 'pairing-required' };
+    // spec §6.4.3 — `{ error: 'unauthorized', repairRequired: true }`.
+    // 플래그를 명시적으로 해제한 응답(false)만 일반 오류로 두고, 파싱 실패·필드 부재는 기존 동작(재페어링)을 유지한다.
+    const repairRequired = await readRepairRequired(response);
+    return repairRequired === false
+      ? { kind: 'error', status: response.status }
+      : { kind: 'pairing-required' };
   }
   if (!response.ok) {
     return { kind: 'error', status: response.status };

@@ -42,7 +42,7 @@ describe('createChangeStore', () => {
     const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
     store.add([a, b, c]);
     events.length = 0;
-    const claimed = store.listPending({ limit: 2, claim: true });
+    const claimed = store.claim({ limit: 2 });
     expect(claimed.map((x) => [x.id, x.status])).toEqual([
       [a.id, 'claimed'],
       [b.id, 'claimed'],
@@ -64,17 +64,44 @@ describe('createChangeStore', () => {
     const a = pendingChange({ tabId: 1 });
     const b = pendingChange({ tabId: 2 });
     store.add([a, b]);
-    expect(
-      store.listPending({ claim: true, predicate: (x) => x.tabId === 2 }).map((x) => x.id),
-    ).toEqual([b.id]);
+    expect(store.claim({ predicate: (x) => x.tabId === 2 }).map((x) => x.id)).toEqual([b.id]);
     expect(store.getByIds([a.id]).changes[0]?.status).toBe('pending');
+  });
+
+  it('claims only the given ids, applies limit, and skips non-pending ids', () => {
+    const { store, events } = setup();
+    const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
+    store.add([a, b, c]);
+    events.length = 0;
+    expect(store.claim({ ids: [b.id, c.id, 'missing'], limit: 1 }).map((x) => x.id)).toEqual([
+      b.id,
+    ]);
+    expect(store.claim({ ids: [b.id, c.id] }).map((x) => x.id)).toEqual([c.id]);
+    expect(store.getByIds([a.id]).changes[0]?.status).toBe('pending');
+    expect(store.claim({ ids: [a.id] }).map((x) => x.id)).toEqual([a.id]);
+    expect(store.claim({ ids: [a.id] })).toEqual([]);
+  });
+
+  it('listPending never transitions state', () => {
+    const { store, events } = setup();
+    const [a, b] = [pendingChange(), pendingChange()];
+    store.add([a, b]);
+    events.length = 0;
+    expect(store.listPending({ limit: 1 }).map((x) => [x.id, x.status])).toEqual([
+      [a.id, 'pending'],
+    ]);
+    expect(store.listPending().map((x) => [x.id, x.status])).toEqual([
+      [a.id, 'pending'],
+      [b.id, 'pending'],
+    ]);
+    expect(events).toEqual([]);
   });
 
   it('marks applied/skipped from pending or claimed and reports notFoundIds', () => {
     const { store, events } = setup();
     const [a, b, c] = [pendingChange({ tabId: 7 }), pendingChange({ tabId: 8 }), pendingChange()];
     store.add([a, b, c]);
-    store.listPending({ limit: 1, claim: true });
+    store.claim({ limit: 1 });
     events.length = 0;
     const result = store.markApplied(
       [a.id, 'missing', a.id],
@@ -113,7 +140,7 @@ describe('createChangeStore', () => {
     const { store, events } = setup();
     const [a, b] = [pendingChange(), pendingChange()];
     store.add([a, b]);
-    store.listPending({ limit: 1, claim: true });
+    store.claim({ limit: 1 });
     events.length = 0;
     expect(store.release([a.id, b.id, 'missing'])).toEqual({
       releasedIds: [a.id],
@@ -128,7 +155,7 @@ describe('createChangeStore', () => {
     const { store } = setup();
     const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
     store.add([a, b, c]);
-    store.listPending({ limit: 1, claim: true });
+    store.claim({ limit: 1 });
     store.markApplied([c.id]);
     expect(store.remove(a.id)).toBe('conflict');
     expect(store.remove(c.id)).toBe('not-found');
@@ -141,7 +168,7 @@ describe('createChangeStore', () => {
     const { store, events, advance } = setup(1_000);
     const a = pendingChange();
     store.add([a]);
-    store.listPending({ claim: true });
+    store.claim();
     events.length = 0;
     advance(999);
     store.sweep();

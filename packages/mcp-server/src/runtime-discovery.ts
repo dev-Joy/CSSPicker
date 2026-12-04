@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import {
+  PAIRING_TOKEN_FILE_NAME,
   RUNTIME_DIR_NAME,
   RUNTIME_FILE_NAME,
   RuntimeFileSchema,
@@ -9,14 +10,15 @@ import {
 } from '@csspicker/shared';
 import { createMcpToolError } from './errors.js';
 
-// spec §6.4.3 · §6.5-5 · E-17 · E-21 — ~/.csspicker/runtime.json 자동 로드와 stale 판정
+// spec §6.4.3 · §6.5-5 · E-17 · E-21 — runtime.json 은 { pid, port, version },
+// 토큰은 ~/.csspicker/pairing-token 에서 로드한다(모두 임시 홈 자동 탐지, 비밀값 env 불요).
 export type RuntimeDiscoveryDeps = {
   readonly readFile: (path: string) => string;
   readonly isPidAlive: (pid: number) => boolean;
 };
 
 export type RuntimeLoadResult =
-  | { readonly ok: true; readonly runtime: RuntimeFile }
+  | { readonly ok: true; readonly runtime: RuntimeFile; readonly token: string }
   | { readonly ok: false; readonly error: McpToolError };
 
 /** signal 0 으로 생존 확인. EPERM 은 프로세스가 존재하므로 살아 있음으로 본다. */
@@ -37,21 +39,36 @@ const defaultDeps: RuntimeDiscoveryDeps = {
   isPidAlive,
 };
 
-export const runtimeFilePath = (homeDir: string): string => {
+const runtimeDirPath = (homeDir: string): string => {
   if (!isAbsolute(homeDir)) {
     throw new Error('homeDir must be an absolute path');
   }
-  return join(homeDir, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME);
+  return join(homeDir, RUNTIME_DIR_NAME);
 };
+
+export const runtimeFilePath = (homeDir: string): string =>
+  join(runtimeDirPath(homeDir), RUNTIME_FILE_NAME);
+
+export const pairingTokenFilePath = (homeDir: string): string =>
+  join(runtimeDirPath(homeDir), PAIRING_TOKEN_FILE_NAME);
 
 const notRunning = (message: string): RuntimeLoadResult => ({
   ok: false,
   error: createMcpToolError('daemon-not-running', message),
 });
 
+const readPairingToken = (path: string, readFile: (path: string) => string): string | null => {
+  try {
+    const token = readFile(path).trim();
+    return token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * runtime.json 을 읽어 검증한다. 미존재·손상·스키마 불일치·pid 미생존은 daemon-not-running.
- * 오류 메시지에는 파일 내용(토큰)을 포함하지 않는다.
+ * runtime.json 과 pairing-token 을 읽어 검증한다. 미존재·손상·스키마 불일치·pid 미생존·
+ * 토큰 미존재는 daemon-not-running. 오류 메시지에는 파일 내용(토큰)을 포함하지 않는다.
  */
 export const loadRuntime = (
   homeDir: string,
@@ -85,5 +102,13 @@ export const loadRuntime = (
       `CSSPicker daemon is not running: stale ${path} (pid ${parsed.data.pid} is not alive)`,
     );
   }
-  return { ok: true, runtime: parsed.data };
+
+  const tokenPath = pairingTokenFilePath(homeDir);
+  const token = readPairingToken(tokenPath, readFile);
+  if (token === null) {
+    return notRunning(
+      `CSSPicker daemon pairing token ${tokenPath} was not found; restart the daemon to recreate it`,
+    );
+  }
+  return { ok: true, runtime: parsed.data, token };
 };

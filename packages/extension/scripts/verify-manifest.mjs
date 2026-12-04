@@ -45,6 +45,18 @@ if (!existsSync(manifestPath)) {
   if (!contentScripts.some((script) => script.world !== 'MAIN' && script.all_frames === true)) {
     failures.push('content_scripts must include an ISOLATED world + all_frames: true entry');
   }
+  // spec §6.4.3-2·§6.7 (D-23) — 데몬 `/pair` 전용 content script(비프레임·ISOLATED).
+  const pairScript = contentScripts.find(
+    (script) =>
+      Array.isArray(script.matches) &&
+      script.matches.includes('http://127.0.0.1/pair*') &&
+      script.all_frames !== true,
+  );
+  if (pairScript === undefined) {
+    failures.push(
+      "content_scripts must include the /pair token script (matches: 'http://127.0.0.1/pair*', all_frames !== true)",
+    );
+  }
 }
 
 if (failures.length > 0) {

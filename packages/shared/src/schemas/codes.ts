@@ -5,6 +5,7 @@ export const WARNING_CODES = [
   'sourcemap-unresolved',
   'protected-area',
   'workspace-root-not-provided',
+  'definition-location-unresolved',
 ] as const;
 
 export const VERIFICATION_REASONS = [

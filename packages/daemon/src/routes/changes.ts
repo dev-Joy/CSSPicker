@@ -1,10 +1,12 @@
 import {
   AppliedRequestSchema,
+  ClaimRequestSchema,
   GetChangesQuerySchema,
   PendingQuerySchema,
   PostChangesRequestSchema,
   ReleaseRequestSchema,
   type AppliedResponse,
+  type ClaimResponse,
   type DeleteChangeResponse,
   type GetChangesResponse,
   type PendingResponse,
@@ -56,8 +58,8 @@ export const createChangesRoutes = ({ store, pipeline, isolation }: ChangesRoute
         sendZodError(res, parsed.error);
         return;
       }
-      const { limit, claim, includeClaimed, workspaceRoot } = parsed.data;
-      // §6.6.5: 격리 필터 → limit → claim 순서. 동기 처리라 필터와 claim 사이에 큐가 바뀌지 않는다.
+      const { limit, includeClaimed, workspaceRoot } = parsed.data;
+      // §6.6.5: 격리 필터. GET 은 읽기 전용이므로 상태 전이(claim)를 수행하지 않는다.
       const visible = store.listPending({ includeClaimed: includeClaimed ?? false });
       const isolated = isolation.apply(visible, workspaceRoot);
       for (const change of isolated.updated) {
@@ -66,15 +68,45 @@ export const createChangesRoutes = ({ store, pipeline, isolation }: ChangesRoute
           ...(change.verification === undefined ? {} : { verification: change.verification }),
         });
       }
-      const includedIds = new Set(isolated.included.map((change) => change.id));
-      const changes = store.listPending({
-        ...(limit === undefined ? {} : { limit }),
-        claim: claim ?? false,
-        includeClaimed: includeClaimed ?? false,
-        predicate: (change) => includedIds.has(change.id),
-      });
+      const changes = limit === undefined ? isolated.included : isolated.included.slice(0, limit);
       const body: PendingResponse =
         isolated.warnings === undefined ? { changes } : { changes, warnings: isolated.warnings };
+      sendJson(res, 200, body);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/changes/claim',
+    handler: async ({ req, res }) => {
+      const hasBody =
+        req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0';
+      const parsed = ClaimRequestSchema.safeParse(
+        hasBody ? await readJson(req, CHANGES_BODY_LIMIT_BYTES) : {},
+      );
+      if (!parsed.success) {
+        sendZodError(res, parsed.error);
+        return;
+      }
+      const { ids, limit, workspaceRoot } = parsed.data;
+      // §6.6.5: 격리 필터를 전이 전에 적용해 타 프로젝트 항목은 선점하지 않는다.
+      const isolated = isolation.apply(store.listPending(), workspaceRoot);
+      for (const change of isolated.updated) {
+        store.updateResolution(change.id, {
+          reactTarget: change.reactTarget,
+          ...(change.verification === undefined ? {} : { verification: change.verification }),
+        });
+      }
+      const includedIds = new Set(isolated.included.map((change) => change.id));
+      const claimed = store.claim({
+        ...(ids === undefined ? {} : { ids }),
+        ...(limit === undefined ? {} : { limit }),
+        predicate: (change) => includedIds.has(change.id),
+      });
+      const body: ClaimResponse = {
+        claimed,
+        claimedAt: new Date().toISOString(),
+        ...(isolated.warnings === undefined ? {} : { warnings: isolated.warnings }),
+      };
       sendJson(res, 200, body);
     },
   },

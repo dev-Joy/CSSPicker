@@ -1,3 +1,4 @@
+import { TOKEN_HEADER } from '@csspicker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { PAIRING_STORAGE_KEY, RUNTIME_MESSAGE_TYPES } from '../constants';
 import { createMemoryStorage } from '../testing/memory-storage';
@@ -79,5 +80,171 @@ describe('background message router', () => {
       }),
     });
     await expect(handleTabRemoved(5, deps)).resolves.toBeUndefined();
+  });
+});
+
+// spec §6.4.3-3 (D-23) — `/pair` 토큰 수령: 출처 검증 + 같은 포트 `/health` 1회 검증 후에만 저장.
+const HEALTH_BODY = {
+  ok: true,
+  service: 'csspicker-daemon',
+  version: '0.1.0',
+  pendingCount: 0,
+  claimedCount: 0,
+};
+const PAIR_URL = 'http://127.0.0.1:19520/pair?code=one-time';
+const SYNTHETIC_TOKEN = 'synthetic-pair-token';
+const pairMessage = (overrides: Record<string, unknown> = {}) => ({
+  type: RUNTIME_MESSAGE_TYPES.PAIR_TOKEN,
+  port: 19_520,
+  token: SYNTHETIC_TOKEN,
+  ...overrides,
+});
+const createFetch = (status: number, body: unknown) =>
+  vi.fn(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  }));
+
+describe('background /pair token routing (D-23)', () => {
+  it('verifies the token against the same port /health, then saves and broadcasts', async () => {
+    const { storage, data } = createMemoryStorage();
+    const fetchFn = createFetch(200, HEALTH_BODY);
+    const broadcast = vi.fn(async () => undefined);
+    const deps = createDeps({ storage, fetchFn, broadcast });
+
+    const result = await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps);
+
+    expect(result).toEqual({ kind: 'ok' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith(
+      'http://127.0.0.1:19520/health',
+      expect.objectContaining({ method: 'GET', headers: { [TOKEN_HEADER]: SYNTHETIC_TOKEN } }),
+    );
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_520, token: SYNTHETIC_TOKEN });
+    expect(broadcast).toHaveBeenCalledWith({
+      type: RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED,
+      pairing: 'ok',
+      port: 19_520,
+    });
+  });
+
+  it('rejects forged sender.url (other host, path, or port) without saving', async () => {
+    const { storage, data } = createMemoryStorage({
+      [PAIRING_STORAGE_KEY]: { port: 19_523, token: 'existing-token' },
+    });
+    const fetchFn = createFetch(200, HEALTH_BODY);
+    const deps = createDeps({ storage, fetchFn });
+
+    for (const url of [
+      'http://localhost:19520/pair?code=one-time',
+      'http://example.com/pair?code=one-time',
+      'http://127.0.0.1:19520/other?code=one-time',
+      'http://127.0.0.1:19521/pair?code=one-time',
+      'https://127.0.0.1:19520/pair?code=one-time',
+      'not-a-url',
+      undefined,
+    ]) {
+      const result = await handleRuntimeMessage(
+        pairMessage(),
+        url === undefined ? {} : { url },
+        deps,
+      );
+      expect(result).toEqual({ kind: 'error' });
+    }
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_523, token: 'existing-token' });
+  });
+
+  it('rejects malformed messages without saving', async () => {
+    const { storage, data } = createMemoryStorage();
+    const fetchFn = createFetch(200, HEALTH_BODY);
+    const deps = createDeps({ storage, fetchFn });
+
+    for (const message of [
+      pairMessage({ port: 0 }),
+      pairMessage({ port: 65_536 }),
+      pairMessage({ port: 19_520.5 }),
+      pairMessage({ port: '19520' }),
+      pairMessage({ token: '' }),
+      pairMessage({ token: 42 }),
+    ]) {
+      expect(await handleRuntimeMessage(message, { url: PAIR_URL }, deps)).toEqual({
+        kind: 'error',
+      });
+    }
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(data.get(PAIRING_STORAGE_KEY)).toBeUndefined();
+  });
+
+  it('does not save when /health responds 401', async () => {
+    const { storage, data } = createMemoryStorage({
+      [PAIRING_STORAGE_KEY]: { port: 19_523, token: 'existing-token' },
+    });
+    const deps = createDeps({
+      storage,
+      fetchFn: createFetch(401, { error: 'unauthorized', repairRequired: true }),
+    });
+
+    expect(await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps)).toEqual({
+      kind: 'error',
+    });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_523, token: 'existing-token' });
+  });
+
+  it('does not save when /health identifies another service or fails the schema', async () => {
+    for (const body of [
+      { ...HEALTH_BODY, service: 'other-daemon' },
+      { ok: true, service: 'csspicker-daemon' },
+      null,
+    ]) {
+      const { storage, data } = createMemoryStorage();
+      const deps = createDeps({ storage, fetchFn: createFetch(200, body) });
+      expect(await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps)).toEqual({
+        kind: 'error',
+      });
+      expect(data.get(PAIRING_STORAGE_KEY)).toBeUndefined();
+    }
+  });
+
+  it('does not save on network errors and keeps the previous pairing', async () => {
+    const { storage, data } = createMemoryStorage({
+      [PAIRING_STORAGE_KEY]: { port: 19_523, token: 'existing-token' },
+    });
+    const deps = createDeps({
+      storage,
+      fetchFn: vi.fn(async () => {
+        throw new Error('network down');
+      }),
+    });
+
+    expect(await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps)).toEqual({
+      kind: 'error',
+    });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_523, token: 'existing-token' });
+  });
+
+  it('never exposes the token in results, broadcasts, or logs', async () => {
+    const { storage } = createMemoryStorage();
+    const broadcast = vi.fn(async () => undefined);
+    const deps = createDeps({ storage, fetchFn: createFetch(200, HEALTH_BODY), broadcast });
+    const spies = [
+      vi.spyOn(console, 'log').mockImplementation(() => undefined),
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined),
+      vi.spyOn(console, 'error').mockImplementation(() => undefined),
+    ];
+
+    try {
+      const result = await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps);
+      expect(JSON.stringify(result)).not.toContain(SYNTHETIC_TOKEN);
+      expect(JSON.stringify(broadcast.mock.calls)).not.toContain(SYNTHETIC_TOKEN);
+      for (const spy of spies) {
+        expect(JSON.stringify(spy.mock.calls)).not.toContain(SYNTHETIC_TOKEN);
+      }
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
   });
 });

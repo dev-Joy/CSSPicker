@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
+  ClaimResponseSchema,
   DeleteChangeResponseSchema,
   GetChangesResponseSchema,
   InvalidRequestErrorSchema,
@@ -14,7 +15,12 @@ import {
   type PendingChange,
   type PendingChangeDraftInput,
 } from '@csspicker/shared';
-import { startTestDaemon, type TestDaemon, type WsClient } from '../testing/daemon-harness.js';
+import {
+  EXTENSION_ORIGIN,
+  startTestDaemon,
+  type TestDaemon,
+  type WsClient,
+} from '../testing/daemon-harness.js';
 import { draftInput } from '../testing/fixtures.js';
 
 // AC-05 큐·엔드포인트·WS·멀티탭 통합 테스트
@@ -118,18 +124,29 @@ describe('/changes endpoints (AC-05)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('GET /changes/pending?claim=true claims items and emits change:claimed', async () => {
+  it('GET /changes/pending is read-only and POST /changes/claim claims items + emits change:claimed', async () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();
     const [first, second] = await post(daemon, [
       draftInput({ tabId: 5 }),
       draftInput({ tabId: 5 }),
     ]);
-    const claimRes = await daemon.request({
-      path: '/changes/pending?claim=true&limit=1',
-    });
-    const claimed = PendingResponseSchema.parse(claimRes.json());
-    expect(claimed.changes.map((x) => [x.id, x.status])).toEqual([[first?.id, 'claimed']]);
+
+    // 읽기 전용: GET 호출 전후 status 불변
+    const readOnly = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending?limit=1' })).json(),
+    );
+    expect(readOnly.changes.map((x) => [x.id, x.status])).toEqual([[first?.id, 'pending']]);
+    const unchanged = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending' })).json(),
+    );
+    expect(unchanged.changes.map((x) => x.status)).toEqual(['pending', 'pending']);
+
+    const claimRes = await daemon.json('POST', '/changes/claim', { limit: 1 });
+    expect(claimRes.status).toBe(200);
+    const claimed = ClaimResponseSchema.parse(claimRes.json());
+    expect(claimed.claimed.map((x) => [x.id, x.status])).toEqual([[first?.id, 'claimed']]);
+    expect(new Date(claimed.claimedAt).toISOString()).toBe(claimed.claimedAt);
     expect(claimed.warnings?.map((w) => w.code)).toEqual(['workspace-root-not-provided']);
     await expect(ws.waitFor((e) => e.type === 'change:claimed')).resolves.toEqual({
       type: 'change:claimed',
@@ -145,18 +162,37 @@ describe('/changes endpoints (AC-05)', () => {
     expect(resync.changes.map((x) => x.id)).toEqual([first?.id, second?.id]);
   });
 
-  it('GET /changes/pending validates its query', async () => {
+  it('POST /changes/claim validates its body and ignores non-pending ids', async () => {
     daemon = await startTestDaemon();
-    for (const query of ['limit=0', 'limit=abc', 'claim=yes', 'includeClaimed=1']) {
+    const [a, b] = await post(daemon, [draftInput(), draftInput()]);
+    await daemon.json('POST', '/changes/claim', { ids: [a?.id] });
+    const second = ClaimResponseSchema.parse(
+      (await daemon.json('POST', '/changes/claim', { ids: [a?.id, b?.id] })).json(),
+    );
+    expect(second.claimed.map((x) => x.id)).toEqual([b?.id]);
+    for (const body of [{ limit: 0 }, { ids: 'x' }]) {
+      expect((await daemon.json('POST', '/changes/claim', body)).status).toBe(400);
+    }
+  });
+
+  it('GET /changes/pending validates its query and ignores the retired claim parameter', async () => {
+    daemon = await startTestDaemon();
+    await post(daemon, [draftInput()]);
+    for (const query of ['limit=0', 'limit=abc', 'includeClaimed=1']) {
       expect((await daemon.request({ path: `/changes/pending?${query}` })).status).toBe(400);
     }
+    const legacyQuery = new URLSearchParams({ claim: 'true' }).toString();
+    const legacy = PendingResponseSchema.parse(
+      (await daemon.request({ path: `/changes/pending?${legacyQuery}` })).json(),
+    );
+    expect(legacy.changes.map((x) => x.status)).toEqual(['pending']);
   });
 
   it('POST /changes/applied applies/skips, emits events, reports notFoundIds and accepts ids: []', async () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();
     const [a, b] = await post(daemon, [draftInput({ tabId: 101 }), draftInput({ tabId: 102 })]);
-    await daemon.request({ path: '/changes/pending?claim=true&limit=1' });
+    await daemon.json('POST', '/changes/claim', { limit: 1 });
 
     const noop = await daemon.json('POST', '/changes/applied', { ids: [] });
     expect(noop.status).toBe(200);
@@ -196,7 +232,7 @@ describe('/changes endpoints (AC-05)', () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();
     const [a] = await post(daemon, [draftInput()]);
-    await daemon.request({ path: '/changes/pending?claim=true' });
+    await daemon.json('POST', '/changes/claim');
     const first = ReleaseResponseSchema.parse(
       (await daemon.json('POST', '/changes/release', { ids: [a?.id] })).json(),
     );
@@ -216,11 +252,31 @@ describe('/changes endpoints (AC-05)', () => {
     expect((await daemon.json('POST', '/changes/release', {})).status).toBe(400);
   });
 
+  it('accepts Extension Origin for claim/release and emits change:released (D-22 · AC-04/AC-05)', async () => {
+    daemon = await startTestDaemon();
+    ws = await daemon.connectWs();
+    const [a] = await post(daemon, [draftInput()]);
+    const headers = { origin: EXTENSION_ORIGIN };
+
+    const claimed = ClaimResponseSchema.parse(
+      (await daemon.json('POST', '/changes/claim', { ids: [a?.id] }, headers)).json(),
+    );
+    expect(claimed.claimed.map((x) => [x.id, x.status])).toEqual([[a?.id, 'claimed']]);
+
+    const released = ReleaseResponseSchema.parse(
+      (await daemon.json('POST', '/changes/release', { ids: [a?.id] }, headers)).json(),
+    );
+    expect(released).toEqual({ releasedIds: [a?.id], notFoundIds: [] });
+    await expect(
+      ws.waitFor((e) => e.type === 'change:released' && e.payload.ids.includes(a?.id ?? '')),
+    ).resolves.toEqual({ type: 'change:released', payload: { ids: [a?.id] } });
+  });
+
   it('returns claimed items to pending after the claim timeout and emits change:released', async () => {
     daemon = await startTestDaemon({ claimTimeoutMs: 50, deps: { sweepIntervalMs: 10 } });
     ws = await daemon.connectWs();
     const [a] = await post(daemon, [draftInput()]);
-    await daemon.request({ path: '/changes/pending?claim=true' });
+    await daemon.json('POST', '/changes/claim');
     await expect(ws.waitFor((e) => e.type === 'change:released', 2_000)).resolves.toEqual({
       type: 'change:released',
       payload: { ids: [a?.id] },
@@ -234,7 +290,7 @@ describe('/changes endpoints (AC-05)', () => {
   it('DELETE /changes/:id deletes pending, answers 409 for claimed and deleted:false otherwise', async () => {
     daemon = await startTestDaemon();
     const [a, b] = await post(daemon, [draftInput(), draftInput()]);
-    await daemon.request({ path: '/changes/pending?claim=true&limit=1' });
+    await daemon.json('POST', '/changes/claim', { limit: 1 });
     const conflict = await daemon.request({ method: 'DELETE', path: `/changes/${a?.id}` });
     expect(conflict.status).toBe(409);
     expect(DeleteChangeResponseSchema.parse(conflict.json())).toEqual({ deleted: false });
@@ -322,6 +378,13 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     return PendingResponseSchema.parse(res.json());
   };
 
+  const claim = async (d: TestDaemon, body: Record<string, unknown>) => {
+    const res = await d.json('POST', '/changes/claim', body);
+    expect(res.status).toBe(200);
+    const parsed = ClaimResponseSchema.parse(res.json());
+    return { changes: parsed.claimed, warnings: parsed.warnings };
+  };
+
   const setup = async (): Promise<TestDaemon> => {
     base = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-ac09-')));
     projectA = makeProject('project-a');
@@ -353,10 +416,7 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     });
     expect(b1?.verification).toMatchObject({ projectRoot: projectB, confidence: 'exact' });
 
-    const claimed = await pending(
-      daemon,
-      `?workspaceRoot=${encodeURIComponent(projectA)}&claim=true`,
-    );
+    const claimed = await claim(daemon, { workspaceRoot: projectA });
     expect(claimed.changes.map((x) => [x.id, x.status])).toEqual([
       [a1?.id, 'claimed'],
       [a2?.id, 'claimed'],
@@ -384,6 +444,50 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     ).toEqual([a1?.id, a2?.id]);
   });
 
+  it('GET /changes/pending with workspaceRoot returns only project A before any claim and leaves B untouched', async () => {
+    daemon = await setup();
+    const [b1, a1, b2, a2] = await post(daemon, [
+      item('http://localhost:5173'),
+      item('http://localhost:3000'),
+      item('http://localhost:5173'),
+      item('http://127.0.0.1:3000'),
+    ]);
+    const fromA = await pending(daemon, `?workspaceRoot=${encodeURIComponent(projectA)}`);
+    expect([...fromA.changes.map((x) => x.id)].sort()).toEqual([a1?.id, a2?.id].sort());
+    expect(fromA.warnings).toBeUndefined();
+    const all = await pending(daemon, '');
+    expect([...all.changes.map((x) => [x.id, x.status])].sort()).toEqual(
+      [
+        [b1?.id, 'pending'],
+        [a1?.id, 'pending'],
+        [b2?.id, 'pending'],
+        [a2?.id, 'pending'],
+      ].sort(),
+    );
+  });
+
+  it('GET /changes/pending cross-confirms an unresolved item under workspaceRoot, persists it and excludes other roots', async () => {
+    daemon = await setup();
+    const [change] = await post(daemon, [item('http://localhost:4000')]);
+    expect(change?.verification).toMatchObject({ rootResolutionSource: 'unresolved' });
+
+    const fromA = await pending(daemon, `?workspaceRoot=${encodeURIComponent(projectA)}`);
+    expect(fromA.changes.map((x) => x.id)).toEqual([change?.id]);
+    expect(fromA.changes[0]?.verification).toMatchObject({
+      confidence: 'exact',
+      rootResolutionSource: 'workspace-root-cross-check',
+      projectRoot: projectA,
+    });
+
+    // 교차 확정분은 store 에 반영되어 다른 root 에서는 제외된다(읽기 전용 GET, 상태 전이 없음).
+    const fromB = await pending(daemon, `?workspaceRoot=${encodeURIComponent(projectB)}`);
+    expect(fromB.changes).toEqual([]);
+    const still = GetChangesResponseSchema.parse(
+      (await daemon.request({ path: `/changes?ids=${change?.id}` })).json(),
+    );
+    expect(still.changes[0]?.status).toBe('pending');
+  });
+
   it('applies limit after the isolation filter (filter → limit → claim)', async () => {
     daemon = await setup();
     const [b1, a1, a2] = await post(daemon, [
@@ -391,10 +495,7 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
       item('http://localhost:3000'),
       item('http://localhost:3000'),
     ]);
-    const first = await pending(
-      daemon,
-      `?workspaceRoot=${encodeURIComponent(projectA)}&limit=1&claim=true`,
-    );
+    const first = await claim(daemon, { workspaceRoot: projectA, limit: 1 });
     expect(first.changes.map((x) => [x.id, x.status])).toEqual([[a1?.id, 'claimed']]);
     const rest = await pending(daemon, '');
     expect(rest.changes.map((x) => x.id)).toEqual([b1?.id, a2?.id]);
@@ -410,10 +511,7 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     ]);
     expect(inside?.verification).toMatchObject({ rootResolutionSource: 'unresolved' });
 
-    const result = await pending(
-      daemon,
-      `?workspaceRoot=${encodeURIComponent(projectA)}&claim=true`,
-    );
+    const result = await claim(daemon, { workspaceRoot: projectA });
     expect(result.changes.map((x) => x.id)).toEqual([inside?.id]);
     expect(result.changes[0]?.verification).toMatchObject({
       confidence: 'exact',
@@ -441,20 +539,14 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     const [change] = await post(daemon, [item('http://localhost:4000', 'src/App.tsx')]);
     expect(change?.verification).toMatchObject({ rootResolutionSource: 'unresolved' });
 
-    const fromA = await pending(
-      daemon,
-      `?workspaceRoot=${encodeURIComponent(projectA)}&claim=true`,
-    );
+    const fromA = await claim(daemon, { workspaceRoot: projectA });
     expect(fromA.changes).toEqual([]);
     const unchanged = GetChangesResponseSchema.parse(
       (await daemon.request({ path: `/changes?ids=${change?.id}` })).json(),
     ).changes[0];
     expect(unchanged).toEqual(change);
 
-    const fromB = await pending(
-      daemon,
-      `?workspaceRoot=${encodeURIComponent(projectB)}&claim=true`,
-    );
+    const fromB = await claim(daemon, { workspaceRoot: projectB });
     expect(fromB.changes.map((x) => [x.id, x.status])).toEqual([[change?.id, 'claimed']]);
     expect(fromB.changes[0]?.verification).toMatchObject({
       confidence: 'exact',
@@ -504,10 +596,7 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
       item('http://localhost:5173'),
       item('http://localhost:3000'),
     ]);
-    const none = await pending(
-      daemon,
-      `?workspaceRoot=${encodeURIComponent(join(base, 'missing'))}&claim=true`,
-    );
+    const none = await claim(daemon, { workspaceRoot: join(base, 'missing') });
     expect(none.changes).toEqual([]);
     const all = await pending(daemon, '');
     expect(all.changes.map((x) => [x.id, x.status])).toEqual([

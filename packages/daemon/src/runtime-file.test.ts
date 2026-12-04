@@ -1,7 +1,6 @@
-import { readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { generateToken } from './token.js';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 import {
   isPidAlive,
@@ -22,14 +21,27 @@ describe('runtime-file', () => {
     await removeTempHome(home);
   });
 
-  it('writes runtime.json with mode 0600 inside a 0700 directory and leaves no tmp file', () => {
-    const data = { pid: 4242, port: 19525, token: generateToken() };
+  it('writes runtime.json { pid, port, version } with mode 0600 inside a 0700 directory', () => {
+    const data = { pid: 4242, port: 19525, version: '0.1.0' };
     const path = writeRuntimeFile(home, data);
     expect(path).toBe(runtimeFilePath(home));
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(statSync(runtimeDirPath(home)).mode & 0o777).toBe(0o700);
     expect(readdirSync(runtimeDirPath(home))).toEqual(['runtime.json']);
     expect(readRuntimeFile(home)).toEqual(data);
+  });
+
+  it('never writes a token into runtime.json, even if one is passed', () => {
+    writeRuntimeFile(home, {
+      pid: 1,
+      port: 19520,
+      version: '0.1.0',
+      token: 'must-not-be-written',
+    } as unknown as Parameters<typeof writeRuntimeFile>[1]);
+    const raw = readFileSync(runtimeFilePath(home), 'utf8');
+    expect(raw).not.toContain('token');
+    expect(raw).not.toContain('must-not-be-written');
+    expect(JSON.parse(raw)).toEqual({ pid: 1, port: 19520, version: '0.1.0' });
   });
 
   it('writes atomically: tmp file → chmod 0600 → rename', () => {
@@ -51,7 +63,7 @@ describe('runtime-file', () => {
         nodeFsDeps.renameSync(a, b);
       },
     };
-    writeRuntimeFile(home, { pid: 1, port: 19520, token: generateToken() }, fs);
+    writeRuntimeFile(home, { pid: 1, port: 19520, version: '0.1.0' }, fs);
     expect(calls).toEqual([
       'chmod:other:700',
       'write:tmp:600',
@@ -67,17 +79,19 @@ describe('runtime-file', () => {
         throw new Error('rename failed');
       },
     };
-    expect(() =>
-      writeRuntimeFile(home, { pid: 1, port: 19520, token: generateToken() }, fs),
-    ).toThrow('rename failed');
+    expect(() => writeRuntimeFile(home, { pid: 1, port: 19520, version: '0.1.0' }, fs)).toThrow(
+      'rename failed',
+    );
     expect(readdirSync(runtimeDirPath(home))).toEqual([]);
   });
 
-  it('rejects invalid data without leaking the token', () => {
-    const token = 'short-token';
-    expect(() => writeRuntimeFile(home, { pid: 1, port: 0, token })).toThrow(
-      expect.objectContaining({ message: expect.not.stringContaining(token) as unknown }),
-    );
+  it('rejects invalid data without leaking any secret-looking value', () => {
+    const secret = 'short-token';
+    expect(() =>
+      writeRuntimeFile(home, { pid: 1, port: 0, version: secret } as unknown as Parameters<
+        typeof writeRuntimeFile
+      >[1]),
+    ).toThrow(expect.objectContaining({ message: expect.not.stringContaining(secret) as unknown }));
   });
 
   it('returns null for missing, corrupt or invalid runtime.json', () => {
@@ -87,10 +101,15 @@ describe('runtime-file', () => {
     expect(readRuntimeFile(home)).toBeNull();
     writeFileSync(runtimeFilePath(home), JSON.stringify({ pid: 1, port: 1 }));
     expect(readRuntimeFile(home)).toBeNull();
+    writeFileSync(
+      runtimeFilePath(home),
+      JSON.stringify({ pid: 1, port: 1, version: '0.1.0', token: 'x' }),
+    );
+    expect(readRuntimeFile(home)).not.toBeNull();
   });
 
   it('removes runtime.json only when the pid matches', () => {
-    writeRuntimeFile(home, { pid: 77, port: 19520, token: generateToken() });
+    writeRuntimeFile(home, { pid: 77, port: 19520, version: '0.1.0' });
     expect(removeRuntimeFile(home, 78)).toBe(false);
     expect(readRuntimeFile(home)).not.toBeNull();
     expect(removeRuntimeFile(home, 77)).toBe(true);

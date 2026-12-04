@@ -13,6 +13,7 @@ import { nodeFsDeps } from '../fs-deps.js';
 import type { ProjectRootResolution } from '../root/project-root-resolver.js';
 import {
   createCodeAnchorVerifier,
+  maskCode,
   syncLocationWithVerification,
   verifyAnchor,
   type AnchorFs,
@@ -352,6 +353,209 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'exact' });
   });
 
+  it('A: arrow-returned JSX is recognized as an opening tag', () => {
+    const inline = write(
+      'src/components/Inline.tsx',
+      ['export const Inline = () => <button className="btn">Save</button>;', ''].join('\n'),
+    );
+    expect(
+      verify([inline], 1, {
+        ownerComponentName: 'Inline',
+        jsxTagHint: 'button',
+        staticClassTokens: ['btn'],
+        textSnippet: 'Save',
+      }),
+    ).toMatchObject({ confidence: 'exact', resolvedLine: 1, lineDelta: 0, matchCount: 1 });
+
+    const mapped = write(
+      'src/components/Mapped.tsx',
+      [
+        'export function Mapped(props) {', // 1
+        '  return props.items.map((x) => <button className="btn">Save</button>);', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([mapped], 2, {
+        ownerComponentName: 'Mapped',
+        jsxTagHint: 'button',
+        staticClassTokens: ['btn'],
+        textSnippet: 'Save',
+      }),
+    ).toMatchObject({ confidence: 'exact', resolvedLine: 2, lineDelta: 0, matchCount: 1 });
+
+    const memoized = write(
+      'src/components/Memoized.tsx',
+      ['export const Memoized = memo(() => <button className="btn">Save</button>);', ''].join('\n'),
+    );
+    expect(
+      verify([memoized], 1, {
+        ownerComponentName: 'Memoized',
+        jsxTagHint: 'button',
+        staticClassTokens: ['btn'],
+        textSnippet: 'Save',
+      }),
+    ).toMatchObject({ confidence: 'exact', resolvedLine: 1, lineDelta: 0, matchCount: 1 });
+  });
+
+  it('A: JSX text in an arrow return is not a declaration context', () => {
+    const file = write(
+      'src/components/ArrowText.tsx',
+      [
+        'export const ArrowText = (items) =>', // 1
+        '  items.map((x) => <p>function Button</p>);', // 2
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([file], 2, {
+        ownerComponentName: 'Button',
+        jsxTagHint: 'p',
+        staticClassTokens: [],
+        textSnippet: 'function Button',
+      }),
+    ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
+  });
+
+  it('B: an owner name inside a regex literal is not a declaration', () => {
+    const file = write(
+      'src/components/Regex.tsx',
+      [
+        'export function Card() {', // 1
+        '  const pattern = /function Button/;', // 2
+        '  return <button className="btn">Save</button>;', // 3
+        '}', // 4
+        '',
+      ].join('\n'),
+    );
+    expect(verify([file], 3)).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'no-fingerprint-match',
+      matchCount: 0,
+    });
+  });
+
+  it('C: plain code and comment lines are not JSX text nodes (line-level path)', () => {
+    const file = write(
+      'src/components/Note.tsx',
+      [
+        'export function Note() {', // 1
+        '  const SAVE = "Save";', // 2
+        '  // Save the day', // 3
+        '  return <div>Body</div>;', // 4
+        '}', // 5
+        '',
+      ].join('\n'),
+    );
+    for (const line of [2, 3]) {
+      expect(
+        verify([file], line, {
+          ownerComponentName: 'Note',
+          staticClassTokens: [],
+          textSnippet: 'Save',
+        }),
+      ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
+    }
+    expect(
+      verify([file], 4, {
+        ownerComponentName: 'Note',
+        staticClassTokens: [],
+        textSnippet: 'Body',
+      }),
+    ).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 4,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+  });
+
+  it('D: a className line inside a multi-line opening tag is matched via the tag span', () => {
+    const file = write(
+      'src/components/MultiLine.tsx',
+      [
+        'export function MultiLine() {', // 1
+        '  return (', // 2
+        '    <div', // 3
+        '      className="card"', // 4
+        '      id="x"', // 5
+        '    >', // 6
+        '      Body', // 7
+        '    </div>', // 8
+        '  );', // 9
+        '}', // 10
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([file], 4, { ownerComponentName: 'MultiLine', staticClassTokens: ['card'] }),
+    ).toMatchObject({ confidence: 'exact', resolvedLine: 4, lineDelta: 0, matchCount: 1 });
+  });
+
+  it('E: element context stops at anchor + 10 lines', () => {
+    const file = write(
+      'src/components/Deep.tsx',
+      [
+        'export function Deep() {', // 1
+        '  return (', // 2
+        '    <div className="deep">', // 3
+        '      <span>a</span>', // 4
+        '      <span>b</span>', // 5
+        '      <span>c</span>', // 6
+        '      <span>d</span>', // 7
+        '      <span>e</span>', // 8
+        '      <span>f</span>', // 9
+        '      <span>g</span>', // 10
+        '      <span>h</span>', // 11
+        '      <span>i</span>', // 12
+        '      Target', // 13
+        '      Extra', // 14
+        '    </div>', // 15
+        '  );', // 16
+        '}', // 17
+        '',
+      ].join('\n'),
+    );
+    const fingerprint = (text: string): CodeFingerprint => ({
+      ownerComponentName: 'Deep',
+      jsxTagHint: 'div',
+      staticClassTokens: ['deep'],
+      textSnippet: text,
+    });
+    expect(verify([file], 3, fingerprint('Target'))).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 3,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+    expect(verify([file], 3, fingerprint('Extra'))).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'no-fingerprint-match',
+      matchCount: 0,
+    });
+  });
+
+  it('F: an opening tag right after "}" on the same line is a candidate', () => {
+    const file = write(
+      'src/components/Conditional.tsx',
+      [
+        'export function Conditional({ cond }) {', // 1
+        '  return <div className="card">{cond}<button className="btn">Save</button></div>;', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([file], 2, {
+        ownerComponentName: 'Conditional',
+        jsxTagHint: 'button',
+        staticClassTokens: ['btn'],
+        textSnippet: 'Save',
+      }),
+    ).toMatchObject({ confidence: 'exact', resolvedLine: 2, lineDelta: 0, matchCount: 1 });
+  });
+
   it('ambiguous: file-too-large above 5MB without reading the file', () => {
     let reads = 0;
     const sizedFs = (size: number): AnchorFs => ({
@@ -378,6 +582,454 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
+  it('D1: a glob string containing "/*" does not mask the real declaration (T1)', () => {
+    const file = write(
+      'src/components/Pattern.tsx',
+      [
+        'const GLOB = "./src/**";', // 1
+        'export function Button() {', // 2
+        '  return <button className="btn">Save</button>;', // 3
+        '}', // 4
+        '/* trailing note */', // 5
+        '',
+      ].join('\n'),
+    );
+    expect(verify([file], 3)).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 3,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+  });
+
+  it('D2: JSX child text is not a declaration context (T2)', () => {
+    const file = write(
+      'src/components/Toolbar.tsx',
+      [
+        'export function Toolbar() {', // 1
+        '  return (', // 2
+        '    <div className="card">', // 3
+        '      <button className="btn">', // 4
+        '        function Button() Save', // 5
+        '      </button>', // 6
+        '    </div>', // 7
+        '  );', // 8
+        '}', // 9
+        '',
+      ].join('\n'),
+    );
+    expect(verify([file], 4)).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'no-fingerprint-match',
+      matchCount: 0,
+    });
+  });
+
+  it('D3: element context follows same-tag depth and ignores nested self-closing tags (T3)', () => {
+    const file = write(
+      'src/components/Card.tsx',
+      [
+        '<div className="card">', // 1
+        '  <Icon />', // 2
+        '  Save', // 3
+        '</div>', // 4
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([file], 1, { jsxTagHint: 'div', staticClassTokens: ['card'], textSnippet: 'Save' }),
+    ).toMatchObject({ confidence: 'exact', resolvedLine: 1, lineDelta: 0, matchCount: 1 });
+  });
+
+  it('E-13: every candidate out of range → line-out-of-range regardless of candidate count (T4)', () => {
+    const first = write('src/components/Old.tsx', 'const old = 1;\n');
+    const second = write('src/components/New.tsx', 'const next = 2;\n');
+    expect(verify([first, second], 40)).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'line-out-of-range',
+      matchCount: 0,
+    });
+  });
+
+  it('5MB: a too-large candidate keeps ambiguity even when another candidate matches (T5)', () => {
+    let reads = 0;
+    const sizedFs: AnchorFs = {
+      statSync: (path) => {
+        const stats = nodeFsDeps.statSync(path);
+        const size = path === files.uiButton ? ANCHOR_MAX_FILE_BYTES + 1 : stats.size;
+        return {
+          size,
+          mode: stats.mode,
+          isFile: () => stats.isFile(),
+          isDirectory: () => stats.isDirectory(),
+        };
+      },
+      readFileSync: (path, encoding) => {
+        reads += 1;
+        return nodeFsDeps.readFileSync(path, encoding);
+      },
+    };
+    expect(verify([files.uiButton, files.button], 6, FINGERPRINT, sizedFs)).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'file-too-large',
+      matchCount: 1,
+      candidateFiles: [files.uiButton, files.button],
+    });
+    expect(reads).toBe(1);
+  });
+
+  it('5MB: a too-large candidate outranks duplicate-file-candidates (B1)', () => {
+    let reads = 0;
+    const sizedFs: AnchorFs = {
+      statSync: (path) => {
+        const stats = nodeFsDeps.statSync(path);
+        const size = path === files.webButton ? ANCHOR_MAX_FILE_BYTES + 1 : stats.size;
+        return {
+          size,
+          mode: stats.mode,
+          isFile: () => stats.isFile(),
+          isDirectory: () => stats.isDirectory(),
+        };
+      },
+      readFileSync: (path, encoding) => {
+        reads += 1;
+        return nodeFsDeps.readFileSync(path, encoding);
+      },
+    };
+    expect(
+      verify([files.button, files.uiButton, files.webButton], 6, FINGERPRINT, sizedFs),
+    ).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'file-too-large',
+      matchCount: 2,
+      candidateFiles: [files.button, files.uiButton, files.webButton],
+    });
+    expect(reads).toBe(2);
+  });
+
+  it('D2: comments, templates, plain strings and non-class attributes never match (T7)', () => {
+    const commented = write(
+      'src/components/Commented.tsx',
+      [
+        'export function Toolbar() {', // 1
+        '  return (', // 2
+        '    <div className="card">', // 3
+        '      // <button className="btn">Save</button>', // 4
+        '    </div>', // 5
+        '  );', // 6
+        '}', // 7
+        '',
+      ].join('\n'),
+    );
+    expect(verify([commented], 4, { ...FINGERPRINT, ownerComponentName: 'Toolbar' })).toMatchObject(
+      { confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 },
+    );
+
+    const templated = write(
+      'src/components/Templated.tsx',
+      [
+        'export function Toolbar() {', // 1
+        '  const snippet = `', // 2
+        '    <button className="btn">Save</button>', // 3
+        '  `;', // 4
+        '  return <span />;', // 5
+        '}', // 6
+        '',
+      ].join('\n'),
+    );
+    expect(verify([templated], 3, { ...FINGERPRINT, ownerComponentName: 'Toolbar' })).toMatchObject(
+      { confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 },
+    );
+
+    const stringOnly = write(
+      'src/components/StringOnly.tsx',
+      [
+        'export const previous = "btn";', // 1
+        'export function Panel() {', // 2
+        '  return <div>Nothing</div>;', // 3
+        '}', // 4
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([stringOnly], 1, { ownerComponentName: 'Panel', staticClassTokens: ['btn'] }),
+    ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
+
+    const attrsOnly = write(
+      'src/components/Icon.tsx',
+      [
+        'export function Icon() {', // 1
+        '  return <i data-testid="btn" aria-label="Save" />;', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([attrsOnly], 2, {
+        ownerComponentName: 'Icon',
+        jsxTagHint: 'i',
+        staticClassTokens: ['btn'],
+        textSnippet: 'Save',
+      }),
+    ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
+  });
+
+  it('D1: line-start declarations without a preceding terminator still resolve (T8)', () => {
+    const asi = write(
+      'src/components/Asi.tsx',
+      [
+        "import { cx } from './cx'", // 1
+        'export function Button() {', // 2
+        '  return <button className="btn">Save</button>;', // 3
+        '}', // 4
+        '',
+      ].join('\n'),
+    );
+    expect(verify([asi], 3)).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 3,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+
+    const decorated = write(
+      'src/components/O1.tsx',
+      [
+        "@Component({ selector: 'app-o1' })", // 1
+        'export class O1 {', // 2
+        '  render() {', // 3
+        '    return <button className="btn">Save</button>;', // 4
+        '  }', // 5
+        '}', // 6
+        '',
+      ].join('\n'),
+    );
+    expect(verify([decorated], 4, { ...FINGERPRINT, ownerComponentName: 'O1' })).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 4,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+
+    const asiConst = write(
+      'src/components/AsiConst.tsx',
+      [
+        'const helper = useMemo(() => 1)', // 1
+        'export const O1 = () => (', // 2
+        '  <button className="btn">Save</button>', // 3
+        ');', // 4
+        '',
+      ].join('\n'),
+    );
+    expect(verify([asiConst], 3, { ...FINGERPRINT, ownerComponentName: 'O1' })).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 3,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+  });
+
+  it('FR-12: textSnippet is compared against raw JSX text nodes (quotes, //, <)', () => {
+    const file = write(
+      'src/components/Text.tsx',
+      [
+        'export function Text() {', // 1
+        '  return (', // 2
+        '    <p className="apostrophe">Don\'t Save</p>', // 3
+        '    <p className="quote">Say "hi"</p>', // 4
+        '    <p className="slash">see // here</p>', // 5
+        '    <p className="angle">a < b</p>', // 6
+        '  );', // 7
+        '}', // 8
+        '',
+      ].join('\n'),
+    );
+    const snippet = (line: number, token: string, text: string): SourceAnchorVerification =>
+      verify([file], line, {
+        ownerComponentName: 'Text',
+        jsxTagHint: 'p',
+        staticClassTokens: [token],
+        textSnippet: text,
+      });
+    expect(snippet(3, 'apostrophe', "Don't Save")).toMatchObject({
+      confidence: 'exact',
+      matchCount: 1,
+    });
+    expect(snippet(4, 'quote', 'Say "hi"')).toMatchObject({ confidence: 'exact', matchCount: 1 });
+    expect(snippet(5, 'slash', 'see // here')).toMatchObject({
+      confidence: 'exact',
+      matchCount: 1,
+    });
+    expect(snippet(6, 'angle', 'a < b')).toMatchObject({ confidence: 'exact', matchCount: 1 });
+  });
+
+  it('E-11: two same-line elements are counted as two matches (ambiguous)', () => {
+    const file = write(
+      'src/components/Pair.tsx',
+      [
+        'export function Pair() {', // 1
+        '  return <button className="btn">Save</button><button className="btn">Save</button>;', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(verify([file], 2, { ...FINGERPRINT, ownerComponentName: 'Pair' })).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'multiple-matches',
+      matchCount: 2,
+    });
+  });
+
+  it('E-11: the second same-line element is judged with its own context', () => {
+    const file = write(
+      'src/components/Mixed.tsx',
+      [
+        'export function Mixed() {', // 1
+        '  return <button className="btn">Save</button><button className="icon">Go</button>;', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(
+      verify([file], 2, {
+        ownerComponentName: 'Mixed',
+        jsxTagHint: 'button',
+        staticClassTokens: ['icon'],
+        textSnippet: 'Go',
+      }),
+    ).toMatchObject({ confidence: 'exact', matchCount: 1 });
+    expect(
+      verify([file], 2, {
+        ownerComponentName: 'Mixed',
+        jsxTagHint: 'button',
+        staticClassTokens: ['btn'],
+        textSnippet: 'Save',
+      }),
+    ).toMatchObject({ confidence: 'exact', matchCount: 1 });
+  });
+
+  it('D2: className outside an opening tag is not a class fingerprint', () => {
+    const file = write(
+      'src/components/Chip.tsx',
+      [
+        'const RE = /className="btn"/;', // 1
+        "const { className = 'btn' } = props;", // 2
+        'export function Chip() {', // 3
+        "  return <div className={cx(/* 'btn' */ 'chip')} />;", // 4
+        '}', // 5
+        '',
+      ].join('\n'),
+    );
+    const fingerprint: CodeFingerprint = {
+      ownerComponentName: 'Chip',
+      jsxTagHint: 'div',
+      staticClassTokens: ['btn'],
+    };
+    for (const line of [1, 2, 4]) {
+      expect(verify([file], line, fingerprint)).toMatchObject({
+        confidence: 'ambiguous',
+        reason: 'no-fingerprint-match',
+        matchCount: 0,
+      });
+    }
+  });
+
+  it('D1: wrapped function declarations (memo/forwardRef) declare the owner', () => {
+    const memoFile = write(
+      'src/components/Memo.tsx',
+      [
+        'export default memo(function Button() {', // 1
+        '  return <button className="btn">Save</button>;', // 2
+        '});', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(verify([memoFile], 2)).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 2,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+
+    const refFile = write(
+      'src/components/Forward.tsx',
+      [
+        'export const FancyButton = forwardRef(function Button(_props, ref) {', // 1
+        '  return <button className="btn" ref={ref}>Save</button>;', // 2
+        '});', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(verify([refFile], 2)).toMatchObject({ confidence: 'exact', matchCount: 1 });
+  });
+
+  it('§6.6.4: a JSX-looking regex literal is never an exact anchor candidate', () => {
+    const file = write(
+      'src/components/Save.tsx',
+      [
+        'export function Save() {', // 1
+        '  return /<button className="btn">Save<\\/button>/.test(x);', // 2
+        '  const a = 1;', // 3
+        '  const b = 2;', // 4
+        '  const c = 3;', // 5
+        '  const d = 4;', // 6
+        '  const e = 5;', // 7
+        '  return (', // 8
+        '    <button className="btn">Save</button>', // 9
+        '  );', // 10
+        '}', // 11
+        '',
+      ].join('\n'),
+    );
+    const fingerprint: CodeFingerprint = { ...FINGERPRINT, ownerComponentName: 'Save' };
+    // 정규식 리터럴 내부 `<Tag` 는 후보가 아니다(실제 요소는 창 밖 9행).
+    expect(verify([file], 2, fingerprint)).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'no-fingerprint-match',
+      matchCount: 0,
+    });
+    // §6.1.9: 정규식 라인에서는 자동 반영(exact) 경로에 도달하지 않는다.
+    expect(verify([file], 2, fingerprint).confidence).not.toBe('exact');
+    expect(verify([file], 9, fingerprint)).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 9,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+  });
+
+  it('§6.6.4: an opening tag immediately after JSX text is still a candidate', () => {
+    const file = write(
+      'src/components/Labeled.tsx',
+      [
+        'export function Labeled() {', // 1
+        '  return <p>Label <button className="btn">Save</button></p>;', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(verify([file], 2, { ...FINGERPRINT, ownerComponentName: 'Labeled' })).toMatchObject({
+      confidence: 'exact',
+      resolvedLine: 2,
+      lineDelta: 0,
+      matchCount: 1,
+    });
+
+    // 대조군: 텍스트 없이 시작하는 여는 태그는 기존대로 확정된다.
+    const control = write(
+      'src/components/Unlabeled.tsx',
+      [
+        'export function Unlabeled() {', // 1
+        '  return <p><button className="btn">Save</button></p>;', // 2
+        '}', // 3
+        '',
+      ].join('\n'),
+    );
+    expect(verify([control], 2, { ...FINGERPRINT, ownerComponentName: 'Unlabeled' })).toMatchObject(
+      { confidence: 'exact', matchCount: 1 },
+    );
+  });
+
   it('createCodeAnchorVerifier binds fs for pipeline injection', () => {
     const anchor = createCodeAnchorVerifier(nodeFsDeps);
     expect(
@@ -389,6 +1041,36 @@ describe('verifyAnchor (AC-08)', () => {
         fingerprint: FINGERPRINT,
       }).confidence,
     ).toBe('exact');
+  });
+});
+
+describe('maskCode (T6)', () => {
+  it('single-pass scanning preserves length and newline positions across mixed literals', () => {
+    const source = [
+      "const GLOB = './src/**'; // trailing comment", // 1
+      '/* block', // 2
+      '   comment */ const tpl = `a // b /* c */`;', // 3
+      'const quoted = "x /* y */ z";', // 4
+    ].join('\n');
+    const masked = maskCode(source);
+    expect(masked).toHaveLength(source.length);
+    for (let index = 0; index < source.length; index += 1) {
+      expect(masked[index] === '\n').toBe(source[index] === '\n');
+    }
+    expect(masked).not.toContain('/');
+    expect(masked).not.toContain('trailing');
+    expect(masked).not.toContain('block');
+    expect(masked).not.toContain('quoted = "');
+    expect(masked).not.toContain('a // b');
+    expect(masked).toContain('const GLOB =');
+    expect(masked).toContain('const tpl =');
+    expect(masked).toContain('const quoted =');
+  });
+
+  it('keeps the declaration intact when a string contains "/*" (D1 root cause)', () => {
+    const masked = maskCode('const GLOB = "./src/**";\nexport function Button() {}\n/* note */');
+    expect(masked).toContain('export function Button()');
+    expect(masked).not.toContain('note');
   });
 });
 

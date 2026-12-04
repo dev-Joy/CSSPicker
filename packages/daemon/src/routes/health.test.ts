@@ -9,15 +9,16 @@ describe('GET /health', () => {
     await daemon?.stop();
   });
 
-  it('reports version and pending/claimed counts', async () => {
+  it('reports service, version and pending/claimed counts', async () => {
     daemon = await startTestDaemon();
     await daemon.json('POST', '/changes', { items: [draftInput(), draftInput()] });
-    await daemon.request({ path: '/changes/pending?limit=1&claim=true' });
+    await daemon.json('POST', '/changes/claim', { limit: 1 });
     const res = await daemon.request({ path: '/health' });
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(HealthResponseSchema.parse(res.json())).toEqual({
       ok: true,
+      service: 'csspicker-daemon',
       version: '0.1.0',
       pendingCount: 1,
       claimedCount: 1,

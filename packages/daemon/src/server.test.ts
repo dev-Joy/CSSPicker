@@ -1,7 +1,15 @@
 import { createServer, type Server } from 'node:net';
-import { readdirSync, statSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
-import { HealthResponseSchema } from '@csspicker/shared';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  HealthResponseSchema,
+  PAIRING_TOKEN_FILE_NAME,
+  RUNTIME_DIR_NAME,
+  TOKEN_HEADER,
+  WS_PROTOCOL,
+  WS_TOKEN_PROTOCOL_PREFIX,
+} from '@csspicker/shared';
 import { createLogger } from './logger.js';
 import { PortRangeExhaustedError } from './port-allocator.js';
 import {
@@ -12,10 +20,12 @@ import {
 } from './runtime-file.js';
 import { DaemonAlreadyRunningError, startDaemon } from './server.js';
 import { rawRequest } from './testing/raw-request.js';
+import { readPairingToken } from './token.js';
 import {
   EXTENSION_ORIGIN,
   createTempHome,
   getFreePort,
+  openWs,
   removeTempHome,
   startTestDaemon,
   type TestDaemon,
@@ -55,24 +65,100 @@ describe('startDaemon', () => {
     return daemon;
   };
 
-  it('binds 127.0.0.1 and writes runtime.json { pid, port, token } with mode 0600', async () => {
+  it('binds 127.0.0.1 and writes runtime.json { pid, port, version } with mode 0600', async () => {
     const daemon = track(await startTestDaemon());
     const runtime = readRuntimeFile(daemon.homeDir);
     expect(runtime).toEqual({
       pid: process.pid,
       port: daemon.handle.port,
-      token: daemon.handle.token,
+      version: '0.1.0',
     });
     expect(statSync(runtimeFilePath(daemon.homeDir)).mode & 0o777).toBe(0o600);
     expect(statSync(runtimeDirPath(daemon.homeDir)).mode & 0o777).toBe(0o700);
+    expect(
+      statSync(join(daemon.homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME)).mode & 0o777,
+    ).toBe(0o600);
     const health = await daemon.json('GET', '/health');
     expect(health.status).toBe(200);
     expect(HealthResponseSchema.parse(health.json())).toEqual({
       ok: true,
+      service: 'csspicker-daemon',
       version: '0.1.0',
       pendingCount: 0,
       claimedCount: 0,
     });
+  });
+
+  it('keeps the pairing token across restarts and rotates it with rotateToken', async () => {
+    const homeDir = await createTempHome();
+    cleanups.push(() => removeTempHome(homeDir));
+    const first = track(await startTestDaemon({ homeDir }));
+    const tokenPath = join(homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME);
+    expect(readFileSync(tokenPath, 'utf8')).toBe(`${first.handle.token}\n`);
+    await first.stop();
+    expect(readRuntimeFile(homeDir)).toBeNull();
+
+    const second = track(await startTestDaemon({ homeDir }));
+    expect(second.handle.token).toBe(first.handle.token);
+    await second.stop();
+
+    const rotated = track(await startTestDaemon({ homeDir, rotateToken: true }));
+    expect(rotated.handle.token).not.toBe(first.handle.token);
+    expect(readFileSync(tokenPath, 'utf8')).toBe(`${rotated.handle.token}\n`);
+  });
+
+  it('rejects the previous token with 401 after rotateToken and accepts the new token (AC-04)', async () => {
+    const homeDir = await createTempHome();
+    cleanups.push(() => removeTempHome(homeDir));
+    const first = track(await startTestDaemon({ homeDir }));
+    const oldToken = first.handle.token;
+    await first.stop();
+
+    const rotated = track(await startTestDaemon({ homeDir, rotateToken: true }));
+    const oldRes = await rawRequest({
+      port: rotated.handle.port,
+      path: '/health',
+      headers: { [TOKEN_HEADER]: oldToken },
+    });
+    expect(oldRes.status).toBe(401);
+    expect(oldRes.json()).toEqual({ error: 'unauthorized', repairRequired: true });
+
+    const newRes = await rawRequest({
+      port: rotated.handle.port,
+      path: '/health',
+      headers: { [TOKEN_HEADER]: rotated.handle.token },
+    });
+    expect(newRes.status).toBe(200);
+    expect(HealthResponseSchema.parse(newRes.json()).service).toBe('csspicker-daemon');
+  });
+
+  it('rejects the previous token on the WS handshake after rotateToken (AC-04)', async () => {
+    const homeDir = await createTempHome();
+    cleanups.push(() => removeTempHome(homeDir));
+    const first = track(await startTestDaemon({ homeDir }));
+    const oldToken = first.handle.token;
+    await first.stop();
+
+    const rotated = track(await startTestDaemon({ homeDir, rotateToken: true }));
+    const handshakeStatus = (protocols: string[]): Promise<unknown> =>
+      openWs(rotated.handle.port, protocols, { Origin: EXTENSION_ORIGIN }).then(
+        (client) => {
+          client.close();
+          return 'opened';
+        },
+        (error: { status?: number }) => error.status,
+      );
+
+    expect(await handshakeStatus([WS_PROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${oldToken}`])).toBe(
+      401,
+    );
+    const client = await openWs(
+      rotated.handle.port,
+      [WS_PROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${rotated.handle.token}`],
+      { Origin: EXTENSION_ORIGIN },
+    );
+    expect(client.socket.protocol).toBe(WS_PROTOCOL);
+    client.close();
   });
 
   it('moves to the next port when the start port is in use', async () => {
@@ -125,20 +211,58 @@ describe('startDaemon', () => {
     expect(readRuntimeFile(daemon.homeDir)?.port).toBe(daemon.handle.port);
   });
 
+  it('skips the duplicate probe when pairing-token is absent and keeps starting (AC-04)', async () => {
+    const homeDir = await createTempHome();
+    cleanups.push(() => removeTempHome(homeDir));
+    writeRuntimeFile(homeDir, { pid: process.pid, port: 1, version: '0.0.0' });
+    expect(existsSync(join(homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME))).toBe(false);
+
+    const probeHealth = vi.fn(async () => true);
+    const daemon = track(await startTestDaemon({ homeDir, deps: { probeHealth } }));
+    expect(probeHealth).not.toHaveBeenCalled();
+    expect(readRuntimeFile(homeDir)).toMatchObject({
+      pid: process.pid,
+      port: daemon.handle.port,
+    });
+    expect(readPairingToken(homeDir)).toBe(daemon.handle.token);
+  });
+
+  it('does not rotate the token when startup is refused because a live daemon exists (AC-04)', async () => {
+    const homeDir = await createTempHome();
+    cleanups.push(() => removeTempHome(homeDir));
+    const daemon = track(await startTestDaemon({ homeDir }));
+    const tokenPath = join(homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME);
+    const before = readFileSync(tokenPath, 'utf8');
+
+    await expect(
+      startDaemon({
+        homeDir,
+        rotateToken: true,
+        startPort: await getFreePort(),
+        logger: createLogger({ sink: () => {} }),
+      }),
+    ).rejects.toBeInstanceOf(DaemonAlreadyRunningError);
+    expect(readFileSync(tokenPath, 'utf8')).toBe(before);
+    expect(daemon.handle.token).toBe(before.trim());
+  });
+
   it('overwrites a stale runtime.json (dead pid)', async () => {
     const homeDir = await createTempHome();
     cleanups.push(() => removeTempHome(homeDir));
-    writeRuntimeFile(homeDir, { pid: 999_999, port: 1, token: 'stale-token-'.padEnd(43, 'x') });
+    writeRuntimeFile(homeDir, { pid: 999_999, port: 1, version: '0.0.0' });
     const daemon = track(await startTestDaemon({ homeDir, deps: { isPidAlive: () => false } }));
-    expect(readRuntimeFile(homeDir)?.token).toBe(daemon.handle.token);
+    expect(readRuntimeFile(homeDir)).toMatchObject({
+      pid: process.pid,
+      port: daemon.handle.port,
+    });
   });
 
-  it('removes runtime.json on close and stops listening', async () => {
+  it('removes runtime.json on close and leaves the persistent pairing-token', async () => {
     const daemon = await startTestDaemon();
     const { port } = daemon.handle;
     await daemon.handle.close();
     await daemon.handle.close(); // 멱등
-    expect(readdirSync(runtimeDirPath(daemon.homeDir))).toEqual([]);
+    expect(readdirSync(runtimeDirPath(daemon.homeDir))).toEqual([PAIRING_TOKEN_FILE_NAME]);
     await expect(rawRequest({ port, path: '/health' })).rejects.toMatchObject({
       code: 'ECONNREFUSED',
     });
@@ -220,6 +344,26 @@ describe('daemon security (AC-04)', () => {
     expect(
       (await daemon.request({ path: '/health', headers: { origin: EXTENSION_ORIGIN } })).status,
     ).toBe(200);
+  });
+
+  it('does not accept Authorization as an authentication header (AC-04)', async () => {
+    const daemon = await start();
+    const { port } = daemon.handle;
+    const bearerOnly = await rawRequest({
+      port,
+      path: '/health',
+      headers: { authorization: `Bearer ${daemon.handle.token}` },
+    });
+    expect(bearerOnly.status).toBe(401);
+    expect(bearerOnly.json()).toEqual({ error: 'unauthorized', repairRequired: true });
+
+    const tokenHeader = await rawRequest({
+      port,
+      path: '/health',
+      headers: { [TOKEN_HEADER]: daemon.handle.token },
+    });
+    expect(tokenHeader.status).toBe(200);
+    expect(HealthResponseSchema.parse(tokenHeader.json()).service).toBe('csspicker-daemon');
   });
 
   it('authenticates unknown paths before answering 404 and rejects OPTIONS preflight without CORS', async () => {

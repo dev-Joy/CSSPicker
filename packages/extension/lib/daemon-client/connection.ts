@@ -11,7 +11,8 @@ import {
 } from '@csspicker/shared';
 import { computeBackoffDelay } from './backoff';
 import { daemonFetch, type FetchLike } from './daemon-fetch';
-import { loadPairing, type Pairing, type StorageLike } from './pairing-store';
+import { loadPairing, savePairing, type Pairing, type StorageLike } from './pairing-store';
+import { probeDaemon, type ProbeResult } from './probe';
 import { computeSyncResolved, missingFromPending, type SyncResolved } from './resync';
 
 // FR-07 — 장수명 WS 호스트(SidePanel/Offscreen 전용; Background Service Worker 사용 금지 §6.4.1).
@@ -159,6 +160,48 @@ export const createDaemonConnection = (options: DaemonConnectionOptions): Daemon
     }
   };
 
+  /** 성공 포트를 chrome.storage.local(csspicker.pairing)에 저장하고 메모리 페어링도 갱신한다. */
+  const adoptPort = async (port: number): Promise<void> => {
+    if (pairing === null) {
+      return;
+    }
+    const next: Pairing = { port, token: pairing.token };
+    pairing = next;
+    try {
+      await savePairing(options.storage, next);
+    } catch {
+      // 저장 실패는 연결을 막지 않는다(다음 start() 가 다시 프로브한다).
+    }
+  };
+
+  /** §6.4.6 포트 프로브: found → 저장·WS 연결, 401 → 재페어링, not-found → 백오프 후 재프로브. */
+  const reprobe = async (gen: number): Promise<void> => {
+    if (pairing === null) {
+      return;
+    }
+    const result: ProbeResult = await probeDaemon({
+      token: pairing.token,
+      lastPort: pairing.port,
+      fetchFn: options.fetchFn,
+    });
+    if (gen !== generation) {
+      return;
+    }
+    if (result.kind === 'repair-required') {
+      setPairing('required'); // 재페어링 후 start() 재호출까지 프로브·재연결하지 않는다.
+      return;
+    }
+    if (result.kind === 'not-found') {
+      scheduleReconnect(gen); // 즉시 무한 루프 금지 — 지수 백오프 후 다시 프로브
+      return;
+    }
+    await adoptPort(result.port);
+    if (gen !== generation) {
+      return;
+    }
+    connect(gen, result.port);
+  };
+
   const scheduleReconnect = (gen: number): void => {
     clearTimer();
     const delay = computeBackoffDelay(attempt, options.random);
@@ -166,7 +209,7 @@ export const createDaemonConnection = (options: DaemonConnectionOptions): Daemon
     timer = options.timers.setTimeout(() => {
       timer = null;
       if (gen === generation) {
-        connect(gen);
+        void reprobe(gen).catch(() => scheduleReconnect(gen));
       }
     }, delay);
   };
@@ -188,13 +231,13 @@ export const createDaemonConnection = (options: DaemonConnectionOptions): Daemon
     scheduleReconnect(gen);
   };
 
-  const connect = (gen: number): void => {
+  const connect = (gen: number, port: number): void => {
     if (pairing === null) {
       return;
     }
     setWs('connecting');
     let opened = false;
-    const ws = options.wsFactory(wsUrl(pairing.port), wsProtocols(pairing.token));
+    const ws = options.wsFactory(wsUrl(port), wsProtocols(pairing.token));
     socket = ws;
     ws.onopen = () => {
       if (socket !== ws || gen !== generation) {
@@ -264,7 +307,7 @@ export const createDaemonConnection = (options: DaemonConnectionOptions): Daemon
         setPairing('required');
         return;
       }
-      connect(gen);
+      await reprobe(gen);
     },
     stop,
     state: snapshot,

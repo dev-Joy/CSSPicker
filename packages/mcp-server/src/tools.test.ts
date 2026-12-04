@@ -24,6 +24,7 @@ import {
   firstText,
   removeTempHome,
   toolError,
+  writePairingToken,
   writeRuntimeJson,
   type ConnectedClient,
 } from './testing/mcp-test-utils.js';
@@ -184,7 +185,8 @@ describe('MCP tools (AC-10)', () => {
   });
 
   it('ECONNREFUSED → structured daemon-unreachable error', async () => {
-    writeRuntimeJson(home, { pid: process.pid, port: await getFreePort(), token: FAKE_TOKEN });
+    writeRuntimeJson(home, { pid: process.pid, port: await getFreePort(), version: '0.1.0' });
+    writePairingToken(home, FAKE_TOKEN);
     const result = await mcp!.call('mark_changes_applied', { ids: [] });
     expect(toolError(result)).toMatchObject({
       code: 'daemon-unreachable',
@@ -194,7 +196,8 @@ describe('MCP tools (AC-10)', () => {
 
   it('401 after reload → structured daemon-token-mismatch error, token never logged', async () => {
     const d = await startDaemon();
-    writeRuntimeJson(home, { pid: process.pid, port: d.handle.port, token: FAKE_TOKEN });
+    writeRuntimeJson(home, { pid: process.pid, port: d.handle.port, version: '0.1.0' });
+    writePairingToken(home, FAKE_TOKEN);
     const result = await mcp!.call('release_changes', { ids: [] });
     expect(toolError(result).code).toBe('daemon-token-mismatch');
     expect(firstText(result)).not.toContain(FAKE_TOKEN);

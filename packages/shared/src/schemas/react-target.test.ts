@@ -84,4 +84,31 @@ describe('ReactTargetSchema', () => {
   it('requires isUserCode on component nodes', () => {
     expect(ComponentNodeSchema.safeParse({ name: 'Button' }).success).toBe(false);
   });
+
+  it('accepts an optional definitionLocation on component nodes (D-21①)', () => {
+    const base = { name: 'Button', isUserCode: true };
+    expect(ComponentNodeSchema.safeParse(base).success).toBe(true);
+    expect(
+      ComponentNodeSchema.safeParse({
+        ...base,
+        definitionLocation: {
+          file: 'src/components/Button.tsx',
+          line: 3,
+          column: 1,
+          source: 'debugSource',
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      ComponentNodeSchema.safeParse({
+        ...base,
+        definitionLocation: {
+          file: 'src/components/Button.tsx',
+          line: 0,
+          column: 1,
+          source: 'debugSource',
+        },
+      }).success,
+    ).toBe(false);
+  });
 });

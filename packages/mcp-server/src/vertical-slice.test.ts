@@ -6,6 +6,7 @@ import {
   GetChangesResponseSchema,
   PendingResponseSchema,
   PostChangesResponseSchema,
+  ReleaseResponseSchema,
   RUNTIME_DIR_NAME,
   RUNTIME_FILE_NAME,
   type PendingChange,
@@ -27,6 +28,7 @@ import {
   createTempHome,
   removeTempHome,
   toolError,
+  writePairingToken,
   writeRuntimeJson,
   type ConnectedClient,
 } from './testing/mcp-test-utils.js';
@@ -123,7 +125,7 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
         200,
       );
     }
-    const [a, b] = await post(daemon, [item(ORIGIN_A), item(ORIGIN_A)]);
+    const [a, b, c] = await post(daemon, [item(ORIGIN_A), item(ORIGIN_A), item(ORIGIN_A)]);
     const [other] = await post(daemon, [item(ORIGIN_B)]);
     expect(a?.verification).toMatchObject({
       projectRoot: projectA,
@@ -140,11 +142,12 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
     expect(pending.changes.map((change) => [change.id, change.status])).toEqual([
       [a!.id, 'claimed'],
       [b!.id, 'claimed'],
+      [c!.id, 'claimed'],
     ]);
     expect(pending.warnings).toBeUndefined();
     const claimed = await ws.waitFor((event) => event.type === 'change:claimed');
     expect(claimed.type === 'change:claimed' ? [...claimed.payload.ids].sort() : []).toEqual(
-      [a!.id, b!.id].sort(),
+      [a!.id, b!.id, c!.id].sort(),
     );
 
     // 5) mark_changes_applied → change:applied · change:skipped(reason)
@@ -165,13 +168,40 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
       expect.objectContaining({ id: b!.id, reason }),
     );
 
+    // 6) release_changes — 선점(claimed) 해제 → pending + change:released, 재호출은 멱등(notFoundIds)
+    const released = await mcp.call('release_changes', { ids: [c!.id] });
+    expect(ReleaseResponseSchema.parse(released.structuredContent)).toEqual({
+      releasedIds: [c!.id],
+      notFoundIds: [],
+    });
+    const releasedEvent = await ws.waitFor((event) => event.type === 'change:released');
+    expect(releasedEvent.type === 'change:released' ? releasedEvent.payload.ids : []).toContain(
+      c!.id,
+    );
+    const releasedAgain = await mcp.call('release_changes', { ids: [c!.id] });
+    expect(ReleaseResponseSchema.parse(releasedAgain.structuredContent)).toEqual({
+      releasedIds: [],
+      notFoundIds: [c!.id],
+    });
+
+    // 7) mark_changes_applied 재호출도 멱등 — 이미 종결된 id 는 notFoundIds
+    const reapplied = await mcp.call('mark_changes_applied', { ids: [a!.id] });
+    expect(AppliedResponseSchema.parse(reapplied.structuredContent)).toEqual({
+      appliedIds: [],
+      skippedIds: [],
+      notFoundIds: [a!.id],
+    });
+
     // workspaceRoot 격리: project B 항목은 끝까지 pending
     const status = GetChangesResponseSchema.parse(
-      (await daemon.request({ path: `/changes?ids=${a!.id},${b!.id},${other!.id}` })).json(),
+      (
+        await daemon.request({ path: `/changes?ids=${a!.id},${b!.id},${c!.id},${other!.id}` })
+      ).json(),
     );
     expect(status.changes.map((change) => [change.id, change.status])).toEqual([
       [a!.id, 'applied'],
       [b!.id, 'skipped'],
+      [c!.id, 'pending'],
       [other!.id, 'pending'],
     ]);
 
@@ -180,7 +210,7 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
       expect(line).not.toContain(token);
     }
 
-    // 6) close() 후 MCP → daemon-not-running (runtime.json 제거)
+    // 8) close() 후 MCP → daemon-not-running (runtime.json 제거)
     ws.close();
     ws = undefined;
     await daemon.stop();
@@ -192,7 +222,8 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
     });
 
     // 닫힌 포트를 가리키는 runtime.json 수동 작성 → daemon-unreachable
-    writeRuntimeJson(home, { pid: process.pid, port: await getFreePort(), token: FAKE_TOKEN });
+    writeRuntimeJson(home, { pid: process.pid, port: await getFreePort(), version: '0.1.0' });
+    writePairingToken(home, FAKE_TOKEN);
     const unreachable = await mcp.call('list_pending_changes', { workspaceRoot: projectA });
     expect(toolError(unreachable)).toMatchObject({
       code: 'daemon-unreachable',

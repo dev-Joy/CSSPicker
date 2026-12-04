@@ -35,13 +35,13 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
    pnpm --filter @csspicker/daemon start
    ```
 
-4. Extension 빌드 후 Chrome에 로드하고 페어링 토큰 확인
+4. Extension 빌드 후 Chrome에 로드하고 페어링
 
    ```bash
    pnpm --filter @csspicker/extension build
    ```
 
-   `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/.output/chrome-mv3`를 선택합니다. 데몬이 출력한 `http://127.0.0.1:<port>/pair`를 열면 토큰을 확인·복사할 수 있습니다. 현재 SidePanel에는 토큰 입력·저장 UI가 아직 없어(② 계획) 확장→데몬 자동 연결은 완료되지 않습니다.
+   `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/.output/chrome-mv3`를 선택합니다. 페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `csspicker-daemon pair`를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. 현재 SidePanel에는 토큰 입력·저장 UI가 아직 없어(② 계획) 확장→데몬 자동 연결은 완료되지 않습니다.
 
 5. MCP 서버 등록 (에이전트 설정)
 
@@ -56,7 +56,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
    }
    ```
 
-   토큰·포트는 `~/.csspicker/runtime.json`에서 자동으로 읽으므로 `env`에 토큰을 넣지 않습니다.
+   포트·`pid`는 `~/.csspicker/runtime.json`에서, 토큰은 `~/.csspicker/pairing-token`에서 자동으로 읽으므로 `env`에 토큰을 넣지 않습니다.
 
 ## 3. 동작 구조
 
@@ -111,12 +111,13 @@ bin 이름은 `csspicker-daemon`입니다. 데몬은 `127.0.0.1`에만 바인딩
 | 환경변수 | 기본값 | 설명 |
 | :--- | :--- | :--- |
 | `CSSPICKER_PORT` | `19520` | 시작 포트(`1~65535`). `19520~19529` 안이면 자동 할당 범위의 시작점이 됩니다. |
-| `CSSPICKER_CLAIM_TIMEOUT_MS` | `600000` | `claimed` 변경의 선점 만료 시간(ms, `1~2147483647`). |
+| `CSSPICKER_CLAIM_TIMEOUT_MS` | `7200000` | `claimed` 변경의 선점 만료 시간(ms, `1~2147483647`). |
 | `CSSPICKER_EXTENSION_IDS` | 미지정 | 콤마로 구분한 Extension ID 목록(`[a-p]{32}`). 미지정 시 형식과 토큰만 검증합니다. |
 
-- 페어링 토큰은 32바이트 CSPRNG를 base64url로 인코딩하며 **데몬을 기동할 때마다 새로 발급**됩니다.
-- TTY에서 실행하면 토큰과 `/pair` URL을 stdout에 1회 출력합니다. 비TTY에서는 포트와 `/pair` URL만 stderr에 출력하며 토큰은 출력하지 않습니다.
-- 런타임 파일은 `~/.csspicker/runtime.json`(`0600`, 디렉터리 `0700`)이고 내용은 `{ pid, port, token }`입니다.
+- 페어링 토큰은 32바이트 CSPRNG(hex)로 생성해 `~/.csspicker/pairing-token`(`0600`)에 영속 저장하며 재기동해도 유지됩니다. 재발급은 `csspicker-daemon --rotate-token`으로 수행합니다(이전 토큰 사용 세션은 `401`).
+- TTY에서 실행하면 60초 유효 1회용 코드가 포함된 `http://127.0.0.1:<port>/pair?code=<one-time>` URL을 1회 출력합니다. 비TTY에서는 포트 URL과 `csspicker-daemon pair` 실행 안내만 stderr에 출력하며 토큰·코드는 출력하지 않습니다.
+- `csspicker-daemon pair`는 실행 중인 데몬에서 1회용 코드를 발급받아 TTY에 페어링 URL을 1회 출력합니다(비TTY·데몬 미기동 시 비0 종료).
+- 런타임 파일은 `~/.csspicker/runtime.json`(`0600`, 디렉터리 `0700`)이고 내용은 `{ pid, port, version }`입니다(토큰 미기록).
 - 종료는 `Ctrl+C`(SIGINT) 또는 SIGTERM이며, PID가 일치하는 런타임 파일을 정리합니다.
 
 ### 5.2 확장 프로그램
@@ -131,7 +132,7 @@ pnpm --filter @csspicker/extension build
 
 빌드 산출물은 `packages/extension/.output/chrome-mv3`입니다. Chrome `chrome://extensions`의 개발자 모드에서 "압축해제된 확장 프로그램을 로드"로 이 디렉터리를 선택합니다.
 
-페어링은 데몬이 제공하는 `http://127.0.0.1:<port>/pair` 페이지에서 토큰을 확인·복사하는 방식입니다. 현재 SidePanel(`entrypoints/sidepanel/App.tsx`)은 제목과 WebSocket·페어링 상태만 표시하는 최소 셸이며, 토큰을 붙여넣는 입력 UI와 저장 흐름은 ② `INT-20261204-014557` 소관으로 아직 구현되지 않았습니다.
+페어링은 데몬이 발급한 60초 1회용 코드 URL(`http://127.0.0.1:<port>/pair?code=<one-time>`, 또는 `csspicker-daemon pair`)을 여는 방식입니다. Extension의 `/pair` 전용 content script가 페이지가 표시한 토큰을 Service Worker로 전달하고, SW는 메시지 출처가 같은 포트의 `http://127.0.0.1:<port>/pair`인지 확인한 뒤 같은 포트 `GET /health`가 `200` + `service: "csspicker-daemon"`일 때만 `{ port, token }`을 `chrome.storage.local` 키 `csspicker.pairing`에 저장합니다. 검증에 실패하면(다른 로컬 서버의 위조 `/pair`, `401`, `service` 불일치, 네트워크 오류) 저장하지 않고 기존 페어링을 유지하며, 페이지의 1회 복사 버튼으로 토큰을 복사해 수동으로 페어링할 수 있습니다. 연결 시 Extension은 마지막 성공 포트 → `19520~19529` 순서로 `GET /health`를 프로브해 `service: "csspicker-daemon"`인 포트를 찾고, `401`이면 `pairing: 'required'` 상태로 전환합니다. 현재 SidePanel(`entrypoints/sidepanel/App.tsx`)은 제목과 WebSocket·페어링 상태만 표시하는 최소 셸이며, 토큰 입력 UI는 ② `INT-20261204-014557` 소관으로 아직 구현되지 않았습니다.
 
 대상 앱 제약: `host_permissions`와 content script `matches`는 다음 로컬 Origin만 허용합니다.
 
@@ -150,7 +151,7 @@ pnpm --filter @csspicker/mcp-server build
 node packages/mcp-server/dist/index.js
 ```
 
-bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 JSON-RPC 전용입니다. 서버는 `~/.csspicker/runtime.json`을 자동으로 읽어 데몬 포트와 토큰을 찾으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 구조화 오류 `daemon-not-running`을 반환합니다.
+bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 JSON-RPC 전용입니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다.
 
 `src/mcp/mcp-servers.json` 형식(하네스 중립 `command`/`args`/`env`) 등록 예:
 
@@ -176,10 +177,12 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 
 | 메서드 | 경로 | 용도 |
 | :--- | :--- | :--- |
-| `GET` | `/health` | 상태·버전·대기/선점 건수 |
-| `GET` | `/pair` | 페어링 토큰 표시 페이지 (Host 검증만) |
+| `GET` | `/health` | 상태·버전·대기/선점 건수 (`service: "csspicker-daemon"` 포함) |
+| `GET` | `/pair?code=` | 60초 1회용 코드로 페어링 토큰 교환 (Host·코드 검증만) |
+| `POST` | `/pair/code` | `csspicker-daemon pair` 전용 1회용 코드 발급 |
 | `POST` | `/changes` | 변경 초안 등록·파이프라인 처리 |
-| `GET` | `/changes/pending` | 대기 변경 조회 (`claim=true`로 선점 가능) |
+| `GET` | `/changes/pending` | 대기 변경 **읽기 전용** 조회 (`?limit&workspaceRoot&includeClaimed`) |
+| `POST` | `/changes/claim` | `pending → claimed` 선점 (`{ ids?, limit?, workspaceRoot?, consumerId? }`) |
 | `POST` | `/changes/applied` | `applied`/`skipped` 표시 |
 | `POST` | `/changes/release` | 선점 해제 |
 | `DELETE` | `/changes/:id` | `pending` 변경 삭제 |
@@ -191,25 +194,25 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | `DELETE` | `/project-roots` | 수동 프로젝트 루트 바인딩 삭제 |
 | `WS` | `/ws` | Extension 실시간 이벤트 (서브프로토콜 `csspicker`) |
 
-`GET /pair`를 제외한 HTTP 요청은 `Host: 127.0.0.1:<port>`와 `X-CSSPicker-Token` 검증이 필요하고, WS 요청은 같은 Host 검증과 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>` 검증이 필요합니다. Extension Origin(`chrome-extension://<id>`)이 있으면 허용 ID 목록도 검사합니다.
+`GET /pair?code=`를 제외한 HTTP 요청은 `Host: 127.0.0.1:<port>`와 `X-CSSPicker-Token` 검증이 필요하고, WS 요청은 같은 Host 검증과 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>` 검증이 필요합니다. Extension Origin(`chrome-extension://<id>`)이 있으면 허용 ID 목록도 검사합니다. 인증 헤더는 `X-CSSPicker-Token` 단일입니다.
 
 ## 6. 현재 구현 범위
 
 | 구분 | 항목 |
 | :--- | :--- |
 | 구현됨 | `@csspicker/shared` 계약·큐 상태 머신(`draft → pending → claimed → applied \| skipped`) |
-| 구현됨 | 데몬 HTTP/WS API, Host/Origin/토큰 인증, 포트 자동 할당, `runtime.json` |
-| 구현됨 | Source Map 역매핑, 프로젝트 루트 확정, `workspaceRoot` 격리, 변경 큐 |
-| 구현됨 | MCP stdio 서버와 도구 4종 |
+| 구현됨 | 데몬 HTTP/WS API, Host/Origin/토큰 인증, 포트 자동 할당, `runtime.json` `{ pid, port, version }` |
+| 구현됨 | 영속 토큰 `~/.csspicker/pairing-token`, `--rotate-token`, `csspicker-daemon pair`, 1회용 코드 `/pair?code=` |
+| 구현됨 | `POST /changes/claim`(읽기 전용 `GET /changes/pending`), MCP 도구 4종 |
+| 구현됨 | Source Map 역매핑, 프로젝트 루트 확정, `workspaceRoot` 격리, `definitionLocation`·앵커 검증, 변경 큐 |
 | 구현됨 | Extension MV3 manifest, background 라우팅, MAIN/ISOLATED 브리지, Fiber·스타일 수집 로직 |
-| 구현됨 | `/pair` 토큰 표시 페이지와 Extension 페어링 저장 모듈(`chrome.storage.local`) |
+| 구현됨 | Extension 포트 프로브(`/health` `service` 확인)·백오프 재프로브·재동기화, 페어링 저장 모듈(`chrome.storage.local`) |
 | 미구현 (② 계획) | SidePanel 2D Pick 트리거·Breadcrumb·CSS 편집·배치 전송 UI |
 | 미구현 (② 계획) | 프리뷰 엔진·Overlay·3D 레이어 뷰 |
 | 미구현 (② 계획) | SidePanel 토큰 입력·저장 UI (저장 모듈은 있으나 호출 UI 없음) |
 | 미구현 (③ 계획) | Fixture 4종 Playwright E2E, `z_skill_csspicker` 연동 |
-| 미구현 (문서상 목표) | 영속 토큰 `~/.csspicker/pairing-token`, `--rotate-token`, 1회용 코드 `/pair?code=...` |
 
-현재 `runtime.json`은 `{ pid, port, token }`을 기록하고, 토큰은 기동마다 재발급됩니다. 위 "문서상 목표" 항목은 `docs/intent/planned/`의 계획이며 현재 동작이 아닙니다.
+`runtime.json`에는 토큰이 기록되지 않으며, 토큰은 `~/.csspicker/pairing-token`에서만 관리합니다.
 
 ## 7. 개발
 
@@ -254,7 +257,7 @@ pnpm --filter @csspicker/daemon start
 
 ### `401` 또는 재페어링 필요
 
-토큰은 데몬 기동마다 새로 발급됩니다. 데몬을 재시작했다면 Extension에 저장된 이전 토큰은 무효이므로 새 토큰으로 다시 페어링해야 합니다. 현재는 SidePanel 입력 UI가 없으므로 `http://127.0.0.1:<port>/pair`에서 새 토큰을 확인할 수 있습니다.
+`--rotate-token`으로 토큰을 재발급했거나 저장된 페어링이 오래된 경우 `401`이 발생합니다. `csspicker-daemon pair`로 새 1회용 코드 URL을 받아 다시 페어링하세요. Extension 연결은 `401`을 받으면 `pairing: 'required'` 상태로 전환합니다(재페어링 배너 UI는 ② 계획).
 
 ### `localhost`가 아닌 도메인에서 동작하지 않음
 
@@ -266,7 +269,7 @@ content script와 `host_permissions`는 `127.0.0.1`, `localhost`, `[::1]`의 HTT
 
 ### 토큰이 보이지 않음 (비TTY)
 
-비TTY 실행에서는 토큰을 stdout에 출력하지 않고 포트·`/pair` URL만 stderr에 남깁니다. 대화형 TTY에서 데몬을 실행하거나, 브라우저에서 `http://127.0.0.1:<port>/pair`를 열어 토큰을 확인하세요.
+비TTY 실행에서는 1회용 코드를 출력하지 않고 포트 URL과 `csspicker-daemon pair` 안내만 stderr에 남깁니다. 대화형 TTY에서 데몬을 실행하거나, `csspicker-daemon pair`로 페어링 URL을 발급받으세요.
 
 ### 이미 데몬이 실행 중임
 
@@ -276,8 +279,8 @@ content script와 `host_permissions`는 `127.0.0.1`, `localhost`, `[::1]`의 HTT
 
 - 데몬은 `127.0.0.1`에만 바인딩되며 외부 인터페이스에 노출되지 않습니다.
 - `Host`가 정확히 `127.0.0.1:<port>`가 아니면 `403`, 토큰이 없거나 틀리면 `401`입니다. Extension Origin이 있으면 `chrome-extension://<id>` 허용 목록도 검사합니다.
-- 페어링 토큰은 로그·stdout·커밋·`mcp-servers.json`에 평문으로 남기지 않습니다. TTY에서 1회 출력하는 것만 허용됩니다.
-- `~/.csspicker/`는 `0700`, `runtime.json`은 `0600`으로 생성됩니다. 런타임 파일에는 토큰이 들어 있으므로 내용을 출력·공유하지 마세요.
+- 페어링 토큰은 로그·stdout·커밋·`mcp-servers.json`에 평문으로 남기지 않습니다. TTY에서도 토큰 원문은 출력하지 않으며, 60초 1회용 페어링 코드 URL만 1회 출력합니다.
+- `~/.csspicker/`는 `0700`, `runtime.json`·`pairing-token`은 `0600`으로 생성됩니다. `pairing-token`에는 토큰이 들어 있으므로 내용을 출력·공유하지 마세요.
 - `CSSPICKER_EXTENSION_IDS`를 지정하면 허용된 Extension ID만 데몬에 접근할 수 있습니다.
 
 ## 10. 라이선스·고지

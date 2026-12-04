@@ -21,6 +21,8 @@ export type ResolvedSourcePosition = {
 export type SourceMapResolver = {
   /** line·column 은 1-based 번들 좌표. */
   resolve(rawUrl: string, line: number, column: number): Promise<ResolvedSourcePosition | null>;
+  /** 번들 맵의 원본 source 목록(§6.6.6-2 definitionLocation 후보 탐색). 실패 시 null. */
+  listSources?(rawUrl: string): Promise<readonly string[] | null>;
 };
 
 export type SourceMapResolverOptions = {
@@ -218,6 +220,23 @@ export const createSourceMapResolver = (
           line: position.line,
           column: (position.column ?? 0) + 1,
         };
+      } catch {
+        return null;
+      }
+    },
+    async listSources(rawUrl) {
+      const bundleUrl = parseLoopbackUrl(rawUrl);
+      if (bundleUrl === null) {
+        return null;
+      }
+      const loaded = await getMap(bundleUrl);
+      if (loaded === null) {
+        return null;
+      }
+      try {
+        return loaded.map.sources
+          .filter((source): source is string => typeof source === 'string')
+          .map((source) => resolveMapSource(source, loaded.mapUrl));
       } catch {
         return null;
       }

@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLogger } from './logger.js';
-import { generateToken } from './token.js';
+import { generatePairingToken } from './token.js';
 import { EXTENSION_ORIGIN, openWs } from './testing/daemon-harness.js';
 import { attachWsHub, type WsHub } from './ws-hub.js';
 
@@ -15,7 +15,7 @@ describe('attachWsHub', () => {
   let server: Server;
   let hub: WsHub;
   let port: number;
-  const token = generateToken();
+  const token = generatePairingToken();
 
   beforeEach(async () => {
     server = createServer((_req, res) => res.end());

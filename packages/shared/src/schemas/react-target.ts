@@ -4,7 +4,8 @@ import { ChangeScopeSchema, FiberKeySchema, SourceLocationSchema } from './sourc
 // spec §6.1.2
 export const ComponentNodeSchema = z.object({
   name: z.string(),
-  location: SourceLocationSchema.optional(),
+  location: SourceLocationSchema.optional(), // 이 컴포넌트 요소가 생성된 JSX 위치(호출부)
+  definitionLocation: SourceLocationSchema.optional(), // D-21①, §6.1.2 — 컴포넌트 함수/클래스 선언 위치(데몬 산출·앵커 검증)
   isUserCode: z.boolean(), // Extension 휴리스틱 → 데몬 realpath(§6.2-3)로 최종 보정
 });
 

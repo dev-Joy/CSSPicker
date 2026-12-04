@@ -1,18 +1,93 @@
 #!/usr/bin/env node
 import { homedir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { DaemonConfigError, resolveDaemonConfig } from './config.js';
-import { createLogger } from './logger.js';
+import { createLogger, type Logger } from './logger.js';
+import { runPairCli } from './pair-cli.js';
 import { PortRangeExhaustedError } from './port-allocator.js';
 import { DaemonAlreadyRunningError, startDaemon, type DaemonHandle } from './server.js';
 import { formatStartupBanner } from './startup-banner.js';
 
-// 데몬 실행 진입점: csspicker-daemon
-const main = async (): Promise<void> => {
-  const logger = createLogger();
+// 데몬 실행 진입점: csspicker-daemon [--rotate-token] | csspicker-daemon pair
+export type CliCommand =
+  | { readonly kind: 'pair' }
+  | { readonly kind: 'start'; readonly rotateToken: boolean };
+
+/** 기존 동작 유지: 첫 인자가 `pair` 면 서브커맨드, 그 외는 시작. 미지 인자는 무시한다. */
+export const parseCliArgs = (argv: readonly string[]): CliCommand =>
+  argv[0] === 'pair'
+    ? { kind: 'pair' }
+    : { kind: 'start', rotateToken: argv.includes('--rotate-token') };
+
+type WriteStreamLike = { write(chunk: string): unknown };
+
+/** 테스트에서 프로세스 spawn 없이 argv 파싱·디스패치를 검증하기 위한 주입 지점. */
+export type MainDeps = {
+  readonly argv?: readonly string[];
+  readonly homeDir?: string;
+  readonly isTTY?: boolean;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly stdout?: WriteStreamLike;
+  readonly stderr?: WriteStreamLike;
+  readonly logger?: Logger;
+  readonly startDaemonFn?: typeof startDaemon;
+  readonly runPairCliFn?: typeof runPairCli;
+  readonly setExitCode?: (code: number) => void;
+  readonly registerSignal?: (signal: 'SIGINT' | 'SIGTERM', handler: () => void) => void;
+  readonly exit?: (code: number) => void;
+};
+
+export const runMain = async (deps: MainDeps = {}): Promise<void> => {
+  const argv = deps.argv ?? process.argv.slice(2);
+  const homeDir = deps.homeDir ?? homedir();
+  const isTTY = deps.isTTY ?? process.stdout.isTTY === true;
+  const stdout = deps.stdout ?? process.stdout;
+  const stderr = deps.stderr ?? process.stderr;
+  const env = deps.env ?? process.env;
+  const logger = deps.logger ?? createLogger();
+  const start = deps.startDaemonFn ?? startDaemon;
+  const pairCli = deps.runPairCliFn ?? runPairCli;
+  const setExitCode =
+    deps.setExitCode ??
+    ((code: number): void => {
+      process.exitCode = code;
+    });
+  const registerSignal =
+    deps.registerSignal ??
+    ((signal: 'SIGINT' | 'SIGTERM', handler: () => void): void => {
+      process.once(signal, handler);
+    });
+  const exit =
+    deps.exit ??
+    ((code: number): void => {
+      process.exit(code);
+    });
+
+  const command = parseCliArgs(argv);
+  if (command.kind === 'pair') {
+    setExitCode(
+      await pairCli({
+        homeDir,
+        isTTY,
+        write: (text) => {
+          stdout.write(text);
+        },
+        writeErr: (text) => {
+          stderr.write(text);
+        },
+      }),
+    );
+    return;
+  }
+
   let handle: DaemonHandle;
   try {
-    const config = resolveDaemonConfig(process.env, homedir());
-    handle = await startDaemon({ ...config, logger });
+    const config = resolveDaemonConfig(env, homeDir);
+    handle = await start({
+      ...config,
+      rotateToken: command.rotateToken,
+      logger,
+    });
   } catch (error) {
     if (error instanceof PortRangeExhaustedError) {
       logger.error(
@@ -23,16 +98,18 @@ const main = async (): Promise<void> => {
     } else {
       logger.error('failed to start daemon', { error });
     }
-    process.exitCode = 1;
+    setExitCode(1);
     return;
   }
 
+  // 코드는 대화형 TTY 에서만 발급·출력한다(비TTY 는 `csspicker-daemon pair` 안내만).
+  const pairCode = isTTY ? handle.issuePairCode().code : undefined;
   const banner = formatStartupBanner({
-    isTTY: process.stdout.isTTY === true,
+    isTTY,
     port: handle.port,
-    token: handle.token,
+    ...(pairCode === undefined ? {} : { pairCode }),
   });
-  (banner.stream === 'stdout' ? process.stdout : process.stderr).write(banner.text);
+  (banner.stream === 'stdout' ? stdout : stderr).write(banner.text);
 
   let stopping = false;
   const shutdown = (): void => {
@@ -43,10 +120,18 @@ const main = async (): Promise<void> => {
     handle
       .close()
       .catch((error: unknown) => logger.error('failed to stop daemon cleanly', { error }))
-      .finally(() => process.exit(0));
+      .finally(() => exit(0));
   };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  registerSignal('SIGINT', shutdown);
+  registerSignal('SIGTERM', shutdown);
 };
 
-void main();
+/** 직접 실행(node dist/bin.js)일 때만 시작한다 — 테스트 import 시 데몬이 뜨지 않도록. */
+const isDirectRun = (): boolean => {
+  const entry = process.argv[1];
+  return entry !== undefined && import.meta.url === pathToFileURL(entry).href;
+};
+
+if (isDirectRun()) {
+  void runMain();
+}

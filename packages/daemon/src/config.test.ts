@@ -8,7 +8,7 @@ describe('resolveDaemonConfig', () => {
     expect(resolveDaemonConfig({}, HOME)).toEqual({
       startPort: 19520,
       portRangeEnd: 19529,
-      claimTimeoutMs: 600_000,
+      claimTimeoutMs: 7_200_000,
       extensionIds: null,
       homeDir: HOME,
     });

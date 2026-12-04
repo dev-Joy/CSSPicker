@@ -1,5 +1,6 @@
 import {
   AppliedResponseSchema,
+  ClaimResponseSchema,
   DAEMON_HOST,
   PendingResponseSchema,
   ReleaseResponseSchema,
@@ -87,34 +88,36 @@ const networkReason = (error: unknown): string => {
 };
 
 const sameRuntime = (a: RuntimeFile, b: RuntimeFile): boolean =>
-  a.pid === b.pid && a.port === b.port && a.token === b.token;
+  a.pid === b.pid && a.port === b.port && a.version === b.version;
+
+type LoadedRuntime = { readonly runtime: RuntimeFile; readonly token: string };
 
 export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonClient => {
   const fetchFn: FetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const logger = options.logger;
-  let cached: RuntimeFile | null = null;
+  let cached: LoadedRuntime | null = null;
 
   const load = (): ReturnType<typeof loadRuntime> => {
     const result = loadRuntime(options.homeDir, options.discovery);
     if (result.ok) {
-      logger?.addSecret(result.runtime.token);
+      logger?.addSecret(result.token);
     }
     return result;
   };
 
   const attempt = async (
-    runtime: RuntimeFile,
+    loaded: LoadedRuntime,
     method: string,
     path: string,
     body: unknown,
   ): Promise<HttpOutcome> => {
-    const headers: Record<string, string> = { [TOKEN_HEADER]: runtime.token };
+    const headers: Record<string, string> = { [TOKEN_HEADER]: loaded.token };
     if (body !== undefined) {
       headers['content-type'] = 'application/json';
     }
     try {
-      const response = await fetchFn(`http://${DAEMON_HOST}:${runtime.port}${path}`, {
+      const response = await fetchFn(`http://${DAEMON_HOST}:${loaded.runtime.port}${path}`, {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -139,7 +142,7 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
     );
 
   /**
-   * runtime.json 을 로드(캐시)해 요청한다. 401 이면 runtime.json 을 재로드해 1회 재시도하고,
+   * runtime.json + pairing-token 을 로드(캐시)해 요청한다. 401 이면 둘을 재로드해 1회 재시도하고,
    * 연결 실패면 재로드 결과가 달라진 경우(데몬 재기동)에만 1회 재시도한다.
    */
   const send = async (
@@ -147,32 +150,32 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
     path: string,
     body?: unknown,
   ): Promise<DaemonResult<Extract<HttpOutcome, { kind: 'response' }>>> => {
-    let runtime: RuntimeFile;
+    let loaded: LoadedRuntime;
     if (cached === null) {
-      const loaded = load();
-      if (!loaded.ok) {
-        return loaded;
+      const result = load();
+      if (!result.ok) {
+        return result;
       }
-      runtime = loaded.runtime;
+      loaded = { runtime: result.runtime, token: result.token };
     } else {
-      runtime = cached;
+      loaded = cached;
     }
     for (let retried = false; ; retried = true) {
-      const outcome = await attempt(runtime, method, path, body);
+      const outcome = await attempt(loaded, method, path, body);
       if (outcome.kind === 'response' && outcome.status !== 401) {
-        cached = runtime;
+        cached = loaded;
         return { ok: true, value: outcome };
       }
       cached = null;
       if (retried) {
         if (outcome.kind === 'network') {
-          return { ok: false, error: unreachable(runtime, outcome.reason) };
+          return { ok: false, error: unreachable(loaded.runtime, outcome.reason) };
         }
         return {
           ok: false,
           error: createMcpToolError(
             'daemon-token-mismatch',
-            'CSSPicker daemon rejected the token from runtime.json (401) even after reloading it; restart the daemon',
+            'CSSPicker daemon rejected the token from pairing-token (401) even after reloading it; restart the daemon with --rotate-token or re-pair',
           ),
         };
       }
@@ -180,15 +183,15 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
       if (!reloaded.ok) {
         return reloaded;
       }
-      if (outcome.kind === 'network' && sameRuntime(reloaded.runtime, runtime)) {
-        return { ok: false, error: unreachable(runtime, outcome.reason) };
+      if (outcome.kind === 'network' && sameRuntime(reloaded.runtime, loaded.runtime)) {
+        return { ok: false, error: unreachable(loaded.runtime, outcome.reason) };
       }
-      logger?.info('reloaded runtime.json and retrying daemon request', {
+      logger?.info('reloaded runtime.json and pairing-token, retrying daemon request', {
         method,
         path: path.split('?')[0],
         reason: outcome.kind === 'network' ? outcome.reason : 'unauthorized',
       });
-      runtime = reloaded.runtime;
+      loaded = { runtime: reloaded.runtime, token: reloaded.token };
     }
   };
 
@@ -238,16 +241,28 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
   };
 
   return {
-    listPending: (args) => {
+    listPending: async (args) => {
+      if (args.claim === true) {
+        // claim: true → POST /changes/claim (D-15). 응답 claimed → changes, warnings 유지.
+        const claimed = await requestJson(ClaimResponseSchema, 'POST', '/changes/claim', {
+          ...(args.limit === undefined ? {} : { limit: args.limit }),
+          ...(args.workspaceRoot === undefined ? {} : { workspaceRoot: args.workspaceRoot }),
+        });
+        if (!claimed.ok) {
+          return claimed;
+        }
+        const value: PendingResponse = {
+          changes: claimed.value.claimed,
+          ...(claimed.value.warnings === undefined ? {} : { warnings: claimed.value.warnings }),
+        };
+        return { ok: true, value };
+      }
       const query = new URLSearchParams();
       if (args.limit !== undefined) {
         query.set('limit', String(args.limit));
       }
       if (args.workspaceRoot !== undefined) {
         query.set('workspaceRoot', args.workspaceRoot);
-      }
-      if (args.claim !== undefined) {
-        query.set('claim', String(args.claim));
       }
       const search = query.toString();
       return requestJson(

@@ -21,9 +21,16 @@ export type ChangeStoreOptions = {
 
 export type ListPendingOptions = {
   readonly limit?: number;
-  readonly claim?: boolean;
   readonly includeClaimed?: boolean;
   /** Step 5 workspaceRoot 격리 필터 주입 지점. */
+  readonly predicate?: (change: PendingChange) => boolean;
+};
+
+/** POST /changes/claim — pending → claimed 원자 전이 대상 선택. */
+export type ClaimOptions = {
+  /** 지정 시 해당 id 만 선점(그중 pending 이 아닌 항목은 제외). */
+  readonly ids?: readonly string[];
+  readonly limit?: number;
   readonly predicate?: (change: PendingChange) => boolean;
 };
 
@@ -39,6 +46,8 @@ export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verific
 export type ChangeStore = {
   add(changes: readonly PendingChange[]): void;
   listPending(options?: ListPendingOptions): PendingChange[];
+  /** pending → claimed 전이 후 선점된 항목을 반환한다(원자적, change:claimed 발행). */
+  claim(options?: ClaimOptions): PendingChange[];
   /** pending/claimed 항목의 reactTarget·verification 갱신. 대상 없음·종결이면 false. */
   updateResolution(id: string, patch: ChangeResolutionPatch): boolean;
   markApplied(ids: readonly string[], skipped?: readonly SkippedItem[]): MarkAppliedResult;
@@ -116,7 +125,7 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
     },
 
     listPending(listOptions = {}) {
-      const { limit, claim = false, includeClaimed = false, predicate } = listOptions;
+      const { limit, includeClaimed = false, predicate } = listOptions;
       const selected: Entry[] = [];
       for (const entry of entries.values()) {
         if (limit !== undefined && selected.length >= limit) {
@@ -128,15 +137,35 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
           selected.push(entry);
         }
       }
-      if (claim) {
-        const claimed = selected
-          .filter((entry) => entry.change.status === 'pending' && transition(entry, 'claimed'))
-          .map((entry) => entry.change);
-        if (claimed.length > 0) {
-          emitGrouped('change:claimed', claimed);
-        }
-      }
       return selected.map((entry) => snapshot(entry.change));
+    },
+
+    claim(claimOptions = {}) {
+      const { ids, limit, predicate } = claimOptions;
+      const idFilter = ids === undefined ? null : new Set(ids);
+      const selected: Entry[] = [];
+      for (const entry of entries.values()) {
+        if (limit !== undefined && selected.length >= limit) {
+          break;
+        }
+        if (entry.change.status !== 'pending') {
+          continue;
+        }
+        if (idFilter !== null && !idFilter.has(entry.change.id)) {
+          continue;
+        }
+        if (predicate !== undefined && !predicate(entry.change)) {
+          continue;
+        }
+        selected.push(entry);
+      }
+      const claimed = selected
+        .filter((entry) => transition(entry, 'claimed'))
+        .map((entry) => entry.change);
+      if (claimed.length > 0) {
+        emitGrouped('change:claimed', claimed);
+      }
+      return claimed.map((change) => snapshot(change));
     },
 
     updateResolution(id, patch) {

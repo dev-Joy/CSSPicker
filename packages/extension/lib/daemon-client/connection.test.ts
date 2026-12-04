@@ -5,25 +5,43 @@ import type { FetchLike } from './daemon-fetch';
 import { createMemoryStorage } from '../testing/memory-storage';
 
 type FakeWs = WsLike & { url: string; protocols: string[]; closed: boolean };
+type Route = { status: number; body: unknown };
+
+const HEALTH_BODY = {
+  ok: true as const,
+  service: 'csspicker-daemon' as const,
+  version: '0.1.0',
+  pendingCount: 0,
+  claimedCount: 0,
+};
+const HEALTH_OK: Route = { status: 200, body: HEALTH_BODY };
 
 const setup = (
   options: {
-    routes?: Record<string, { status: number; body: unknown }>;
+    routes?: Record<string, Route>;
     pairing?: unknown;
     localIds?: string[];
   } = {},
 ) => {
   const sockets: FakeWs[] = [];
   const timers: Array<{ callback: () => void; ms: number; cleared: boolean }> = [];
-  const { storage } = createMemoryStorage(
+  const { storage, data } = createMemoryStorage(
     options.pairing === null
       ? {}
       : { [PAIRING_STORAGE_KEY]: options.pairing ?? { port: 19522, token: 'tok' } },
   );
   const routes = options.routes ?? {};
   const fetchFn = vi.fn<FetchLike>(async (url) => {
-    const path = url.replace('http://127.0.0.1:19522', '');
-    const route = routes[path] ?? { status: 500, body: {} };
+    const match = /^http:\/\/127\.0\.0\.1:(\d+)(\/.*)$/.exec(url);
+    const port = match === null ? 0 : Number(match[1]);
+    const path = match === null ? url : (match[2] ?? '');
+    // 포트별 라우트(`19523/health`) 우선, 없으면 경로 전역 라우트, /health 기본은 성공.
+    const route = routes[`${port}${path}`] ??
+      routes[path] ??
+      (path === '/health' ? HEALTH_OK : undefined) ?? {
+        status: 500,
+        body: {},
+      };
     return { ok: route.status < 300, status: route.status, json: async () => route.body };
   });
   const onEvent = vi.fn();
@@ -73,6 +91,9 @@ const setup = (
     sockets,
     timers,
     fetchFn,
+    routes,
+    storage,
+    data,
     onEvent,
     onSyncResolved,
     onPairingChange,
@@ -92,25 +113,57 @@ describe('createDaemonConnection', () => {
     expect(t.connection.state()).toEqual({ ws: 'connecting', pairing: 'ok' });
   });
 
-  it('reconnects with exponential backoff after an established socket drops', async () => {
+  it('probes the last port first, skips other services and saves the found port (AC-11)', async () => {
+    const t = setup({
+      pairing: { port: 19521, token: 'tok' },
+      routes: {
+        '19521/health': { status: 200, body: { ...HEALTH_BODY, service: 'other-service' } },
+        '19520/health': { status: 200, body: { ...HEALTH_BODY, service: 'other-service' } },
+        '19522/health': HEALTH_OK,
+      },
+    });
+    await t.connection.start();
+    expect(t.fetchFn.mock.calls.map(([url]) => url)).toEqual([
+      'http://127.0.0.1:19521/health',
+      'http://127.0.0.1:19520/health',
+      'http://127.0.0.1:19522/health',
+    ]);
+    expect(t.fetchFn.mock.calls[0]?.[1].headers).toMatchObject({ 'x-csspicker-token': 'tok' });
+    expect(t.sockets[0]?.url).toBe('ws://127.0.0.1:19522/ws');
+    expect(t.data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19522, token: 'tok' });
+  });
+
+  it('stops probing and requires pairing when the probe gets 401 (E-19)', async () => {
+    const t = setup({
+      pairing: { port: 19521, token: 'tok' },
+      routes: {
+        '19521/health': { status: 401, body: { error: 'unauthorized', repairRequired: true } },
+      },
+    });
+    await t.connection.start();
+    expect(t.fetchFn).toHaveBeenCalledTimes(1);
+    expect(t.sockets).toHaveLength(0);
+    expect(t.connection.state()).toEqual({ ws: 'closed', pairing: 'required' });
+  });
+
+  it('re-probes with exponential backoff after an established socket drops', async () => {
     const t = setup({
       routes: { '/changes/pending?includeClaimed=true': { status: 200, body: { changes: [] } } },
     });
     await t.connection.start();
     t.fire(t.sockets[0], 'onopen');
     expect(t.connection.state().ws).toBe('open');
+    t.routes['/health'] = { status: 500, body: {} }; // 데몬 소실 → 모든 포트 프로브 실패
+    t.fire(t.sockets[0], 'onclose');
     const delays: number[] = [];
     for (let i = 0; i < 4; i += 1) {
-      t.fire(t.sockets.at(-1), 'onclose');
-      if (i > 0) {
-        await flush(); // 업그레이드 실패 → /health probe(500) 후 재예약
-      }
       const timer = t.timers.at(-1);
       delays.push(timer?.ms ?? -1);
       timer?.callback();
+      await flush(); // reprobe(전 포트 실패) → 다음 백오프 예약
     }
     expect(delays).toEqual([500, 1000, 2000, 4000]);
-    expect(t.sockets).toHaveLength(5);
+    expect(t.sockets).toHaveLength(1); // 프로브 실패 중에는 WS 재연결을 시도하지 않는다
   });
 
   it('resyncs on open and emits sync:resolved', async () => {
@@ -139,10 +192,9 @@ describe('createDaemonConnection', () => {
   });
 
   it('switches to pairing required when upgrade fails and /health returns 401 (E-19)', async () => {
-    const t = setup({
-      routes: { '/health': { status: 401, body: { error: 'unauthorized', repairRequired: true } } },
-    });
-    await t.connection.start();
+    const t = setup();
+    await t.connection.start(); // 프로브 성공 후 WS 업그레이드가 실패하는 상황
+    t.routes['/health'] = { status: 401, body: { error: 'unauthorized', repairRequired: true } };
     t.fire(t.sockets[0], 'onclose');
     await flush();
     expect(t.connection.state()).toEqual({ ws: 'closed', pairing: 'required' });

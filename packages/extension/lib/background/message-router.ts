@@ -1,6 +1,7 @@
+import { HealthResponseSchema } from '@csspicker/shared';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { daemonFetch, type DaemonFetchResult, type FetchLike } from '../daemon-client/daemon-fetch';
-import { loadPairing, type StorageLike } from '../daemon-client/pairing-store';
+import { loadPairing, savePairing, type StorageLike } from '../daemon-client/pairing-store';
 
 // FR-07 — Background Service Worker 라우팅(단발 HTTP·captureVisibleTab·tab:removed). 장수명 WS 없음(§6.4.1).
 // chrome.* 접근은 entrypoints/background.ts 어댑터가 주입한다.
@@ -8,6 +9,8 @@ import { loadPairing, type StorageLike } from '../daemon-client/pairing-store';
 export type MessageSenderLike = {
   readonly tab?: { readonly id?: number; readonly windowId?: number };
   readonly frameId?: number;
+  /** D-23 — `/pair` content script 출처 검증용. */
+  readonly url?: string;
 };
 
 export type TabSessionRegistry = {
@@ -42,6 +45,67 @@ export type BackgroundDeps = {
 export type CaptureResult =
   | { readonly kind: 'ok'; readonly dataUrl: string }
   | { readonly kind: 'error' };
+
+/** 1..65535 정수 여부(§6.4.3-3). */
+const isPort = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65_535;
+
+/** `sender.url` 이 같은 포트의 `http://127.0.0.1/pair` 일 때만 통과한다(위조 페이지 방어 — E-32). */
+const isPairSenderUrl = (url: string | undefined, port: number): boolean => {
+  if (typeof url !== 'string') {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === 'http:' &&
+    parsed.hostname === '127.0.0.1' &&
+    parsed.pathname === '/pair' &&
+    Number(parsed.port) === port
+  );
+};
+
+/**
+ * D-23 — `/pair` 토큰 수령: 형식·출처 검증 후 같은 포트 `/health` 1회로 토큰을 확인하고,
+ * 성공 시에만 저장 + 연결 재시작 공지를 발행한다(실패 시 기존 페어링 불변, 토큰 비로그 — E-32).
+ */
+const handlePairToken = async (
+  record: Record<string, unknown>,
+  sender: MessageSenderLike,
+  deps: BackgroundDeps,
+): Promise<{ readonly kind: 'ok' } | { readonly kind: 'error' }> => {
+  const { port, token } = record;
+  if (!isPort(port) || typeof token !== 'string' || token.length === 0) {
+    return { kind: 'error' };
+  }
+  if (!isPairSenderUrl(sender.url, port)) {
+    return { kind: 'error' };
+  }
+  const pairing = { port, token };
+  const health = await daemonFetch(
+    '/health',
+    {},
+    {
+      pairing,
+      fetchFn: deps.fetchFn,
+      schema: HealthResponseSchema,
+    },
+  );
+  if (health.kind !== 'ok') {
+    return { kind: 'error' }; // 401·service 불일치·스키마 실패·네트워크 오류
+  }
+  await savePairing(deps.storage, pairing);
+  try {
+    await deps.broadcast({ type: RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED, pairing: 'ok', port });
+  } catch {
+    // 수신 측(SidePanel)이 없으면 무시한다(저장은 이미 완료).
+  }
+  return { kind: 'ok' };
+};
 
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const;
 type Method = (typeof METHODS)[number];
@@ -98,6 +162,8 @@ export const handleRuntimeMessage = (
       return handleDaemonRequest(record, deps);
     case RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB:
       return handleCapture(record, sender, deps);
+    case RUNTIME_MESSAGE_TYPES.PAIR_TOKEN:
+      return handlePairToken(record, sender, deps);
     case RUNTIME_MESSAGE_TYPES.BRIDGE_SESSION: {
       const tabId = sender.tab?.id;
       if (typeof tabId === 'number' && typeof record.nonce === 'string') {

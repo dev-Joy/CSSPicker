@@ -7,12 +7,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   McpToolErrorSchema,
+  PAIRING_TOKEN_FILE_NAME,
   RUNTIME_DIR_NAME,
   RUNTIME_FILE_NAME,
   type McpToolError,
 } from '@csspicker/shared';
 
-// 테스트 전용(빌드 제외): 임시 홈·runtime.json 위조·SDK in-memory 클라이언트
+// 테스트 전용(빌드 제외): 임시 홈·runtime.json 위조·pairing-token 주입·SDK in-memory 클라이언트
 export const createTempHome = (): string => mkdtempSync(join(tmpdir(), 'csspicker-mcp-'));
 
 export const removeTempHome = (dir: string): void => {
@@ -29,8 +30,17 @@ export const writeRuntimeJson = (homeDir: string, data: unknown): string => {
   return path;
 };
 
-/** 43자 base64url 형태의 가짜 토큰(스키마 min 32 충족). */
-export const FAKE_TOKEN = 'f'.repeat(43);
+/** ~/.csspicker/pairing-token 을 0600 으로 기록한다(기본값은 64자 hex). */
+export const writePairingToken = (homeDir: string, token: string = FAKE_TOKEN): string => {
+  const dir = join(homeDir, RUNTIME_DIR_NAME);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, PAIRING_TOKEN_FILE_NAME);
+  writeFileSync(path, `${token}\n`, { mode: 0o600 });
+  return path;
+};
+
+/** 64자 hex 형태의 가짜 영속 토큰. */
+export const FAKE_TOKEN = 'f'.repeat(64);
 
 export type ConnectedClient = {
   readonly client: Client;

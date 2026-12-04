@@ -14,7 +14,8 @@ const QueryBooleanSchema = z
   .transform((value) => value === true || value === 'true');
 
 export const HealthResponseSchema = z.object({
-  ok: z.boolean(),
+  ok: z.literal(true),
+  service: z.literal('csspicker-daemon'), // Extension 포트 프로브 식별자(§6.4.6)
   version: z.string(), // 데몬 패키지 버전
   pendingCount: z.number().int().min(0),
   claimedCount: z.number().int().min(0),
@@ -41,12 +42,30 @@ export const PostChangesResponseSchema = z.object({ changes: z.array(PendingChan
 export const PendingQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).optional(),
   workspaceRoot: z.string().min(1).optional(),
-  claim: QueryBooleanSchema.optional(),
   includeClaimed: QueryBooleanSchema.optional(), // [초안] Extension 재동기화용
 });
 export const PendingResponseSchema = z.object({
   changes: z.array(PendingChangeSchema),
   warnings: z.array(ChangeWarningSchema).optional(),
+});
+
+/** POST /changes/claim — pending → claimed 선점(spec §6.1.10). */
+export const ClaimRequestSchema = z.object({
+  ids: z.array(z.string()).optional(), // 지정 시 해당 pending 항목만 선점
+  limit: z.number().int().min(1).optional(),
+  workspaceRoot: z.string().optional(), // [초안] §6.6.5 격리 필터(FR-12)
+  consumerId: z.string().optional(), // 진단용, PendingChange 미저장 [초안]
+});
+export const ClaimResponseSchema = z.object({
+  claimed: z.array(PendingChangeSchema),
+  claimedAt: z.string().datetime(),
+  warnings: z.array(ChangeWarningSchema).optional(), // [초안] workspace-root-not-provided 등
+});
+
+/** POST /pair/code — `csspicker-daemon pair` 전용 1회용 코드 발급(§6.4.3). */
+export const PairCodeResponseSchema = z.object({
+  code: z.string(),
+  expiresAt: z.string().datetime(),
 });
 
 export const SkippedItemSchema = z.object({ id: z.string(), reason: z.string() });
@@ -105,6 +124,9 @@ export type PostChangesRequest = z.infer<typeof PostChangesRequestSchema>;
 export type PostChangesResponse = z.infer<typeof PostChangesResponseSchema>;
 export type PendingQuery = z.infer<typeof PendingQuerySchema>;
 export type PendingResponse = z.infer<typeof PendingResponseSchema>;
+export type ClaimRequest = z.infer<typeof ClaimRequestSchema>;
+export type ClaimResponse = z.infer<typeof ClaimResponseSchema>;
+export type PairCodeResponse = z.infer<typeof PairCodeResponseSchema>;
 export type SkippedItem = z.infer<typeof SkippedItemSchema>;
 export type AppliedRequest = z.infer<typeof AppliedRequestSchema>;
 export type AppliedResponse = z.infer<typeof AppliedResponseSchema>;

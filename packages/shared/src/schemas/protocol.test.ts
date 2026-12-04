@@ -69,12 +69,24 @@ describe('MCP schemas', () => {
 });
 
 describe('RuntimeFileSchema', () => {
-  it('validates pid, port range and token length', () => {
-    const runtime = { pid: 123, port: 19520, token: 'x'.repeat(43) };
+  it('validates pid, port range and version (no token field)', () => {
+    const runtime = { pid: 123, port: 19520, version: '0.1.0' };
     expect(RuntimeFileSchema.safeParse(runtime).success).toBe(true);
     expect(RuntimeFileSchema.safeParse({ ...runtime, port: 0 }).success).toBe(false);
     expect(RuntimeFileSchema.safeParse({ ...runtime, port: 65536 }).success).toBe(false);
-    expect(RuntimeFileSchema.safeParse({ ...runtime, token: 'short' }).success).toBe(false);
+    expect(RuntimeFileSchema.safeParse({ ...runtime, pid: 0 }).success).toBe(false);
+    expect(RuntimeFileSchema.safeParse({ ...runtime, version: 1 }).success).toBe(false);
+  });
+
+  it('strips a legacy token field instead of accepting it', () => {
+    const parsed = RuntimeFileSchema.parse({
+      pid: 123,
+      port: 19520,
+      version: '0.1.0',
+      token: 'legacy-token-value',
+    });
+    expect(parsed).toEqual({ pid: 123, port: 19520, version: '0.1.0' });
+    expect('token' in parsed).toBe(false);
   });
 });
 
@@ -85,6 +97,7 @@ describe('code registries', () => {
       'sourcemap-unresolved',
       'protected-area',
       'workspace-root-not-provided',
+      'definition-location-unresolved',
     ]);
     expect(VERIFICATION_REASONS).toHaveLength(10);
     expect(VERIFICATION_REASONS).toContain('file-too-large');

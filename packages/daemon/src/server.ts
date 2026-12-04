@@ -13,6 +13,7 @@ import {
 } from '@csspicker/shared';
 import { createCodeAnchorVerifier } from './anchor/code-anchor-verifier.js';
 import { createChangeStore } from './change-store.js';
+import { applyOwnerOnlyAcl } from './file-permissions.js';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 import { HttpError, sendJson } from './http/json.js';
 import { createRouter, type RouteContext } from './http/router.js';
@@ -33,11 +34,13 @@ import {
   isPidAlive as defaultIsPidAlive,
   readRuntimeFile,
   removeRuntimeFile,
+  runtimeFilePath,
   writeRuntimeFile,
 } from './runtime-file.js';
 import { FORBIDDEN_BODY, authorizeRequest, checkHostOnly, type AuthClient } from './security.js';
 import { createSourceMapResolver, type FetchFn } from './sourcemap/sourcemap-resolver.js';
-import { generateToken as defaultGenerateToken } from './token.js';
+import { createPairCodeStore } from './pair-code.js';
+import { loadOrCreatePairingToken, pairingTokenFilePath, readPairingToken } from './token.js';
 import { attachWsHub, type WsHub } from './ws-hub.js';
 
 // spec §6.4.3~§6.4.5 · FR-08 · FR-09 — 데몬 기동·종료
@@ -45,7 +48,6 @@ export type DaemonDeps = {
   readonly fs: FsDeps;
   readonly now: () => number;
   readonly randomUUID: () => string;
-  readonly generateToken: () => string;
   readonly isPidAlive: (pid: number) => boolean;
   /** 기존 runtime.json 의 데몬이 /health 200 을 응답하는지. */
   readonly probeHealth: (port: number, token: string) => Promise<boolean>;
@@ -67,6 +69,8 @@ export type StartDaemonOptions = {
   readonly portRangeEnd?: number;
   readonly claimTimeoutMs?: number;
   readonly extensionIds?: readonly string[] | null;
+  /** `--rotate-token` — 기동 시 영속 토큰을 새로 발급한다. */
+  readonly rotateToken?: boolean;
   readonly logger?: Logger;
   readonly deps?: Partial<DaemonDeps>;
 };
@@ -75,6 +79,8 @@ export type DaemonHandle = {
   readonly port: number;
   /** 테스트·TTY 페어링 안내 전용. 로그·stdout(비TTY)에 기록 금지. */
   readonly token: string;
+  /** TTY 배너·`csspicker-daemon pair` 가 사용하는 1회용 코드를 발급한다. */
+  readonly issuePairCode: () => { readonly code: string; readonly expiresAt: string };
   readonly close: () => Promise<void>;
 };
 
@@ -122,7 +128,6 @@ const resolveDeps = (claimTimeoutMs: number, overrides: Partial<DaemonDeps> = {}
     fs,
     now: Date.now,
     randomUUID,
-    generateToken: defaultGenerateToken,
     isPidAlive: (pid) => defaultIsPidAlive(pid),
     probeHealth: defaultProbeHealth,
     sweepIntervalMs: Math.max(1, Math.min(MAX_SWEEP_INTERVAL_MS, claimTimeoutMs)),
@@ -155,16 +160,21 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const deps = resolveDeps(claimTimeoutMs, options.deps);
 
   // E-20 · E-21: 살아 있는 기존 데몬이면 거부, stale 이면 덮어쓴다.
+  // 중복 확인은 토큰 파일을 읽기만 하며, 파일이 없으면 프로브를 생략하고 기동을 계속한다.
   const existing = readRuntimeFile(homeDir, deps.fs);
-  if (existing !== null) {
-    logger.addSecret(existing.token);
-    if (deps.isPidAlive(existing.pid) && (await deps.probeHealth(existing.port, existing.token))) {
+  if (existing !== null && deps.isPidAlive(existing.pid)) {
+    const existingToken = readPairingToken(homeDir, deps.fs);
+    if (existingToken !== null && (await deps.probeHealth(existing.port, existingToken))) {
       throw new DaemonAlreadyRunningError(existing.pid, existing.port);
     }
   }
 
-  const token = deps.generateToken();
+  const token = loadOrCreatePairingToken(homeDir, {
+    fs: deps.fs,
+    rotate: options.rotateToken === true,
+  });
   logger.addSecret(token);
+  const pairCodes = createPairCodeStore({ now: deps.now });
 
   let hub: WsHub | null = null;
   const emit = (event: WsServerEvent): void => hub?.broadcast(event);
@@ -205,7 +215,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   let port = 0;
   const router = createRouter([
     ...createHealthRoutes({ store, version: readDaemonVersion() }),
-    ...createPairRoutes({ getPort: () => port, token }),
+    ...createPairRoutes({ getPort: () => port, token, codes: pairCodes }),
     ...createChangesRoutes({ store, pipeline, isolation }),
     ...createProjectRootsRoutes({ projectRoots }),
     ...createScreenshotRoutes({ screenshots }),
@@ -271,11 +281,21 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   hub = attachWsHub(server, { port, token, extensionIds, logger });
 
   try {
-    writeRuntimeFile(homeDir, { pid: deps.pid, port, token }, deps.fs);
+    writeRuntimeFile(homeDir, { pid: deps.pid, port, version: readDaemonVersion() }, deps.fs);
   } catch (error) {
     await hub.close();
     await closeServer(server);
     throw error;
+  }
+
+  // D-20: Windows 에서는 두 비밀 파일 모두 소유자 전용 ACL 로 제한한다(실패 시 토큰 미노출 경고 + 수동 명령).
+  for (const path of [runtimeFilePath(homeDir), pairingTokenFilePath(homeDir)]) {
+    const acl = applyOwnerOnlyAcl(path);
+    if (!acl.ok) {
+      logger.warn('could not restrict file permissions; run the icacls command manually', {
+        command: acl.command,
+      });
+    }
   }
 
   const sweepTimer = setInterval(() => {
@@ -299,5 +319,5 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     return closing;
   };
 
-  return { port, token, close };
+  return { port, token, issuePairCode: () => pairCodes.issue(), close };
 };
