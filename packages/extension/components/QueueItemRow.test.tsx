@@ -1,0 +1,123 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanupDom, render } from '../lib/testing/render';
+import { createEditItem } from '../lib/testing/edit-item';
+import { QueueItemRow } from './QueueItemRow';
+
+afterEach(() => {
+  cleanupDom();
+});
+
+const baseProps = {
+  onTogglePreview: () => undefined,
+  onConfirmInstance: () => undefined,
+  onUndo: () => undefined,
+  onRemove: () => undefined,
+  onForceRelease: () => undefined,
+  onResendUnknown: () => undefined,
+};
+
+const buttonByText = (container: HTMLElement, text: string): HTMLButtonElement =>
+  Array.from(container.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes(text),
+  ) as HTMLButtonElement;
+
+describe('QueueItemRow', () => {
+  it('locks Undo for claimed items and force-releases only after a second confirmation', () => {
+    const onUndo = vi.fn();
+    const onForceRelease = vi.fn();
+    const item = createEditItem({ changeId: 's1', serverId: 's1', status: 'claimed' });
+    const { container } = render(
+      <QueueItemRow {...baseProps} item={item} onUndo={onUndo} onForceRelease={onForceRelease} />,
+    );
+
+    const undo = buttonByText(container, 'Undo');
+    expect(undo.disabled).toBe(true);
+    act(() => undo.click());
+    expect(onUndo).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('에이전트 반영 중');
+
+    const release = buttonByText(container, '강제 해제');
+    act(() => release.click());
+    expect(onForceRelease).not.toHaveBeenCalled();
+
+    const confirm = buttonByText(container, '해제 확인');
+    act(() => confirm.click());
+    expect(onForceRelease).toHaveBeenCalledTimes(1);
+    expect(onForceRelease).toHaveBeenCalledWith(item);
+  });
+
+  it('offers resend/delete for unknownAfterSync items (E-04)', () => {
+    const onResendUnknown = vi.fn();
+    const onRemove = vi.fn();
+    const item = createEditItem({
+      changeId: 'u1',
+      serverId: 'u1',
+      status: 'pending',
+      unknownAfterSync: true,
+    });
+    const { container } = render(
+      <QueueItemRow
+        {...baseProps}
+        item={item}
+        onResendUnknown={onResendUnknown}
+        onRemove={onRemove}
+      />,
+    );
+    expect(container.textContent).toContain('동기화 불확실');
+
+    act(() => buttonByText(container, '재전송').click());
+    expect(onResendUnknown).toHaveBeenCalledWith(item);
+
+    act(() => buttonByText(container, '삭제').click());
+    expect(onRemove).toHaveBeenCalledWith(item);
+  });
+
+  it('shows the resolved definition location for component scope', () => {
+    const item = createEditItem({
+      changeId: 'c1',
+      serverId: 'c1',
+      status: 'pending',
+      definitionLocationText: '/repo/src/Card.tsx:10:3',
+    });
+    const { container } = render(<QueueItemRow {...baseProps} item={item} />);
+    expect(container.textContent).toContain('/repo/src/Card.tsx:10:3');
+  });
+
+  it('surfaces definition-location-unresolved warnings', () => {
+    const item = createEditItem({
+      changeId: 'c2',
+      serverId: 'c2',
+      status: 'pending',
+      warnings: [{ code: 'definition-location-unresolved', message: '복수 일치' }],
+    });
+    const { container } = render(<QueueItemRow {...baseProps} item={item} />);
+    expect(container.textContent).toContain('정의 위치 미확정');
+    expect(container.textContent).toContain('instance로 다시 보내는 것을 권장합니다');
+  });
+
+  it('forwards preview toggles and shows the skipped reason', () => {
+    const onTogglePreview = vi.fn();
+    const item = createEditItem({ changeId: 'p1', status: 'pending', serverId: 'p1' });
+    const { container, rerender } = render(
+      <QueueItemRow {...baseProps} item={item} onTogglePreview={onTogglePreview} />,
+    );
+    const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    act(() => checkbox.click());
+    expect(onTogglePreview).toHaveBeenCalledWith('p1', false);
+
+    rerender(
+      <QueueItemRow
+        {...baseProps}
+        item={createEditItem({
+          changeId: 'p1',
+          status: 'skipped',
+          serverId: 'p1',
+          skipReason: 'protected-area',
+        })}
+      />,
+    );
+    expect(container.textContent).toContain('실패: protected-area');
+    expect(buttonByText(container, '닫기')).toBeDefined();
+  });
+});

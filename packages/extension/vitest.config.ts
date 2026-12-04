@@ -12,6 +12,10 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
-    include: ['lib/**/*.test.{ts,tsx}', 'entrypoints/**/*.test.{ts,tsx}'],
+    include: [
+      'lib/**/*.test.{ts,tsx}',
+      'components/**/*.test.{ts,tsx}',
+      'entrypoints/**/*.test.{ts,tsx}',
+    ],
   },
 });

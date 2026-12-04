@@ -32,6 +32,8 @@ export const createEditItem = (overrides: Partial<EditItem> = {}): EditItem => (
   reactTarget: testReactTarget,
   styleContext: testStyleContext,
   baseline: createBaseline([], []),
+  edits: {},
+  units: {},
   changes: [
     {
       property: 'color',

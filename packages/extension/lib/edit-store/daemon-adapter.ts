@@ -1,5 +1,6 @@
 import {
   DeleteChangeResponseSchema,
+  InvalidRequestErrorSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
   UnauthorizedErrorSchema,
@@ -15,7 +16,7 @@ import type { DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
 type DaemonEnvelope =
   | { readonly kind: 'ok'; readonly status: number; readonly data: unknown }
   | { readonly kind: 'pairing-required' }
-  | { readonly kind: 'error'; readonly status: number };
+  | { readonly kind: 'error'; readonly status: number; readonly data: unknown };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -31,12 +32,31 @@ const readEnvelope = (value: unknown): DaemonEnvelope | null => {
     return { kind: 'ok', status: value['status'], data: value['data'] };
   }
   if (value['kind'] === 'error' && typeof value['status'] === 'number') {
-    return { kind: 'error', status: value['status'] };
+    return { kind: 'error', status: value['status'], data: value['data'] };
   }
   return null;
 };
 
 const isUnauthorized = (data: unknown): boolean => UnauthorizedErrorSchema.safeParse(data).success;
+
+/** 400 `{ error, issues }` 의 사람이 읽을 요약만 뽑는다(토큰·비밀값 비노출). */
+const issueSummaries = (data: unknown): string[] => {
+  const parsed = InvalidRequestErrorSchema.safeParse(data);
+  if (!parsed.success) {
+    return [];
+  }
+  return parsed.data.issues.map((issue, index) => {
+    if (typeof issue === 'object' && issue !== null) {
+      const record = issue as { readonly message?: unknown; readonly path?: unknown };
+      if (typeof record.message === 'string' && record.message.length > 0) {
+        return Array.isArray(record.path)
+          ? `${record.path.join('.')}: ${record.message}`
+          : record.message;
+      }
+    }
+    return `issue ${index + 1}`;
+  });
+};
 
 export type DaemonAdapter = {
   postChanges(items: readonly PendingChangeDraftInput[]): Promise<PostOutcome>;
@@ -77,7 +97,7 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
           return { kind: 'pairing-required' };
         }
         if (envelope.status === 400) {
-          return { kind: 'invalid', issues: [] };
+          return { kind: 'invalid', issues: issueSummaries(envelope.data) };
         }
         return { kind: 'network' };
       }

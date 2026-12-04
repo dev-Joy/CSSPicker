@@ -1,8 +1,11 @@
 import type {
+  ChangeScope,
   ChangeStatus,
   ChangeWarning,
   CssDeclarationDiff,
+  CssValueUnit,
   PendingChangeDraftInput,
+  PseudoState,
   ReactTarget,
   StyleContext,
   WsServerEvent,
@@ -25,6 +28,10 @@ export type EditItem = {
   readonly reactTarget: ReactTarget;
   readonly styleContext: StyleContext;
   readonly baseline: Baseline;
+  /** 편집 패널의 속성별 입력 원문(property → 사용자 입력). changes 는 여기서 파생한다. */
+  readonly edits: Readonly<Record<string, string>>;
+  /** 속성별 단위 선택(단위 없는 비수치 속성은 미기록). */
+  readonly units: Readonly<Record<string, CssValueUnit>>;
   readonly changes: readonly CssDeclarationDiff[];
   readonly rawCss?: string;
   readonly note?: string;
@@ -61,8 +68,20 @@ export type SendPair = {
   readonly definitionLocationText?: string;
 };
 
+/** 편집 패널 입력 변경 patch. edits/units 가 있으면 changes 를 기준선과 대조해 재계산한다. */
+export type DraftPatch = {
+  readonly edits?: Readonly<Record<string, string>>;
+  readonly units?: Readonly<Record<string, CssValueUnit>>;
+  readonly rawCss?: string;
+  readonly note?: string;
+  readonly pseudoState?: PseudoState;
+  readonly scope?: ChangeScope;
+};
+
 export type EditAction =
   | { readonly type: 'draft/add'; readonly item: EditItem }
+  | { readonly type: 'draft/update'; readonly changeId: string; readonly patch: DraftPatch }
+  | { readonly type: 'item/update'; readonly changeId: string; readonly patch: DraftPatch }
   | { readonly type: 'draft/resetTab'; readonly tabId: number }
   | { readonly type: 'send/success'; readonly pairs: readonly SendPair[] }
   | { readonly type: 'ws/event'; readonly event: WsServerEvent }
@@ -83,6 +102,8 @@ export type EditAction =
 /** EditItem → POST /changes 요청 항목. clientChangeId 는 로컬 changeId 를 그대로 싣는다. */
 export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
   const changes = item.changes.map((change) => ({ ...change }));
+  const rawCss = item.rawCss?.trim() ?? '';
+  const note = item.note?.trim() ?? '';
   return {
     clientChangeId: item.changeId,
     origin: item.origin,
@@ -91,8 +112,8 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     reactTarget: item.reactTarget,
     styleContext: item.styleContext,
     changes,
-    ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),
-    ...(item.note === undefined ? {} : { note: item.note }),
+    ...(rawCss.length === 0 ? {} : { rawCss: item.rawCss }),
+    ...(note.length === 0 ? {} : { note: item.note }),
     ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
   };
 };

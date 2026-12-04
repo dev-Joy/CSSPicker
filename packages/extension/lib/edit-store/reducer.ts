@@ -1,11 +1,78 @@
 import { canTransition } from '@csspicker/shared';
-import type { ChangeStatus } from '@csspicker/shared';
-import type { EditAction, EditItem, EditState, SendPair } from './types';
+import type { ChangeStatus, CssValueUnit } from '@csspicker/shared';
+import { collectChanges } from '../diff/baseline';
+import { applyUnit } from '../diff/units';
+import type { DraftPatch, EditAction, EditItem, EditState, SendPair } from './types';
 
 // FR-07·FR-08 — 순수 리듀서. 상태 전이는 ① canTransition 만 따르고, WS 이벤트는
 // `payload.tabId ?? item.tabId` 로 격리한다(타 탭 무영향). unknownIds 는 자동 재전송하지 않는다.
 
+/** rem↔px 환산 기준. ② 는 대상 문서 root 를 읽지 않고 CSS 기본값을 쓴다(값은 after 문자열에만 반영). */
+export const EDIT_ROOT_FONT_SIZE_PX = 16;
+
 const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
+
+const afterOf = (raw: string, unit: CssValueUnit | undefined): string => {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || unit === undefined) {
+    return trimmed;
+  }
+  return applyUnit(trimmed, unit, EDIT_ROOT_FONT_SIZE_PX) ?? trimmed;
+};
+
+/** edits/units 로 changes 를 다시 계산하고 scope·pseudoState·rawCss·note 를 반영한다(FR-04). */
+const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
+  let next = item;
+  if (patch.edits !== undefined || patch.units !== undefined) {
+    const edits = { ...item.edits, ...patch.edits };
+    const units = { ...item.units, ...patch.units };
+    const afterByProperty = new Map<string, string>();
+    for (const [property, raw] of Object.entries(edits)) {
+      afterByProperty.set(property, afterOf(raw, units[property]));
+    }
+    const changes = collectChanges(item.baseline, afterByProperty, (property) => units[property]);
+    next = { ...next, edits, units, changes };
+  }
+  if (patch.scope !== undefined) {
+    next = {
+      ...next,
+      reactTarget: { ...next.reactTarget, scope: patch.scope },
+      previewTargets: { ...next.previewTargets, scope: patch.scope },
+    };
+  }
+  if (patch.pseudoState !== undefined) {
+    next = {
+      ...next,
+      styleContext: { ...next.styleContext, pseudoState: patch.pseudoState },
+    };
+  }
+  if (patch.rawCss !== undefined) {
+    next = { ...next, rawCss: patch.rawCss };
+  }
+  if (patch.note !== undefined) {
+    next = { ...next, note: patch.note };
+  }
+  return next;
+};
+
+const updateItem = (
+  state: EditState,
+  changeId: string,
+  updater: (item: EditItem) => EditItem,
+): EditState => {
+  let changed = false;
+  const items = state.items.map((item) => {
+    if (item.changeId !== changeId) {
+      return item;
+    }
+    const next = updater(item);
+    if (next !== item) {
+      changed = true;
+    }
+    return next;
+  });
+  return changed ? { ...state, items } : state;
+};
 
 const transition = (item: EditItem, next: ChangeStatus, patch?: Partial<EditItem>): EditItem => {
   if (item.status === next) {
@@ -78,6 +145,14 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
       }
       return { ...state, items: [...state.items, action.item] };
     }
+
+    case 'draft/update':
+      return updateItem(state, action.changeId, (item) =>
+        item.status === 'draft' ? applyDraftPatch(item, action.patch) : item,
+      );
+
+    case 'item/update':
+      return updateItem(state, action.changeId, (item) => applyDraftPatch(item, action.patch));
 
     case 'draft/resetTab': {
       const items = state.items.filter(

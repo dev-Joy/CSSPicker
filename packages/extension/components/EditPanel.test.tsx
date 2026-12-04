@@ -1,0 +1,168 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanupDom, render } from '../lib/testing/render';
+import { createBaseline } from '../lib/diff/baseline';
+import { createEditItem, testStyleContext } from '../lib/testing/edit-item';
+import { EditPanel } from './EditPanel';
+
+afterEach(() => {
+  cleanupDom();
+});
+
+const baseline = createBaseline(
+  [{ property: 'width', before: null, beforeComputed: '16px', matchedToken: 'var(--space)' }],
+  [],
+);
+
+const sampleChange = {
+  property: 'width',
+  before: null,
+  beforeComputed: '16px',
+  after: '24px',
+};
+
+const createItem = (overrides: Parameters<typeof createEditItem>[0] = {}) =>
+  createEditItem({
+    baseline,
+    edits: {},
+    units: {},
+    changes: [],
+    styleContext: {
+      ...testStyleContext,
+      cssVariables: [{ name: '--primary', value: '#2563eb', scope: 'root' }],
+    },
+    ...overrides,
+  });
+
+const fireInput = (element: HTMLInputElement, value: string): void => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+describe('EditPanel', () => {
+  it('shows selection summary, token hints and declaration rows', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.textContent).toContain('선택:');
+    expect(container.textContent).toContain('기존 토큰 유지 권장: var(--primary)');
+    expect(container.textContent).toContain('기존 토큰 유지 권장: var(--space)');
+    expect(container.querySelector('[data-property="width"]')).not.toBeNull();
+  });
+
+  it('blocks sending when only a note is present (E-09)', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem({ note: '메모만' })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    const send = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pending 일괄 전송'),
+    ) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(container.textContent).toContain('전송 불가: 속성 변경 또는 Raw CSS가 1개 이상 필요');
+  });
+
+  it('forwards declaration, pseudoState and preview changes', () => {
+    const onChange = vi.fn();
+    const onPreviewToggle = vi.fn();
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={onChange}
+        onPreviewToggle={onPreviewToggle}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+
+    const input = container.querySelector('input[aria-label="width 값"]') as HTMLInputElement;
+    act(() => fireInput(input, '24px'));
+    expect(onChange).toHaveBeenCalledWith({
+      edits: { width: '24px' },
+      units: { width: 'px' },
+    });
+
+    const pseudo = container.querySelector(
+      'select[aria-label="상태(pseudoState)"]',
+    ) as HTMLSelectElement;
+    act(() => {
+      pseudo.value = 'hover';
+      pseudo.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith({ pseudoState: 'hover' });
+
+    const preview = container.querySelector('input[aria-label="프리뷰"]') as HTMLInputElement;
+    act(() => preview.click());
+    expect(onPreviewToggle).toHaveBeenCalledWith(false);
+  });
+
+  it('requires the instance impact confirmation before sending', () => {
+    const onConfirmInstance = vi.fn();
+    const { container } = render(
+      <EditPanel
+        item={createItem({ changes: [sampleChange], instanceCount: 20, instanceConfirmed: false })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={onConfirmInstance}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.textContent).toContain('영향 인스턴스: 20개');
+    const send = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pending 일괄 전송'),
+    ) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+
+    const checkbox = container.querySelector(
+      'input[type="checkbox"]:not([aria-label="프리뷰"])',
+    ) as HTMLInputElement;
+    act(() => checkbox.click());
+    expect(onConfirmInstance).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces the rawCss escape error inline', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem({ rawCss: '.x { color: red; }' })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      '조건부 스타일은 pseudoState·viewportWidth·colorScheme 컨텍스트로 지정하세요',
+    );
+  });
+
+  it('enables sending when at least one change exists', () => {
+    const onSend = vi.fn();
+    const { container } = render(
+      <EditPanel
+        item={createItem({ changes: [sampleChange] })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={onSend}
+      />,
+    );
+    const send = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pending 일괄 전송'),
+    ) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    act(() => send.click());
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});

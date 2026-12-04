@@ -1,0 +1,42 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanupDom, render } from '../lib/testing/render';
+import { StatusBadge } from './StatusBadge';
+
+afterEach(() => {
+  cleanupDom();
+});
+
+describe('StatusBadge', () => {
+  it('maps every queue status to a Korean label', () => {
+    const cases = [
+      ['draft', '초안'],
+      ['pending', '대기'],
+      ['claimed', '반영 중'],
+      ['applied', '반영 완료'],
+      ['skipped', '건너뜀'],
+    ] as const;
+    for (const [status, label] of cases) {
+      const { container, unmount } = render(<StatusBadge status={status} />);
+      expect(container.textContent).toContain(label);
+      unmount();
+    }
+  });
+
+  it('shows the skipped reason verbatim', () => {
+    const { container } = render(<StatusBadge status="skipped" skipReason="위치 검증 실패" />);
+    expect(container.textContent).toContain('실패: 위치 검증 실패');
+  });
+
+  it('shows definition-location and sync uncertainty badges', () => {
+    const unresolved = render(<StatusBadge status="pending" definitionLocationUnresolved />);
+    expect(unresolved.container.textContent).toContain('정의 위치 미확정');
+    unresolved.unmount();
+
+    const unknown = render(<StatusBadge status="pending" unknownAfterSync />);
+    expect(unknown.container.textContent).toContain('동기화 불확실');
+    unknown.unmount();
+
+    const dirty = render(<StatusBadge status="pending" snapshotDirty />);
+    expect(dirty.container.textContent).toContain('레이아웃 변경됨');
+  });
+});

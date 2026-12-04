@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeScope, ReactTarget } from '@csspicker/shared';
+import type { ChangeScope, ChangeWarning, ReactTarget, StyleContext } from '@csspicker/shared';
 import {
   createDaemonConnection,
   type DaemonConnection,
@@ -11,40 +11,174 @@ import { activeTabIdOf } from '../../lib/chrome/tabs-activity';
 import { isPickResultPayload } from '../../lib/pick/run-pick';
 import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
 import { parseEditContextResult } from '../../lib/messages/schemas';
+import { createBaseline } from '../../lib/diff/baseline';
+import type { EditItem } from '../../lib/edit-store/types';
+import type { SendDraftsResult } from '../../lib/edit-store/batch';
+import { EditStoreProvider } from '../../lib/edit-store/provider';
+import { useEditStore } from '../../lib/edit-store/use-edit-store';
 import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { PairingBanner, type PairingAutoStatus } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';
 import { Breadcrumb } from '../../components/Breadcrumb';
 import { ScopeSelector } from '../../components/ScopeSelector';
+import { EditPanel } from '../../components/EditPanel';
+import { BatchQueue } from '../../components/BatchQueue';
 
-// T-02 화면 골격 — 연결 상태·페어링 안내·Pick·Breadcrumb·scope·편집 패널(간단).
-// 선택 상태는 Batch 1 에서 로컬 useState 로 유지하고, 후속 배치의 edit-store 로 이관한다.
+// T-02~T-05 화면 통합 — 연결 상태·페어링·Pick·Breadcrumb·scope·편집 패널·배치 큐.
+// 편집 상태는 EditStoreProvider(lib/edit-store)가 소유하고, 이 파일은 브라우저·데몬 어댑터만 연결한다.
 // 보안: 페어링 토큰 원문은 화면·console 어디에도 노출하지 않는다(NFR-05).
 
 type Selection = {
   readonly pickId: string;
+  readonly tabId: number;
+  readonly frameId: number;
+  readonly pageUrl: string;
   readonly reactTarget: ReactTarget;
+  readonly styleContext: StyleContext;
+  readonly warnings: readonly ChangeWarning[];
 };
 
-const resolveActiveTabId = async (): Promise<number | null> => {
+type ActiveTab = {
+  readonly id: number;
+  readonly url: string;
+};
+
+const newChangeId = (): string => {
+  const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (typeof source?.randomUUID === 'function') {
+    return source.randomUUID();
+  }
+  return `draft-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
+};
+
+const originOf = (url: string): string => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+};
+
+const resolveActiveTab = async (): Promise<ActiveTab | null> => {
   try {
     const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-    return activeTabIdOf(tabs);
+    const id = activeTabIdOf(tabs);
+    if (id === null) {
+      return null;
+    }
+    const url = tabs.find((tab) => tab.id === id)?.url ?? '';
+    return { id, url };
   } catch {
     return null;
   }
 };
 
+const resolveTabUrl = async (tabId: number): Promise<string> => {
+  try {
+    const tabs = await browser.tabs.query({ currentWindow: true });
+    return tabs.find((tab) => tab.id === tabId)?.url ?? '';
+  } catch {
+    return '';
+  }
+};
+
+const draftFromContext = (
+  selection: Selection,
+  context: EditContextResult,
+  tabId: number,
+  frameId: number,
+  scope: ChangeScope,
+): EditItem => {
+  const baseline = createBaseline(context.authored, []);
+  const styleContext: StyleContext = {
+    ...selection.styleContext,
+    viewportWidth: context.viewportWidth,
+    colorScheme: context.colorScheme,
+    cssVariables: context.cssVariables,
+    pseudoState: 'default',
+  };
+  const slotSelector = selection.reactTarget.slotSelector.trim();
+  return {
+    changeId: newChangeId(),
+    tabId,
+    frameId,
+    origin: originOf(selection.pageUrl),
+    pageUrl: selection.pageUrl,
+    status: 'draft',
+    reactTarget: { ...selection.reactTarget, scope },
+    styleContext,
+    baseline,
+    edits: {},
+    units: {},
+    changes: [],
+    instanceCount: context.instanceCount,
+    instanceCountTruncated: context.instanceCountTruncated,
+    instanceConfirmed: false,
+    previewEnabled: true,
+    previewTargets: {
+      scope,
+      ...(slotSelector.length === 0 ? {} : { slotSelector }),
+      mountTokens: context.targetKeySet,
+    },
+    ...(selection.warnings.length === 0 ? {} : { warnings: selection.warnings }),
+  };
+};
+
+const noticeOfSend = (result: SendDraftsResult): string => {
+  switch (result.kind) {
+    case 'ok':
+      return result.pairs.length === 0
+        ? '전송할 초안이 없습니다.'
+        : `${result.pairs.length}건을 전송했습니다.`;
+    case 'partial':
+      return `${result.pairs.length}건 전송, ${result.missingIds.length}건은 응답에서 확인되지 않았습니다.`;
+    case 'pairing-required':
+      return '재페어링이 필요합니다. csspicker-daemon pair 로 다시 연결하세요.';
+    case 'invalid':
+      return `전송 형식 오류: ${result.issues.length === 0 ? '요청을 확인하세요' : result.issues.join(' / ')}`;
+    default:
+      return '데몬에 연결할 수 없어 전송하지 못했습니다. 연결 상태를 확인하세요.';
+  }
+};
+
 export function App() {
+  return (
+    <EditStoreProvider>
+      <SidePanel />
+    </EditStoreProvider>
+  );
+}
+
+function SidePanel() {
+  const store = useEditStore();
   const [daemon, setDaemon] = useState<DaemonConnectionState>({ ws: 'closed', pairing: 'ok' });
   const [pickActive, setPickActive] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [editContext, setEditContext] = useState<EditContextResult | null>(null);
   const [scope, setScope] = useState<ChangeScope>('instance');
   const [activeChainIndex, setActiveChainIndex] = useState<number | null>(null);
+  const [portalBoundaryIndexes, setPortalBoundaryIndexes] = useState<readonly number[]>([]);
   const [pairingAuto, setPairingAuto] = useState<PairingAutoStatus>('waiting');
+  const [repairRequired, setRepairRequired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const connectionRef = useRef<DaemonConnection | null>(null);
+
+  const storeRef = useRef(store);
+  const selectionRef = useRef<Selection | null>(selection);
+  const scopeRef = useRef<ChangeScope>(scope);
+  const contextPickRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    storeRef.current = store;
+  }, [store]);
+
+  useEffect(() => {
+    selectionRef.current = selection;
+  }, [selection]);
+
+  useEffect(() => {
+    scopeRef.current = scope;
+  }, [scope]);
 
   useEffect(() => {
     // 외부 시스템(데몬 WS) 동기화 — SidePanel 이 장수명 WS 호스트다(§6.4.1).
@@ -60,9 +194,9 @@ export function App() {
         setTimeout: (callback, ms) => window.setTimeout(callback, ms),
         clearTimeout: (handle) => window.clearTimeout(handle as number),
       },
-      getLocalUnresolvedIds: () => [],
-      onEvent: () => undefined,
-      onSyncResolved: () => undefined,
+      getLocalUnresolvedIds: () => storeRef.current.getLocalUnresolvedIds(),
+      onEvent: (event) => storeRef.current.onDaemonEvent(event),
+      onSyncResolved: (resolved) => storeRef.current.onSyncResolved(resolved),
       onStateChange: setDaemon,
     });
     connectionRef.current = connection;
@@ -74,17 +208,54 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const requestEditContext = async (pickId: string): Promise<void> => {
-      const tabId = await resolveActiveTabId();
-      if (tabId === null) {
+    void resolveActiveTab().then((tab) => {
+      if (tab !== null) {
+        storeRef.current.setActiveTab(tab.id);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const acceptPick = async (
+      payload: {
+        readonly requestId: string;
+        readonly reactTarget: ReactTarget;
+        readonly styleContext: StyleContext;
+        readonly warnings: readonly ChangeWarning[];
+      },
+      tabId: number | null,
+      frameId: number,
+    ): Promise<void> => {
+      const tab =
+        tabId === null ? await resolveActiveTab() : { id: tabId, url: await resolveTabUrl(tabId) };
+      if (tab === null) {
         setNotice('활성 탭을 찾지 못했습니다.');
         return;
       }
+      const next: Selection = {
+        pickId: payload.requestId,
+        tabId: tab.id,
+        frameId,
+        pageUrl: tab.url,
+        reactTarget: payload.reactTarget,
+        styleContext: payload.styleContext,
+        warnings: payload.warnings,
+      };
+      selectionRef.current = next;
+      setSelection(next);
+      setSelectedId(null);
+      setActiveChainIndex(0);
+      setPortalBoundaryIndexes([]);
+      scopeRef.current = 'instance';
+      setScope('instance');
+      contextPickRef.current = null;
+      storeRef.current.setActiveTab(tab.id);
       try {
         await browser.runtime.sendMessage({
           type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
-          tabId,
-          payload: { pickId },
+          tabId: tab.id,
+          frameId,
+          payload: { pickId: payload.requestId },
         });
       } catch {
         setNotice('편집 컨텍스트를 요청하지 못했습니다.');
@@ -95,27 +266,57 @@ export function App() {
       if (typeof message !== 'object' || message === null) {
         return false;
       }
-      const record = message as { readonly type?: unknown; readonly payload?: unknown };
+      const record = message as {
+        readonly type?: unknown;
+        readonly payload?: unknown;
+        readonly tabId?: unknown;
+        readonly frameId?: unknown;
+      };
+      const tabId = typeof record.tabId === 'number' ? record.tabId : null;
+      const frameId = typeof record.frameId === 'number' ? record.frameId : 0;
+
       if (record.type === RUNTIME_MESSAGE_TYPES.PICK_RESULT) {
         if (!isPickResultPayload(record.payload) || !record.payload.ok) {
           return false;
         }
         const payload = record.payload;
-        setSelection({ pickId: payload.requestId, reactTarget: payload.reactTarget });
-        setEditContext(null);
-        setActiveChainIndex(0);
-        void requestEditContext(payload.requestId);
+        void acceptPick(payload, tabId, frameId);
         return false;
       }
+
       if (record.type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
         const parsed = parseEditContextResult(record.payload);
-        if (parsed.ok) {
-          setEditContext(parsed.value);
+        const current = selectionRef.current;
+        if (!parsed.ok || current === null || parsed.value.pickId !== current.pickId) {
+          return false;
+        }
+        if (contextPickRef.current === parsed.value.pickId) {
+          return false;
+        }
+        contextPickRef.current = parsed.value.pickId;
+        setPortalBoundaryIndexes(parsed.value.portalBoundaryIndexes);
+        const item = draftFromContext(
+          current,
+          parsed.value,
+          tabId ?? current.tabId,
+          frameId || current.frameId,
+          scopeRef.current,
+        );
+        storeRef.current.dispatch({ type: 'draft/add', item });
+        setSelectedId(item.changeId);
+        return false;
+      }
+
+      if (record.type === RUNTIME_MESSAGE_TYPES.TAB_REMOVED) {
+        if (tabId !== null) {
+          storeRef.current.handleTabRemoved(tabId);
         }
         return false;
       }
+
       if (record.type === RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED) {
         setPairingAuto('success');
+        setRepairRequired(false);
         void connectionRef.current?.start();
         return false;
       }
@@ -127,24 +328,62 @@ export function App() {
   }, []);
 
   const togglePick = async (): Promise<void> => {
-    const tabId = await resolveActiveTabId();
-    if (tabId === null) {
+    const tab = await resolveActiveTab();
+    if (tab === null) {
       setNotice('활성 탭을 찾지 못했습니다.');
       return;
     }
+    storeRef.current.setActiveTab(tab.id);
     const next = !pickActive;
     setPickActive(next);
     setNotice(null);
     try {
       await browser.runtime.sendMessage({
         type: FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE,
-        payload: { tabId, enabled: next },
+        tabId: tab.id,
+        payload: { tabId: tab.id, enabled: next },
       });
     } catch {
       setPickActive(!next);
       setNotice('Pick 모드를 전환하지 못했습니다.');
     }
   };
+
+  const selectedDraft =
+    store.state.items.find(
+      (item) =>
+        item.changeId === selectedId &&
+        item.status === 'draft' &&
+        (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
+    ) ?? null;
+
+  const handleScopeChange = (next: ChangeScope): void => {
+    scopeRef.current = next;
+    setScope(next);
+    if (selectedDraft !== null) {
+      store.updateDraft(selectedDraft.changeId, { scope: next });
+    }
+  };
+
+  const handleSend = async (): Promise<void> => {
+    const currentSelected = selectedId;
+    const result = await store.sendPending();
+    setNotice(noticeOfSend(result));
+    if (result.kind === 'pairing-required') {
+      setRepairRequired(true);
+    }
+    if (result.kind === 'ok' || result.kind === 'partial') {
+      const pair = result.pairs.find((entry) => entry.fromId === currentSelected);
+      if (pair !== undefined) {
+        setSelectedId(pair.toId);
+      }
+    }
+  };
+
+  const activeLayer =
+    selection !== null && activeChainIndex !== null
+      ? selection.reactTarget.componentChain[activeChainIndex]
+      : undefined;
 
   return (
     <main className="space-y-3 p-3 text-sm">
@@ -153,7 +392,7 @@ export function App() {
         <ConnectionStatus state={daemon} />
       </header>
 
-      {daemon.pairing === 'required' ? (
+      {daemon.pairing === 'required' || repairRequired ? (
         <PairingBanner
           autoStatus={pairingAuto}
           onCopyFallback={() => setNotice('페이지에서 복사한 토큰을 연결 입력에 붙여넣어 주세요.')}
@@ -168,44 +407,46 @@ export function App() {
         <section className="space-y-2" aria-label="선택한 요소">
           <Breadcrumb
             chain={selection.reactTarget.componentChain}
-            {...(editContext === null
-              ? {}
-              : { portalBoundaryIndexes: editContext.portalBoundaryIndexes })}
+            portalBoundaryIndexes={portalBoundaryIndexes}
             activeIndex={activeChainIndex}
             onSelect={setActiveChainIndex}
           />
           <ScopeSelector
             value={scope}
-            onChange={setScope}
+            onChange={handleScopeChange}
             slotSelector={selection.reactTarget.slotSelector}
-            instanceCount={editContext?.instanceCount ?? null}
-            instanceCountTruncated={editContext?.instanceCountTruncated ?? false}
+            instanceCount={selectedDraft?.instanceCount ?? null}
+            instanceCountTruncated={selectedDraft?.instanceCountTruncated ?? false}
           />
-          <section
-            className="space-y-1 rounded border border-slate-200 p-2 text-xs"
-            aria-label="편집 패널"
-          >
-            <h2 className="text-[11px] font-semibold text-slate-600">편집</h2>
-            {editContext === null ? (
-              <p className="text-slate-400">편집 컨텍스트를 수집하는 중입니다.</p>
-            ) : (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-slate-600">
-                <dt className="text-slate-400">viewport</dt>
-                <dd>{editContext.viewportWidth}px</dd>
-                <dt className="text-slate-400">colorScheme</dt>
-                <dd>{editContext.colorScheme}</dd>
-                <dt className="text-slate-400">CSS 변수</dt>
-                <dd>{editContext.cssVariables.length}개</dd>
-                <dt className="text-slate-400">authored</dt>
-                <dd>{editContext.authored.length}개 속성</dd>
-              </dl>
-            )}
-            <p className="text-slate-400">
-              속성 Diff·단위·Raw CSS 편집은 다음 단계에서 이 패널에 연결됩니다.
-            </p>
-          </section>
+          {selectedDraft === null ? (
+            <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>
+          ) : (
+            <EditPanel
+              item={selectedDraft}
+              {...(activeLayer === undefined ? {} : { selectionLabel: activeLayer.name })}
+              onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
+              onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
+              onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
+              onSend={() => void handleSend()}
+            />
+          )}
         </section>
       )}
+
+      <BatchQueue
+        items={store.state.items}
+        activeTabId={store.state.activeTabId}
+        showAllTabs={store.state.showAllTabs}
+        onToggleAllTabs={store.toggleAllTabs}
+        onSend={() => void handleSend()}
+        onReset={() => store.resetTab()}
+        onTogglePreview={store.togglePreview}
+        onConfirmInstance={store.confirmInstance}
+        onUndo={(item) => void store.undo(item)}
+        onRemove={(item) => store.removeItem(item.changeId)}
+        onForceRelease={(item) => void store.forceReleaseClaimed(item)}
+        onResendUnknown={store.resendUnknown}
+      />
 
       {notice === null ? null : (
         <p className="rounded bg-slate-100 p-2 text-xs text-slate-600" role="status">

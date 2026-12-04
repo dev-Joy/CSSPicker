@@ -1,0 +1,162 @@
+import { formatSourceLocation } from '@csspicker/shared';
+import type { CssValueUnit, PseudoState } from '@csspicker/shared';
+import { parseNumeric, parseNumericWithUnit } from '../lib/diff/units';
+import type { EditItem, DraftPatch } from '../lib/edit-store/types';
+import { selectSendBlockReason } from '../lib/edit-store/selectors';
+import { DeclarationRow } from './DeclarationRow';
+import { InstanceImpactBadge } from './InstanceImpactBadge';
+import { NoteInput } from './NoteInput';
+import { RawCssInput } from './RawCssInput';
+
+// FR-03·FR-04·FR-05·FR-09·FR-11 — 선택 요약·pseudoState·토큰 힌트·선언 편집·Raw CSS·메모.
+// 전송 가능 조건은 selectSendBlockReason 으로 UI에서 선검증하고 버튼을 비활성화한다(E-08·E-09).
+
+const PSEUDO_STATES: readonly PseudoState[] = ['default', 'hover', 'focus', 'active'];
+
+const unitOf = (item: EditItem, property: string, value: string): CssValueUnit =>
+  item.units[property] ?? parseNumericWithUnit(value)?.unit ?? 'px';
+
+export type EditPanelProps = {
+  readonly item: EditItem;
+  readonly selectionLabel?: string;
+  readonly onChange: (patch: DraftPatch) => void;
+  readonly onPreviewToggle: (enabled: boolean) => void;
+  readonly onConfirmInstance: () => void;
+  readonly onSend: () => void;
+  readonly sendDisabled?: boolean;
+};
+
+export function EditPanel({
+  item,
+  selectionLabel,
+  onChange,
+  onPreviewToggle,
+  onConfirmInstance,
+  onSend,
+  sendDisabled = false,
+}: EditPanelProps) {
+  const pseudoState = item.styleContext.pseudoState ?? 'default';
+  const blockReason = selectSendBlockReason(item);
+  const tokens = (item.styleContext.cssVariables ?? [])
+    .slice(0, 3)
+    .map((entry) => `var(${entry.name})`);
+  const chain = item.reactTarget.componentChain
+    .map((node) => node.name)
+    .reverse()
+    .join(' > ');
+
+  return (
+    <section
+      className="space-y-2 rounded border border-slate-200 p-2 text-xs"
+      aria-label="편집 패널"
+    >
+      <header className="space-y-0.5">
+        <h2 className="text-[11px] font-semibold text-slate-600">편집</h2>
+        <p className="text-slate-600" data-selection-summary="true">
+          선택: {selectionLabel ?? chain}
+          <span className="ml-1 text-slate-400">
+            {formatSourceLocation(item.reactTarget.location)}
+          </span>
+        </p>
+      </header>
+
+      <label className="flex items-center gap-2 text-[11px] text-slate-600">
+        <span>상태(pseudoState)</span>
+        <select
+          aria-label="상태(pseudoState)"
+          value={pseudoState}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next === 'default' || next === 'hover' || next === 'focus' || next === 'active') {
+              onChange({ pseudoState: next });
+            }
+          }}
+          className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs"
+        >
+          {PSEUDO_STATES.map((state) => (
+            <option key={state} value={state}>
+              {state}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {tokens.length === 0 ? null : (
+        <p className="text-[11px] text-emerald-700" data-token-hint="true">
+          기존 토큰 유지 권장: {tokens.join(', ')}
+        </p>
+      )}
+
+      <div className="space-y-1.5">
+        {Array.from(item.baseline.entries()).map(([property, entry]) => {
+          const current = entry.before ?? entry.beforeComputed;
+          const numeric = parseNumeric(current) !== null;
+          return (
+            <DeclarationRow
+              key={property}
+              property={property}
+              before={entry.before}
+              beforeComputed={entry.beforeComputed}
+              after={item.edits[property] ?? ''}
+              unit={unitOf(item, property, current)}
+              numeric={numeric}
+              modified={item.changes.some((change) => change.property === property)}
+              {...(entry.matchedToken === undefined ? {} : { matchedToken: entry.matchedToken })}
+              onChange={(value) =>
+                onChange({
+                  edits: { [property]: value },
+                  ...(numeric ? { units: { [property]: unitOf(item, property, current) } } : {}),
+                })
+              }
+              onUnitChange={(unit) =>
+                onChange({
+                  units: { [property]: unit },
+                  edits: { [property]: item.edits[property] ?? '' },
+                })
+              }
+            />
+          );
+        })}
+      </div>
+
+      <RawCssInput value={item.rawCss ?? ''} onChange={(rawCss) => onChange({ rawCss })} />
+      <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />
+
+      <InstanceImpactBadge
+        instanceCount={item.instanceCount}
+        instanceCountTruncated={item.instanceCountTruncated ?? false}
+        confirmed={item.instanceConfirmed}
+        onConfirmChange={(confirmed) => {
+          if (confirmed) {
+            onConfirmInstance();
+          }
+        }}
+      />
+
+      <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
+          <input
+            type="checkbox"
+            aria-label="프리뷰"
+            checked={item.previewEnabled}
+            onChange={(event) => onPreviewToggle(event.target.checked)}
+          />
+          <span>프리뷰</span>
+        </label>
+        <button
+          type="button"
+          disabled={blockReason !== null || sendDisabled}
+          onClick={onSend}
+          className="rounded bg-slate-900 px-2 py-1 text-[11px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Pending 일괄 전송
+        </button>
+      </div>
+      {blockReason === null ? null : (
+        <p className="text-[11px] text-slate-500" data-send-block="true">
+          전송 불가: {blockReason}
+        </p>
+      )}
+    </section>
+  );
+}

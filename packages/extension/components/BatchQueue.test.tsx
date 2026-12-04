@@ -1,0 +1,101 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanupDom, render } from '../lib/testing/render';
+import { createEditItem } from '../lib/testing/edit-item';
+import { BatchQueue } from './BatchQueue';
+
+afterEach(() => {
+  cleanupDom();
+});
+
+const baseProps = {
+  onToggleAllTabs: () => undefined,
+  onSend: () => undefined,
+  onReset: () => undefined,
+  onTogglePreview: () => undefined,
+  onConfirmInstance: () => undefined,
+  onUndo: () => undefined,
+  onRemove: () => undefined,
+  onForceRelease: () => undefined,
+  onResendUnknown: () => undefined,
+};
+
+const items = [
+  createEditItem({ changeId: 'tab-101-draft', tabId: 101, status: 'draft' }),
+  createEditItem({ changeId: 'tab-101-pending', tabId: 101, status: 'pending', serverId: 's1' }),
+  createEditItem({ changeId: 'tab-102-draft', tabId: 102, status: 'draft' }),
+];
+
+describe('BatchQueue', () => {
+  it('filters rows by active tab and switches to all tabs', () => {
+    const onToggleAllTabs = vi.fn();
+    const filtered = render(
+      <BatchQueue
+        {...baseProps}
+        items={items}
+        activeTabId={101}
+        showAllTabs={false}
+        onToggleAllTabs={onToggleAllTabs}
+      />,
+    );
+    expect(filtered.container.querySelectorAll('[data-change-id]')).toHaveLength(2);
+    expect(filtered.container.textContent).not.toContain('tab-102-draft');
+
+    const allTabs = Array.from(filtered.container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('전체 탭 보기'),
+    ) as HTMLButtonElement;
+    act(() => allTabs.click());
+    expect(onToggleAllTabs).toHaveBeenCalledTimes(1);
+    filtered.unmount();
+
+    const showingAll = render(
+      <BatchQueue {...baseProps} items={items} activeTabId={101} showAllTabs />,
+    );
+    expect(showingAll.container.querySelectorAll('[data-change-id]')).toHaveLength(3);
+  });
+
+  it('enables send/reset only for sendable drafts of the active tab', () => {
+    const onSend = vi.fn();
+    const onReset = vi.fn();
+    const { container } = render(
+      <BatchQueue
+        {...baseProps}
+        items={items}
+        activeTabId={101}
+        showAllTabs={false}
+        onSend={onSend}
+        onReset={onReset}
+      />,
+    );
+    const send = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pending 일괄 전송'),
+    ) as HTMLButtonElement;
+    const reset = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('전체 Reset'),
+    ) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    expect(reset.disabled).toBe(false);
+
+    act(() => send.click());
+    expect(onSend).toHaveBeenCalledTimes(1);
+    act(() => reset.click());
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables send/reset when the active tab has no drafts', () => {
+    const pendingOnly = [
+      createEditItem({ changeId: 'p', tabId: 101, status: 'pending', serverId: 's1' }),
+    ];
+    const { container } = render(
+      <BatchQueue {...baseProps} items={pendingOnly} activeTabId={101} showAllTabs={false} />,
+    );
+    const send = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pending 일괄 전송'),
+    ) as HTMLButtonElement;
+    const reset = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('전체 Reset'),
+    ) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(reset.disabled).toBe(true);
+  });
+});

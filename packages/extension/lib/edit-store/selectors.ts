@@ -15,24 +15,32 @@ export const selectDraftsOfTab = (state: EditState, tabId: number): EditItem[] =
   state.items.filter((item) => item.tabId === tabId && item.status === 'draft');
 
 /** 메모 단독·rawCss 거부·changes 0·instanceCount >= 2 미확인 항목은 전송 불가(E-09·E-08·FR-05). */
+export const selectSendBlockReason = (item: EditItem): string | null => {
+  if (item.status !== 'draft') {
+    return '초안 상태에서만 전송할 수 있습니다';
+  }
+  const rawCss = item.rawCss?.trim() ?? '';
+  if (item.changes.length === 0 && rawCss.length === 0) {
+    return '속성 변경 또는 Raw CSS가 1개 이상 필요';
+  }
+  if (item.rawCss !== undefined) {
+    const validation = validateRawCss(item.rawCss);
+    if (!validation.ok) {
+      return validation.message;
+    }
+  }
+  if (item.instanceCount !== null && item.instanceCount >= 2 && !item.instanceConfirmed) {
+    return '영향 인스턴스 확인이 필요합니다';
+  }
+  return null;
+};
+
 export const selectSendable = (state: EditState, tabId?: number): EditItem[] => {
   const targetTab = tabId ?? state.activeTabId;
   if (targetTab === null) {
     return [];
   }
-  return selectDraftsOfTab(state, targetTab).filter((item) => {
-    const rawCss = item.rawCss?.trim() ?? '';
-    if (item.changes.length === 0 && rawCss.length === 0) {
-      return false;
-    }
-    if (item.rawCss !== undefined && !validateRawCss(item.rawCss).ok) {
-      return false;
-    }
-    if (item.instanceCount !== null && item.instanceCount >= 2 && !item.instanceConfirmed) {
-      return false;
-    }
-    return true;
-  });
+  return selectDraftsOfTab(state, targetTab).filter((item) => selectSendBlockReason(item) === null);
 };
 
 /** `영향 인스턴스: N개` / 상한 초과 시 `N개 이상`. 영향이 1개 이하면 null. */

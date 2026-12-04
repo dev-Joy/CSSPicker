@@ -1,6 +1,7 @@
 import type { EditAction, EditItem, EditState, SendPair } from './types';
 import { forceRelease, sendDrafts, undoItem, type BatchDeps, type SendDraftsResult } from './batch';
 import { selectDraftsOfTab, selectPseudoState, selectSendable } from './selectors';
+import { editReducer } from './reducer';
 import { buildPreviewRule } from '../preview/rule';
 import { FEATURE_MESSAGE_TYPES } from '../messages/types';
 
@@ -38,6 +39,11 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),
       pseudoState: selectPseudoState(item),
     });
+    if (cssRule.length === 0) {
+      // changes·rawCss 파싱 선언이 0건이면 PREVIEW_SET 을 보내지 않는다(메모 단독·빈 편집).
+      removePreview(item.changeId, item.tabId);
+      return;
+    }
     deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_SET, {
       tabId: item.tabId,
       changeId: item.changeId,
@@ -77,6 +83,28 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
         case 'draft/add':
           sendPreviewSet(action.item);
           return;
+
+        case 'draft/update':
+        case 'item/update': {
+          const next = editReducer(state, action).items.find(
+            (entry) => entry.changeId === action.changeId,
+          );
+          if (next !== undefined) {
+            sendPreviewSet(next);
+          }
+          return;
+        }
+
+        case 'tab/removed': {
+          const changeIds = selectDraftsOfTab(state, action.tabId).map((item) => item.changeId);
+          if (changeIds.length > 0) {
+            deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB, {
+              tabId: action.tabId,
+              changeIds,
+            });
+          }
+          return;
+        }
 
         case 'item/togglePreview': {
           const item = state.items.find((entry) => entry.changeId === action.changeId);
