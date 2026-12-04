@@ -1,0 +1,209 @@
+import type { EditAction, EditItem, EditState, SendPair } from './types';
+import { forceRelease, sendDrafts, undoItem, type BatchDeps, type SendDraftsResult } from './batch';
+import { selectDraftsOfTab, selectPseudoState, selectSendable } from './selectors';
+import { buildPreviewRule } from '../preview/rule';
+import { FEATURE_MESSAGE_TYPES } from '../messages/types';
+
+// FR-07·FR-08 — 액션 → 부수효과(프리뷰 메시지·묶음 전송) 얇은 오케스트레이터.
+// 의존성(getState·dispatch·sendFeature·batch)을 주입해 SidePanel 과 단위 테스트가 같은 경로를 쓴다.
+// 상태 변경 자체는 reducer 가 소유하고, 이 모듈은 "무엇을 content/데몬에 알릴지"만 결정한다.
+
+export type EditEffectsDeps = {
+  readonly getState: () => EditState;
+  readonly dispatch: (action: EditAction) => void;
+  /** SidePanel → SW → content ② 메시지 전송(fire-and-forget). */
+  readonly sendFeature: (type: string, payload: unknown) => void;
+  readonly batch: BatchDeps;
+};
+
+export type EditEffects = {
+  /** 리듀서 dispatch 전에 호출한다(제거·재키잉 대상은 이전 상태 기준). */
+  handle(action: EditAction): void;
+  sendPending(tabId?: number): Promise<SendDraftsResult>;
+  undo(item: EditItem): Promise<void>;
+  forceReleaseClaimed(item: EditItem): Promise<void>;
+};
+
+const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
+
+export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
+  const removePreview = (changeId: string, tabId: number): void => {
+    deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM, { tabId, changeId });
+  };
+
+  const sendPreviewSet = (item: EditItem): void => {
+    const cssRule = buildPreviewRule({
+      changeId: item.changeId,
+      changes: item.changes,
+      ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),
+      pseudoState: selectPseudoState(item),
+    });
+    deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_SET, {
+      tabId: item.tabId,
+      changeId: item.changeId,
+      cssRule,
+      targets: item.previewTargets,
+    });
+    if (!item.previewEnabled) {
+      deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM, {
+        tabId: item.tabId,
+        changeId: item.changeId,
+        enabled: false,
+      });
+    }
+  };
+
+  const findById = (state: EditState, id: string): EditItem | undefined =>
+    state.items.find((item) => idOf(item) === id);
+
+  const sendRekeys = (state: EditState, pairs: readonly SendPair[]): void => {
+    for (const pair of pairs) {
+      const item = state.items.find((entry) => entry.changeId === pair.fromId);
+      if (item === undefined) {
+        continue;
+      }
+      deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REKEY, {
+        tabId: item.tabId,
+        fromId: pair.fromId,
+        toId: pair.toId,
+      });
+    }
+  };
+
+  return {
+    handle(action) {
+      const state = deps.getState();
+      switch (action.type) {
+        case 'draft/add':
+          sendPreviewSet(action.item);
+          return;
+
+        case 'item/togglePreview': {
+          const item = state.items.find((entry) => entry.changeId === action.changeId);
+          if (item === undefined) {
+            return;
+          }
+          deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM, {
+            tabId: item.tabId,
+            changeId: action.changeId,
+            enabled: action.enabled,
+          });
+          return;
+        }
+
+        case 'item/remove': {
+          const item = state.items.find((entry) => entry.changeId === action.changeId);
+          if (item !== undefined) {
+            removePreview(item.changeId, item.tabId);
+          }
+          return;
+        }
+
+        case 'draft/resetTab': {
+          const changeIds = selectDraftsOfTab(state, action.tabId).map((item) => item.changeId);
+          if (changeIds.length > 0) {
+            deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB, {
+              tabId: action.tabId,
+              changeIds,
+            });
+          }
+          return;
+        }
+
+        case 'send/success':
+          sendRekeys(state, action.pairs);
+          return;
+
+        case 'ws/event': {
+          const event = action.event;
+          if (event.type === 'change:applied') {
+            for (const id of event.payload.ids) {
+              const item = findById(state, id);
+              if (item !== undefined) {
+                removePreview(item.changeId, item.tabId);
+              }
+            }
+          } else if (event.type === 'change:skipped') {
+            for (const skipped of event.payload.items) {
+              const item = findById(state, skipped.id);
+              if (item !== undefined) {
+                removePreview(item.changeId, item.tabId);
+              }
+            }
+          }
+          return;
+        }
+
+        case 'sync/resolved': {
+          const resolved = action.resolved;
+          for (const id of resolved.appliedIds) {
+            const item = findById(state, id);
+            if (item !== undefined) {
+              removePreview(item.changeId, item.tabId);
+            }
+          }
+          for (const skipped of resolved.skipped) {
+            const item = findById(state, skipped.id);
+            if (item !== undefined) {
+              removePreview(item.changeId, item.tabId);
+            }
+          }
+          for (const id of resolved.unknownIds) {
+            const item = findById(state, id);
+            if (item !== undefined) {
+              deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM, {
+                tabId: item.tabId,
+                changeId: item.changeId,
+                enabled: false,
+              });
+            }
+          }
+          return;
+        }
+
+        default:
+          return;
+      }
+    },
+
+    async sendPending(tabId) {
+      const items = selectSendable(deps.getState(), tabId);
+      const result = await sendDrafts(deps.batch, items);
+      if (result.kind === 'ok' || result.kind === 'partial') {
+        if (result.pairs.length > 0) {
+          sendRekeys(deps.getState(), result.pairs);
+          deps.dispatch({ type: 'send/success', pairs: result.pairs });
+        }
+      }
+      return result;
+    },
+
+    async undo(item) {
+      const result = await undoItem(deps.batch, item);
+      switch (result.kind) {
+        case 'local':
+        case 'deleted':
+          removePreview(item.changeId, item.tabId);
+          deps.dispatch({ type: 'item/remove', changeId: item.changeId });
+          return;
+        case 'claimed':
+          // DELETE 409 — 서버가 이미 선점했다. 이후 change:claimed 도착은 멱등 처리된다.
+          deps.dispatch({ type: 'item/claimed', changeId: item.changeId });
+          return;
+        default:
+          // E-21: 401/네트워크 실패는 draft/pending 과 프리뷰를 유지한다.
+          return;
+      }
+    },
+
+    async forceReleaseClaimed(item) {
+      if (item.serverId === undefined) {
+        return;
+      }
+      const result = await forceRelease(deps.batch, [item.serverId]);
+      if (result.kind === 'ok') {
+        deps.dispatch({ type: 'item/forceReleaseOpen', changeId: item.changeId, open: false });
+      }
+    },
+  };
+};

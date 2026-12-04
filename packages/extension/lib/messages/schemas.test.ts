@@ -18,10 +18,11 @@ const validEditContext = {
   instanceCount: 20,
   instanceCountTruncated: false,
   authored: [
-    { property: 'color', before: 'rgb(59, 130, 246)' },
+    { property: 'color', before: 'rgb(59, 130, 246)', beforeComputed: 'rgb(59, 130, 246)' },
     {
       property: 'background',
       before: 'var(--primary)',
+      beforeComputed: 'rgb(59, 130, 246)',
       matchedToken: 'var(--primary)',
       resolvedTokenValue: '#3b82f6',
     },
@@ -66,9 +67,21 @@ describe('feature payload guards', () => {
         tabId: 1,
         changeId: 'c1',
         cssRule: '[data-cp-preview~="c1"]{color:red !important;}',
-        targets: { scope: 'slot', slotSelector: ':scope > .outline' },
+        targets: {
+          scope: 'slot',
+          slotSelector: ':scope > .outline',
+          mountTokens: ['i-abc', 'c-def'],
+        },
       }).ok,
     ).toBe(true);
+    expect(
+      parsePreviewSet({
+        tabId: 1,
+        changeId: 'c1',
+        cssRule: 'rule',
+        targets: { scope: 'instance', mountTokens: ['i-abc', 1] },
+      }).ok,
+    ).toBe(false);
     expect(
       parsePreviewSet({ tabId: 1, changeId: 'c1', cssRule: '', targets: { scope: 'x' } }).ok,
     ).toBe(false);

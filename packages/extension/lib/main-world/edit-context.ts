@@ -42,16 +42,21 @@ export type CollectEditContextDeps = {
   readonly variables?: readonly CssVariableEntry[];
 };
 
-const computedValueOf = (doc: Document, element: Element, property: string): string => {
+const computedStyleOf = (doc: Document, element: Element): CSSStyleDeclaration | null => {
   const view = doc.defaultView;
   if (view === null) {
-    return '';
+    return null;
   }
   try {
-    return view.getComputedStyle(element).getPropertyValue(property);
+    return view.getComputedStyle(element);
   } catch {
-    return '';
+    return null;
   }
+};
+
+const computedValueOf = (doc: Document, element: Element, property: string): string => {
+  const style = computedStyleOf(doc, element);
+  return style === null ? '' : style.getPropertyValue(property);
 };
 
 const isDarkColorSchemeValue = (value: string): boolean => {
@@ -149,13 +154,17 @@ export const collectAuthoredDeclarations = (deps: CollectAuthoredDeps): Authored
     }
   }
 
+  const computedStyle = computedStyleOf(deps.doc, deps.element);
+
   return Array.from(authored, ([property, before]) => {
     const token = matchDesignToken(before, deps.variables);
+    const beforeComputed = computedStyle?.getPropertyValue(property) ?? '';
     return token === null
-      ? { property, before }
+      ? { property, before, beforeComputed }
       : {
           property,
           before,
+          beforeComputed,
           matchedToken: token.matchedToken,
           resolvedTokenValue: token.resolvedTokenValue,
         };

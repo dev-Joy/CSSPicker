@@ -83,12 +83,14 @@ const isAuthoredDeclaration = (
 ): value is {
   property: string;
   before: string | null;
+  beforeComputed: string;
   matchedToken?: string;
   resolvedTokenValue?: string;
 } =>
   isRecord(value) &&
   isNonEmptyString(value['property']) &&
   (value['before'] === null || typeof value['before'] === 'string') &&
+  typeof value['beforeComputed'] === 'string' &&
   (value['matchedToken'] === undefined || typeof value['matchedToken'] === 'string') &&
   (value['resolvedTokenValue'] === undefined || typeof value['resolvedTokenValue'] === 'string');
 
@@ -159,9 +161,17 @@ export const parsePreviewSet = (value: unknown): ParseResult<PreviewSetPayload> 
   if (slotSelector !== undefined && typeof slotSelector !== 'string') {
     return fail();
   }
+  const mountTokens = value['targets']['mountTokens'];
+  if (
+    mountTokens !== undefined &&
+    (!Array.isArray(mountTokens) || !mountTokens.every((token) => typeof token === 'string'))
+  ) {
+    return fail();
+  }
   const targets: PreviewSetPayload['targets'] = {
     scope: scope.data,
     ...(typeof slotSelector === 'string' ? { slotSelector } : {}),
+    ...(Array.isArray(mountTokens) ? { mountTokens: mountTokens as string[] } : {}),
   };
   return ok({
     tabId: value['tabId'],

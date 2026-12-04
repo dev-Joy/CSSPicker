@@ -1,0 +1,193 @@
+import type { WsServerEvent } from '@csspicker/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { createEditEffects } from './effects';
+import { editReducer } from './reducer';
+import { INITIAL_EDIT_STATE, type EditAction, type EditItem, type EditState } from './types';
+import type { BatchDeps, DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
+import { UUID_A, UUID_B, createEditItem, createPendingChange } from '../testing/edit-item';
+
+type Sent = { readonly type: string; readonly payload: unknown };
+
+const createBatch = (overrides: Partial<BatchDeps> = {}): BatchDeps => ({
+  postChanges: vi.fn(async (): Promise<PostOutcome> => ({ kind: 'ok', response: { changes: [] } })),
+  deleteChange: vi.fn(async (): Promise<DeleteOutcome> => ({ kind: 'ok', deleted: true })),
+  releaseChanges: vi.fn(async (): Promise<ReleaseOutcome> => ({
+    kind: 'ok',
+    releasedIds: [],
+    notFoundIds: [],
+  })),
+  ...overrides,
+});
+
+const createHarness = (items: EditItem[], batchOverrides: Partial<BatchDeps> = {}) => {
+  let state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId: 101 };
+  const sent: Sent[] = [];
+  const dispatched: EditAction[] = [];
+  const dispatch = (action: EditAction): void => {
+    dispatched.push(action);
+    state = editReducer(state, action);
+  };
+  const batch = createBatch(batchOverrides);
+  const effects = createEditEffects({
+    getState: () => state,
+    dispatch,
+    sendFeature: (type, payload) => {
+      sent.push({ type, payload });
+    },
+    batch,
+  });
+  return {
+    effects,
+    batch,
+    sent,
+    dispatched,
+    getState: () => state,
+  };
+};
+
+const ws = (event: WsServerEvent): { type: 'ws/event'; event: WsServerEvent } => ({
+  type: 'ws/event',
+  event,
+});
+
+describe('createEditEffects', () => {
+  it('sends PREVIEW_SET when a draft is added and toggles when disabled', () => {
+    const enabled = createHarness([]);
+    const item = createEditItem({
+      changeId: UUID_A,
+      styleContext: { ...createEditItem().styleContext },
+    });
+    enabled.effects.handle({ type: 'draft/add', item });
+
+    const set = enabled.sent.find((message) => message.type === 'PREVIEW_SET');
+    expect(set).toBeDefined();
+    const payload = set?.payload as { cssRule: string; targets: unknown };
+    expect(payload.cssRule).toContain('[data-cp-preview~="' + UUID_A + '"]');
+    expect(payload.cssRule).toContain('!important');
+    expect(payload.targets).toEqual(item.previewTargets);
+
+    const disabled = createHarness([]);
+    disabled.effects.handle({
+      type: 'draft/add',
+      item: createEditItem({ changeId: UUID_B, previewEnabled: false }),
+    });
+    expect(disabled.sent.map((message) => message.type)).toEqual([
+      'PREVIEW_SET',
+      'PREVIEW_TOGGLE_ITEM',
+    ]);
+    expect(disabled.sent[1]?.payload).toMatchObject({ enabled: false });
+  });
+
+  it('forwards preview toggles and tab resets', () => {
+    const draftA = createEditItem({ changeId: 'a' });
+    const draftB = createEditItem({ changeId: 'b' });
+    const harness = createHarness([draftA, draftB]);
+
+    harness.effects.handle({ type: 'item/togglePreview', changeId: 'a', enabled: false });
+    expect(harness.sent[0]).toEqual({
+      type: 'PREVIEW_TOGGLE_ITEM',
+      payload: { tabId: 101, changeId: 'a', enabled: false },
+    });
+
+    harness.effects.handle({ type: 'draft/resetTab', tabId: 101 });
+    expect(harness.sent[1]).toEqual({
+      type: 'PREVIEW_RESET_TAB',
+      payload: { tabId: 101, changeIds: ['a', 'b'] },
+    });
+  });
+
+  it('removes preview on applied/skipped WS events (FR-07)', () => {
+    const item = createEditItem({
+      changeId: 'server-1',
+      serverId: 'server-1',
+      status: 'pending',
+    });
+    const harness = createHarness([item]);
+
+    harness.effects.handle(
+      ws({ type: 'change:applied', payload: { ids: ['server-1'], tabId: 101 } }),
+    );
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 101, changeId: 'server-1' },
+    });
+
+    const skipped = createHarness([item]);
+    skipped.effects.handle(
+      ws({
+        type: 'change:skipped',
+        payload: { items: [{ id: 'server-1', reason: 'protected-area', tabId: 101 }] },
+      }),
+    );
+    expect(skipped.sent).toContainEqual({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 101, changeId: 'server-1' },
+    });
+  });
+
+  it('disables preview for unknownIds after sync (E-04)', () => {
+    const item = createEditItem({
+      changeId: 'server-1',
+      serverId: 'server-1',
+      status: 'pending',
+    });
+    const harness = createHarness([item]);
+    harness.effects.handle({
+      type: 'sync/resolved',
+      resolved: { appliedIds: [], skipped: [], unknownIds: ['server-1'] },
+    });
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_TOGGLE_ITEM',
+      payload: { tabId: 101, changeId: 'server-1', enabled: false },
+    });
+  });
+
+  it('sends only sendable drafts and dispatches rekeying on success', async () => {
+    let received: readonly unknown[] = [];
+    const harness = createHarness(
+      [
+        createEditItem({ changeId: UUID_A }),
+        createEditItem({ changeId: UUID_B, instanceCount: 20, instanceConfirmed: false }),
+      ],
+      {
+        postChanges: async (items) => {
+          received = items;
+          return {
+            kind: 'ok',
+            response: {
+              changes: [createPendingChange({ id: 'server-a', clientChangeId: UUID_A })],
+            },
+          };
+        },
+      },
+    );
+
+    const result = await harness.effects.sendPending(101);
+    expect(received).toHaveLength(1);
+    expect(result.kind).toBe('ok');
+    expect(harness.dispatched.map((action) => action.type)).toContain('send/success');
+    expect(harness.getState().items[0]?.status).toBe('pending');
+    expect(harness.getState().items[0]?.changeId).toBe('server-a');
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_REKEY',
+      payload: { tabId: 101, fromId: UUID_A, toId: 'server-a' },
+    });
+  });
+
+  it('locks claimed items after a 409 DELETE without removing the preview', async () => {
+    const item = createEditItem({
+      changeId: 'server-1',
+      serverId: 'server-1',
+      status: 'pending',
+    });
+    const harness = createHarness([item], {
+      deleteChange: async () => ({ kind: 'claimed' }),
+    });
+
+    await harness.effects.undo(item);
+    expect(harness.sent).toHaveLength(0);
+    const dispatched = harness.dispatched.find((action) => action.type === 'item/claimed');
+    expect(dispatched).toBeDefined();
+    expect(harness.getState().items[0]?.status).toBe('claimed');
+  });
+});

@@ -48,10 +48,11 @@ export type EditContextBridgeRequest = {
   readonly reactTarget?: ReactTarget;
 };
 
-/** authored `before` 한 건(B-02 — ② MAIN 수집기 산출). */
+/** authored `before` 한 건(B-02 — ② MAIN 수집기 산출). beforeComputed 는 같은 속성의 computed 값. */
 export type AuthoredDeclaration = {
   readonly property: string;
   readonly before: string | null;
+  readonly beforeComputed: string;
   readonly matchedToken?: string;
   readonly resolvedTokenValue?: string;
 };
@@ -77,6 +78,8 @@ export type OverlayPickModePayload = {
 export type PreviewTargets = {
   readonly scope: ChangeScope;
   readonly slotSelector?: string;
+  /** MAIN 이 스탬프한 타깃 토큰(i-/c-). 미지정 시 content 가 마지막 EDIT_CONTEXT_RESULT 토큰을 쓴다. */
+  readonly mountTokens?: readonly string[];
 };
 
 export type PreviewSetPayload = {

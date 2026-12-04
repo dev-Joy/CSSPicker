@@ -1,0 +1,63 @@
+import type { PendingChangeDraftInput, ReactTarget, StyleContext } from '@csspicker/shared';
+import { describe, expect, it } from 'vitest';
+import { buildDraft } from './draft';
+
+const reactTarget: ReactTarget = {
+  fiberKey: 'unknown',
+  location: { file: '/repo/src/App.tsx', line: 1, column: 1, source: 'unresolved' },
+  componentChain: [],
+  slotSelector: '',
+  scope: 'instance',
+};
+
+const styleContext: StyleContext = {
+  detectedSystem: 'plain-css',
+  cssLayers: [],
+  hasUnlayeredConflict: false,
+  recommendedEdit: 'plain-css-file',
+};
+
+const draft = (overrides: Partial<PendingChangeDraftInput> = {}): PendingChangeDraftInput => ({
+  clientChangeId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+  origin: 'http://localhost:5173',
+  pageUrl: 'http://localhost:5173/',
+  tabId: 101,
+  reactTarget,
+  styleContext,
+  changes: [
+    {
+      property: 'color',
+      before: null,
+      beforeComputed: 'rgb(0, 0, 0)',
+      after: 'red',
+    },
+  ],
+  ...overrides,
+});
+
+describe('buildDraft — E-09 refine pre-validation', () => {
+  it('accepts a draft with at least one change', () => {
+    expect(buildDraft(draft()).ok).toBe(true);
+  });
+
+  it('accepts rawCss without changes', () => {
+    const result = buildDraft(draft({ changes: [], rawCss: 'padding: 4px;' }));
+    expect(result.ok).toBe(true);
+  });
+
+  it('blocks note-only drafts', () => {
+    const result = buildDraft(draft({ changes: [], note: '모바일에서만 세로 배치' }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues).toContain('속성 변경 또는 Raw CSS가 1개 이상 필요');
+    }
+  });
+
+  it('blocks rawCss that escapes the preview rule body', () => {
+    const result = buildDraft(draft({ changes: [], rawCss: '&:hover { color: red; }' }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.some((issue) => issue.includes('pseudoState'))).toBe(true);
+    }
+  });
+});

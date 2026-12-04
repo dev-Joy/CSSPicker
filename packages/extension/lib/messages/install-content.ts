@@ -3,9 +3,24 @@ import type { PickRequestPayload, PickResultPayload } from '../pick/run-pick';
 import { createOverlayHost } from '../overlay/host';
 import { createHighlight } from '../overlay/highlight';
 import { createPickController, type PickController } from '../overlay/controller';
+import {
+  createPreviewController,
+  type PreviewContext,
+  type PreviewController,
+} from '../preview/controller';
+import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
-import { parseEditContextRequest, parseEditContextResult, parseOverlayPickMode } from './schemas';
+import {
+  parseEditContextRequest,
+  parseEditContextResult,
+  parseOverlayPickMode,
+  parsePreviewRemoveItem,
+  parsePreviewRekey,
+  parsePreviewResetTab,
+  parsePreviewSet,
+  parsePreviewToggleItem,
+} from './schemas';
 import { FEATURE_MESSAGE_TYPES } from './types';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계.
@@ -48,6 +63,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   const picks = new Map<string, PickCacheEntry>();
 
   let controller: PickController | null = null;
+  let preview: PreviewController | null = null;
+  let previewEngine: PreviewEngine | null = null;
+  const lastContext: PreviewContext = {};
   if (deps.isTopFrame) {
     const host = createOverlayHost(deps.doc);
     const highlight = createHighlight(deps.doc, host.shadow);
@@ -60,6 +78,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         picks.set(requestId, { point });
         deps.requestPick({ requestId, x: point.x, y: point.y });
       },
+    });
+    previewEngine = createPreviewEngine({ doc: deps.doc });
+    preview = createPreviewController({
+      doc: deps.doc,
+      engine: previewEngine,
+      lastContext,
     });
   }
 
@@ -74,6 +98,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
+      lastContext.mountTokens = parsed.value.targetKeySet;
       try {
         void Promise.resolve(
           deps.sendRuntime({
@@ -120,6 +145,60 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     }),
   );
 
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREVIEW_SET, (payload) => {
+      const parsed = parsePreviewSet(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      preview.set({
+        changeId: parsed.value.changeId,
+        cssRule: parsed.value.cssRule,
+        targets: parsed.value.targets,
+      });
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM, (payload) => {
+      const parsed = parsePreviewToggleItem(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      preview.toggle(parsed.value.changeId, parsed.value.enabled);
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM, (payload) => {
+      const parsed = parsePreviewRemoveItem(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      preview.remove(parsed.value.changeId);
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB, (payload) => {
+      const parsed = parsePreviewResetTab(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      preview.resetTab(parsed.value.changeIds);
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREVIEW_REKEY, (payload) => {
+      const parsed = parsePreviewRekey(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      preview.rekey(parsed.value.fromId, parsed.value.toId);
+    }),
+  );
+
   return {
     handleMessage(message) {
       return router.dispatch(message);
@@ -138,6 +217,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         dispose();
       }
       controller?.destroy();
+      previewEngine?.destroy();
       picks.clear();
     },
   };

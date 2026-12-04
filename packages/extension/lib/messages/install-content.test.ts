@@ -1,4 +1,9 @@
-import { BRIDGE_NS, type ReactTarget, type StyleContext } from '@csspicker/shared';
+import {
+  BRIDGE_NS,
+  PREVIEW_STYLE_ID,
+  type ReactTarget,
+  type StyleContext,
+} from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
 import type { BridgeWindowWithEvents } from './bridge';
@@ -142,6 +147,66 @@ describe('installContentFeatures', () => {
 
     features.destroy();
     document.elementFromPoint = previousElementFromPoint;
+  });
+
+  it('applies preview messages using the cached mount tokens (AC-02)', () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-a c-x');
+    document.body.append(target);
+
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { ...editContext, targetKeySet: ['i-a', 'c-x'] },
+    });
+
+    expect(
+      features.handleMessage({
+        type: 'PREVIEW_SET',
+        payload: {
+          tabId: 1,
+          changeId: 'c1',
+          cssRule: 'rule-c1',
+          targets: { scope: 'instance' },
+        },
+      }),
+    ).toBe(true);
+    const style = Array.from(document.querySelectorAll('style')).find(
+      (element) => element.id === PREVIEW_STYLE_ID,
+    );
+    expect(style?.textContent).toBe('rule-c1');
+    expect(target.getAttribute('data-cp-preview')).toBe('c1');
+
+    features.handleMessage({
+      type: 'PREVIEW_REKEY',
+      payload: { tabId: 1, fromId: 'c1', toId: 'server-1' },
+    });
+    expect(target.getAttribute('data-cp-preview')).toBe('server-1');
+
+    features.handleMessage({
+      type: 'PREVIEW_TOGGLE_ITEM',
+      payload: { tabId: 1, changeId: 'server-1', enabled: false },
+    });
+    expect(style?.textContent).toBe('');
+
+    features.handleMessage({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 1, changeId: 'server-1' },
+    });
+    expect(target.hasAttribute('data-cp-preview')).toBe(false);
+
+    features.destroy();
   });
 
   it('drops invalid edit context results and requests without a cached pick point', () => {

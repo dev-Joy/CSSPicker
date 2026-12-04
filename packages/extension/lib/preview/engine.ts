@@ -1,0 +1,156 @@
+import { PREVIEW_STYLE_ID } from '@csspicker/shared';
+
+// FR-06 — 탭당 단일 Unlayered `<style id="__csspicker_preview__">`.
+// `Map<changeId, { cssRule, enabled }>` 를 삽입 순서대로 재직렬화하고(enabled 만), 페이지가 지우면
+// MutationObserver 로 head 마지막 자식에 재삽입한다. id 는 ① PREVIEW_STYLE_ID import 만 쓴다.
+
+export type PreviewEntry = {
+  readonly changeId: string;
+  readonly cssRule: string;
+  readonly enabled: boolean;
+};
+
+export type PreviewEngine = {
+  set(changeId: string, cssRule: string): void;
+  toggle(changeId: string, enabled: boolean): void;
+  delete(changeId: string): void;
+  clear(): void;
+  serialize(): string;
+  entries(): PreviewEntry[];
+  has(changeId: string): boolean;
+  destroy(): void;
+};
+
+export type MutationObserverLike = {
+  observe(target: Node, options: { readonly childList: true }): void;
+  disconnect(): void;
+};
+
+export type MutationObserverFactory = (callback: () => void) => MutationObserverLike;
+
+export type PreviewEngineOptions = {
+  readonly doc: Document;
+  /** 테스트 주입용. 미지정 시 문서 기본 MutationObserver 를 쓴다. */
+  readonly observerFactory?: MutationObserverFactory;
+};
+
+const createDefaultObserverFactory = (doc: Document): MutationObserverFactory => {
+  return (callback) => {
+    const ctor = doc.defaultView?.MutationObserver;
+    if (ctor === undefined) {
+      return { observe: () => undefined, disconnect: () => undefined };
+    }
+    return new ctor(() => callback());
+  };
+};
+
+type MutableEntry = {
+  cssRule: string;
+  enabled: boolean;
+};
+
+export const createPreviewEngine = (options: PreviewEngineOptions): PreviewEngine => {
+  const { doc } = options;
+  const entries = new Map<string, MutableEntry>();
+  let styleEl: HTMLStyleElement | null = null;
+  let observer: MutationObserverLike | null = null;
+
+  const findPreviewStyles = (): HTMLStyleElement[] =>
+    Array.from(doc.querySelectorAll('style')).filter((element) => element.id === PREVIEW_STYLE_ID);
+
+  const ensureStyle = (): HTMLStyleElement => {
+    const existing = findPreviewStyles();
+    const primary = existing[0];
+    for (let index = 1; index < existing.length; index += 1) {
+      existing[index]?.remove();
+    }
+    if (primary !== undefined) {
+      styleEl = primary;
+    }
+    if (styleEl === null) {
+      const created = doc.createElement('style');
+      created.id = PREVIEW_STYLE_ID;
+      styleEl = created;
+    }
+    const parent = doc.head ?? doc.documentElement;
+    if (styleEl.parentNode !== parent || parent.lastElementChild !== styleEl) {
+      parent.append(styleEl);
+    }
+    return styleEl;
+  };
+
+  const serializeEntries = (): string => {
+    const rules: string[] = [];
+    for (const entry of entries.values()) {
+      if (entry.enabled && entry.cssRule.length > 0) {
+        rules.push(entry.cssRule);
+      }
+    }
+    return rules.join('\n');
+  };
+
+  const apply = (): void => {
+    const style = ensureStyle();
+    const next = serializeEntries();
+    if (style.textContent !== next) {
+      style.textContent = next;
+    }
+  };
+
+  apply();
+
+  const factory = options.observerFactory ?? createDefaultObserverFactory(doc);
+  observer = factory(() => {
+    apply();
+  });
+  observer.observe(doc.head ?? doc.documentElement, { childList: true });
+
+  return {
+    set(changeId, cssRule) {
+      const existing = entries.get(changeId);
+      if (existing !== undefined) {
+        existing.cssRule = cssRule;
+      } else {
+        entries.set(changeId, { cssRule, enabled: true });
+      }
+      apply();
+    },
+    toggle(changeId, enabled) {
+      const existing = entries.get(changeId);
+      if (existing === undefined) {
+        return;
+      }
+      existing.enabled = enabled;
+      apply();
+    },
+    delete(changeId) {
+      if (entries.delete(changeId)) {
+        apply();
+      }
+    },
+    clear() {
+      entries.clear();
+      apply();
+    },
+    serialize() {
+      return serializeEntries();
+    },
+    entries() {
+      return Array.from(entries, ([changeId, entry]) => ({
+        changeId,
+        cssRule: entry.cssRule,
+        enabled: entry.enabled,
+      }));
+    },
+    has(changeId) {
+      return entries.has(changeId);
+    },
+    destroy() {
+      observer?.disconnect();
+      observer = null;
+      entries.clear();
+      styleEl?.remove();
+      styleEl = null;
+    },
+  };
+};

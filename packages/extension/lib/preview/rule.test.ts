@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { FORCE_HOVER_ATTR, PREVIEW_ATTR, buildPreviewRule } from './rule';
+
+const importantCount = (text: string): number => (text.match(/!important/g) ?? []).length;
+
+describe('buildPreviewRule', () => {
+  it('uses the preview attribute selector and one !important per declaration', () => {
+    const rule = buildPreviewRule({
+      changeId: 'c1',
+      changes: [
+        { property: 'color', after: 'red' },
+        { property: 'padding', after: '4px' },
+      ],
+    });
+    expect(rule).toBe(
+      `[${PREVIEW_ATTR}~="c1"] { color: red !important; padding: 4px !important; }`,
+    );
+    expect(importantCount(rule)).toBe(2);
+  });
+
+  it('adds the hover pseudo and force-hover selector without duplicating !important', () => {
+    const rule = buildPreviewRule({
+      changeId: 'c1',
+      changes: [{ property: 'color', after: 'blue !important' }],
+      pseudoState: 'hover',
+    });
+    expect(rule).toContain(`[${PREVIEW_ATTR}~="c1"]:hover`);
+    expect(rule).toContain(`[${PREVIEW_ATTR}~="c1"][${FORCE_HOVER_ATTR}="true"]`);
+    expect(importantCount(rule)).toBe(1);
+  });
+
+  it('serializes only parsed raw declarations (at-rules excluded)', () => {
+    const rule = buildPreviewRule({
+      changeId: 'c1',
+      changes: [],
+      rawCss: 'padding: 4px !important; @import url(x); color: green;',
+    });
+    expect(rule).toContain('padding: 4px !important;');
+    expect(rule).toContain('color: green !important;');
+    expect(rule).not.toContain('@import');
+    expect(importantCount(rule)).toBe(2);
+  });
+
+  it('does not mutate the transmitted after value', () => {
+    const changes = [{ property: 'color', after: 'red' }];
+    buildPreviewRule({ changeId: 'c1', changes });
+    expect(changes[0]?.after).toBe('red');
+  });
+
+  it('returns an empty rule when there is nothing to preview', () => {
+    expect(buildPreviewRule({ changeId: 'c1', changes: [], rawCss: '@import url(x);' })).toBe('');
+  });
+});
