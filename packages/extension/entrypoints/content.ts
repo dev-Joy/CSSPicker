@@ -2,18 +2,30 @@ import { createNonce } from '../lib/bridge/envelope';
 import { createIsolatedBridge } from '../lib/bridge/isolated-bridge';
 import { LOCAL_MATCHES, RUNTIME_MESSAGE_TYPES } from '../lib/constants';
 import { isPickRequestPayload } from '../lib/pick/run-pick';
+import { installContentFeatures, type ContentFeatures } from '../lib/messages/install-content';
 
 // spec §6.7 — ISOLATED world: 세션 nonce 생성·MAIN 전달·수신 검증(§6.4.2) 후 chrome.runtime 으로 중계.
+// ② Overlay Pick·편집 컨텍스트 중계는 lib/messages/install-content 가 마운트한다.
 export default defineContentScript({
   matches: [...LOCAL_MATCHES],
   allFrames: true,
   runAt: 'document_start',
   main() {
     const nonce = createNonce();
+    const isTopFrame = (() => {
+      try {
+        return window.self === window.top;
+      } catch {
+        return false;
+      }
+    })();
+
+    let features: ContentFeatures | null = null;
     const bridge = createIsolatedBridge({
       win: window,
       nonce,
       onPickResult: (payload) => {
+        features?.onPickResult(payload);
         browser.runtime
           .sendMessage({ type: RUNTIME_MESSAGE_TYPES.PICK_RESULT, payload })
           .catch(() => undefined);
@@ -21,11 +33,21 @@ export default defineContentScript({
     });
     bridge.install();
 
+    features = installContentFeatures({
+      win: window,
+      doc: document,
+      nonce,
+      requestPick: (payload) => bridge.requestPick(payload),
+      sendRuntime: (message) => browser.runtime.sendMessage(message),
+      isTopFrame,
+    });
+
     browser.runtime
       .sendMessage({ type: RUNTIME_MESSAGE_TYPES.BRIDGE_SESSION, nonce })
       .catch(() => undefined);
 
     browser.runtime.onMessage.addListener((message: unknown) => {
+      features?.handleMessage(message);
       if (typeof message !== 'object' || message === null) {
         return;
       }
@@ -34,7 +56,5 @@ export default defineContentScript({
         bridge.requestPick(payload);
       }
     });
-
-    // ② 프리뷰/Overlay 모듈 마운트 지점(INT-20261204-014557 소유): ② 는 여기서 동일 nonce·bridge 로 마운트한다.
   },
 });

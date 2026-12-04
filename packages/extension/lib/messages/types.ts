@@ -1,0 +1,175 @@
+import type {
+  ChangeScope,
+  ColorScheme,
+  CssVariableEntry,
+  HoverPinMode,
+  Layer3DMode,
+  Layer3DSnapshot,
+  Layer3DViewState,
+  LayerRect,
+  PendingChangeDraftInput,
+  ReactTarget,
+} from '@csspicker/shared';
+
+// spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
+// SidePanel → SW → ISOLATED 구간은 payload 에 tabId 를 포함하고, content → SW → SidePanel 중계 시
+// SW 가 sender.tab/frameId 를 envelope 에 덧붙인다.
+
+export const FEATURE_MESSAGE_TYPES = {
+  OVERLAY_PICK_MODE: 'OVERLAY_PICK_MODE',
+  EDIT_CONTEXT_REQUEST: 'EDIT_CONTEXT_REQUEST',
+  EDIT_CONTEXT_RESULT: 'EDIT_CONTEXT_RESULT',
+  PREVIEW_SET: 'PREVIEW_SET',
+  PREVIEW_TOGGLE_ITEM: 'PREVIEW_TOGGLE_ITEM',
+  PREVIEW_REMOVE_ITEM: 'PREVIEW_REMOVE_ITEM',
+  PREVIEW_RESET_TAB: 'PREVIEW_RESET_TAB',
+  PREVIEW_REKEY: 'PREVIEW_REKEY',
+  SET_HOVER_PIN: 'SET_HOVER_PIN',
+  CAPTURE_3D_SNAPSHOT: 'CAPTURE_3D_SNAPSHOT',
+  SNAPSHOT_3D_RESULT: 'SNAPSHOT_3D_RESULT',
+  PREPARE_CAPTURE_HIDE: 'PREPARE_CAPTURE_HIDE',
+  RESTORE_AFTER_CAPTURE: 'RESTORE_AFTER_CAPTURE',
+  HIGHLIGHT_2D_NODE: 'HIGHLIGHT_2D_NODE',
+  SNAPSHOT_DIRTY: 'SNAPSHOT_DIRTY',
+  TOGGLE_OVERLAY_MODE: 'TOGGLE_OVERLAY_MODE',
+} as const;
+
+export type FeatureMessageType = (typeof FEATURE_MESSAGE_TYPES)[keyof typeof FEATURE_MESSAGE_TYPES];
+
+/** ISOLATED → MAIN 편집 컨텍스트 수집 지시(envelope.payload). */
+export type EditContextRequestPayload = {
+  readonly pickId: string;
+};
+
+/** ISOLATED → MAIN 브리지 요청: Pick 좌표 + ① 결과(선택). */
+export type EditContextBridgeRequest = {
+  readonly pickId: string;
+  readonly point: { readonly x: number; readonly y: number };
+  readonly reactTarget?: ReactTarget;
+};
+
+/** authored `before` 한 건(B-02 — ② MAIN 수집기 산출). */
+export type AuthoredDeclaration = {
+  readonly property: string;
+  readonly before: string | null;
+  readonly matchedToken?: string;
+  readonly resolvedTokenValue?: string;
+};
+
+/** MAIN → ISOLATED → SW → SidePanel 편집 컨텍스트 결과. */
+export type EditContextResult = {
+  readonly pickId: string;
+  readonly viewportWidth: number;
+  readonly colorScheme: ColorScheme;
+  readonly cssVariables: CssVariableEntry[];
+  readonly instanceCount: number | null;
+  readonly instanceCountTruncated: boolean;
+  readonly authored: AuthoredDeclaration[];
+  readonly portalBoundaryIndexes: number[];
+  readonly targetKeySet: string[];
+};
+
+export type OverlayPickModePayload = {
+  readonly tabId: number;
+  readonly enabled: boolean;
+};
+
+export type PreviewTargets = {
+  readonly scope: ChangeScope;
+  readonly slotSelector?: string;
+};
+
+export type PreviewSetPayload = {
+  readonly tabId: number;
+  readonly changeId: string;
+  readonly cssRule: string;
+  readonly targets: PreviewTargets;
+};
+
+export type PreviewToggleItemPayload = {
+  readonly tabId: number;
+  readonly changeId: string;
+  readonly enabled: boolean;
+};
+
+export type PreviewRemoveItemPayload = {
+  readonly tabId: number;
+  readonly changeId: string;
+};
+
+export type PreviewResetTabPayload = {
+  readonly tabId: number;
+  /** 현재 탭의 draft changeId 집합만 전달한다(claimed 보호). */
+  readonly changeIds: readonly string[];
+};
+
+export type PreviewRekeyPayload = {
+  readonly tabId: number;
+  readonly fromId: string;
+  readonly toId: string;
+};
+
+export type SetHoverPinPayload = {
+  readonly tabId: number;
+  readonly enabled: boolean;
+  readonly mode: HoverPinMode;
+};
+
+export type SetHoverPinResult = {
+  readonly appliedMode: HoverPinMode;
+  readonly fallbackReason?: string;
+};
+
+export type Capture3DSnapshotPayload = {
+  readonly mode: Layer3DMode;
+  readonly targetPoint?: { readonly x: number; readonly y: number };
+  readonly maxDepth?: number;
+  readonly maxNodes?: number;
+};
+
+export type Snapshot3DResultPayload = {
+  readonly snapshot: Layer3DSnapshot;
+};
+
+export type PrepareCapturePayload = {
+  readonly tabId: number;
+};
+
+export type RestoreAfterCapturePayload = {
+  readonly tabId: number;
+};
+
+export type Highlight2DNodePayload = {
+  readonly tabId: number;
+  readonly nodeId: string | null;
+  readonly rect?: LayerRect;
+};
+
+export type SnapshotDirtyReason = 'css-edit-rect-changed' | 'scroll' | 'resize';
+
+export type SnapshotDirtyPayload = {
+  readonly tabId: number;
+  readonly reason: SnapshotDirtyReason;
+};
+
+export type ToggleOverlayModePayload = {
+  readonly tabId: number;
+  readonly open: boolean;
+  readonly syncedState: Layer3DViewState;
+  readonly snapshot: Layer3DSnapshot;
+  readonly editDraft?: PendingChangeDraftInput;
+};
+
+/** SW 가 content 발신 메시지에 tabId/frameId 를 덧붙여 SidePanel 로 중계하는 envelope. */
+export type ForwardedFeatureMessage = {
+  readonly type: string;
+  readonly payload: unknown;
+  readonly tabId: number;
+  readonly frameId: number;
+};
+
+/** chrome.runtime 메시지의 최소 형태(SW/content 수신 공통). */
+export type FeatureMessageLike = {
+  readonly type: string;
+  readonly payload: unknown;
+};

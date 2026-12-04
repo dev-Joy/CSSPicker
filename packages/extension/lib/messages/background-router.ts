@@ -1,0 +1,168 @@
+import { RUNTIME_MESSAGE_TYPES } from '../constants';
+import { swallow, type TabsSend } from './runtime';
+import { FEATURE_MESSAGE_TYPES } from './types';
+
+// FR-16 — Background Service Worker 라우터(② 소유).
+// ① 리스너(handleRuntimeMessage)가 먼저 등록되며, ① 메시지(DAEMON_REQUEST·PAIR·CAPTURE 등)는
+// 이 라우터가 건드리지 않고 false 를 반환한다. ② 는 자체 리스너에서 sendResponse 채널을 잡지 않는다
+// (전달은 fire-and-forget) — ① 응답 흐름을 방해하지 않기 위해서다.
+
+export type FeatureMessageSender = {
+  readonly tab?: { readonly id?: number };
+  readonly frameId?: number;
+};
+
+export type FeatureRouterDeps = {
+  readonly tabs: TabsSend;
+  readonly broadcast: (message: unknown) => Promise<void> | void;
+  /** 탭 종료·debugger 해제 시 정리 훅(이후 배치의 hover-pin 상태 등). */
+  readonly clearTabState?: (tabId: number) => void;
+};
+
+export type FeatureRouter = {
+  /** 처리했으면 true, ① 소유·미지원이면 false. */
+  handle(message: unknown, sender: FeatureMessageSender): boolean;
+  onTabRemoved(tabId: number): void;
+  onDebuggerDetach(tabId: number | undefined): void;
+  dispose(): void;
+};
+
+/** ① 소유 — ② 라우터가 절대 가로채지 않는다(① 리스너 우선). */
+const CORE_OWNED_TYPES: readonly string[] = [
+  RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST,
+  RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB,
+  RUNTIME_MESSAGE_TYPES.BRIDGE_SESSION,
+  RUNTIME_MESSAGE_TYPES.PAIR_TOKEN,
+  RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED,
+  RUNTIME_MESSAGE_TYPES.TAB_REMOVED,
+];
+
+/** SidePanel → content 로 내려보내는 ② 명령. */
+const TO_CONTENT_TYPES: readonly string[] = [
+  FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE,
+  FEATURE_MESSAGE_TYPES.PREVIEW_SET,
+  FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM,
+  FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM,
+  FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB,
+  FEATURE_MESSAGE_TYPES.PREVIEW_REKEY,
+  FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+  FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
+  FEATURE_MESSAGE_TYPES.PREPARE_CAPTURE_HIDE,
+  FEATURE_MESSAGE_TYPES.RESTORE_AFTER_CAPTURE,
+  FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
+  FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+  FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE,
+];
+
+/** content → SidePanel 로 중계하는 ② 결과(요청성 메시지는 제외). */
+const TO_SIDEPANEL_TYPES: readonly string[] = [
+  FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+  FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT,
+  FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
+];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isInteger = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value);
+
+const isListed = (list: readonly string[], type: string): boolean => list.includes(type);
+
+/** payload 내부 tabId(SidePanel→content payload 규약) 또는 최상위 tabId(PICK_REQUEST ① 메시지). */
+const tabIdOf = (record: Record<string, unknown>, payload: unknown): number | null => {
+  if (isInteger(record['tabId'])) {
+    return record['tabId'];
+  }
+  if (isRecord(payload) && isInteger(payload['tabId'])) {
+    return payload['tabId'];
+  }
+  return null;
+};
+
+/**
+ * SidePanel → SW → content 포워딩은 top frame(frameId 0)을 기본값으로 한다.
+ * Overlay·프리뷰는 top frame 전용이고, content 는 allFrames 로 로드되기 때문이다.
+ */
+const frameIdOf = (record: Record<string, unknown>): number =>
+  isInteger(record['frameId']) ? record['frameId'] : 0;
+
+export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
+  const router: FeatureRouter = {
+    handle(message, sender) {
+      if (!isRecord(message) || typeof message['type'] !== 'string') {
+        return false;
+      }
+      const type = message['type'];
+      if (isListed(CORE_OWNED_TYPES, type)) {
+        return false;
+      }
+
+      // SidePanel(확장 페이지) → content.
+      if (sender.tab?.id === undefined) {
+        if (type !== RUNTIME_MESSAGE_TYPES.PICK_REQUEST && !isListed(TO_CONTENT_TYPES, type)) {
+          return false;
+        }
+        const payload = message['payload'];
+        const tabId = tabIdOf(message, payload);
+        if (tabId === null) {
+          return false;
+        }
+        swallow(deps.tabs.sendMessage(tabId, { type, payload }, { frameId: frameIdOf(message) }));
+        return true;
+      }
+
+      // content → SidePanel. sender.tab/frameId 를 보존해 정밀 포워딩한다.
+      if (type !== RUNTIME_MESSAGE_TYPES.PICK_RESULT && !isListed(TO_SIDEPANEL_TYPES, type)) {
+        return false;
+      }
+      swallow(
+        Promise.resolve(
+          deps.broadcast({
+            type,
+            payload: message['payload'],
+            tabId: sender.tab.id,
+            frameId: sender.frameId ?? 0,
+          }),
+        ),
+      );
+      return true;
+    },
+    onTabRemoved(tabId) {
+      deps.clearTabState?.(tabId);
+    },
+    onDebuggerDetach(tabId) {
+      // detach 는 실패 폴백 신호다 — 탭 단위 상태 정리만 수행하고 예외를 삼킨다(E-05).
+      if (tabId !== undefined) {
+        deps.clearTabState?.(tabId);
+      }
+    },
+    dispose() {
+      // 등록형 상태 없음(이후 배치에서 추가 시 해제 지점).
+    },
+  };
+  return router;
+};
+
+/**
+ * chrome.runtime.onMessage 리스너 어댑터. 항상 false 를 반환해 sendResponse 채널을 잡지 않는다
+ * (① 리스너가 응답을 소유하는 메시지를 방해하지 않기 위함).
+ */
+export const createFeatureListener = (
+  router: FeatureRouter,
+): ((message: unknown, sender: FeatureMessageSender) => boolean) => {
+  return (message, sender) => {
+    router.handle(message, sender);
+    return false;
+  };
+};
+
+/** chrome.tabs.onRemoved → ② 탭 상태 정리. */
+export const onTabRemoved = (tabId: number, router: FeatureRouter): void => {
+  router.onTabRemoved(tabId);
+};
+
+/** chrome.debugger.onDetach → ② 폴백 정리. */
+export const onDebuggerDetach = (tabId: number | undefined, router: FeatureRouter): void => {
+  router.onDebuggerDetach(tabId);
+};

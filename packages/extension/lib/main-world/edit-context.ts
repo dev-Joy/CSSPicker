@@ -1,0 +1,222 @@
+import type { ColorScheme, CssVariableEntry } from '@csspicker/shared';
+import type { FiberLike } from '../fiber/find-fiber';
+import type { CssRuleLike, StyleSheetLike } from '../style/detect-style-system';
+import type { AuthoredDeclaration, EditContextResult } from '../messages/types';
+import {
+  collectCssVariables,
+  isOwnInjectedSheet,
+  matchDesignToken,
+  readStyleDeclarations,
+} from './css-variables';
+import {
+  collectMountedInstances,
+  countInstancesBySourceKey,
+  hostRootsOf,
+  nearestComponentOf,
+  type MountedInstance,
+} from './fiber-tree';
+import { collectPortalBoundaries } from './portal';
+import { sourceKeyOfFiber, typeKeyOf } from './source-key';
+import { stampTargetKeys } from './stamp';
+
+// FR-05·FR-09·FR-11·B-02 — MAIN world 편집 컨텍스트 조립.
+// viewportWidth·colorScheme·authored(before)·instanceCount·Portal 경계·타깃 토큰을 한 번에 산출한다.
+
+const MAX_AUTHORED_RULES = 20_000;
+
+export type ColorSchemeWindow = {
+  readonly innerWidth: number;
+  matchMedia?(query: string): { readonly matches: boolean };
+};
+
+export type CollectEditContextDeps = {
+  readonly doc: Document;
+  readonly win: ColorSchemeWindow;
+  readonly element: Element;
+  readonly fiber: FiberLike | null;
+  readonly pickId: string;
+  readonly sheets?: Iterable<StyleSheetLike>;
+  /** 테스트 주입용. 미지정 시 문서 내 활성 루트를 스캔한다. */
+  readonly hostRoots?: readonly FiberLike[];
+  /** 테스트 주입용. 미지정 시 `--*` 수집기를 호출한다. */
+  readonly variables?: readonly CssVariableEntry[];
+};
+
+const computedValueOf = (doc: Document, element: Element, property: string): string => {
+  const view = doc.defaultView;
+  if (view === null) {
+    return '';
+  }
+  try {
+    return view.getComputedStyle(element).getPropertyValue(property);
+  } catch {
+    return '';
+  }
+};
+
+const isDarkColorSchemeValue = (value: string): boolean => {
+  const tokens = value.trim().toLowerCase().split(/\s+/);
+  if (tokens[0] === 'dark') {
+    return true;
+  }
+  return tokens[0] === 'only' && tokens[1] === 'dark';
+};
+
+/** 4단 판정: html.dark → [data-theme="dark"] → color-scheme → prefers-color-scheme. */
+export const detectColorScheme = (doc: Document, win: ColorSchemeWindow): ColorScheme => {
+  const html = doc.documentElement;
+  if (html.classList.contains('dark')) {
+    return 'dark';
+  }
+  if (html.getAttribute('data-theme') === 'dark') {
+    return 'dark';
+  }
+  if (isDarkColorSchemeValue(computedValueOf(doc, html, 'color-scheme'))) {
+    return 'dark';
+  }
+  try {
+    if (win.matchMedia?.('(prefers-color-scheme: dark)').matches === true) {
+      return 'dark';
+    }
+  } catch {
+    // matchMedia 미지원 환경은 light 로 둔다.
+  }
+  return 'light';
+};
+
+const matchesElement = (element: Element, selectorText: string): boolean => {
+  try {
+    return element.matches(selectorText);
+  } catch {
+    return false;
+  }
+};
+
+const sheetsOf = (deps: { doc: Document; sheets?: Iterable<StyleSheetLike> }): StyleSheetLike[] => {
+  if (deps.sheets !== undefined) {
+    return Array.from(deps.sheets);
+  }
+  try {
+    return Array.from(deps.doc.styleSheets as unknown as ArrayLike<StyleSheetLike>);
+  } catch {
+    return [];
+  }
+};
+
+export type CollectAuthoredDeps = {
+  readonly doc: Document;
+  readonly element: Element;
+  readonly sheets?: Iterable<StyleSheetLike>;
+  readonly variables: readonly CssVariableEntry[];
+};
+
+/** 대상 요소에 선언된 authored 값(원문). 선언이 없으면 빈 배열 — before 는 호출부에서 null 로 해석한다. */
+export const collectAuthoredDeclarations = (deps: CollectAuthoredDeps): AuthoredDeclaration[] => {
+  const authored = new Map<string, string>();
+  let ruleCount = 0;
+
+  const walk = (rules: readonly CssRuleLike[]): void => {
+    for (const rule of rules) {
+      ruleCount += 1;
+      if (ruleCount > MAX_AUTHORED_RULES) {
+        return;
+      }
+      const nested = rule.cssRules;
+      if (nested !== undefined) {
+        walk(Array.from(nested));
+        continue;
+      }
+      if (typeof rule.selectorText !== 'string') {
+        continue;
+      }
+      if (!matchesElement(deps.element, rule.selectorText)) {
+        continue;
+      }
+      for (const declaration of readStyleDeclarations(rule)) {
+        authored.set(declaration.property, declaration.value); // cascade 순서대로 마지막 선언이 유효
+      }
+    }
+  };
+
+  for (const sheet of sheetsOf(deps)) {
+    if (isOwnInjectedSheet(sheet)) {
+      continue;
+    }
+    try {
+      walk(Array.from(sheet.cssRules));
+    } catch {
+      // E-02: 교차 출처 시트는 건너뛴다.
+    }
+  }
+
+  return Array.from(authored, ([property, before]) => {
+    const token = matchDesignToken(before, deps.variables);
+    return token === null
+      ? { property, before }
+      : {
+          property,
+          before,
+          matchedToken: token.matchedToken,
+          resolvedTokenValue: token.resolvedTokenValue,
+        };
+  });
+};
+
+const collectInstances = (
+  roots: readonly FiberLike[],
+): { readonly instances: MountedInstance[]; readonly truncated: boolean } => {
+  const instances: MountedInstance[] = [];
+  let truncated = false;
+  for (const root of roots) {
+    const scan = collectMountedInstances(root);
+    instances.push(...scan.instances);
+    truncated = truncated || scan.truncated;
+  }
+  return { instances, truncated };
+};
+
+export const collectEditContext = (deps: CollectEditContextDeps): EditContextResult => {
+  const variables =
+    deps.variables ??
+    collectCssVariables({
+      doc: deps.doc,
+      element: deps.element,
+      ...(deps.sheets === undefined ? {} : { sheets: deps.sheets }),
+    });
+  const component = nearestComponentOf(deps.fiber);
+  const sourceKey = component === null ? null : sourceKeyOfFiber(component);
+  const typeKey = component === null ? null : typeKeyOf(component.type);
+
+  const roots = deps.hostRoots ?? hostRootsOf(deps.doc);
+  const { instances, truncated } = collectInstances(roots);
+
+  const counted = sourceKey === null ? 0 : countInstancesBySourceKey(instances, sourceKey);
+  const instanceCount = counted === 0 ? null : counted;
+
+  const stamp =
+    sourceKey === null
+      ? { targetKeySet: [] as string[], instanceTokens: [] as string[] }
+      : ((): { targetKeySet: string[]; instanceTokens: string[] } => {
+          const result = stampTargetKeys({ instances, sourceKey, typeKey });
+          return { targetKeySet: result.targetKeySet, instanceTokens: result.instanceTokens };
+        })();
+
+  const portal = collectPortalBoundaries(component ?? deps.fiber);
+
+  return {
+    pickId: deps.pickId,
+    viewportWidth: Math.max(1, Math.trunc(deps.win.innerWidth)),
+    colorScheme: detectColorScheme(deps.doc, deps.win),
+    cssVariables: [...variables],
+    instanceCount,
+    instanceCountTruncated: truncated,
+    authored: collectAuthoredDeclarations({
+      doc: deps.doc,
+      element: deps.element,
+      ...(deps.sheets === undefined ? {} : { sheets: deps.sheets }),
+      variables,
+    }),
+    portalBoundaryIndexes: portal.boundaryIndexes,
+    targetKeySet: stamp.targetKeySet,
+  };
+};

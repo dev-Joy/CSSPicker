@@ -1,0 +1,316 @@
+import {
+  ChangeScopeSchema,
+  ColorSchemeSchema,
+  CssVariableEntrySchema,
+  Layer3DSnapshotSchema,
+  Layer3DViewStateSchema,
+  LayerRectSchema,
+  PendingChangeDraftInputSchema,
+} from '@csspicker/shared';
+import type {
+  Capture3DSnapshotPayload,
+  EditContextBridgeRequest,
+  EditContextRequestPayload,
+  EditContextResult,
+  Highlight2DNodePayload,
+  OverlayPickModePayload,
+  PrepareCapturePayload,
+  PreviewRemoveItemPayload,
+  PreviewRekeyPayload,
+  PreviewResetTabPayload,
+  PreviewSetPayload,
+  PreviewToggleItemPayload,
+  RestoreAfterCapturePayload,
+  SetHoverPinPayload,
+  Snapshot3DResultPayload,
+  SnapshotDirtyPayload,
+  ToggleOverlayModePayload,
+} from './types';
+
+// spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
+// @csspicker/shared 의 zod 스키마를 재사용하고, 나머지 필드는 수기 타입가드로 검사한다.
+// 검증 실패 payload 는 호출부에서 폐기하며 로그를 남기지 않는다(토큰 비노출).
+
+export type ParseResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
+
+const ok = <T>(value: T): ParseResult<T> => ({ ok: true, value });
+const fail = <T>(): ParseResult<T> => ({ ok: false });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+const isInteger = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value);
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0;
+
+const isPoint = (value: unknown): value is { readonly x: number; readonly y: number } =>
+  isRecord(value) && isFiniteNumber(value['x']) && isFiniteNumber(value['y']);
+
+export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickModePayload> => {
+  if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
+    return fail();
+  }
+  return ok({ tabId: value['tabId'], enabled: value['enabled'] });
+};
+
+export const parseEditContextRequest = (value: unknown): ParseResult<EditContextRequestPayload> =>
+  isRecord(value) && isNonEmptyString(value['pickId']) ? ok({ pickId: value['pickId'] }) : fail();
+
+export const parseEditContextBridgeRequest = (
+  value: unknown,
+): ParseResult<EditContextBridgeRequest> => {
+  if (!isRecord(value) || !isNonEmptyString(value['pickId']) || !isPoint(value['point'])) {
+    return fail();
+  }
+  const request: EditContextBridgeRequest = {
+    pickId: value['pickId'],
+    point: { x: value['point'].x, y: value['point'].y },
+  };
+  const reactTarget = value['reactTarget'];
+  if (reactTarget !== undefined) {
+    return ok({ ...request, reactTarget: reactTarget as EditContextBridgeRequest['reactTarget'] });
+  }
+  return ok(request);
+};
+
+const isAuthoredDeclaration = (
+  value: unknown,
+): value is {
+  property: string;
+  before: string | null;
+  matchedToken?: string;
+  resolvedTokenValue?: string;
+} =>
+  isRecord(value) &&
+  isNonEmptyString(value['property']) &&
+  (value['before'] === null || typeof value['before'] === 'string') &&
+  (value['matchedToken'] === undefined || typeof value['matchedToken'] === 'string') &&
+  (value['resolvedTokenValue'] === undefined || typeof value['resolvedTokenValue'] === 'string');
+
+const isCssVariableEntry = (value: unknown): boolean =>
+  CssVariableEntrySchema.safeParse(value).success;
+
+export const parseEditContextResult = (value: unknown): ParseResult<EditContextResult> => {
+  if (!isRecord(value)) {
+    return fail();
+  }
+  if (
+    !isNonEmptyString(value['pickId']) ||
+    !isInteger(value['viewportWidth']) ||
+    value['viewportWidth'] < 1 ||
+    (!isInteger(value['instanceCount']) && value['instanceCount'] !== null) ||
+    typeof value['instanceCountTruncated'] !== 'boolean' ||
+    !Array.isArray(value['cssVariables']) ||
+    !Array.isArray(value['authored']) ||
+    !Array.isArray(value['portalBoundaryIndexes']) ||
+    !Array.isArray(value['targetKeySet'])
+  ) {
+    return fail();
+  }
+  const colorScheme = ColorSchemeSchema.safeParse(value['colorScheme']);
+  if (!colorScheme.success) {
+    return fail();
+  }
+  if (!value['cssVariables'].every(isCssVariableEntry)) {
+    return fail();
+  }
+  if (!value['authored'].every(isAuthoredDeclaration)) {
+    return fail();
+  }
+  if (!value['portalBoundaryIndexes'].every(isInteger)) {
+    return fail();
+  }
+  if (!value['targetKeySet'].every((token) => typeof token === 'string')) {
+    return fail();
+  }
+  return ok({
+    pickId: value['pickId'],
+    viewportWidth: value['viewportWidth'],
+    colorScheme: colorScheme.data,
+    cssVariables: value['cssVariables'] as EditContextResult['cssVariables'],
+    instanceCount: value['instanceCount'] as number | null,
+    instanceCountTruncated: value['instanceCountTruncated'],
+    authored: value['authored'] as EditContextResult['authored'],
+    portalBoundaryIndexes: value['portalBoundaryIndexes'] as number[],
+    targetKeySet: value['targetKeySet'] as string[],
+  });
+};
+
+export const parsePreviewSet = (value: unknown): ParseResult<PreviewSetPayload> => {
+  if (
+    !isRecord(value) ||
+    !isInteger(value['tabId']) ||
+    !isNonEmptyString(value['changeId']) ||
+    typeof value['cssRule'] !== 'string' ||
+    !isRecord(value['targets'])
+  ) {
+    return fail();
+  }
+  const scope = ChangeScopeSchema.safeParse(value['targets']['scope']);
+  if (!scope.success) {
+    return fail();
+  }
+  const slotSelector = value['targets']['slotSelector'];
+  if (slotSelector !== undefined && typeof slotSelector !== 'string') {
+    return fail();
+  }
+  const targets: PreviewSetPayload['targets'] = {
+    scope: scope.data,
+    ...(typeof slotSelector === 'string' ? { slotSelector } : {}),
+  };
+  return ok({
+    tabId: value['tabId'],
+    changeId: value['changeId'],
+    cssRule: value['cssRule'],
+    targets,
+  });
+};
+
+export const parsePreviewToggleItem = (value: unknown): ParseResult<PreviewToggleItemPayload> =>
+  isRecord(value) &&
+  isInteger(value['tabId']) &&
+  isNonEmptyString(value['changeId']) &&
+  typeof value['enabled'] === 'boolean'
+    ? ok({ tabId: value['tabId'], changeId: value['changeId'], enabled: value['enabled'] })
+    : fail();
+
+export const parsePreviewRemoveItem = (value: unknown): ParseResult<PreviewRemoveItemPayload> =>
+  isRecord(value) && isInteger(value['tabId']) && isNonEmptyString(value['changeId'])
+    ? ok({ tabId: value['tabId'], changeId: value['changeId'] })
+    : fail();
+
+export const parsePreviewResetTab = (value: unknown): ParseResult<PreviewResetTabPayload> => {
+  if (
+    !isRecord(value) ||
+    !isInteger(value['tabId']) ||
+    !Array.isArray(value['changeIds']) ||
+    !value['changeIds'].every((id) => typeof id === 'string')
+  ) {
+    return fail();
+  }
+  return ok({ tabId: value['tabId'], changeIds: value['changeIds'] as string[] });
+};
+
+export const parsePreviewRekey = (value: unknown): ParseResult<PreviewRekeyPayload> =>
+  isRecord(value) &&
+  isInteger(value['tabId']) &&
+  isNonEmptyString(value['fromId']) &&
+  isNonEmptyString(value['toId'])
+    ? ok({ tabId: value['tabId'], fromId: value['fromId'], toId: value['toId'] })
+    : fail();
+
+export const parseSetHoverPin = (value: unknown): ParseResult<SetHoverPinPayload> => {
+  if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
+    return fail();
+  }
+  const mode = value['mode'];
+  if (mode !== 'stylesheet-clone' && mode !== 'chrome-debugger') {
+    return fail();
+  }
+  return ok({ tabId: value['tabId'], enabled: value['enabled'], mode });
+};
+
+export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSnapshotPayload> => {
+  if (!isRecord(value) || (value['mode'] !== 'subtree-focus' && value['mode'] !== 'full-page')) {
+    return fail();
+  }
+  const targetPoint = value['targetPoint'];
+  const maxDepth = value['maxDepth'];
+  const maxNodes = value['maxNodes'];
+  if (targetPoint !== undefined && !isPoint(targetPoint)) {
+    return fail();
+  }
+  if (maxDepth !== undefined && !isInteger(maxDepth)) {
+    return fail();
+  }
+  if (maxNodes !== undefined && !isInteger(maxNodes)) {
+    return fail();
+  }
+  return ok({
+    mode: value['mode'],
+    ...(isPoint(targetPoint) ? { targetPoint: { x: targetPoint.x, y: targetPoint.y } } : {}),
+    ...(isInteger(maxDepth) ? { maxDepth } : {}),
+    ...(isInteger(maxNodes) ? { maxNodes } : {}),
+  });
+};
+
+export const parseSnapshot3DResult = (value: unknown): ParseResult<Snapshot3DResultPayload> => {
+  if (!isRecord(value)) {
+    return fail();
+  }
+  const snapshot = Layer3DSnapshotSchema.safeParse(value['snapshot']);
+  return snapshot.success ? ok({ snapshot: snapshot.data }) : fail();
+};
+
+export const parsePrepareCapture = (value: unknown): ParseResult<PrepareCapturePayload> =>
+  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+
+export const parseRestoreAfterCapture = (value: unknown): ParseResult<RestoreAfterCapturePayload> =>
+  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+
+export const parseHighlight2DNode = (value: unknown): ParseResult<Highlight2DNodePayload> => {
+  if (
+    !isRecord(value) ||
+    !isInteger(value['tabId']) ||
+    (value['nodeId'] !== null && typeof value['nodeId'] !== 'string')
+  ) {
+    return fail();
+  }
+  if (value['rect'] !== undefined) {
+    const rect = LayerRectSchema.safeParse(value['rect']);
+    if (!rect.success) {
+      return fail();
+    }
+    return ok({ tabId: value['tabId'], nodeId: value['nodeId'], rect: rect.data });
+  }
+  return ok({ tabId: value['tabId'], nodeId: value['nodeId'] });
+};
+
+export const parseSnapshotDirty = (value: unknown): ParseResult<SnapshotDirtyPayload> => {
+  if (!isRecord(value) || !isInteger(value['tabId'])) {
+    return fail();
+  }
+  const reason = value['reason'];
+  if (reason !== 'css-edit-rect-changed' && reason !== 'scroll' && reason !== 'resize') {
+    return fail();
+  }
+  return ok({ tabId: value['tabId'], reason });
+};
+
+export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverlayModePayload> => {
+  if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['open'] !== 'boolean') {
+    return fail();
+  }
+  const syncedState = Layer3DViewStateSchema.safeParse(value['syncedState']);
+  if (!syncedState.success) {
+    return fail();
+  }
+  const snapshot = Layer3DSnapshotSchema.safeParse(value['snapshot']);
+  if (!snapshot.success) {
+    return fail();
+  }
+  if (value['editDraft'] !== undefined) {
+    const draft = PendingChangeDraftInputSchema.safeParse(value['editDraft']);
+    if (!draft.success) {
+      return fail();
+    }
+    return ok({
+      tabId: value['tabId'],
+      open: value['open'],
+      syncedState: syncedState.data,
+      snapshot: snapshot.data,
+      editDraft: draft.data,
+    });
+  }
+  return ok({
+    tabId: value['tabId'],
+    open: value['open'],
+    syncedState: syncedState.data,
+    snapshot: snapshot.data,
+  });
+};

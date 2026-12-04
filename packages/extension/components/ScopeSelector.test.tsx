@@ -1,0 +1,88 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanupDom, render } from '../lib/testing/render';
+import { ScopeSelector } from './ScopeSelector';
+
+afterEach(() => {
+  cleanupDom();
+});
+
+describe('ScopeSelector', () => {
+  it('shows the 3 scope locations and disables slot when slotSelector is empty', () => {
+    const { container } = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector=""
+        instanceCount={null}
+      />,
+    );
+    expect(container.textContent).toContain('JSX 호출부');
+    expect(container.textContent).toContain('컴포넌트 정의 파일');
+    expect(container.textContent).toContain('slotSelector 내부 대상');
+
+    const slot = container.querySelector('input[value="slot"]') as HTMLInputElement;
+    expect(slot.disabled).toBe(true);
+    const instance = container.querySelector('input[value="instance"]') as HTMLInputElement;
+    expect(instance.checked).toBe(true);
+  });
+
+  it('enables slot when a slotSelector exists and reports a scope change', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <ScopeSelector
+        value="instance"
+        onChange={onChange}
+        slotSelector=":scope > .MuiOutlinedInput-notchedOutline"
+        instanceCount={null}
+      />,
+    );
+    const slot = container.querySelector('input[value="slot"]') as HTMLInputElement;
+    expect(slot.disabled).toBe(false);
+    expect(container.textContent).toContain(':scope > .MuiOutlinedInput-notchedOutline');
+
+    const component = container.querySelector('input[value="component"]') as HTMLInputElement;
+    act(() => {
+      component.click();
+    });
+    expect(onChange).toHaveBeenCalledWith('component');
+  });
+
+  it('warns about the whole call site when instanceCount >= 2', () => {
+    const { container } = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector=""
+        instanceCount={20}
+      />,
+    );
+    expect(container.textContent).toContain('영향 인스턴스: 20개');
+    expect(container.textContent).toContain('이 호출부의 모든 반복 인스턴스(20개)에 반영됩니다');
+    expect(container.textContent).toContain('메모(note)');
+  });
+
+  it('marks truncated counts and stays quiet for null/1', () => {
+    const truncated = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector=""
+        instanceCount={20}
+        instanceCountTruncated
+      />,
+    );
+    expect(truncated.container.textContent).toContain('20개 이상');
+    truncated.unmount();
+
+    const single = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector=""
+        instanceCount={1}
+      />,
+    );
+    expect(single.container.querySelector('[data-instance-impact]')).toBeNull();
+  });
+});
