@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseCapture3DSnapshot,
+  parseEditContextBridgeRequest,
+  parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
   parseOverlayPickMode,
   parsePreviewSet,
+  parsePreviewSetResult,
   parseSetHoverPin,
   parseSetHoverPinResult,
   parseSnapshot3DResult,
@@ -15,6 +18,7 @@ const validEditContext = {
   pickId: 'p1',
   viewportWidth: 1280,
   colorScheme: 'dark',
+  rootFontSizePx: 16,
   cssVariables: [{ name: '--primary', value: '#3b82f6', scope: 'root' }],
   instanceCount: 20,
   instanceCountTruncated: false,
@@ -56,6 +60,45 @@ describe('feature payload guards', () => {
     expect(parseEditContextResult({ ...validEditContext, instanceCount: null }).ok).toBe(true);
   });
 
+  it('requires rootFontSizePx and accepts an optional reactTarget (E-12·FR-03)', () => {
+    expect(parseEditContextResult({ ...validEditContext, rootFontSizePx: undefined }).ok).toBe(
+      false,
+    );
+    expect(parseEditContextResult({ ...validEditContext, rootFontSizePx: 0 }).ok).toBe(false);
+    const reactTarget = {
+      fiberKey: 'unknown',
+      location: { file: '/repo/src/App.tsx', line: 1, column: 1, source: 'debugSource' },
+      componentChain: [{ name: 'App', isUserCode: true }],
+      slotSelector: '',
+      scope: 'instance',
+    };
+    const withTarget = parseEditContextResult({ ...validEditContext, reactTarget });
+    expect(withTarget.ok).toBe(true);
+    expect(withTarget.ok ? withTarget.value.reactTarget?.componentChain[0]?.name : null).toBe(
+      'App',
+    );
+    expect(parseEditContextResult({ ...validEditContext, reactTarget: { scope: 'x' } }).ok).toBe(
+      false,
+    );
+  });
+
+  it('validates the optional layerIndex on edit-context requests (FR-03)', () => {
+    expect(parseEditContextRequest({ pickId: 'p1' }).ok).toBe(true);
+    const withLayer = parseEditContextRequest({ pickId: 'p1', layerIndex: 2 });
+    expect(withLayer.ok ? withLayer.value.layerIndex : null).toBe(2);
+    expect(parseEditContextRequest({ pickId: 'p1', layerIndex: -1 }).ok).toBe(false);
+    expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 1.5 }).ok).toBe(false);
+    const bridge = parseEditContextBridgeRequest({
+      pickId: 'p1',
+      point: { x: 1, y: 2 },
+      layerIndex: 3,
+    });
+    expect(bridge.ok ? bridge.value.layerIndex : null).toBe(3);
+    expect(
+      parseEditContextBridgeRequest({ pickId: 'p1', point: { x: 1, y: 2 }, layerIndex: '3' }).ok,
+    ).toBe(false);
+  });
+
   it('validates overlay pick mode', () => {
     expect(parseOverlayPickMode({ tabId: 1, enabled: true }).ok).toBe(true);
     expect(parseOverlayPickMode({ tabId: 1, enabled: 'yes' }).ok).toBe(false);
@@ -86,6 +129,17 @@ describe('feature payload guards', () => {
     expect(
       parsePreviewSet({ tabId: 1, changeId: 'c1', cssRule: '', targets: { scope: 'x' } }).ok,
     ).toBe(false);
+    const detached = parsePreviewSetResult({
+      tabId: 1,
+      changeId: 'c1',
+      marked: 0,
+      detached: true,
+    });
+    expect(detached.ok).toBe(true);
+    expect(detached.ok ? detached.value.detached : null).toBe(true);
+    expect(parsePreviewSetResult({ changeId: 'c1', marked: 1, detached: false }).ok).toBe(true);
+    expect(parsePreviewSetResult({ changeId: 'c1', marked: -1, detached: true }).ok).toBe(false);
+    expect(parsePreviewSetResult({ changeId: 'c1', marked: 1 }).ok).toBe(false);
   });
 
   it('validates hover pin and 3D payloads', () => {
@@ -109,6 +163,11 @@ describe('feature payload guards', () => {
     expect(
       parseSetHoverPinResult({ appliedMode: 'stylesheet-clone', fallbackReason: 'x' }).ok,
     ).toBe(false);
+    const blocked = parseSetHoverPinResult({ appliedMode: 'stylesheet-clone', blockedCount: 2 });
+    expect(blocked.ok ? blocked.value.blockedCount : null).toBe(2);
+    expect(parseSetHoverPinResult({ appliedMode: 'stylesheet-clone', blockedCount: -1 }).ok).toBe(
+      false,
+    );
     expect(parseCapture3DSnapshot({ mode: 'subtree-focus', maxNodes: 250 }).ok).toBe(true);
     expect(parseCapture3DSnapshot({ mode: 'full-page', targetPoint: { x: 1 } }).ok).toBe(false);
     expect(parseHighlight2DNode({ tabId: 1, nodeId: null }).ok).toBe(true);

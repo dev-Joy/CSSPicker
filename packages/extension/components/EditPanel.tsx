@@ -1,5 +1,6 @@
 import { formatSourceLocation } from '@csspicker/shared';
 import type { CssValueUnit, HoverPinMode, PseudoState } from '@csspicker/shared';
+import { tokenHintOf } from '../lib/diff/token-hint';
 import { parseNumeric, parseNumericWithUnit } from '../lib/diff/units';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import type { EditItem, DraftPatch } from '../lib/edit-store/types';
@@ -29,6 +30,8 @@ export type EditPanelProps = {
   readonly hoverPinActive?: boolean;
   readonly hoverPinMode?: HoverPinMode;
   readonly hoverPinFallback?: HoverPinFallbackReason;
+  /** E-02 — CORS 로 복제하지 못한 `:hover` 시트 수. */
+  readonly hoverPinBlockedCount?: number;
   readonly onHoverPinToggle?: (enabled: boolean, mode: HoverPinMode) => void;
 };
 
@@ -43,10 +46,12 @@ export function EditPanel({
   hoverPinActive = false,
   hoverPinMode = 'stylesheet-clone',
   hoverPinFallback,
+  hoverPinBlockedCount = 0,
   onHoverPinToggle,
 }: EditPanelProps) {
   const pseudoState = item.styleContext.pseudoState ?? 'default';
   const blockReason = selectSendBlockReason(item);
+  const matchedTokenHints = tokenHintOf(item.changes, item.styleContext.cssVariables ?? []);
   const tokens = (item.styleContext.cssVariables ?? [])
     .slice(0, 3)
     .map((entry) => `var(${entry.name})`);
@@ -74,6 +79,14 @@ export function EditPanel({
             {formatSourceLocation(item.reactTarget.location)}
           </span>
         </p>
+        {item.detachedTarget === true ? (
+          <span
+            className="inline-block rounded bg-slate-200 px-1 text-[10px] text-slate-600"
+            data-detached-target="true"
+          >
+            타깃 분리됨
+          </span>
+        ) : null}
       </header>
 
       <label className="flex items-center gap-2 text-[11px] text-slate-600">
@@ -97,7 +110,11 @@ export function EditPanel({
         </select>
       </label>
 
-      {tokens.length === 0 ? null : (
+      {matchedTokenHints.length > 0 ? (
+        <p className="text-[11px] text-emerald-700" data-token-match-hint="true">
+          기존 토큰 유지 권장: {matchedTokenHints.join(', ')}
+        </p>
+      ) : tokens.length === 0 ? null : (
         <p className="text-[11px] text-emerald-700" data-token-hint="true">
           기존 토큰 유지 권장: {tokens.join(', ')}
         </p>
@@ -119,6 +136,7 @@ export function EditPanel({
           active={hoverPinActive}
           mode={hoverPinMode}
           {...(hoverPinFallback === undefined ? {} : { fallbackReason: hoverPinFallback })}
+          blockedCount={hoverPinBlockedCount}
           onToggle={onHoverPinToggle}
         />
       )}

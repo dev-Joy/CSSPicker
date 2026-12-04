@@ -53,7 +53,9 @@ describe('HoverPinToggle', () => {
     expect(container.querySelector('[data-hover-fallback="true"]')?.textContent).toContain(
       '다른 디버거(DevTools·Playwright)와 충돌',
     );
-    expect(container.querySelector('[data-hover-blocked="true"]')?.textContent).toContain('CORS');
+    expect(container.querySelector('[data-hover-blocked="true"]')?.textContent).toContain(
+      '일부 스타일시트(:hover)를 복제할 수 없습니다 (2개)',
+    );
     expect(container.querySelector('[data-hover-permission-note="true"]')?.textContent).toContain(
       '설치 시 부여된 권한',
     );

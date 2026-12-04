@@ -21,6 +21,7 @@ export const FEATURE_MESSAGE_TYPES = {
   EDIT_CONTEXT_REQUEST: 'EDIT_CONTEXT_REQUEST',
   EDIT_CONTEXT_RESULT: 'EDIT_CONTEXT_RESULT',
   PREVIEW_SET: 'PREVIEW_SET',
+  PREVIEW_SET_RESULT: 'PREVIEW_SET_RESULT',
   PREVIEW_TOGGLE_ITEM: 'PREVIEW_TOGGLE_ITEM',
   PREVIEW_REMOVE_ITEM: 'PREVIEW_REMOVE_ITEM',
   PREVIEW_RESET_TAB: 'PREVIEW_RESET_TAB',
@@ -43,13 +44,16 @@ export type FeatureMessageType = (typeof FEATURE_MESSAGE_TYPES)[keyof typeof FEA
 /** ISOLATED → MAIN 편집 컨텍스트 수집 지시(envelope.payload). */
 export type EditContextRequestPayload = {
   readonly pickId: string;
+  /** FR-03 — Breadcrumb 층 재선택 시 ① componentChain 인덱스(0 = leaf). */
+  readonly layerIndex?: number;
 };
 
-/** ISOLATED → MAIN 브리지 요청: Pick 좌표 + ① 결과(선택). */
+/** ISOLATED → MAIN 브리지 요청: Pick 좌표 + ① 결과(선택) + 층 재선택 인덱스(선택). */
 export type EditContextBridgeRequest = {
   readonly pickId: string;
   readonly point: { readonly x: number; readonly y: number };
   readonly reactTarget?: ReactTarget;
+  readonly layerIndex?: number;
 };
 
 /** authored `before` 한 건(B-02 — ② MAIN 수집기 산출). beforeComputed 는 같은 속성의 computed 값. */
@@ -66,12 +70,16 @@ export type EditContextResult = {
   readonly pickId: string;
   readonly viewportWidth: number;
   readonly colorScheme: ColorScheme;
+  /** E-12 — px↔rem 환산 기준 root font-size(px). */
+  readonly rootFontSizePx: number;
   readonly cssVariables: CssVariableEntry[];
   readonly instanceCount: number | null;
   readonly instanceCountTruncated: boolean;
   readonly authored: AuthoredDeclaration[];
   readonly portalBoundaryIndexes: number[];
   readonly targetKeySet: string[];
+  /** FR-03 — Breadcrumb 층 재선택(layerIndex) 결과에만 포함된다. */
+  readonly reactTarget?: ReactTarget;
 };
 
 export type OverlayPickModePayload = {
@@ -91,6 +99,14 @@ export type PreviewSetPayload = {
   readonly changeId: string;
   readonly cssRule: string;
   readonly targets: PreviewTargets;
+};
+
+/** E-14 — content 가 PREVIEW_SET 직후 top frame 에서 올리는 타깃 마킹 결과. */
+export type PreviewSetResultPayload = {
+  readonly tabId?: number;
+  readonly changeId: string;
+  readonly marked: number;
+  readonly detached: boolean;
 };
 
 export type PreviewToggleItemPayload = {
@@ -128,6 +144,8 @@ export type SetHoverPinResult = {
   readonly tabId?: number;
   readonly appliedMode: HoverPinMode;
   readonly fallbackReason?: HoverPinFallbackReason;
+  /** E-02 — CORS(SecurityError)로 `:hover` 복제에 실패한 시트 수. */
+  readonly blockedCount?: number;
 };
 
 export type Capture3DSnapshotPayload = {

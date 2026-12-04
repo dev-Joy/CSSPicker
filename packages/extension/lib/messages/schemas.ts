@@ -7,6 +7,7 @@ import {
   Layer3DViewStateSchema,
   LayerRectSchema,
   PendingChangeDraftInputSchema,
+  ReactTargetSchema,
 } from '@csspicker/shared';
 import type {
   Capture3DSnapshotPayload,
@@ -22,6 +23,7 @@ import type {
   PreviewRekeyPayload,
   PreviewResetTabPayload,
   PreviewSetPayload,
+  PreviewSetResultPayload,
   PreviewToggleItemPayload,
   RestoreAfterCapturePayload,
   SetHoverPinPayload,
@@ -62,8 +64,26 @@ export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickMod
   return ok({ tabId: value['tabId'], enabled: value['enabled'] });
 };
 
-export const parseEditContextRequest = (value: unknown): ParseResult<EditContextRequestPayload> =>
-  isRecord(value) && isNonEmptyString(value['pickId']) ? ok({ pickId: value['pickId'] }) : fail();
+const layerIndexOf = (value: unknown): number | undefined | null => {
+  if (value === undefined) {
+    return undefined;
+  }
+  return isInteger(value) && value >= 0 ? value : null;
+};
+
+export const parseEditContextRequest = (value: unknown): ParseResult<EditContextRequestPayload> => {
+  if (!isRecord(value) || !isNonEmptyString(value['pickId'])) {
+    return fail();
+  }
+  const layerIndex = layerIndexOf(value['layerIndex']);
+  if (layerIndex === null) {
+    return fail();
+  }
+  return ok({
+    pickId: value['pickId'],
+    ...(layerIndex === undefined ? {} : { layerIndex }),
+  });
+};
 
 export const parseEditContextBridgeRequest = (
   value: unknown,
@@ -71,9 +91,14 @@ export const parseEditContextBridgeRequest = (
   if (!isRecord(value) || !isNonEmptyString(value['pickId']) || !isPoint(value['point'])) {
     return fail();
   }
+  const layerIndex = layerIndexOf(value['layerIndex']);
+  if (layerIndex === null) {
+    return fail();
+  }
   const request: EditContextBridgeRequest = {
     pickId: value['pickId'],
     point: { x: value['point'].x, y: value['point'].y },
+    ...(layerIndex === undefined ? {} : { layerIndex }),
   };
   const reactTarget = value['reactTarget'];
   if (reactTarget !== undefined) {
@@ -109,6 +134,8 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
     !isNonEmptyString(value['pickId']) ||
     !isInteger(value['viewportWidth']) ||
     value['viewportWidth'] < 1 ||
+    !isFiniteNumber(value['rootFontSizePx']) ||
+    value['rootFontSizePx'] <= 0 ||
     (!isInteger(value['instanceCount']) && value['instanceCount'] !== null) ||
     typeof value['instanceCountTruncated'] !== 'boolean' ||
     !Array.isArray(value['cssVariables']) ||
@@ -134,16 +161,27 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
   if (!value['targetKeySet'].every((token) => typeof token === 'string')) {
     return fail();
   }
+  const reactTarget = value['reactTarget'];
+  let parsedTarget: EditContextResult['reactTarget'];
+  if (reactTarget !== undefined) {
+    const target = ReactTargetSchema.safeParse(reactTarget);
+    if (!target.success) {
+      return fail();
+    }
+    parsedTarget = target.data;
+  }
   return ok({
     pickId: value['pickId'],
     viewportWidth: value['viewportWidth'],
     colorScheme: colorScheme.data,
+    rootFontSizePx: value['rootFontSizePx'],
     cssVariables: value['cssVariables'] as EditContextResult['cssVariables'],
     instanceCount: value['instanceCount'] as number | null,
     instanceCountTruncated: value['instanceCountTruncated'],
     authored: value['authored'] as EditContextResult['authored'],
     portalBoundaryIndexes: value['portalBoundaryIndexes'] as number[],
     targetKeySet: value['targetKeySet'] as string[],
+    ...(parsedTarget === undefined ? {} : { reactTarget: parsedTarget }),
   });
 };
 
@@ -182,6 +220,28 @@ export const parsePreviewSet = (value: unknown): ParseResult<PreviewSetPayload> 
     changeId: value['changeId'],
     cssRule: value['cssRule'],
     targets,
+  });
+};
+
+export const parsePreviewSetResult = (value: unknown): ParseResult<PreviewSetResultPayload> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['changeId']) ||
+    !isInteger(value['marked']) ||
+    value['marked'] < 0 ||
+    typeof value['detached'] !== 'boolean'
+  ) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (tabId !== undefined && !isInteger(tabId)) {
+    return fail();
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    changeId: value['changeId'],
+    marked: value['marked'],
+    detached: value['detached'],
   });
 };
 
@@ -265,12 +325,17 @@ export const parseSetHoverPinResult = (value: unknown): ParseResult<SetHoverPinR
   if (fallbackReason !== undefined && !FALLBACK_REASONS.includes(fallbackReason as string)) {
     return fail();
   }
+  const blockedCount = value['blockedCount'];
+  if (blockedCount !== undefined && (!isInteger(blockedCount) || blockedCount < 0)) {
+    return fail();
+  }
   return ok({
     ...(isInteger(tabId) ? { tabId } : {}),
     appliedMode: appliedMode.data,
     ...(typeof fallbackReason === 'string'
       ? { fallbackReason: fallbackReason as SetHoverPinResult['fallbackReason'] }
       : {}),
+    ...(isInteger(blockedCount) ? { blockedCount } : {}),
   });
 };
 

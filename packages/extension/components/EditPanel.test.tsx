@@ -194,6 +194,63 @@ describe('EditPanel', () => {
     );
   });
 
+  it('shows a token hint only when an after value matches a css variable (FR-11)', () => {
+    const matching = render(
+      <EditPanel
+        item={createItem({ changes: [{ ...sampleChange, after: '#2563eb' }] })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(
+      matching.container.querySelector('[data-token-match-hint="true"]')?.textContent,
+    ).toContain('기존 토큰 유지 권장: var(--primary)');
+    matching.unmount();
+
+    const mismatch = render(
+      <EditPanel
+        item={createItem({ changes: [{ ...sampleChange, after: '#ff0000' }] })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(mismatch.container.querySelector('[data-token-match-hint="true"]')).toBeNull();
+  });
+
+  it('renders the detached target badge (E-14)', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem({ detachedTarget: true })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.querySelector('[data-detached-target="true"]')?.textContent).toContain(
+      '타깃 분리됨',
+    );
+  });
+
+  it('passes the CORS blocked count to the hover pin toggle (E-02)', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+        hoverPinBlockedCount={3}
+        onHoverPinToggle={() => undefined}
+      />,
+    );
+    expect(container.querySelector('[data-hover-blocked="true"]')?.textContent).toContain('(3개)');
+  });
+
   it('wires the hover pin toggle and renders its fallback badge (FR-09)', () => {
     const onHoverPinToggle = vi.fn();
     const { container } = render(

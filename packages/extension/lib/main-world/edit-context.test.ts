@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ownerNode, sheet, styleRule } from '../testing/synthetic-style-sheets';
 import { createMountTree, detachMountTree } from '../testing/synthetic-mount-tree';
-import { collectEditContext, collectAuthoredDeclarations, detectColorScheme } from './edit-context';
+import {
+  collectAuthoredDeclarations,
+  collectEditContext,
+  detectColorScheme,
+  rootFontSizeOf,
+} from './edit-context';
+import { MOUNT_ATTRIBUTE } from './stamp';
 
 const trees: Array<ReturnType<typeof createMountTree>> = [];
 
@@ -47,6 +53,7 @@ describe('edit context', () => {
     expect(context.instanceCount).toBe(20);
     expect(context.instanceCountTruncated).toBe(false);
     expect(context.portalBoundaryIndexes).toEqual([]);
+    expect(context.rootFontSizePx).toBe(16);
     expect(context.targetKeySet).toHaveLength(21);
     expect(context.cssVariables.map((entry) => entry.name)).toEqual(
       expect.arrayContaining(['--primary', '--radius']),
@@ -88,6 +95,40 @@ describe('edit context', () => {
     document.documentElement.removeAttribute('data-theme');
 
     expect(detectColorScheme(document, { innerWidth: 800 })).toBe('light');
+  });
+
+  it('parses the root font-size with a 16px fallback (E-12)', () => {
+    const doc = (fontSize: string | null): Document =>
+      ({
+        documentElement: {},
+        defaultView: fontSize === null ? null : { getComputedStyle: () => ({ fontSize }) },
+      }) as unknown as Document;
+
+    // 62.5% root 는 10px 로 계산된다.
+    expect(rootFontSizeOf(doc('10px'))).toBe(10);
+    expect(rootFontSizeOf(doc('0px'))).toBe(16);
+    expect(rootFontSizeOf(doc('not-a-size'))).toBe(16);
+    expect(rootFontSizeOf(doc(null))).toBe(16);
+  });
+
+  it('clears previous pick mount stamps before stamping the new pick (NFR-04)', () => {
+    const tree = createMountTree(document, { rows: 2 });
+    trees.push(tree);
+    const stale = document.createElement('div');
+    stale.setAttribute(MOUNT_ATTRIBUTE, 'i-old c-old');
+    document.body.append(stale);
+
+    collectEditContext({
+      doc: document,
+      win: { innerWidth: 800 },
+      element: tree.targetElement,
+      fiber: tree.targetHostFiber,
+      pickId: 'pick-3',
+      sheets: [],
+    });
+
+    expect(stale.hasAttribute(MOUNT_ATTRIBUTE)).toBe(false);
+    expect(tree.targetElement.getAttribute(MOUNT_ATTRIBUTE)).toContain('i-');
   });
 
   it('skips own preview stylesheets in authored collection', () => {

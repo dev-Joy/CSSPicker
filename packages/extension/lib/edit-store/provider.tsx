@@ -61,6 +61,7 @@ const resendOf = (item: EditItem): EditItem => ({
   ...(item.instanceCountTruncated === undefined
     ? {}
     : { instanceCountTruncated: item.instanceCountTruncated }),
+  ...(item.rootFontSizePx === undefined ? {} : { rootFontSizePx: item.rootFontSizePx }),
   instanceConfirmed: item.instanceCount === null || item.instanceCount < 2,
   previewEnabled: true,
   previewTargets: item.previewTargets,

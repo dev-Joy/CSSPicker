@@ -35,6 +35,7 @@ const editContext: EditContextResult = {
   pickId: 'pick-1',
   viewportWidth: 1280,
   colorScheme: 'light',
+  rootFontSizePx: 16,
   cssVariables: [],
   instanceCount: 3,
   instanceCountTruncated: false,
@@ -164,6 +165,16 @@ describe('installContentFeatures', () => {
     ) as { payload?: { point?: { x: number; y: number } } } | undefined;
     expect(forwarded?.payload?.point).toEqual({ x: 4, y: 6 });
 
+    // FR-03 — Breadcrumb 층 재선택 layerIndex 를 MAIN 으로 그대로 전달한다.
+    features.handleMessage({
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: request.requestId, layerIndex: 2 },
+    });
+    const layered = win.posted
+      .filter((message) => (message as { type?: string }).type === 'EDIT_CONTEXT_REQUEST')
+      .at(-1) as { payload?: { layerIndex?: number } } | undefined;
+    expect(layered?.payload?.layerIndex).toBe(2);
+
     win.emit({
       ns: BRIDGE_NS,
       nonce: NONCE,
@@ -184,13 +195,14 @@ describe('installContentFeatures', () => {
     const target = document.createElement('div');
     target.setAttribute('data-cp-mount', 'i-a c-x');
     document.body.append(target);
+    const sendRuntime = vi.fn();
 
     const features = installContentFeatures({
       win,
       doc: document,
       nonce: NONCE,
       requestPick: vi.fn(),
-      sendRuntime: vi.fn(),
+      sendRuntime,
       isTopFrame: true,
     });
 
@@ -217,6 +229,11 @@ describe('installContentFeatures', () => {
     );
     expect(style?.textContent).toBe('rule-c1');
     expect(target.getAttribute('data-cp-preview')).toBe('c1');
+    // E-14 — PREVIEW_SET 결과(마킹 수·타깃 분리)를 SidePanel 로 돌려준다.
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'PREVIEW_SET_RESULT',
+      payload: { changeId: 'c1', marked: 1, detached: false },
+    });
 
     features.handleMessage({
       type: 'PREVIEW_REKEY',
@@ -268,7 +285,7 @@ describe('installContentFeatures', () => {
     expect(target.getAttribute('data-cp-force-hover')).toBe('true');
     expect(sendRuntime).toHaveBeenCalledWith({
       type: 'SET_HOVER_PIN_RESULT',
-      payload: { appliedMode: 'stylesheet-clone' },
+      payload: { appliedMode: 'stylesheet-clone', blockedCount: 0 },
     });
 
     features.handleMessage({
@@ -335,6 +352,61 @@ describe('installContentFeatures', () => {
     expect(sendRuntime).not.toHaveBeenCalled();
 
     features.destroy();
+  });
+
+  it('cleans overlay host, preview style/marks and force-hover on destroy (NFR-04)', () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-a');
+    target.setAttribute('data-cp-force-hover', 'true');
+    document.body.append(target);
+
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { ...editContext, targetKeySet: ['i-a'] },
+    });
+    features.handleMessage({
+      type: 'PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        changeId: 'c1',
+        cssRule: 'rule-c1',
+        targets: { scope: 'instance', mountTokens: ['i-a'] },
+      },
+    });
+    expect(target.getAttribute('data-cp-preview')).toBe('c1');
+    expect(document.getElementById(OVERLAY_HOST_ID)).not.toBeNull();
+    expect(document.getElementById(PREVIEW_STYLE_ID)).not.toBeNull();
+
+    features.handleMessage({
+      type: 'TOGGLE_OVERLAY_MODE',
+      payload: {
+        tabId: 1,
+        open: true,
+        syncedState: DEFAULT_3D_VIEW_STATE,
+        snapshot: snapshot3dOf(),
+      },
+    });
+    const shadow = document.getElementById(OVERLAY_HOST_ID)?.shadowRoot;
+    expect(shadow?.querySelector('[data-overlay-stage]')).not.toBeNull();
+
+    features.destroy();
+
+    expect(document.getElementById(OVERLAY_HOST_ID)).toBeNull();
+    expect(document.getElementById(PREVIEW_STYLE_ID)).toBeNull();
+    expect(target.hasAttribute('data-cp-preview')).toBe(false);
+    expect(target.hasAttribute('data-cp-force-hover')).toBe(false);
   });
 });
 

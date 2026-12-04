@@ -19,6 +19,8 @@ export type Draft3DNodeInput = {
   readonly mountTokens?: readonly string[];
   readonly instanceCount?: number | null;
   readonly instanceCountTruncated?: boolean;
+  /** E-12 — Pick 시점 root font-size(px). */
+  readonly rootFontSizePx?: number;
 };
 
 const DEFAULT_STYLE_CONTEXT: StyleContext = {
@@ -97,6 +99,7 @@ export const draftFrom3DNode = (input: Draft3DNodeInput): EditItem | null => {
     ...(input.instanceCountTruncated === undefined
       ? {}
       : { instanceCountTruncated: input.instanceCountTruncated }),
+    ...(input.rootFontSizePx === undefined ? {} : { rootFontSizePx: input.rootFontSizePx }),
     instanceConfirmed: false,
     previewEnabled: true,
     previewTargets: {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PAIR_CODE_TTL_MS } from '@csspicker/shared';
 import type {
   ChangeScope,
   ChangeWarning,
@@ -23,10 +24,12 @@ import {
   parseEditContextResult,
   parseLayer3DOverlayClosed,
   parseLayer3DOverlaySelected,
+  parsePreviewSetResult,
   parseSetHoverPinResult,
   parseSnapshot3DResult,
   parseSnapshotDirty,
 } from '../../lib/messages/schemas';
+import { createPairingAutoWatch, type PairingAutoWatch } from '../../lib/chrome/pairing-auto';
 import {
   DIRTY_BANNER_TEXT,
   createLayer3DController,
@@ -140,6 +143,36 @@ const resolveTabUrl = async (tabId: number): Promise<string> => {
   }
 };
 
+/** FR-03 — 최초 Pick 또는 Breadcrumb 층 재선택(layerIndex) 편집 컨텍스트를 요청한다. */
+const requestEditContext = async (selection: Selection, layerIndex?: number): Promise<boolean> => {
+  try {
+    await browser.runtime.sendMessage({
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+      tabId: selection.tabId,
+      frameId: selection.frameId,
+      payload: {
+        pickId: selection.pickId,
+        ...(layerIndex === undefined ? {} : { layerIndex }),
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const chainIndexOf = (
+  chain: ReactTarget['componentChain'],
+  target: ReactTarget['componentChain'][number],
+): number =>
+  chain.findIndex(
+    (node) =>
+      node.name === target.name &&
+      node.location?.file === target.location?.file &&
+      node.location?.line === target.location?.line &&
+      node.location?.column === target.location?.column,
+  );
+
 const draftFromContext = (
   selection: Selection,
   context: EditContextResult,
@@ -155,7 +188,8 @@ const draftFromContext = (
     cssVariables: context.cssVariables,
     pseudoState: 'default',
   };
-  const slotSelector = selection.reactTarget.slotSelector.trim();
+  const reactTarget = context.reactTarget ?? selection.reactTarget;
+  const slotSelector = reactTarget.slotSelector.trim();
   return {
     changeId: newChangeId(),
     tabId,
@@ -163,7 +197,7 @@ const draftFromContext = (
     origin: originOf(selection.pageUrl),
     pageUrl: selection.pageUrl,
     status: 'draft',
-    reactTarget: { ...selection.reactTarget, scope },
+    reactTarget: { ...reactTarget, scope },
     styleContext,
     baseline,
     edits: {},
@@ -171,6 +205,7 @@ const draftFromContext = (
     changes: [],
     instanceCount: context.instanceCount,
     instanceCountTruncated: context.instanceCountTruncated,
+    rootFontSizePx: context.rootFontSizePx,
     instanceConfirmed: false,
     previewEnabled: true,
     previewTargets: {
@@ -245,8 +280,10 @@ function SidePanel() {
   const selectionRef = useRef<Selection | null>(selection);
   const scopeRef = useRef<ChangeScope>(scope);
   const contextPickRef = useRef<string | null>(null);
+  const layerRequestRef = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(selectedId);
   const hoverPinRef = useRef<HoverPinState>(hoverPin);
+  const pairingAutoRef = useRef<PairingAutoWatch | null>(null);
 
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
@@ -381,6 +418,28 @@ function SidePanel() {
   }, []);
 
   useEffect(() => {
+    // E-23 — 자동 페어링 대기(60초) → 실패 시에만 복사 폴백을 노출한다.
+    const watch = createPairingAutoWatch({
+      timeoutMs: PAIR_CODE_TTL_MS,
+      onStatus: setPairingAuto,
+      timers: {
+        setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+        clearTimeout: (handle) => window.clearTimeout(handle as number),
+      },
+    });
+    pairingAutoRef.current = watch;
+    if (daemon.pairing === 'required') {
+      watch.start();
+    }
+    return () => {
+      watch.dispose();
+      if (pairingAutoRef.current === watch) {
+        pairingAutoRef.current = null;
+      }
+    };
+  }, [daemon.pairing]);
+
+  useEffect(() => {
     void resolveActiveTab().then((tab) => {
       if (tab !== null) {
         storeRef.current.setActiveTab(tab.id);
@@ -450,15 +509,9 @@ function SidePanel() {
       scopeRef.current = 'instance';
       setScope('instance');
       contextPickRef.current = null;
+      layerRequestRef.current = null;
       storeRef.current.setActiveTab(tab.id);
-      try {
-        await browser.runtime.sendMessage({
-          type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
-          tabId: tab.id,
-          frameId,
-          payload: { pickId: payload.requestId },
-        });
-      } catch {
+      if (!(await requestEditContext(next))) {
         setNotice('편집 컨텍스트를 요청하지 못했습니다.');
       }
     };
@@ -493,22 +546,76 @@ function SidePanel() {
         if (!parsed.ok || current === null || parsed.value.pickId !== current.pickId) {
           return false;
         }
-        if (contextPickRef.current === parsed.value.pickId) {
-          return false;
+        // MAIN 은 층 재선택 결과에만 reactTarget 을 채운다(FR-03).
+        const isLayerResult = parsed.value.reactTarget !== undefined;
+        let nextSelection = current;
+        if (isLayerResult) {
+          const layerIndex = layerRequestRef.current;
+          if (layerIndex === null) {
+            return false; // 중복 층 재선택 응답
+          }
+          layerRequestRef.current = null;
+          nextSelection = {
+            ...current,
+            reactTarget: parsed.value.reactTarget ?? current.reactTarget,
+          };
+          const clicked = current.reactTarget.componentChain[layerIndex];
+          if (clicked !== undefined) {
+            const matched = chainIndexOf(nextSelection.reactTarget.componentChain, clicked);
+            setActiveChainIndex(matched >= 0 ? matched : 0);
+          }
+          selectionRef.current = nextSelection;
+          setSelection(nextSelection);
+          // 기존 draft 가 있으면 새 changeId 로 교체한다(편집 이력은 새 층 기준으로 초기화).
+          const previousId = selectedIdRef.current;
+          const previous =
+            previousId === null
+              ? undefined
+              : storeRef.current.state.items.find(
+                  (entry) =>
+                    entry.changeId === previousId &&
+                    entry.status === 'draft' &&
+                    entry.tabId === nextSelection.tabId,
+                );
+          if (previous !== undefined) {
+            storeRef.current.dispatch({ type: 'item/remove', changeId: previous.changeId });
+          }
+        } else {
+          if (contextPickRef.current === parsed.value.pickId) {
+            return false;
+          }
+          contextPickRef.current = parsed.value.pickId;
         }
-        contextPickRef.current = parsed.value.pickId;
         setPortalBoundaryIndexes(parsed.value.portalBoundaryIndexes);
         const item = draftFromContext(
-          current,
+          nextSelection,
           parsed.value,
-          tabId ?? current.tabId,
-          frameId || current.frameId,
+          tabId ?? nextSelection.tabId,
+          frameId || nextSelection.frameId,
           scopeRef.current,
         );
         storeRef.current.dispatch({ type: 'draft/add', item });
         setSelectedId(item.changeId);
-        if (!current.warnings.some((warning) => warning.code === 'react-fiber-not-found')) {
+        if (!nextSelection.warnings.some((warning) => warning.code === 'react-fiber-not-found')) {
           layer3dRef.current?.requestCapture('subtree-focus');
+        }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT) {
+        const parsed = parsePreviewSetResult(record.payload);
+        if (!parsed.ok || fromOtherTab) {
+          return false;
+        }
+        const item = storeRef.current.state.items.find(
+          (entry) => entry.changeId === parsed.value.changeId,
+        );
+        if (item !== undefined) {
+          storeRef.current.dispatch({
+            type: 'item/update',
+            changeId: item.changeId,
+            patch: { detachedTarget: parsed.value.marked > 0 ? false : parsed.value.detached },
+          });
         }
         return false;
       }
@@ -575,6 +682,7 @@ function SidePanel() {
             patch: {
               hoverPinMode: parsed.value.appliedMode,
               hoverPinFallbackReason: fallback ?? null,
+              hoverPinBlockedCount: parsed.value.blockedCount ?? 0,
             },
           });
         }
@@ -589,6 +697,7 @@ function SidePanel() {
       }
 
       if (record.type === RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED) {
+        pairingAutoRef.current?.succeed();
         setPairingAuto('success');
         setRepairRequired(false);
         void connectionRef.current?.start();
@@ -630,6 +739,26 @@ function SidePanel() {
         item.status === 'draft' &&
         (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
     ) ?? null;
+
+  /** FR-03 — Breadcrumb 층 클릭 시 그 층의 호스트 요소로 컨텍스트를 재수집한다. */
+  const handleChainSelect = (index: number): void => {
+    const current = selectionRef.current;
+    if (current === null) {
+      return;
+    }
+    const node = current.reactTarget.componentChain[index];
+    if (node === undefined || node.location === undefined) {
+      return; // location 없는 층은 기존대로 비활성(툴팁 사유).
+    }
+    layerRequestRef.current = index;
+    setActiveChainIndex(index);
+    void requestEditContext(current, index).then((sent) => {
+      if (!sent) {
+        layerRequestRef.current = null;
+        setNotice('편집 컨텍스트를 요청하지 못했습니다.');
+      }
+    });
+  };
 
   const handleScopeChange = (next: ChangeScope): void => {
     scopeRef.current = next;
@@ -796,7 +925,7 @@ function SidePanel() {
             chain={selection.reactTarget.componentChain}
             portalBoundaryIndexes={portalBoundaryIndexes}
             activeIndex={activeChainIndex}
-            onSelect={setActiveChainIndex}
+            onSelect={handleChainSelect}
           />
           <ScopeSelector
             value={scope}
@@ -824,6 +953,7 @@ function SidePanel() {
                       selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason,
                   })}
               onHoverPinToggle={handleHoverPinToggle}
+              hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
             />
           )}
         </section>
@@ -876,6 +1006,9 @@ function SidePanel() {
             pan={pan}
             extraRotation={rotation}
             onSelectNode={(nodeId) => select3DNodeById(nodeId)}
+            {...(layer3d.baseScreenshotError === null || layer3d.baseScreenshotError === undefined
+              ? {}
+              : { baseScreenshotError: layer3d.baseScreenshotError })}
           />
         )}
 

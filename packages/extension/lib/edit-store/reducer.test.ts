@@ -195,6 +195,43 @@ describe('editReducer — queue transitions (FR-07·FR-08)', () => {
     expect(next.items.map((item) => item.changeId)).toEqual(['pending']);
   });
 
+  it('converts rem using the item rootFontSizePx instead of the 16px constant (E-12)', () => {
+    // 62.5% root(10px)에서 25px → 2.5rem.
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [createEditItem({ rootFontSizePx: 10, edits: {}, units: {} })],
+    };
+
+    const next = editReducer(state, {
+      type: 'draft/update',
+      changeId: UUID_A,
+      patch: { edits: { width: '25px' }, units: { width: 'rem' } },
+    });
+    expect(next.items[0]?.changes.find((change) => change.property === 'width')?.after).toBe(
+      '2.5rem',
+    );
+  });
+
+  it('stores detachedTarget and hoverPinBlockedCount patches (E-14·E-02)', () => {
+    const state: EditState = { ...INITIAL_EDIT_STATE, items: [createEditItem()] };
+
+    const detached = editReducer(state, {
+      type: 'item/update',
+      changeId: UUID_A,
+      patch: { detachedTarget: true, hoverPinBlockedCount: 2 },
+    });
+    expect(detached.items[0]?.detachedTarget).toBe(true);
+    expect(detached.items[0]?.hoverPinBlockedCount).toBe(2);
+
+    const remark = editReducer(detached, {
+      type: 'item/update',
+      changeId: UUID_A,
+      patch: { detachedTarget: false, hoverPinBlockedCount: 0 },
+    });
+    expect(remark.items[0]?.detachedTarget).toBe(false);
+    expect(remark.items[0]?.hoverPinBlockedCount).toBe(0);
+  });
+
   it('toggles preview and confirms instance impact', () => {
     const state: EditState = {
       ...INITIAL_EDIT_STATE,

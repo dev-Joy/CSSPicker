@@ -92,8 +92,8 @@ export function HoverPinToggle({
       )}
 
       {blockedCount > 0 ? (
-        <p className="text-slate-500" data-hover-blocked="true">
-          일부 스타일시트 {blockedCount}개는 CORS 로 복제하지 못했습니다.
+        <p className="text-amber-700" data-hover-blocked="true" role="status">
+          일부 스타일시트(:hover)를 복제할 수 없습니다 ({blockedCount}개)
         </p>
       ) : null}
 

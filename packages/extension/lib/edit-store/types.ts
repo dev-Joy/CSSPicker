@@ -39,6 +39,8 @@ export type EditItem = {
   readonly note?: string;
   readonly instanceCount: number | null;
   readonly instanceCountTruncated?: boolean;
+  /** E-12 — Pick 시점 root font-size(px). rem 환산 기준. */
+  readonly rootFontSizePx?: number;
   readonly instanceConfirmed: boolean;
   readonly previewEnabled: boolean;
   readonly previewTargets: PreviewTargets;
@@ -47,6 +49,8 @@ export type EditItem = {
   readonly warnings?: readonly ChangeWarning[];
   readonly unknownAfterSync?: boolean;
   readonly detachedTarget?: boolean;
+  /** E-02 — CORS 로 복제하지 못한 `:hover` 시트 수(비차단 경고 배지). */
+  readonly hoverPinBlockedCount?: number;
   readonly forceReleaseOpen?: boolean;
   /** FR-09 — 마지막 hover 고정 폴백 사유(비차단 배지). */
   readonly hoverPinFallbackReason?: HoverPinFallbackReason;
@@ -83,6 +87,10 @@ export type DraftPatch = {
   readonly hoverPinMode?: HoverPinMode;
   /** null 이면 배지를 지운다(새 시도 성공 시). */
   readonly hoverPinFallbackReason?: HoverPinFallbackReason | null;
+  /** E-14 — PREVIEW_SET_RESULT 의 타깃 분리 여부(마킹 성공 시 false). */
+  readonly detachedTarget?: boolean;
+  /** E-02 — CORS 복제 실패 시트 수. */
+  readonly hoverPinBlockedCount?: number;
 };
 
 export type EditAction =

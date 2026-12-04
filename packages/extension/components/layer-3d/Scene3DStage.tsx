@@ -1,4 +1,5 @@
 import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
+import type { Snapshot3DResultPayload } from '../../lib/messages/types';
 import {
   cameraAnglesOf,
   inDepthRange,
@@ -25,6 +26,8 @@ export type Scene3DStageProps = {
   readonly zoom?: number;
   readonly pan?: { readonly x: number; readonly y: number };
   readonly extraRotation?: Scene3DRotation;
+  /** E-16 — baseScreenshotDataUrl 이 없을 때의 캡처 실패 사유(그리드 폴백 배지). */
+  readonly baseScreenshotError?: Snapshot3DResultPayload['baseScreenshotError'];
   readonly onSelectNode: (nodeId: string) => void;
 };
 
@@ -41,6 +44,12 @@ const GRID_PATTERN = [
   'repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.22) 0 1px, transparent 1px 24px)',
   'repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.22) 0 1px, transparent 1px 24px)',
 ].join(', ');
+
+const CAPTURE_ERROR_LABEL: Readonly<Record<string, string>> = {
+  'capture-failed': '캡처 실패',
+  quota: '호출 한도 초과',
+  unsupported: '지원되지 않는 탭',
+};
 
 const kindOf = (node: Layer3DSnapshot['nodes'][number]): LayerKind => {
   if (node.portalGroupId !== undefined) {
@@ -67,6 +76,7 @@ export function Scene3DStage({
   zoom = 1,
   pan = { x: 0, y: 0 },
   extraRotation,
+  baseScreenshotError,
   onSelectNode,
 }: Scene3DStageProps) {
   const gap = viewState.explodeGap;
@@ -287,6 +297,26 @@ export function Scene3DStage({
       >
         {preset} · rotateX({angles.rotateX}°) rotateZ({angles.rotateZ}°)
       </span>
+      {baseScreenshotError === undefined ? null : (
+        <span
+          data-capture-error={baseScreenshotError}
+          role="status"
+          style={{
+            position: 'absolute',
+            left: '6px',
+            top: '6px',
+            font: '10px/1.4 system-ui, sans-serif',
+            color: '#fde68a',
+            background: 'rgba(180, 83, 9, 0.82)',
+            border: '1px solid rgba(251, 191, 36, 0.6)',
+            borderRadius: '3px',
+            padding: '1px 6px',
+          }}
+        >
+          스크린샷 캡처 실패 — 그리드 배경으로 표시 (
+          {CAPTURE_ERROR_LABEL[baseScreenshotError] ?? baseScreenshotError})
+        </span>
+      )}
     </div>
   );
 }

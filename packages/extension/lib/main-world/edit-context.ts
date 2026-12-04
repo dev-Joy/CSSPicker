@@ -17,7 +17,7 @@ import {
 } from './fiber-tree';
 import { collectPortalBoundaries } from './portal';
 import { sourceKeyOfFiber, typeKeyOf } from './source-key';
-import { stampTargetKeys } from './stamp';
+import { clearMountStamps, stampTargetKeys } from './stamp';
 
 // FR-05·FR-09·FR-11·B-02 — MAIN world 편집 컨텍스트 조립.
 // viewportWidth·colorScheme·authored(before)·instanceCount·Portal 경계·타깃 토큰을 한 번에 산출한다.
@@ -57,6 +57,20 @@ const computedStyleOf = (doc: Document, element: Element): CSSStyleDeclaration |
 const computedValueOf = (doc: Document, element: Element, property: string): string => {
   const style = computedStyleOf(doc, element);
   return style === null ? '' : style.getPropertyValue(property);
+};
+
+/** E-12 — root font-size(px). strip 단위 파싱 실패·0 이하면 16px 로 폴백한다. */
+export const rootFontSizeOf = (doc: Document): number => {
+  try {
+    const view = doc.defaultView;
+    if (view === null) {
+      return 16;
+    }
+    const size = parseFloat(view.getComputedStyle(doc.documentElement).fontSize);
+    return Number.isFinite(size) && size > 0 ? size : 16;
+  } catch {
+    return 16;
+  }
 };
 
 const isDarkColorSchemeValue = (value: string): boolean => {
@@ -202,6 +216,8 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
   const counted = sourceKey === null ? 0 : countInstancesBySourceKey(instances, sourceKey);
   const instanceCount = counted === 0 ? null : counted;
 
+  // NFR-04 — 새 Pick 스탬프 전 이전 Pick 누적분을 제거한다.
+  clearMountStamps(deps.doc);
   const stamp =
     sourceKey === null
       ? { targetKeySet: [] as string[], instanceTokens: [] as string[] }
@@ -216,6 +232,7 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
     pickId: deps.pickId,
     viewportWidth: Math.max(1, Math.trunc(deps.win.innerWidth)),
     colorScheme: detectColorScheme(deps.doc, deps.win),
+    rootFontSizePx: rootFontSizeOf(deps.doc),
     cssVariables: [...variables],
     instanceCount,
     instanceCountTruncated: truncated,

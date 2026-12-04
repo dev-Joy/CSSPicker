@@ -7,17 +7,17 @@ import type { DraftPatch, EditAction, EditItem, EditState, SendPair } from './ty
 // FR-07·FR-08 — 순수 리듀서. 상태 전이는 ① canTransition 만 따르고, WS 이벤트는
 // `payload.tabId ?? item.tabId` 로 격리한다(타 탭 무영향). unknownIds 는 자동 재전송하지 않는다.
 
-/** rem↔px 환산 기준. ② 는 대상 문서 root 를 읽지 않고 CSS 기본값을 쓴다(값은 after 문자열에만 반영). */
+/** rem↔px 환산 기준 폴백. 값은 Pick 시점 rootFontSizePx(E-12)가 있으면 그것을 쓴다. */
 export const EDIT_ROOT_FONT_SIZE_PX = 16;
 
 const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
 
-const afterOf = (raw: string, unit: CssValueUnit | undefined): string => {
+const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: number): string => {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || unit === undefined) {
     return trimmed;
   }
-  return applyUnit(trimmed, unit, EDIT_ROOT_FONT_SIZE_PX) ?? trimmed;
+  return applyUnit(trimmed, unit, rootFontSizePx) ?? trimmed;
 };
 
 /** edits/units 로 changes 를 다시 계산하고 scope·pseudoState·rawCss·note 를 반영한다(FR-04). */
@@ -26,9 +26,10 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   if (patch.edits !== undefined || patch.units !== undefined) {
     const edits = { ...item.edits, ...patch.edits };
     const units = { ...item.units, ...patch.units };
+    const rootFontSizePx = item.rootFontSizePx ?? EDIT_ROOT_FONT_SIZE_PX;
     const afterByProperty = new Map<string, string>();
     for (const [property, raw] of Object.entries(edits)) {
-      afterByProperty.set(property, afterOf(raw, units[property]));
+      afterByProperty.set(property, afterOf(raw, units[property], rootFontSizePx));
     }
     const changes = collectChanges(item.baseline, afterByProperty, (property) => units[property]);
     next = { ...next, edits, units, changes };
@@ -65,6 +66,12 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   }
   if (patch.note !== undefined) {
     next = { ...next, note: patch.note };
+  }
+  if (patch.detachedTarget !== undefined) {
+    next = { ...next, detachedTarget: patch.detachedTarget };
+  }
+  if (patch.hoverPinBlockedCount !== undefined) {
+    next = { ...next, hoverPinBlockedCount: patch.hoverPinBlockedCount };
   }
   return next;
 };

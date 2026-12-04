@@ -24,7 +24,7 @@ import {
   type PreviewController,
 } from '../preview/controller';
 import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
-import { resolveTargetElements } from '../preview/targets';
+import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
 import {
@@ -406,6 +406,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         pickId: parsed.value.pickId,
         point: cached.point,
         ...(cached.reactTarget === undefined ? {} : { reactTarget: cached.reactTarget }),
+        ...(parsed.value.layerIndex === undefined ? {} : { layerIndex: parsed.value.layerIndex }),
       });
     }),
   );
@@ -416,11 +417,28 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok || preview === null) {
         return;
       }
-      preview.set({
+      const result = preview.set({
         changeId: parsed.value.changeId,
         cssRule: parsed.value.cssRule,
         targets: parsed.value.targets,
       });
+      // E-14 — 타깃 마킹 결과(0건 = 타깃 분리됨)를 SidePanel 로 돌려준다. top frame 전용.
+      if (deps.isTopFrame) {
+        try {
+          void Promise.resolve(
+            deps.sendRuntime({
+              type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
+              payload: {
+                changeId: parsed.value.changeId,
+                marked: result.marked,
+                detached: result.detached,
+              },
+            }),
+          ).catch(() => undefined);
+        } catch {
+          // 확장 컨텍스트 종료 등 — 무시한다.
+        }
+      }
       scheduleRectCheck();
     }),
   );
@@ -470,12 +488,18 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   );
 
   /** FR-09 — content 는 결과를 올리기만 한다(SW 라우터가 SidePanel 로 중계). top frame 전용. */
-  const reportHoverPinResult = (appliedMode: 'stylesheet-clone' | 'chrome-debugger'): void => {
+  const reportHoverPinResult = (
+    appliedMode: 'stylesheet-clone' | 'chrome-debugger',
+    blockedCount?: number,
+  ): void => {
     try {
       void Promise.resolve(
         deps.sendRuntime({
           type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
-          payload: { appliedMode },
+          payload: {
+            appliedMode,
+            ...(blockedCount === undefined ? {} : { blockedCount }),
+          },
         }),
       ).catch(() => undefined);
     } catch {
@@ -507,7 +531,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       const clone = cloneHoverRules(target, deps.doc);
       preview.setHoverPinRule(clone.css.length === 0 ? null : clone.css);
-      reportHoverPinResult(mode);
+      reportHoverPinResult(mode, clone.blocked);
     }),
   );
 
@@ -665,8 +689,13 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       overlaySnapshot = null;
       overlayViewState = null;
       overlayEditDraft = null;
+      // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
+      preview?.clear();
+      clearAllPreviewMarks(deps.doc);
+      clearForceHovers(deps.doc);
       controller?.destroy();
       previewEngine?.destroy();
+      overlayHost?.destroy();
       overlayHost = null;
       highlight = null;
       trackedRects = [];

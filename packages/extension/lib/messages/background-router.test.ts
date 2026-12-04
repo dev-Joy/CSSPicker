@@ -380,6 +380,25 @@ describe('feature background router', () => {
     });
   });
 
+  it('relays PREVIEW_SET_RESULT with the sender tabId injected (E-14)', () => {
+    const deps = createDeps();
+    const router = createFeatureRouter(deps);
+    const payload = { changeId: 'c1', marked: 0, detached: true };
+
+    expect(
+      router.handle(
+        { type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT, payload },
+        { tab: { id: 8 }, frameId: 0 },
+      ),
+    ).toBe(true);
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
+      payload: { ...payload, tabId: 8 },
+      tabId: 8,
+      frameId: 0,
+    });
+  });
+
   it('forwards TOGGLE_OVERLAY_MODE to the top frame of the target tab', () => {
     const deps = createDeps();
     const router = createFeatureRouter(deps);

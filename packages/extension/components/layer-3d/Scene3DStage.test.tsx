@@ -192,6 +192,30 @@ describe('Scene3DStage', () => {
     expect(onSelectNode).toHaveBeenCalledWith('lib-1');
   });
 
+  it('shows the capture failure badge with the grid fallback reason (E-16)', () => {
+    const failed = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        baseScreenshotError="quota"
+        onSelectNode={() => undefined}
+      />,
+    );
+    const badge = failed.container.querySelector('[data-capture-error="quota"]');
+    expect(badge?.textContent).toContain('스크린샷 캡처 실패 — 그리드 배경으로 표시');
+    expect(badge?.textContent).toContain('호출 한도 초과');
+    failed.unmount();
+
+    const ok = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        onSelectNode={() => undefined}
+      />,
+    );
+    expect(ok.container.querySelector('[data-capture-error]')).toBeNull();
+  });
+
   it('applies camera transforms only inside the stage scene', () => {
     const { container } = render(
       <Scene3DStage

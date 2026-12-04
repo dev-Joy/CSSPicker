@@ -39,4 +39,15 @@ describe('StatusBadge', () => {
     const dirty = render(<StatusBadge status="pending" snapshotDirty />);
     expect(dirty.container.textContent).toContain('레이아웃 변경됨');
   });
+
+  it('shows the detached target badge and clears it when remapped (E-14)', () => {
+    const detached = render(<StatusBadge status="draft" detachedTarget />);
+    expect(
+      detached.container.querySelector('[data-badge="detached-target"]')?.textContent,
+    ).toContain('타깃 분리됨');
+    detached.unmount();
+
+    const remapped = render(<StatusBadge status="draft" detachedTarget={false} />);
+    expect(remapped.container.querySelector('[data-badge="detached-target"]')).toBeNull();
+  });
 });

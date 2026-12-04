@@ -2,10 +2,12 @@ import { findFiber } from '../fiber/find-fiber';
 import { resolveReactTarget } from '../fiber/resolve-react-target';
 import { postEnvelope } from '../bridge/envelope';
 import type { StyleSheetLike } from '../style/detect-style-system';
+import type { FiberLike } from '../fiber/find-fiber';
 import { createBridgeChannel, type BridgeWindowWithEvents } from '../messages/bridge';
 import { FEATURE_MESSAGE_TYPES } from '../messages/types';
 import { parseCapture3DSnapshot, parseEditContextBridgeRequest } from '../messages/schemas';
 import { collectEditContext, type ColorSchemeWindow } from './edit-context';
+import { layerElementOf } from './layer-target';
 import { collectLayer3DSnapshot } from './snapshot-3d';
 
 // spec §6.4 — MAIN world 수집기 창구.
@@ -38,6 +40,8 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
   const resolveElement = deps.elementAt ?? ((x, y) => elementAtPoint(deps.doc, x, y));
   /** FR-12 — 3D 스냅샷은 마지막 Pick 좌표의 요소를 기준으로 삼는다. */
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
+  /** FR-03 — Breadcrumb 층 재선택은 최초 Pick Fiber 의 owner 체인을 기준으로 한다. */
+  let pickFiber: FiberLike | null = null;
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -76,13 +80,23 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       if (!request.ok) {
         return;
       }
-      lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
-      const element = resolveElement(request.value.point.x, request.value.point.y);
-      if (element === null) {
+      const { layerIndex } = request.value;
+      const pickElement = resolveElement(request.value.point.x, request.value.point.y);
+      if (pickElement === null) {
         return;
       }
+      if (layerIndex === undefined) {
+        lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
+        pickFiber = findFiber(pickElement)?.fiber ?? null;
+      }
+      // FR-03 — layerIndex 가 있으면 최초 Pick Fiber 의 owner 체인에서 그 층의 호스트 요소를 재선택한다.
+      const layerElement =
+        layerIndex === undefined || pickFiber === null
+          ? null
+          : layerElementOf(pickFiber, layerIndex);
+      const element = layerElement ?? pickElement;
       // ① Fiber 탐지 로직과 동일한 판정을 쓰기 위해 resolveReactTarget 결과의 경고를 확인한다.
-      const { warnings } = resolveReactTarget(element);
+      const { reactTarget, warnings } = resolveReactTarget(element);
       const fiberFound = !warnings.some((warning) => warning.code === 'react-fiber-not-found');
       const fiber = fiberFound ? (findFiber(element)?.fiber ?? null) : null;
       const context = collectEditContext({
@@ -93,7 +107,8 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         pickId: request.value.pickId,
         ...(deps.sheets === undefined ? {} : { sheets: deps.sheets }),
       });
-      postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, context);
+      const result = layerIndex === undefined ? context : { ...context, reactTarget: reactTarget };
+      postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, result);
     },
   });
 
