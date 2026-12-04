@@ -231,11 +231,16 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       if (type !== RUNTIME_MESSAGE_TYPES.PICK_RESULT && !isListed(TO_SIDEPANEL_TYPES, type)) {
         return false;
       }
+      // SNAPSHOT_DIRTY 는 content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강한다(§6.4).
+      const forwardedPayload =
+        type === FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY && isRecord(message['payload'])
+          ? { ...message['payload'], tabId: sender.tab.id }
+          : message['payload'];
       swallow(
         Promise.resolve(
           deps.broadcast({
             type,
-            payload: message['payload'],
+            payload: forwardedPayload,
             tabId: sender.tab.id,
             frameId: sender.frameId ?? 0,
           }),

@@ -82,6 +82,39 @@ describe('feature background router', () => {
     });
   });
 
+  it('routes CAPTURE_3D_SNAPSHOT with the SidePanel top-level tabId', () => {
+    const deps = createDeps();
+    const router = createFeatureRouter(deps);
+    const payload = { mode: 'subtree-focus' as const };
+
+    expect(
+      router.handle({ type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, tabId: 101, payload }, {}),
+    ).toBe(true);
+    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+      101,
+      { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, payload },
+      { frameId: 0 },
+    );
+  });
+
+  it('enriches SNAPSHOT_DIRTY with the sender tabId for schema parsing (FR-14)', () => {
+    const deps = createDeps();
+    const router = createFeatureRouter(deps);
+
+    expect(
+      router.handle(
+        { type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY, payload: { reason: 'scroll' } },
+        { tab: { id: 42 }, frameId: 0 },
+      ),
+    ).toBe(true);
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
+      payload: { reason: 'scroll', tabId: 42 },
+      tabId: 42,
+      frameId: 0,
+    });
+  });
+
   it('relays ① PICK_RESULT to the SidePanel', () => {
     const deps = createDeps();
     const router = createFeatureRouter(deps);

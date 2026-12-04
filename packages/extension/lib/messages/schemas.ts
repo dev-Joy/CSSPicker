@@ -296,12 +296,30 @@ export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSna
   });
 };
 
+const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = [
+  'capture-failed',
+  'quota',
+  'unsupported',
+];
+
 export const parseSnapshot3DResult = (value: unknown): ParseResult<Snapshot3DResultPayload> => {
   if (!isRecord(value)) {
     return fail();
   }
   const snapshot = Layer3DSnapshotSchema.safeParse(value['snapshot']);
-  return snapshot.success ? ok({ snapshot: snapshot.data }) : fail();
+  if (!snapshot.success) {
+    return fail();
+  }
+  const error = value['baseScreenshotError'];
+  if (error !== undefined && !SNAPSHOT_CAPTURE_ERRORS.includes(error as string)) {
+    return fail();
+  }
+  return ok({
+    snapshot: snapshot.data,
+    ...(typeof error === 'string'
+      ? { baseScreenshotError: error as Snapshot3DResultPayload['baseScreenshotError'] }
+      : {}),
+  });
 };
 
 export const parsePrepareCapture = (value: unknown): ParseResult<PrepareCapturePayload> =>

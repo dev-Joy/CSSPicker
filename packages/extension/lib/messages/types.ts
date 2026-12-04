@@ -137,6 +137,8 @@ export type Capture3DSnapshotPayload = {
 
 export type Snapshot3DResultPayload = {
   readonly snapshot: Layer3DSnapshot;
+  /** E-16 — 캡처 실패 시 그리드 폴백 사유(성공 시 미기록). */
+  readonly baseScreenshotError?: 'capture-failed' | 'quota' | 'unsupported';
 };
 
 export type PrepareCapturePayload = {

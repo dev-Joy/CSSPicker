@@ -1,8 +1,14 @@
-import type { ReactTarget } from '@csspicker/shared';
+import { PREVIEW_STYLE_ID, type Layer3DSnapshot, type LayerRect, type ReactTarget } from '@csspicker/shared';
 import type { PickRequestPayload, PickResultPayload } from '../pick/run-pick';
+import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { applyForceHover, clearForceHovers, cloneHoverRules } from '../hover-pin/stylesheet-clone';
-import { createOverlayHost } from '../overlay/host';
-import { createHighlight } from '../overlay/highlight';
+import {
+  createRecaptureScheduler,
+  isDirtyByRect,
+  runCaptureSequence,
+} from '../layer-3d/capture-sequence';
+import { createOverlayHost, type OverlayHost } from '../overlay/host';
+import { createHighlight, type Highlight } from '../overlay/highlight';
 import { createPickController, type PickController } from '../overlay/controller';
 import {
   createPreviewController,
@@ -14,20 +20,25 @@ import { resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
 import {
+  parseCapture3DSnapshot,
   parseEditContextRequest,
   parseEditContextResult,
+  parseHighlight2DNode,
   parseOverlayPickMode,
+  parsePrepareCapture,
   parsePreviewRemoveItem,
   parsePreviewRekey,
   parsePreviewResetTab,
   parsePreviewSet,
   parsePreviewToggleItem,
+  parseRestoreAfterCapture,
   parseSetHoverPin,
+  parseSnapshot3DResult,
 } from './schemas';
-import { FEATURE_MESSAGE_TYPES } from './types';
+import { FEATURE_MESSAGE_TYPES, type Snapshot3DResultPayload, type SnapshotDirtyReason } from './types';
 
-// FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계.
-// top frame 에만 Overlay 를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
+// FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계 + 3D 캡처.
+// top frame 에만 Overlay·프리뷰·3D 캡처를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
 // EDIT_CONTEXT_RESULT 는 frameId 와 함께 SW 로 올려 SidePanel 이 정밀 포워딩할 수 있게 한다.
 
 export type InstallContentDeps = {
@@ -44,6 +55,8 @@ export type ContentFeatures = {
   handleMessage(message: unknown): boolean;
   /** ① 브리지가 받은 PICK_RESULT 를 requestId→좌표 캐시에 연결. */
   onPickResult(payload: PickResultPayload): void;
+  /** 진행 중인 3D 캡처 완료를 기다린다(테스트·정리용). */
+  whenIdle(): Promise<void>;
   destroy(): void;
 };
 
@@ -51,6 +64,9 @@ type PickCacheEntry = {
   readonly point: { readonly x: number; readonly y: number };
   reactTarget?: ReactTarget;
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
 
 const newRequestId = (): string => {
   const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -60,6 +76,25 @@ const newRequestId = (): string => {
   return `pick-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
 };
 
+const rectOfElement = (element: Element): LayerRect => {
+  const rect = element.getBoundingClientRect();
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+};
+
+/** `:scope` 기준 slotSelector 를 문서 수준 셀렉터로 근사한다(rect dirty 재측정용). */
+const resolvableSelector = (selector: string): string => {
+  const trimmed = selector.trim();
+  if (trimmed.startsWith(':scope > ')) {
+    return trimmed.slice(':scope > '.length);
+  }
+  if (trimmed.startsWith(':scope ')) {
+    return trimmed.slice(':scope '.length);
+  }
+  return trimmed;
+};
+
+const SELECTOR_QUERY_LIMIT = 64;
+
 export const installContentFeatures = (deps: InstallContentDeps): ContentFeatures => {
   const router = createContentRouter();
   const unregister: Array<() => void> = [];
@@ -68,14 +103,18 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let controller: PickController | null = null;
   let preview: PreviewController | null = null;
   let previewEngine: PreviewEngine | null = null;
+  let overlayHost: OverlayHost | null = null;
+  let highlight: Highlight | null = null;
   const lastContext: PreviewContext = {};
   if (deps.isTopFrame) {
     const host = createOverlayHost(deps.doc);
-    const highlight = createHighlight(deps.doc, host.shadow);
+    overlayHost = host;
+    const activeHighlight = createHighlight(deps.doc, host.shadow);
+    highlight = activeHighlight;
     controller = createPickController({
       doc: deps.doc,
       overlay: host,
-      highlight,
+      highlight: activeHighlight,
       onPick(point) {
         const requestId = newRequestId();
         picks.set(requestId, { point });
@@ -90,10 +129,209 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     });
   }
 
+  // --- FR-14·E-16 3D 캡처 시퀀스 상태 ---------------------------------------------
+  const view = deps.doc.defaultView;
+  const timers = globalThis as unknown as {
+    setTimeout(callback: () => void, ms: number): unknown;
+    clearTimeout(handle: unknown): void;
+  };
+  const dirtyScheduler = createRecaptureScheduler({
+    schedule: (callback, ms) => timers.setTimeout(callback, ms),
+    cancel: (handle) => timers.clearTimeout(handle),
+  });
+
+  let hiddenState: { readonly overlayVisibility: string; readonly previewDisplay: string } | null = null;
+  let trackedRects: Array<{ readonly selector: string; readonly rect: LayerRect }> = [];
+  let snapshotTask: Promise<void> = Promise.resolve();
+
+  const previewStyleElement = (): HTMLStyleElement | null => {
+    for (const element of Array.from(deps.doc.querySelectorAll('style'))) {
+      if (element.id === PREVIEW_STYLE_ID) {
+        return element;
+      }
+    }
+    return null;
+  };
+
+  /** PREPARE_CAPTURE_HIDE(멱등) — 프리뷰 style·Overlay·2D 하이라이트를 숨긴다. */
+  const prepareCaptureHide = (): void => {
+    if (!deps.isTopFrame || hiddenState !== null) {
+      return;
+    }
+    const style = previewStyleElement();
+    hiddenState = {
+      overlayVisibility: overlayHost?.element.style.visibility ?? '',
+      previewDisplay: style?.style.display ?? '',
+    };
+    if (overlayHost !== null) {
+      overlayHost.element.style.visibility = 'hidden';
+    }
+    if (style !== null) {
+      style.style.display = 'none';
+    }
+    highlight?.hide();
+  };
+
+  /** RESTORE_AFTER_CAPTURE(멱등) — 캡처 전 상태로 되돌린다. */
+  const restoreAfterCapture = (): void => {
+    if (hiddenState === null) {
+      return;
+    }
+    const saved = hiddenState;
+    hiddenState = null;
+    if (overlayHost !== null) {
+      overlayHost.element.style.visibility = saved.overlayVisibility;
+    }
+    const style = previewStyleElement();
+    if (style !== null) {
+      style.style.display = saved.previewDisplay;
+    }
+  };
+
+  const nextFrame = (): Promise<void> =>
+    new Promise((resolve) => {
+      if (view !== null && typeof view.requestAnimationFrame === 'function') {
+        view.requestAnimationFrame(() => resolve());
+        return;
+      }
+      timers.setTimeout(() => resolve(), 0);
+    });
+
+  const requestVisibleTabCapture = async (): Promise<string | null> => {
+    try {
+      const response = await Promise.resolve(
+        deps.sendRuntime({ type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB }),
+      );
+      if (!isRecord(response) || response['kind'] !== 'ok') {
+        return null;
+      }
+      const dataUrl = response['dataUrl'];
+      return typeof dataUrl === 'string' && dataUrl.length > 0 ? dataUrl : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const trackSnapshotRects = (snapshot: Layer3DSnapshot): void => {
+    const tracked: Array<{ readonly selector: string; readonly rect: LayerRect }> = [];
+    for (const node of snapshot.nodes) {
+      if (node.slotSelector === undefined || tracked.length >= SELECTOR_QUERY_LIMIT) {
+        continue;
+      }
+      const selector = resolvableSelector(node.slotSelector);
+      if (selector.length === 0) {
+        continue;
+      }
+      try {
+        const element = deps.doc.querySelector(selector);
+        if (element !== null) {
+          tracked.push({ selector, rect: rectOfElement(element) });
+        }
+      } catch {
+        // 잘못된 셀렉터는 추적에서 제외한다.
+      }
+    }
+    trackedRects = tracked;
+  };
+
+  const sendSnapshotDirty = (reason: SnapshotDirtyReason): void => {
+    try {
+      void Promise.resolve(
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
+          payload: { reason },
+        }),
+      ).catch(() => undefined);
+    } catch {
+      // 확장 컨텍스트 종료 등 — 무시한다.
+    }
+  };
+
+  const trackedRectsDirty = (): boolean => {
+    for (const tracked of trackedRects) {
+      try {
+        const element = deps.doc.querySelector(tracked.selector);
+        if (element === null) {
+          continue;
+        }
+        if (isDirtyByRect(tracked.rect, rectOfElement(element))) {
+          return true;
+        }
+      } catch {
+        continue;
+      }
+    }
+    return false;
+  };
+
+  const scheduleDirty = (reason: SnapshotDirtyReason): void => {
+    if (!deps.isTopFrame) {
+      return;
+    }
+    dirtyScheduler.request(() => sendSnapshotDirty(reason));
+  };
+
+  /** 편집 rect ±2px 변화 감지(500ms 디바운스). */
+  const scheduleRectCheck = (): void => {
+    if (!deps.isTopFrame || trackedRects.length === 0) {
+      return;
+    }
+    dirtyScheduler.request(() => {
+      if (trackedRectsDirty()) {
+        sendSnapshotDirty('css-edit-rect-changed');
+      }
+    });
+  };
+
+  /** MAIN 스냅샷 수신 → hide → rAF 1프레임 → capture → finally restore → SidePanel 전달. */
+  const finishSnapshot = (snapshot: Layer3DSnapshot): void => {
+    if (!deps.isTopFrame) {
+      return;
+    }
+    snapshotTask = (async () => {
+      const result = await runCaptureSequence({
+        hide: prepareCaptureHide,
+        requestCapture: requestVisibleTabCapture,
+        restore: restoreAfterCapture,
+        nextFrame,
+      });
+      const completed: Layer3DSnapshot =
+        result.dataUrl === undefined
+          ? snapshot
+          : { ...snapshot, baseScreenshotDataUrl: result.dataUrl };
+      trackSnapshotRects(completed);
+      const payload: Snapshot3DResultPayload = {
+        snapshot: completed,
+        ...(result.error === undefined ? {} : { baseScreenshotError: result.error }),
+      };
+      try {
+        await Promise.resolve(
+          deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT, payload }),
+        );
+      } catch {
+        // 확장 컨텍스트 종료 등 — 무시한다.
+      }
+    })();
+  };
+
+  const onScroll = (): void => scheduleDirty('scroll');
+  const onResize = (): void => scheduleDirty('resize');
+  if (deps.isTopFrame && view !== null) {
+    view.addEventListener('scroll', onScroll, true);
+    view.addEventListener('resize', onResize);
+  }
+
   const channel = createBridgeChannel({
     win: deps.win,
     nonce: () => deps.nonce,
     onMessage(type, payload) {
+      if (type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
+        const parsed = parseSnapshot3DResult(payload);
+        if (parsed.ok) {
+          finishSnapshot(parsed.value.snapshot);
+        }
+        return;
+      }
       if (type !== FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
         return;
       }
@@ -159,6 +397,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         cssRule: parsed.value.cssRule,
         targets: parsed.value.targets,
       });
+      scheduleRectCheck();
     }),
   );
 
@@ -169,6 +408,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       preview.toggle(parsed.value.changeId, parsed.value.enabled);
+      scheduleRectCheck();
     }),
   );
 
@@ -179,6 +419,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       preview.remove(parsed.value.changeId);
+      scheduleRectCheck();
     }),
   );
 
@@ -189,6 +430,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       preview.resetTab(parsed.value.changeIds);
+      scheduleRectCheck();
     }),
   );
 
@@ -199,6 +441,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       preview.rekey(parsed.value.fromId, parsed.value.toId);
+      scheduleRectCheck();
     }),
   );
 
@@ -244,6 +487,50 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     }),
   );
 
+  // --- FR-12·FR-14 3D 메시지 ------------------------------------------------------
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, (payload) => {
+      if (!deps.isTopFrame) {
+        return;
+      }
+      const parsed = parseCapture3DSnapshot(payload);
+      if (!parsed.ok) {
+        return;
+      }
+      channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, parsed.value);
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREPARE_CAPTURE_HIDE, (payload) => {
+      if (parsePrepareCapture(payload).ok) {
+        prepareCaptureHide();
+      }
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.RESTORE_AFTER_CAPTURE, (payload) => {
+      if (parseRestoreAfterCapture(payload).ok) {
+        restoreAfterCapture();
+      }
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE, (payload) => {
+      const parsed = parseHighlight2DNode(payload);
+      if (!parsed.ok || highlight === null) {
+        return;
+      }
+      if (parsed.value.nodeId === null || parsed.value.rect === undefined) {
+        highlight.hide();
+        return;
+      }
+      highlight.show(parsed.value.rect, parsed.value.nodeId);
+    }),
+  );
+
   return {
     handleMessage(message) {
       return router.dispatch(message);
@@ -257,12 +544,24 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         cached.reactTarget = payload.reactTarget;
       }
     },
+    whenIdle() {
+      return snapshotTask;
+    },
     destroy() {
       for (const dispose of unregister) {
         dispose();
       }
+      if (view !== null) {
+        view.removeEventListener('scroll', onScroll, true);
+        view.removeEventListener('resize', onResize);
+      }
+      dirtyScheduler.cancel();
+      restoreAfterCapture();
       controller?.destroy();
       previewEngine?.destroy();
+      overlayHost = null;
+      highlight = null;
+      trackedRects = [];
       picks.clear();
     },
   };

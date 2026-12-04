@@ -120,6 +120,20 @@ describe('feature payload guards', () => {
   });
 
   it('rejects snapshot payloads that do not match the shared schema', () => {
+    const snapshot = {
+      mode: 'full-page',
+      nodes: [],
+      wrapperClusters: [],
+      portalGroupIds: [],
+      viewport: { width: 1, height: 1, devicePixelRatio: 1 },
+      viewportOnlyBase: true,
+      truncated: false,
+      snapshotDirty: false,
+    };
+    const captureError = parseSnapshot3DResult({ snapshot, baseScreenshotError: 'quota' });
+    expect(captureError.ok).toBe(true);
+    expect(captureError.ok ? captureError.value.baseScreenshotError : null).toBe('quota');
+    expect(parseSnapshot3DResult({ snapshot, baseScreenshotError: 'boom' }).ok).toBe(false);
     expect(parseSnapshot3DResult({ snapshot: { mode: 'full-page' } }).ok).toBe(false);
     expect(
       parseToggleOverlayMode({

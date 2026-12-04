@@ -1,11 +1,13 @@
 import {
   BRIDGE_NS,
   PREVIEW_STYLE_ID,
+  type Layer3DSnapshot,
   type ReactTarget,
   type StyleContext,
 } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
+import { OVERLAY_HOST_ID } from '../overlay/host';
 import type { BridgeWindowWithEvents } from './bridge';
 import { installContentFeatures } from './install-content';
 import type { EditContextResult } from './types';
@@ -74,7 +76,33 @@ const createBridgeWindow = (): BridgeWindowDouble => {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   document.body.innerHTML = '';
+});
+
+const snapshot3dOf = (slotSelector?: string): Layer3DSnapshot => ({
+  mode: 'subtree-focus',
+  nodes: [
+    {
+      nodeId: 'layer-1',
+      componentName: 'App',
+      depth: 0,
+      rect: { x: 0, y: 0, width: 100, height: 50 },
+      isOffscreen: false,
+      isLibrary: false,
+      isLibrarySource: 'heuristic',
+      isHost: false,
+      parentId: null,
+      childIds: [],
+      ...(slotSelector === undefined ? {} : { slotSelector }),
+    },
+  ],
+  wrapperClusters: [],
+  portalGroupIds: [],
+  viewport: { width: 1280, height: 720, devicePixelRatio: 1 },
+  viewportOnlyBase: true,
+  truncated: false,
+  snapshotDirty: false,
 });
 
 describe('installContentFeatures', () => {
@@ -303,6 +331,258 @@ describe('installContentFeatures', () => {
       payload: { pickId: 'x' },
     });
     expect(sendRuntime).not.toHaveBeenCalled();
+
+    features.destroy();
+  });
+});
+
+describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
+  it('forwards CAPTURE_3D_SNAPSHOT to MAIN over the nonce bridge', () => {
+    const win = createBridgeWindow();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    expect(
+      features.handleMessage({
+        type: 'CAPTURE_3D_SNAPSHOT',
+        payload: { mode: 'subtree-focus', maxDepth: 40 },
+      }),
+    ).toBe(true);
+    const posted = win.posted.find(
+      (message) => (message as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT',
+    ) as { payload?: { mode?: string } } | undefined;
+    expect(posted?.payload?.mode).toBe('subtree-focus');
+
+    features.destroy();
+  });
+
+  it('hides preview/overlay before capture and restores afterwards, idempotently (E-16)', () => {
+    const win = createBridgeWindow();
+    const style = document.createElement('style');
+    style.id = PREVIEW_STYLE_ID;
+    style.textContent = 'rule';
+    document.head.append(style);
+
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+    const overlay = document.getElementById(OVERLAY_HOST_ID);
+    expect(overlay).not.toBeNull();
+
+    features.handleMessage({ type: 'PREPARE_CAPTURE_HIDE', payload: { tabId: 1 } });
+    expect(overlay?.style.visibility).toBe('hidden');
+    expect(style.style.display).toBe('none');
+    features.handleMessage({ type: 'PREPARE_CAPTURE_HIDE', payload: { tabId: 1 } });
+    expect(overlay?.style.visibility).toBe('hidden');
+
+    features.handleMessage({ type: 'RESTORE_AFTER_CAPTURE', payload: { tabId: 1 } });
+    expect(overlay?.style.visibility).toBe('');
+    expect(style.style.display).toBe('');
+    features.handleMessage({ type: 'RESTORE_AFTER_CAPTURE', payload: { tabId: 1 } });
+
+    features.destroy();
+  });
+
+  it('runs hide → capture → restore and injects baseScreenshotDataUrl (AC-09)', async () => {
+    const win = createBridgeWindow();
+    let visibilityDuringCapture: string | null = null;
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === 'csspicker:capture-visible-tab') {
+        visibilityDuringCapture =
+          document.getElementById(OVERLAY_HOST_ID)?.style.visibility ?? null;
+        return Promise.resolve({ kind: 'ok', dataUrl: 'data:image/png;base64,ZZZ' });
+      }
+      return undefined;
+    });
+
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: { snapshot: snapshot3dOf() },
+    });
+    await features.whenIdle();
+
+    expect(visibilityDuringCapture).toBe('hidden');
+    expect(document.getElementById(OVERLAY_HOST_ID)?.style.visibility).toBe('');
+    const result = sendRuntime.mock.calls.find(
+      ([message]) => (message as { type?: string }).type === 'SNAPSHOT_3D_RESULT',
+    )?.[0] as { payload?: { snapshot?: Layer3DSnapshot } } | undefined;
+    expect(result?.payload?.snapshot?.baseScreenshotDataUrl).toBe('data:image/png;base64,ZZZ');
+    expect(result?.payload?.snapshot?.nodes).toHaveLength(1);
+
+    features.destroy();
+  });
+
+  it('reports baseScreenshotError and no data URL when capture fails (E-16)', async () => {
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === 'csspicker:capture-visible-tab') {
+        return Promise.resolve({ kind: 'error' });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: { snapshot: snapshot3dOf() },
+    });
+    await features.whenIdle();
+
+    const result = sendRuntime.mock.calls.find(
+      ([message]) => (message as { type?: string }).type === 'SNAPSHOT_3D_RESULT',
+    )?.[0] as
+      | { payload?: { snapshot?: Layer3DSnapshot; baseScreenshotError?: string } }
+      | undefined;
+    expect(result?.payload?.snapshot?.baseScreenshotDataUrl).toBeUndefined();
+    expect(result?.payload?.baseScreenshotError).toBe('capture-failed');
+
+    features.destroy();
+  });
+
+  it('shows and clears the 2D highlight for HIGHLIGHT_2D_NODE (FR-15)', () => {
+    const win = createBridgeWindow();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+    const overlay = document.getElementById(OVERLAY_HOST_ID);
+    const box = overlay?.shadowRoot?.querySelector<HTMLElement>('[data-cp-highlight]') ?? null;
+
+    features.handleMessage({
+      type: 'HIGHLIGHT_2D_NODE',
+      payload: {
+        tabId: 1,
+        nodeId: 'layer-1',
+        rect: { x: 4, y: 6, width: 20, height: 10 },
+      },
+    });
+    expect(box?.style.display).toBe('block');
+
+    features.handleMessage({
+      type: 'HIGHLIGHT_2D_NODE',
+      payload: { tabId: 1, nodeId: null },
+    });
+    expect(box?.style.display).toBe('none');
+
+    features.destroy();
+  });
+
+  it('emits SNAPSHOT_DIRTY on scroll after the 500ms debounce (AC-09)', () => {
+    vi.useFakeTimers();
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    window.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('scroll'));
+    expect(sendRuntime).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    const dirtyCalls = sendRuntime.mock.calls.filter(
+      ([message]) => (message as { type?: string }).type === 'SNAPSHOT_DIRTY',
+    );
+    expect(dirtyCalls).toHaveLength(1);
+    const dirtyMessage = dirtyCalls[0]?.[0] as { payload?: { reason?: string } } | undefined;
+    expect(dirtyMessage?.payload?.reason).toBe('scroll');
+
+    features.destroy();
+  });
+
+  it('detects ±2px rect changes after a preview edit with debounce (AC-09)', async () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.className = 'box';
+    target.getBoundingClientRect = () =>
+      ({ x: 0, y: 0, left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10, toJSON: () => ({}) }) as DOMRect;
+    document.body.append(target);
+
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === 'csspicker:capture-visible-tab') {
+        return Promise.resolve({ kind: 'error' });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: { snapshot: snapshot3dOf('.box') },
+    });
+    await features.whenIdle();
+
+    vi.useFakeTimers();
+    sendRuntime.mockClear();
+    target.getBoundingClientRect = () =>
+      ({ x: 0, y: 0, left: 0, top: 0, width: 30, height: 10, right: 30, bottom: 10, toJSON: () => ({}) }) as DOMRect;
+    features.handleMessage({
+      type: 'PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        changeId: 'c1',
+        cssRule: 'rule-c1',
+        targets: { scope: 'instance' },
+      },
+    });
+    vi.advanceTimersByTime(500);
+    const dirty = sendRuntime.mock.calls.find(
+      ([message]) => (message as { type?: string }).type === 'SNAPSHOT_DIRTY',
+    );
+    expect((dirty?.[0] as { payload?: { reason?: string } })?.payload?.reason).toBe(
+      'css-edit-rect-changed',
+    );
 
     features.destroy();
   });
