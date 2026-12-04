@@ -1,85 +1,113 @@
 # Spec: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
 - Intent: [INT-20261204-014556](intent.md) | Status: planned | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-04T17:56:36+09:00
+- Intent updated_at: 2026-12-04T21:34:15+09:00
 
 ## 1. 개요
-- **원 요구·출처**: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(① 코어 / ② Extension UI·편집 / ③ Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(E-3 `before.authored === null`, E-10 `node_modules` 보호 영역)을 보완한다. 본 문서는 그중 ① 코어를 명세한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷, [INT-20261204-014556](intent.md))
+- **원 요구·출처**: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(① 코어 / ② Extension UI·편집 / ③ Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(domirror E-3 `before.authored === null`, domirror E-10 `node_modules` 보호 영역)을 보완한다. 본 문서는 그중 ① 코어를 명세한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷, [INT-20261204-014556](intent.md))
 - **배경 및 문제**:
-  - CSS 파일 위치(`source.file:line`) 중심의 `z_skill_domirror`는 React UI 라이브러리·CSS-in-JS 환경에서 E-10(`warning(code: protected-area)`) 또는 E-3(`before.authored === null`)으로 귀결되어 대부분 `skipped`된다.
+  - CSS 파일 위치(`source.file:line`) 중심의 `z_skill_domirror`는 React UI 라이브러리·CSS-in-JS 환경에서 domirror E-10(`warning(code: protected-area)`) 또는 domirror E-3(`before.authored === null`)으로 귀결되어 대부분 `skipped`된다.
   - React 19에서 `fiber._debugSource`가 제거되고 `fiber._debugStack`으로 대체되었고, MUI v5/v6(unlayered Emotion)에 `@layer` override를 쓰면 Cascade Layers 스펙상 적용되지 않는다.
   - 데몬 `cwd` ≠ 대상 앱 루트, 다중 dev 서버(`localhost:3000`/`localhost:5173`), 번들러별 경로 포맷, `pnpm` symlink, WSL 혼합 경로, HMR 라인 드리프트, 모노레포 동명 파일(`Button.tsx`)로 오수정·오수신 위험이 있다.
   - 공유 계약이 intent별 버전 슬롯(`v1.1`~`v1.4`)으로 쪼개지고 `000207/spec.md §6` 마스터를 6개 intent가 순환 참조해 드리프트가 발생했다.
-- **목표**: `packages/shared`(`zod`)를 **단일 스키마 버전**의 유일한 공유 계약 SSOT로 두고(본 문서 §6이 그 명세), Extension 코어 계층(Fiber 소스 위치·스타일 시스템 감지·코드 지문·연결 계층) + Local Bridge 데몬(보안·큐·Source Map·경로 3단 확정·앵커·격리) + MCP `stdio` 프록시를 구축해 **컴포넌트(Fiber 소유 컴포넌트 `file:line:column`) 중심 반영**의 입력 데이터를 제공한다.
-- **②·③과의 관계**: ② `INT-20261204-014557`(Extension UI·편집·프리뷰·3D)과 ③ `INT-20261204-014558`(Fixture E2E·`z_skill_csspicker`)은 본 §6 앵커(§6.1~§6.8)를 **참조만** 하며 타입 재정의·버전 슬롯 신설을 하지 않는다.
+- **목표**: `packages/shared`(`zod`)를 **단일 스키마 버전**의 유일한 공유 계약 SSOT로 두고(본 문서 §6이 그 명세), Extension 코어 계층(Fiber 소스 위치·스타일 시스템 감지·코드 지문·연결 계층) + Local Bridge 데몬(`node:http + ws`, 보안·영속 토큰·1회용 코드 페어링·큐·Source Map·경로 확정·앵커·격리) + MCP `stdio` 프록시를 구축해 **컴포넌트(Fiber 소유 컴포넌트 `file:line:column`) 중심 반영**의 입력 데이터를 제공한다.
+- **②·③과의 관계**: ② `INT-20261204-014557`(Extension UI·편집·프리뷰·3D)과 ③ `INT-20261204-014558`(Fixture E2E·`z_skill_csspicker`)은 본 §6 앵커(§6.1~§6.8)를 **참조만** 하며 타입 재정의·버전 슬롯 신설을 하지 않는다. 앵커 번호는 고정이며 신규 항목은 하위 번호(예: §6.1.10, §6.6.6)로만 추가한다.
+- **이번 재작성 반영분(2026-12-04, intent `updated_at` `2026-12-04T21:34:15+09:00`)**: intent D-09·D-10·D-15·D-16·D-17·D-21 변경(영속 토큰 `~/.csspicker/pairing-token`·`--rotate-token`·`csspicker-daemon pair`·`GET /pair?code=<one-time>`·`POST /changes/claim`·읽기 전용 `GET /changes/pending`·`/health` `service`·Extension 포트 프로브·`ComponentNode.definitionLocation`·claim 타임아웃 `7200000`ms·인증 헤더 `X-CSSPicker-Token` 단일·`scope` 위치 의미)을 §6 계약 본문에 반영했다. 구현은 아직 이전 계약 상태이며(§3.3 "미구현" 표기), 보정은 `plan.md` Step 2·3·5·6·7에서 수행한다.
 - **인계 요약**: 본 `spec.md`·`plan.md`로 Spec/Plan Gate를 개방한다(②③보다 선행 — 계약 SSOT). 구현은 사용자 명시 지시 후 `plan.md` Step 1(T-02)부터 착수한다. 원문 스키마는 `git show 4495a75:docs/intent/planned/INT-20261204-000207-csspicker-initial-architecture/spec.md` `§6.4`를 단일 버전으로 병합해 §6.1에 재수록했다.
 
 ## 2. 범위 (In-scope / Out-of-scope)
 ### In-scope (① 소유)
-1. **모노레포·도구 스택 (T-02)**: `pnpm workspace + TypeScript` 루트(`pnpm-workspace.yaml` 패턴 `packages/*`·`apps/*`, `examples/*` 제외), 루트 `package.json`(`lint`/`typecheck`/`test`/`build` 스크립트, `oxlint`·`typescript`·`vitest` devDependencies), 4개 패키지 골격, `THIRD_PARTY_NOTICES.md`. 확정 도구 스택: `WXT`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk` `stdio`, `zod` in `packages/shared`, `React + Tailwind + 순수 CSS 3D`, `Playwright --load-extension`(E2E 하네스 구축 자체는 ③).
-2. **공유 계약 SSOT (T-03)**: `packages/shared`(`@csspicker/shared`) `src/schemas/` 단일 버전 `zod` 스키마 전체(§6.1), 정규화 유틸(`normalizeOriginKey`, `file:line:column` 포맷터, `realpath` E-10 판정 — §6.2), 큐 상태 머신(§6.3), 브리지 HTTP/WS·MCP 페이로드 스키마(§6.4·§6.5).
-3. **Local Bridge 데몬 (T-04~T-06)**: `packages/daemon`(`@csspicker/daemon`) — `127.0.0.1` 바인딩·포트 자동 할당·`~/.csspicker/runtime.json`·`Host`/`Origin`/`X-CSSPicker-Token` 보안·`GET /pair`·HTTP/WS 엔드포인트·큐 스토어·멀티탭 태그, Source Map 역매핑기, 경로 정규화기, Origin↔`projectRoot` 3단 확정, 코드 앵커 `confidence` 판정, `workspaceRoot` 격리 필터.
-4. **MCP 프록시 (T-07)**: `packages/mcp-server`(`@csspicker/mcp-server`) — `list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes`(2026-12-04 사용자 승인 추가), `runtime.json` 자동 디스커버리, `ECONNREFUSED` 진단.
-5. **Extension 코어 계층 (T-08)**: `packages/extension` — `wxt.config.ts`(`world: 'MAIN'`, `all_frames: true`), `entrypoints/main-world.content.ts`(Fiber 탐지·스타일 시스템 감지·코드 지문 수집), `entrypoints/content.ts`(ISOLATED nonce 중계), `entrypoints/background.ts`(단발 HTTP 라우팅·`captureVisibleTab` 라우팅·탭 종료 이벤트), SidePanel/Offscreen WS 클라이언트(지수 백오프·재동기화)·1회 페어링 모듈 + React 16.8~19+·스타일 시스템 **단위 테스트용 합성 Fixture**.
+1. **모노레포·도구 스택 (T-02)**: `pnpm workspace + TypeScript` 루트(`pnpm-workspace.yaml` 패턴 `packages/*`·`apps/*`, `examples/*` 제외), 루트 `package.json`(`lint`/`typecheck`/`test`/`build` 스크립트, `oxlint`·`typescript`·`vitest` devDependencies), 4개 패키지 골격, `THIRD_PARTY_NOTICES.md`. 확정 도구 스택: `WXT`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk` `stdio`, `zod` in `packages/shared`, `React + Tailwind + 순수 CSS 3D`, `Playwright --load-extension`(E2E 하네스 구축 자체는 ③), 데몬 HTTP `node:http + ws`(Hono 미채택), 포맷 `oxfmt`(`pnpm format`/`pnpm format:check`).
+2. **공유 계약 SSOT (T-03)**: `packages/shared`(`@csspicker/shared`) `src/schemas/` 단일 버전 `zod` 스키마 전체(§6.1), 정규화 유틸(`normalizeOriginKey`, `file:line:column` 포맷터, `realpath` 보호 영역 판정 — §6.2), 큐 상태 머신(§6.3), 브리지 HTTP/WS·MCP 페이로드 스키마(§6.4·§6.5).
+3. **Local Bridge 데몬 (T-04~T-06)**: `packages/daemon`(`@csspicker/daemon`) — `127.0.0.1` 바인딩·포트 자동 할당·`~/.csspicker/runtime.json`(`{ pid, port, version }`)·영속 토큰 `~/.csspicker/pairing-token`(`0600`)·`--rotate-token`·`csspicker-daemon pair` CLI·`GET /pair?code=<one-time>`·`Host`/`Origin`/`X-CSSPicker-Token` 보안·HTTP/WS 엔드포인트(`POST /changes/claim`·`POST /changes/release`·읽기 전용 `GET /changes/pending`)·큐 스토어·멀티탭 태그, Source Map 역매핑기, 경로 정규화기, Origin↔`projectRoot` 확정, 코드 앵커 `confidence` 판정, `ComponentNode.definitionLocation` 산출·검증, `workspaceRoot` 격리 필터.
+4. **MCP 프록시 (T-07)**: `packages/mcp-server`(`@csspicker/mcp-server`) — `list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes` 도구 4종, `runtime.json`(포트·`pid`) + `~/.csspicker/pairing-token`(토큰) 자동 로드, `ECONNREFUSED` 진단.
+5. **Extension 코어 계층 (T-08)**: `packages/extension` — `wxt.config.ts`(`world: 'MAIN'`, `all_frames: true`), `entrypoints/main-world.content.ts`(Fiber 탐지·스타일 시스템 감지·코드 지문 수집), `entrypoints/content.ts`(ISOLATED nonce 중계), `entrypoints/background.ts`(단발 HTTP 라우팅·`captureVisibleTab` 라우팅·탭 종료 이벤트), SidePanel/Offscreen WS 클라이언트(포트 프로브·지수 백오프·재동기화)·페어링 저장 모듈 + React 16.8~19+·스타일 시스템 **단위 테스트용 합성 Fixture**.
 6. **코어 Vertical Slice 통합 검증 (T-09)**.
 
 ### Out-of-scope (범위 밖 · 전제)
-- **② 소유(재정의 금지)**: SidePanel 화면(Pick·Breadcrumb·`scope` 선택·편집 패널·Diff/단위 선택기·Raw CSS·메모·배치 큐·배지·재페어링 배너 렌더링), 단일 Unlayered `<style id="__csspicker_preview__">` `Map<changeId, …>` 프리뷰 엔진과 A1 유령 프리뷰 해제 UX, A2 `viewportWidth`/`colorScheme`/`pseudoState` 수집·`:hover` 고정(`stylesheet-clone`/`chrome-debugger`), A3 Portal 체인, A4 `:root` CSS 변수·`matchedToken` 수집, A6 배치 편집 UX, `instanceCount` 집계, 3D 레이어 뷰(스냅샷 수집·렌더·캡처 시퀀스), 2D 하이라이트·Shadow DOM Overlay, 프리뷰/3D 내부 메시지(`PREVIEW_*`, `SET_HOVER_PIN`, `CAPTURE_3D_SNAPSHOT` 등).
-- **③ 소유(재정의 금지)**: `examples/` 실앱 Fixture 4종(`vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next15-react19-antd5`, `monorepo-pnpm-app`), `Playwright --load-extension` E2E 하네스(`pnpm test:e2e:core`, `pnpm test:e2e`), macOS·Windows(네이티브/WSL) 실환경 크로스 검증, `z_skill_csspicker/SKILL.md`·`mcp-servers.json` `csspicker` 엔트리·`z_skill_domirror` 대체·폐기, `update.sh` 배포.
-- **제품 범위 밖**: 프로덕션 난독화 번들(Source Map 비활성) 역추적, 원격 서버(로컬 소스 없음) 자동 매핑, Non-React 프레임워크(Vue/Svelte/Angular), 크로스-오리진 sandboxed iframe, Chrome Web Store 배포 자동화, Vite/Next dev 플러그인(`data-cp-src` 주입 — 후속 분리).
+- **② 소유(재정의 금지)**: SidePanel 화면(Pick·Breadcrumb·`scope` 선택·편집 패널·Diff/단위 선택기·Raw CSS·메모·배치 큐·배지·재페어링 배너·페어링 입력 화면 렌더링), 단일 Unlayered `<style id="__csspicker_preview__">` `Map<changeId, …>` 프리뷰 엔진과 A1 유령 프리뷰 해제 UX, A2 `viewportWidth`/`colorScheme`/`pseudoState` 수집·`:hover` 고정(`stylesheet-clone`/`chrome-debugger`), A3 Portal 체인, A4 `:root` CSS 변수·`matchedToken` 수집, A6 배치 편집 UX, `instanceCount` 집계, 3D 레이어 뷰(스냅샷 수집·렌더·캡처 시퀀스), 2D 하이라이트·Shadow DOM Overlay, 프리뷰/3D 내부 메시지(`PREVIEW_*`, `SET_HOVER_PIN`, `CAPTURE_3D_SNAPSHOT` 등).
+- **③ 소유(재정의 금지)**: `examples/` 실앱 Fixture 4종(`vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next15-react19-antd5`, `monorepo-pnpm-app`), `Playwright --load-extension` E2E 하네스(`pnpm test:e2e:core`, `pnpm test:e2e`, 임시 홈 `pairing-token`을 SW `chrome.storage.local`에 직접 주입하는 E2E 페어링 — 제품 코드 테스트 훅 없음), macOS·Windows(네이티브/WSL) 실환경 크로스 검증, `z_skill_csspicker/SKILL.md`·`mcp-servers.json` `csspicker` 엔트리·`z_skill_domirror` 대체·폐기, `update.sh` 배포.
+- **제품 범위 밖**: 프로덕션 난독화 번들(Source Map 비활성) 역추적, 원격 서버(로컬 소스 없음) 자동 매핑, Non-React 프레임워크(Vue/Svelte/Angular), 크로스-오리진 sandboxed iframe, Chrome Web Store 배포 자동화, Vite/Next dev 플러그인(`data-cp-src` 주입 — 후속 분리), `.map()` 반복 리스트의 특정 행 단독 수정(intent D-21 ②), claim heartbeat/extend(intent D-21 ④).
 - **전제**: 로컬 소스가 있는 Vite/Next dev(Source Map 활성) 환경.
 
 ## 3. 영향 시스템 · 모듈 · 데이터
-### 3.1 저장소 현황 및 실존 참조 (`경로:라인` ±0 확인)
-- **현황**: `/Users/dev-juhee/dev-Joy/CSSPicker`에는 루트 설정 파일과 `docs/intent/`만 존재하며 `package.json`, `pnpm-workspace.yaml`, `packages/`, `examples/`, `e2e/`, `THIRD_PARTY_NOTICES.md`, `~/.csspicker/runtime.json`은 모두 미존재(신규 작성 대상).
-- `AGENTS.md:9-12` — `pnpm lint`→`oxlint`, `pnpm typecheck`→`pnpm -r typecheck`, `pnpm test`→`pnpm -r test`, `pnpm build`→`pnpm -r build`.
-- `AGENTS.md:14` — `strict: true`·`erasableSyntaxOnly: true`·`verbatimModuleSyntax: true` 기준 타입 검사. `AGENTS.md:15` — `react`,`typescript`,`oxc` 플러그인. `AGENTS.md:16` — 루트 `package.json` devDependencies에 `oxlint` 추가.
-- `AGENTS.md:20-21` — UTF-8(No BOM)·순수 LF, `.gitattributes`·`.editorconfig` 준수. `AGENTS.md:26` — `THIRD_PARTY_NOTICES.md` 라이선스 고지. `AGENTS.md:27` — Spec/Plan Gate.
-- `tsconfig.base.json:3` `"target": "es2023"`, `:5` `"verbatimModuleSyntax": true`, `:7` `"strict": true`, `:10` `"erasableSyntaxOnly": true` → TS `enum`·`namespace`·파라미터 프로퍼티 금지(`zod` `z.enum`·리터럴 유니온 사용), `import type` 분리 필수.
-- `.oxlintrc.json:3` `"plugins": ["react", "typescript", "oxc"]`; `:5-6` `react/rules-of-hooks: error`, `react/only-export-components` warn; `:8-16` ignorePatterns(`.wxt/**`, `.output/**`, `examples/**` 포함).
-- `.editorconfig:4-9` `charset = utf-8`, `end_of_line = lf`, `indent_size = 2`; `.gitattributes:2` `* text=auto eol=lf`; `.gitignore:16-17` `.wxt`, `.output`; `VERSION:1` `0.1.0`; `CHANGELOG.md:5` `## [0.1.0] - 2026-12-04`.
-- `/Users/dev-juhee/dev-Joy/zAgentSet/src/mcp/mcp-servers.json:2` 하네스 중립 스키마(command/args/env 또는 url); `:3-40` `mcpServers` = `codegraph`(:4), `aside`(:11), `mariadb`(:17), `stitch`(:25), `playwright`(:33), 항목 형태 `{command, args}`; `domirror`·`csspicker` 미등록(엔트리 추가는 ③ 소관, 본 문서는 MCP 서버 실행 계약만 제공).
-- `/Users/dev-juhee/dev-Joy/zAgentSet/src/roles/zAgent-code-implementer.md:14-16` Spec/Plan Gate·KISS/YAGNI; `:18-19` 포맷·줄바꿈 보존(CSS 전용 규칙 없음).
-- `/Users/dev-juhee/dev-Joy/zAgentSet/src/skills/z_skill_domirror/SKILL.md:19` 기존 PendingChange 필드(`id`, `source{file,line,column,inherited,protected?}`, `selectorHint`, `property`, `before{authored: string|null, computed}`, `after`, `createdAt`, `instanceCount?`, `status`, `warning?`); `:22` E-10 `warning`(`code: protected-area`)→`skipped`; `:45` `source.file:line` 일치 조건; `:47` `before.authored` `null`(E-3)/`source.inherited` `true`(E-4)→`skipped(판단 필요)`; `:57-58` E-3·E-4; `:64` E-10. → 본 계약은 `source.file:line`/`selectorHint` 대신 `reactTarget.location`(`file:line:column`)·`styleContext.recommendedEdit`·`verification`을 제공해 E-3·E-10 구조 한계를 보완한다.
-- 이관 출처(섹션 앵커): `git show 4495a75:docs/intent/planned/INT-20261204-000207-csspicker-initial-architecture/spec.md` §3.1·§4·§6·§7·§8, `…/INT-20261204-001332-source-path-resolution-and-anchor-verification/spec.md` §4·§6·§7, `…/INT-20261204-003704-runtime-edge-cases-and-bridge-security/spec.md`(A5), `…/INT-20261204-011547-mv3-connection-resilience-and-daemon-discovery/intent.md`.
+### 3.1 저장소 현황 및 실존 참조 (`경로:라인` ±0 확인, 2026-12-04 `zAgent-researcher` 실측)
+- **현황**: `/Users/dev-juhee/dev-Joy/CSSPicker`에는 루트 설정·문서(`AGENTS.md`, `README.md`, `CHANGELOG.md`, `VERSION`, `VERSION_HISTORY.md`, `THIRD_PARTY_NOTICES.md`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.base.json`, `.oxlintrc.json`, `.oxfmtrc.json`, `.editorconfig`, `.gitattributes`, `.gitignore`)와 `packages/{shared,daemon,mcp-server,extension}` 4패키지 구현분이 존재한다. 루트 `scripts/`, `examples/`, `e2e/`, `docs/works/`, `apps/`는 미존재이며 `~/.csspicker/runtime.json`·`~/.csspicker/pairing-token`은 런타임 생성 대상이다. **파일 존재만으로 T-02~T-09 완료 판정이 아니다**(게이트 미통과 WIP — git `704eed6`, 미커밋 변경 존재 §3.2).
+- `AGENTS.md:9-13` — 검증 명령 표 5행: `pnpm lint`→`oxlint`(`.oxlintrc.json`), `pnpm format`/`pnpm format:check`→`oxfmt`, `pnpm typecheck`→`pnpm -r typecheck`(`tsconfig.base.json`), `pnpm test`→`pnpm -r test`(`vitest`, E2E는 `Playwright`), `pnpm build`→`pnpm -r build`.
+- `AGENTS.md:15` — 루트 `package.json` `devDependencies`에 `oxlint`·`oxfmt` 추가. `AGENTS.md:19` — UTF-8(No BOM)·순수 LF·파일 끝 개행·2-space. `AGENTS.md:24` — `THIRD_PARTY_NOTICES.md` 라이선스 고지. `AGENTS.md:25` — Spec/Plan Gate. `AGENTS.md:27` §4 코드 컨벤션 헤더, `:29` 패키지 의존 방향(`packages/shared` ← 나머지 단방향), `:30` 공유 계약 변경 시 본 spec §6 선갱신, `:31` TS 문법(`as const` 유니언·`import type`·Node 대상 `.js` 확장자), `:32` named export, `:33` 파일 명명·테스트 위치(E2E 루트 `e2e/`), `:34` 보안 불변(토큰 TTY 1회만·`runtime.json` `0600`·`127.0.0.1`), `:35` 검증 범위.
+- `package.json:3` `"version": "0.1.3"`, `:6` `"packageManager": "pnpm@10.26.1"`, `:7-9` `engines` `"node": ">=22.12"`, `:10-17` 스크립트(`lint`=`oxlint`(:11), `format`=`oxfmt packages`(:12), `format:check`(:13), `typecheck`=`pnpm -r typecheck`(:14), `test`=`pnpm -r test`(:15), `build`=`pnpm -r build`(:16)), `:18-24` devDependencies(`@types/node` `^22.20.7`, `oxfmt` `^0.81.0`, `oxlint` `^1.96.0`, `typescript` `^6.0.3`, `vitest` `^5.1.2`).
+- `pnpm-workspace.yaml:2-3` — `packages/*`·`apps/*`만 선언(`examples/*` 미선언 → 실질 제외, `apps/` 디렉터리 미존재).
+- `tsconfig.base.json:3-11` — `target: es2023`, `skipLibCheck`, `verbatimModuleSyntax`, `moduleDetection: force`, `strict`, `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`, `noFallthroughCasesInSwitch` → TS `enum`·`namespace`·파라미터 프로퍼티 금지(`zod` `z.enum`·리터럴 유니언 사용), `import type` 분리 필수.
+- `.oxlintrc.json:3` `plugins: react, typescript, oxc`; `:5` `react/rules-of-hooks: error`; `:6` `react/only-export-components: warn`; `:8-16` ignorePatterns(`dist`, `build`, `.wxt`, `.output`, `coverage`, `node_modules`, `examples/**`(:15)); `no-restricted-imports` 미설정.
+- `.editorconfig:4-9` `charset = utf-8`, `end_of_line = lf`, `insert_final_newline = true`, `trim_trailing_whitespace = true`, `indent_style = space`, `indent_size = 2`; `.gitattributes:2` `* text=auto eol=lf`; `.gitignore:16-17` `.wxt`, `.output`.
+- `THIRD_PARTY_NOTICES.md:9-14` 런타임(`zod`, `@jridgewell/trace-mapping`, `ws`, `@modelcontextprotocol/sdk`, `react`, `react-dom`), `:20-33` 개발(`typescript`, `vitest`, `oxlint`, `oxfmt`, `@types/node`, `@jridgewell/gen-mapping`, `@types/ws`, `wxt`, `@wxt-dev/module-react`, `tailwindcss`, `@tailwindcss/vite`, `@types/react`, `@types/react-dom`, `happy-dom`).
+- `/Users/dev-juhee/dev-Joy/zAgentSet/src/mcp/mcp-servers.json:2` 하네스 중립 스키마(command/args/env 또는 url); 엔트리 `codegraph`(:4), `aside`(:11), `mariadb`(:17), `stitch`(:25), `playwright`(:33); `domirror`·`csspicker` 미등록(엔트리 추가는 ③ 소관, 본 문서는 MCP 서버 실행 계약만 제공). `zAgentSet/update.sh` 존재(`scripts/sync.sh sync "$@"` 래퍼), `src/skills/z_skill_csspicker/` 미존재.
+- `/Users/dev-juhee/dev-Joy/zAgentSet/src/roles/zAgent-code-implementer.md:14-16` Spec/Plan Gate·KISS/YAGNI; `:18-19` 포맷·줄바꿈 보존.
+- `/Users/dev-juhee/dev-Joy/zAgentSet/src/skills/z_skill_domirror/SKILL.md:19` 기존 PendingChange 필드(`id`, `source{file,line,column,inherited,protected?}`, `selectorHint`, …); `:22` domirror E-10 `warning`(`code: protected-area`); `:45` `source.file:line` 일치 조건; `:47` `before.authored` `null`(domirror E-3)/`source.inherited` `true`(domirror E-4)→`skipped(판단 필요)`; `:57-58` domirror E-3·E-4; `:64` domirror E-10. → 본 계약은 `source.file:line`/`selectorHint` 대신 `reactTarget.location`(`file:line:column`)·`componentChain[].definitionLocation`·`styleContext.recommendedEdit`·`verification`을 제공해 domirror E-3·E-10 구조 한계를 보완한다.
+- 이관 출처(섹션 앵커): `git show 4495a75:docs/intent/planned/INT-20261204-000207-csspicker-initial-architecture/spec.md` §3.1·§4·§6·§7·§8, `…/INT-20261204-001332-source-path-resolution-and-anchor-verification/spec.md` §4·§6·§7, `…/INT-20261204-003704-runtime-edge-cases-and-bridge-security/spec.md`(A5), `…/INT-20261204-011547-mv3-connection-resilience-and-daemon-discovery/intent.md`. 2026-12-04 확정 계약 출처: `docs/intent/planned/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md` §6.1~§6.5(`POST /changes/claim`·영속 토큰·`/pair?code=`·포트 프로브·WS·`scope` 표).
 
-### 3.2 신규 구축 대상 (계획 SSOT)
-| 경로 | 패키지 | 주요 모듈(예정) |
+### 3.2 구현 인벤토리(실측) · 현행 계약 대비 차이
+> `git 704eed6` + 미커밋 변경 실측이며 **파일·심볼 실존 기준**이다(DoD·AC 충족 판정 아님). 각 항목은 `plan.md` §4 DoD 충족 여부로만 완료 판정한다.
+
+| 패키지 | 구현 파일(실측) | 핵심 진입점·현행 동작(`경로:라인`) |
 | :--- | :--- | :--- |
-| 루트 | — | `pnpm-workspace.yaml`, `package.json`, `THIRD_PARTY_NOTICES.md`, 패키지별 `tsconfig.json`(`tsconfig.base.json` 확장) |
-| `packages/shared/` | `@csspicker/shared` | `src/schemas/`(§6.1·§6.4·§6.5 `zod`), `src/normalize/`(`normalizeOriginKey`, `formatSourceLocation`, `isProtectedArea`), `src/queue/`(상태 전이 테이블 §6.3) |
-| `packages/daemon/` | `@csspicker/daemon` | `server`(HTTP/WS), `security`(Host/Origin/Token 미들웨어), `runtime-file`(`runtime.json`), `pair-page`, `change-store`·`ws-hub`, `sourcemap-resolver`, `bundler-path-normalizer`·`wsl-path-bridge`, `project-root-resolver`(OS 어댑터), `code-anchor-verifier`, `workspace-isolation-filter` |
-| `packages/mcp-server/` | `@csspicker/mcp-server` | `stdio` 서버, `runtime-discovery`, 데몬 HTTP 클라이언트 |
-| `packages/extension/` | `@csspicker/extension` (WXT) | `wxt.config.ts`, `entrypoints/main-world.content.ts`, `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/sidepanel/`(① 연결 모듈만 — 화면은 ②), `lib/bridge/`(메시지 envelope·nonce), `lib/daemon-client/`(HTTP·WS·백오프·재동기화·페어링 저장) |
-| `~/.csspicker/` | 런타임 | `runtime.json`(`{ pid, port, token }`, `0600`), `project-roots.json`(수동 바인딩 영속, `0600` — 초안) |
+| `packages/shared/` | `src/constants.ts`, `src/schemas/` 13종(`bridge`, `codes`, `css-declaration-diff`, `http`, `layer-3d`, `mcp`, `pending-change`, `react-target`, `runtime-file`, `source-location`, `style-context`, `verification`, `ws-events`), `src/normalize/` 3종, `src/queue/transitions.ts`, `src/testing/fixtures.ts`, 테스트 | `constants.ts:2` `DAEMON_HOST` `'127.0.0.1'`, `:3` `DEFAULT_PORT` `19520`, `:4` `PORT_RANGE_END` `19529`, `:5` `TOKEN_HEADER` `'x-csspicker-token'`, `:6` `WS_PATH` `'/ws'`, `:7` `WS_PROTOCOL` `'csspicker'`, `:8` `WS_TOKEN_PROTOCOL_PREFIX` `'csspicker.token.'`, `:9-11` `RUNTIME_DIR_NAME`·`RUNTIME_FILE_NAME`·`PROJECT_ROOTS_FILE_NAME`, `:12` `CLAIM_TIMEOUT_MS_DEFAULT` `600_000`(목표 `7200000`과 불일치), `:13` `TERMINAL_RETENTION_MS` `3_600_000`, `:14` `OS_QUERY_TIMEOUT_MS` `2_000`, `:15` `ORIGIN_CACHE_TTL_MS` `10_000`, `:16` `ANCHOR_WINDOW` `5`, `:17` `ANCHOR_MAX_FILE_BYTES` 5MiB, `:18-23` `BACKOFF` `{500,2,30000,0.2}`, `:24` `PREVIEW_STYLE_ID`; `schemas/runtime-file.ts:4-8` `RuntimeFileSchema` 현행 `pid`·`port`·`token`(:7, 목표 `{ pid, port, version }`과 불일치); `schemas/react-target.ts:5-9` `ComponentNodeSchema` `{ name, location?, isUserCode }`(`definitionLocation` 미존재), `:18-26` `ReactTargetSchema`; `schemas/http.ts:16-21` `HealthResponseSchema`(`service` 미존재); `queue/transitions.ts:8-14` `ALLOWED_TRANSITIONS`(`pending`→`claimed`/`applied`/`skipped`, `claimed`→`pending`/`applied`/`skipped`), `:17` `canTransition`, `:21` `canDelete`(`pending`만); `schemas/mcp.ts:23-27` 오류 코드 `daemon-not-running`·`daemon-unreachable`·`daemon-token-mismatch` |
+| `packages/daemon/` | `server.ts`, `security.ts`, `runtime-file.ts`, `port-allocator.ts`, `config.ts`, `change-store.ts`, `ws-hub.ts`, `token.ts`, `startup-banner.ts`, `pair-page.ts`, `logger.ts`, `fs-deps.ts`, `bin.ts`, `http/{router,json}.ts`, `routes/{health,pair,changes,project-roots,screenshots}.ts`, `anchor/code-anchor-verifier.ts`, `isolation/workspace-isolation-filter.ts`, `path/*`, `root/*`+`root/os-adapters/{darwin,win32,wsl,linux,index}.ts`, `pipeline/change-pipeline.ts`, `sourcemap/sourcemap-resolver.ts`, 테스트 | `server.ts:144` `startDaemon`(`node:http` `createServer` `:3`·`:252`), `:166` 토큰 발급, `:274` `writeRuntimeFile` 호출; `security.ts:42-43` `isAllowedHost`(`127.0.0.1:<port>`), `:36,46-55` `isAllowedOrigin`(`chrome-extension://[a-p]{32}` + `CSSPICKER_EXTENSION_IDS`), `:61-71` 판정 순서 Host `403`→Origin `403`→토큰 `401`, `:76` `authorizeRequest`, `:81` `TOKEN_HEADER` 헤더 조회, `:87-88` `checkHostOnly`; `token.ts:3-6` 32바이트 base64url 기동마다 재발급(영속 `pairing-token`·rotate 미존재); `runtime-file.ts:11-12` `0700`/`0600`, `:37-59` `writePrivateFileAtomic`(tmp→chmod→rename), `:61-72` `writeRuntimeFile`(현행 `token` 포함 기록), `:89-104` `pid` 일치 시만 삭제; `config.ts:54-57` `CSSPICKER_PORT`(기본 `19520`), `:58-59` 창 내면 `19529`까지 자동 할당, `:60-68` `CSSPICKER_CLAIM_TIMEOUT_MS`, `:31-47,73` `CSSPICKER_EXTENSION_IDS`; `routes/changes.ts:34-35` `POST /changes`, `:51-52` `GET /changes/pending`(`:59` `claim` 쿼리 파싱·`:60` 주석·`:70-75` `store.listPending({ claim })` 격리→limit→claim), `:82-83` `POST /changes/applied`, `:95-96` `POST /changes/release`, `:108-109` `DELETE /changes/:id`, `:117-118` `GET /changes` — `POST /changes/claim` 미존재; `routes/health.ts:15` `{ ok: true, version, ...store.counts() }`(`service` 없음); `routes/pair.ts:10-17` `GET /pair` `auth: 'host-only'`(:12), `code` 파라미터 미존재, 메모리 토큰 `renderPairPage`(:14); `pair-page.ts:39` 토큰을 HTML input value에 포함, `:46-57` nonce 스크립트 클립보드 복사, `:65-72` CSP·`no-store` 헤더; `ws-hub.ts:38` `attachWsHub`, `:43` `handleProtocols`가 `'csspicker'`만 반환, `:59-69` `csspicker.token.<token>`에서 토큰 추출(`csspicker` 동반 시만); `bin.ts:30-35` 배너 1회 출력(argv 파싱·`pair` 서브커맨드·`--rotate-token` 미존재); `startup-banner.ts:19-28` TTY면 stdout에 URL·`/pair`·토큰, `:30-37` 비TTY면 stderr에 URL·`/pair`만; `package.json:5-7` `bin` `csspicker-daemon` → `./dist/bin.js`, `:23` `start` `node dist/bin.js`, `:25-30` deps(`@csspicker/shared`, `@jridgewell/trace-mapping`, `ws`, `zod` — Hono 없음), `:31-34` devDeps; `change-store.ts:78` `createChangeStore`; `port-allocator.ts:33` `listenInRange`; `pipeline/change-pipeline.ts:226` `createChangePipeline`·`:337` `status: 'pending'` 부여; `anchor/code-anchor-verifier.ts:45-51` `FileOutcome` 3분류(`scanned`·`disqualified`·`unreadable`), `:68` `maskCode`, `:872` `verifyAnchor`, `:911-938` 후보 수 무관 파일 오류 판정, `:986` `createCodeAnchorVerifier`, `:995` `syncLocationWithVerification`; 데몬·MCP 비테스트 소스 `process.cwd` 0건 |
+| `packages/mcp-server/` | `tools.ts`, `daemon-client.ts`, `runtime-discovery.ts`, `errors.ts`, `server.ts`, `index.ts`, `logger.ts`, 테스트 | `tools.ts:14-19` `TOOL_NAMES` 도구 4종, `registerTool` `:41`·`:54`·`:67`·`:96`; `runtime-discovery.ts:23` `isPidAlive`, `:40` `runtimeFilePath`, `:56-80` `loadRuntime`(토큰 출처 `runtime.json`, `pairing-token` 미사용); `src/index.ts:12` `homeDir`; `daemon-client.ts:62` `DEFAULT_TIMEOUT_MS = 5_000`, `:92` `createDaemonClient`, `:112` 헤더 `{ [TOKEN_HEADER]: runtime.token }`, `:249-257` 선점을 `GET /changes/pending`의 `claim` 쿼리로 호출, `:260` `POST /changes/applied`, `:265` `POST /changes/release`; `errors.ts:4-5` hint `pnpm --filter ./packages/daemon start`, `:7-11` `createMcpToolError`; `package.json:5-7` `bin` `csspicker-mcp` → `./dist/index.js` |
+| `packages/extension/` | `wxt.config.ts`, `entrypoints/{background,content,main-world.content}.ts`, `entrypoints/sidepanel/{App.tsx,…}`, `lib/{background,bridge,daemon-client,fiber,fingerprint,pick,selector,style,testing}/`, `lib/constants.ts`, `scripts/verify-manifest.mjs` | `wxt.config.ts:7` `defineConfig`, `:11` `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`, `:12` `host_permissions` `LOCAL_MATCHES`(`lib/constants.ts:2-6` `127.0.0.1`·`localhost`·`[::1]`); `entrypoints/content.ts:8-10` ISOLATED `allFrames` `document_start`; `entrypoints/main-world.content.ts:8-11` `world: 'MAIN'` `allFrames` `document_start`; `scripts/verify-manifest.mjs:10` 수동 manifest 부재, `:14` 빌드 manifest 존재, `:21` MV3, `:23-26` `debugger`·`storage` permissions, `:30` `optional_permissions`의 `debugger` 금지, `:36` `side_panel`, `:43` MAIN+`all_frames`, `:46` ISOLATED+`all_frames`(`package.json:8` build에서 실행); `lib/daemon-client` 포트는 저장 pairing `{port,token}`만 사용(`daemon-fetch.ts:43-44,69`, `connection.ts:64`) — 기본 `19520` 폴백·`19520~19529` `/health` 프로브 미구현, `/health`는 `401` 판별용(`connection.ts:19,174-177`), 헤더 `daemon-fetch.ts:57`, WS 서브프로토콜 `connection.ts:67-68`, 저장 키 `csspicker.pairing`(`lib/constants.ts:12`, `pairing-store.ts:29-44`), `savePairing` 비테스트 호출 0건; `lib/fiber/resolve-react-target.ts:14` 위치 우선순위 `_debugSource`>`_debugStack`>`_debugInfo`, `:225-241` owner location = owner가 생성한 직전 요소 생성 위치(호출부) — 컴포넌트 함수 정의 위치 산출 미구현; `lib/fingerprint/collect-fingerprint.ts:21,61,77`, `lib/style/detect-style-system.ts:216` `detectStyleContext`, `lib/selector/slot-selector.ts:41`, `lib/pick/run-pick.ts:78`; `entrypoints/sidepanel/App.tsx:8` 최소 셸(`:36-40` 제목·daemon ws·pairing 상태만) |
+| 런타임 | (미생성 — 실행 시 생성) | `~/.csspicker/runtime.json`·`~/.csspicker/pairing-token`·`~/.csspicker/project-roots.json` `0600`, 디렉터리 `0700` |
+
+- **미커밋 변경(Step 5 정합 확인 대상)**: `packages/daemon/src/anchor/code-anchor-verifier.ts`(+845)·`.test.ts`(+682) — `maskNonCode` → 상태머신 렉시컬 스캐너 `maskCode`(:68), `jsxTagHint` 여는 태그마다 1후보·동일 깊이 종료까지 문맥, 같은 줄 동일 요소 2개=2건(E-11, 테스트 `:866`·`:883`), `className`/JSX 텍스트로 대조 한정, `FileOutcome` `error` → `disqualified`(`line-out-of-range`·`file-not-found`)/`unreadable`(`file-too-large`), `unreadable` 1개라도 있으면 `ambiguous('file-too-large')`(테스트 `:559`·`:644`·`:654`·`:681`). §6.6.4 서술과 합치하나 커밋·DoD 판정 전이다.
+- **남은 구축 대상(미존재 실측)**: `examples/`(Fixture 4종)·`e2e/`(Playwright 하네스)·루트 `scripts/`·`z_skill_csspicker` — ③ 소관. ② 모듈(`preview`, `edit-store`, `diff`, `hover-pin`, `layer-3d`, `overlay`)·SidePanel Breadcrumb/편집 패널은 ② 소관.
+
+### 3.3 FR-01~FR-15 ↔ 구현 실물 매핑
+| FR | 구현 실물(`경로:라인`) | 상태(실측 기준) |
+| :--- | :--- | :--- |
+| FR-01 | `package.json:10-24`, `pnpm-workspace.yaml:2-3`, `tsconfig.base.json:3-11`, `packages/*/tsconfig.json` | 스캐폴딩 존재(명령 4종 재검증 필요) |
+| FR-02 | `packages/shared/src/schemas/`(13종), `src/normalize/` 3종, `src/queue/transitions.ts:8-14` | 구현 — 단 `RuntimeFileSchema`(`runtime-file.ts:4-8`)·`HealthResponseSchema`(`http.ts:16-21`)·`ComponentNodeSchema`(`react-target.ts:5-9`)·claim 요청/응답 스키마·`CLAIM_TIMEOUT_MS_DEFAULT`(`constants.ts:12`)는 §6 개정분 **미구현** |
+| FR-03 | `packages/extension/wxt.config.ts:7-12`, `entrypoints/main-world.content.ts:8-11`, `entrypoints/content.ts:8-10`, `lib/bridge/*` | 구현 |
+| FR-04 | `lib/fiber/{find-fiber,resolve-react-target,debug-stack-parser,user-code-heuristic}.ts`(`resolve-react-target.ts:14`, `:225-241`) | 구현 |
+| FR-05 | `lib/style/detect-style-system.ts:216` | 구현 |
+| FR-06 | `lib/fingerprint/collect-fingerprint.ts:21,61,77` | 구현 |
+| FR-07 | `lib/daemon-client/{connection,daemon-fetch,resync,backoff,pairing-store}.ts`, `entrypoints/background.ts`, `lib/background/message-router.ts` | 부분 구현 — WS·백오프·재동기화·`401` 판별 구현, **포트 프로브(마지막 성공 포트 → `19520~19529` `/health` `service` 확인) 미구현**(`daemon-fetch.ts:43-44,69`, `connection.ts:64`), 페어링 저장 호출 경로 미연결(`savePairing` 비테스트 호출 0건) |
+| FR-08 | `server.ts:144,166,274`, `config.ts:54-59`, `port-allocator.ts:33`, `runtime-file.ts:11-12,37-72`, `security.ts:42-88`, `routes/pair.ts:10-17`, `token.ts:3-6`, `bin.ts:30-35`, `startup-banner.ts:19-37` | 부분 구현 — 바인딩·포트·이중 검증 구현, **영속 `pairing-token`·`--rotate-token`·`csspicker-daemon pair`·`GET /pair?code=<one-time>`·`runtime.json` `{ pid, port, version }`·Windows `icacls`·TTY 코드 URL 출력 미구현**(현행: 기동마다 토큰 재발급, `runtime.json`·`/pair` 페이지·TTY 배너에 토큰 포함) |
+| FR-09 | `routes/changes.ts:34-118`, `routes/health.ts:15`, `change-store.ts:78`, `ws-hub.ts:38-69` | 부분 구현 — **`POST /changes/claim` 미구현**(현행 `GET /changes/pending` `claim` 쿼리 `:59,70-75`), **`/health` `service` 미구현**, claim 타임아웃 기본값 `600000`(목표 `7200000`) |
+| FR-10 | `sourcemap/sourcemap-resolver.ts`, `pipeline/change-pipeline.ts`(역매핑 단계) | 구현 |
+| FR-11 | `path/{bundler-path-normalizer,wsl-path-bridge,path-candidates}.ts`, `root/project-root-resolver.ts`, `root/os-adapters/*` | 구현 |
+| FR-12 | `anchor/code-anchor-verifier.ts:872,911-938`, `isolation/workspace-isolation-filter.ts` | 구현(미커밋 변경 포함 — Step 5에서 §6.6.4 정합 확인·커밋) |
+| FR-13 | `packages/mcp-server/src/tools.ts:14-19`, `daemon-client.ts:92,112,249-265`, `runtime-discovery.ts:56-80`, `errors.ts:4-11` | 부분 구현 — 도구 4종 구현, **토큰 출처 `pairing-token` 미구현**(현행 `runtime.json`), **선점의 `POST /changes/claim` 매핑 미구현**(현행 GET `claim` 쿼리) |
+| FR-14 | `pipeline/change-pipeline.ts:226,337`, `packages/shared/src/schemas/pending-change.ts` | 구현 |
+| FR-15 | (없음) | **미구현** — `ComponentNode.definitionLocation` 스키마·데몬 산출·앵커 검증 전부 미존재(`react-target.ts:5-9`, `resolve-react-target.ts:225-241`) |
 
 ## 4. 기능 요구사항 (FR-n)
-- **FR-01 (모노레포·도구 스택)**: 루트에 `pnpm-workspace.yaml`(`packages/*`, `apps/*`; `examples/*` 제외)과 `package.json`(`lint`=`oxlint`, `typecheck`=`pnpm -r typecheck`, `test`=`pnpm -r test`, `build`=`pnpm -r build`, devDependencies `oxlint`·`typescript`·`vitest`)을 두고 4개 패키지를 구성한다. 각 패키지 `tsconfig.json`은 `tsconfig.base.json`을 확장한다. 신규 외부 오픈소스(`zod`, `wxt`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk`, `react`, `tailwindcss` 등)는 `THIRD_PARTY_NOTICES.md`에 고지한다.
-- **FR-02 (`packages/shared` 단일 버전 공유 계약)**: §6.1의 모든 스키마를 `zod`로 단일 정의하고 TS 타입은 `z.infer`로만 파생한다. 버전 슬롯(`v1.1`~`v1.4`)·확장 슬롯 주석·intent별 서브 스키마 파일을 두지 않는다. §6.2 유틸 3종과 §6.3 전이 테이블(`canTransition(from, to)`)을 export한다. ②③ 소비 패키지는 `@csspicker/shared`에서 `import type`/스키마만 가져온다.
+- **FR-01 (모노레포·도구 스택)**: 루트에 `pnpm-workspace.yaml`(`packages/*`, `apps/*`; `examples/*` 제외)과 `package.json`(`lint`=`oxlint`, `format`/`format:check`=`oxfmt`, `typecheck`=`pnpm -r typecheck`, `test`=`pnpm -r test`, `build`=`pnpm -r build`, devDependencies `oxlint`·`oxfmt`·`typescript`·`vitest`)을 두고 4개 패키지를 구성한다. 각 패키지 `tsconfig.json`은 `tsconfig.base.json`을 확장한다. 데몬 HTTP는 `node:http + ws`로 구현한다(Hono 미채택). 신규 외부 오픈소스는 `THIRD_PARTY_NOTICES.md`에 고지한다.
+- **FR-02 (`packages/shared` 단일 버전 공유 계약)**: §6.1의 모든 스키마를 `zod`로 단일 정의하고 TS 타입은 `z.infer`로만 파생한다. 버전 슬롯(`v1.1`~`v1.4`)·확장 슬롯 주석·intent별 서브 스키마 파일을 두지 않는다. §6.2 유틸 3종과 §6.3 전이 테이블(`canTransition(from, to)`)·§6.1.10 런타임 파일·상수를 export한다. ②③ 소비 패키지는 `@csspicker/shared`에서 `import type`/스키마만 가져온다.
 - **FR-03 (Extension WXT 구조·통신 경로)**: `wxt.config.ts`로만 MV3 매니페스트를 생성하고(수동 `manifest.json`·인라인 `<script>` 주입 금지) §6.7 권한·엔트리를 선언한다. 통신은 `MAIN world → ISOLATED world (postMessage nonce 검증) → Service Worker / SidePanel → 127.0.0.1 로컬 데몬`만 허용하며 MAIN world의 데몬 직접 `fetch`/`WebSocket`을 금지한다(§6.4.1).
-- **FR-04 (Fiber 소스 위치 탐지·사용자 코드 스냅)**: `main-world.content.ts`는 클릭 DOM에서 상향 탐색으로 React 16.x `__reactInternalInstance$`, React 17~19 `__reactFiber$` 키를 찾고, 소스 위치를 React 16~18 `fiber._debugSource`(`source: 'debugSource'`) → React 19+ `fiber._debugStack` 스택 프레임(V8 포맷 + `/@fs/`, `/_next/static/`, `webpack-internal://` 멀티 패턴 파싱, 데몬 역매핑 후 `source: 'debugStack+sourcemap'`) → RSC `fiber._debugInfo`(`source: 'debugInfo'`) 순으로 산출한다. `fiber._debugOwner`·`return` 상향 순회로 `node_modules` 라이브러리가 아닌 최초 사용자 컴포넌트에 스냅해 `reactTarget.location`(`file:line:column`)·`componentChain`(leaf → user → ancestor)·`slotSelector`를 기록한다. 미탐지 시 E-01, 역매핑 실패 시 E-02.
+- **FR-04 (Fiber 소스 위치 탐지·사용자 코드 스냅)**: `main-world.content.ts`는 클릭 DOM에서 상향 탐색으로 React 16.x `__reactInternalInstance$`, React 17~19 `__reactFiber$` 키를 찾고, 소스 위치를 React 16~18 `fiber._debugSource`(`source: 'debugSource'`) → React 19+ `fiber._debugStack` 스택 프레임(V8 포맷 + `/@fs/`, `/_next/static/`, `webpack-internal://` 멀티 패턴 파싱, 데몬 역매핑 후 `source: 'debugStack+sourcemap'`) → RSC `fiber._debugInfo`(`source: 'debugInfo'`) 순으로 산출한다. `fiber._debugOwner`·`return` 상향 순회로 `node_modules` 라이브러리가 아닌 최초 사용자 컴포넌트에 스냅해 `reactTarget.location`(`file:line:column` — 사용자 코드 JSX 생성 위치 = 호출부)·`componentChain`(leaf → user → ancestor)·`slotSelector`를 기록한다. 미탐지 시 E-01, 역매핑 실패 시 E-02.
 - **FR-05 (스타일 시스템 감지·`recommendedEdit`)**: `document.styleSheets`의 `CSSLayerStatementRule`/`CSSLayerBlockRule`와 DOM 클래스/속성 시그니처로 `styleContext`(`detectedSystem`, `cssLayers`, `hasUnlayeredConflict`, `recommendedEdit`)를 산출한다. 자기 `<style id="__csspicker_preview__">`·Shadow DOM Overlay는 제외하고, CORS `SecurityError`는 try/catch로 격리한다. 분기: Tailwind/shadcn → `'jsx-classname'`, unlayered MUI → `'mui-sx-or-slotprops'`(`'css-layer-override'` 금지), `@layer` 활성 라이브러리 → `'css-layer-override'`, CSS Modules → `'css-module-file'`, Plain CSS → `'plain-css-file'`, 판정 불가 → `'manual-review'`. 감지 대상: MUI(v5/v6 unlayered, v6.4+/v7 `enableCssLayer`), Ant Design v5(`@ant-design/cssinjs`·`StyleProvider layer`), shadcn/ui(Tailwind v3/v4), Mantine, Chakra, Styled-Components, CSS Modules, Plain CSS.
 - **FR-06 (코드 지문 수집)**: 클릭 시점 `CodeFingerprint`(`ownerComponentName`, `jsxTagHint`, 런타임 해시 제외 정적 클래스 최대 5개 `staticClassTokens`, 공백 정규화 최대 40자 `textSnippet` — `<input type="password">`·입력값 제외)를 `reactTarget.fingerprint`에 담는다.
-- **FR-07 (Extension 연결 계층·페어링)**: 장수명 WS(`/ws`) 호스트는 SidePanel 페이지(또는 Offscreen Document)이며 Background Service Worker에 장수명 WS를 두지 않는다. 단절·SidePanel 재오픈 시 지수 백오프 재연결(§6.4.6) 후 `GET /changes/pending`(`includeClaimed=true`) 재동기화로 종결 항목을 복구해 ②에 `sync:resolved` 콜백을 제공한다. 1회 페어링(토큰 붙여넣기 또는 `http://127.0.0.1:<port>/pair` 원클릭 복사)으로 토큰·포트를 `chrome.storage.local`에 저장하고, `401` 수신 시 `pairing: 'required'` 상태를 노출한다(배너 렌더링은 ②). `background.ts`는 단발 HTTP 라우팅(토큰 첨부)·`captureVisibleTab` 라우팅·`chrome.tabs.onRemoved` 시 `tab:removed` 내부 이벤트 발행 및 ① 소유 탭 상태(세션 nonce) 정리를 수행한다.
-- **FR-08 (데몬 바인딩·포트·`runtime.json`·보안)**: 데몬은 `127.0.0.1`에만 바인딩(`localhost`·`0.0.0.0` 금지)하고 시작 포트 `CSSPICKER_PORT`(기본 `19520`)부터 순차 시도해 `EADDRINUSE` 충돌 시 다음 포트로 자동 할당하되, 시작 포트가 `19520~19529` 창 안이면 시작 포트부터 `19529`까지만 시도하고 창 밖이면 지정 포트 1개만 시도(범위 소진 시 기동 오류)한 뒤 `~/.csspicker/runtime.json` `{ pid, port, token }`을 `0600` 원자 기록한다. 모든 요청에 §6.4.3 1차(`Host`)·2차(Origin + `X-CSSPicker-Token`) 검증을 적용하고, `GET /pair` 페어링 페이지를 제공한다.
-- **FR-09 (데몬 HTTP/WS·큐 스토어·멀티탭)**: §6.4.4 엔드포인트와 §6.4.5 WS 이벤트를 구현하고, 큐 스토어는 §6.3 전이 테이블만 허용한다. 모든 `PendingChange`는 `tabId`/`origin`(`normalizeOriginKey`)/`pageUrl` 태그를 보존한다. `claimed`는 타임아웃 또는 명시 해제 시 `pending`으로 복귀한다.
+- **FR-07 (Extension 연결 계층·페어링 저장·포트 프로브)**: 장수명 WS(`/ws`) 호스트는 SidePanel 페이지(또는 Offscreen Document)이며 Background Service Worker에 장수명 WS를 두지 않는다. 연결 포트는 §6.4.6 프로브(마지막 성공 포트 우선 → `19520~19529` `GET /health` `service: "csspicker-daemon"` 확인, 전 포트 실패 시 지수 백오프)로 결정하고, 단절·SidePanel 재오픈 시 재연결 후 `GET /changes/pending?includeClaimed=true` 재동기화로 종결 항목을 복구해 ②에 `sync:resolved` 콜백을 제공한다. 페어링은 영속 토큰 전제로 `GET /pair?code=<one-time>`에서 수령한 토큰과 마지막 성공 포트를 `chrome.storage.local`(키 `csspicker.pairing`)에 저장하는 모듈을 제공하고(입력 화면은 ②), `401` 수신 시 `pairing: 'required'` 상태를 노출한다(배너 렌더링은 ②). `background.ts`는 단발 HTTP 라우팅(`X-CSSPicker-Token` 첨부)·`captureVisibleTab` 라우팅·`chrome.tabs.onRemoved` 시 `tab:removed` 내부 이벤트 발행 및 ① 소유 탭 상태(세션 nonce) 정리를 수행한다.
+- **FR-08 (데몬 바인딩·포트·런타임 파일·영속 토큰·페어링)**: 데몬은 `127.0.0.1`에만 바인딩(`localhost`·`0.0.0.0` 금지)하고 시작 포트 `CSSPICKER_PORT`(기본 `19520`)부터 순차 시도해 `EADDRINUSE` 충돌 시 다음 포트로 자동 할당하되, 시작 포트가 `19520~19529` 창 안이면 시작 포트부터 `19529`까지만 시도하고 창 밖이면 지정 포트 1개만 시도(범위 소진 시 기동 오류)한 뒤 `~/.csspicker/runtime.json` `{ pid, port, version }`(토큰 미기록)을 `0600` 원자 기록한다. 토큰은 영속 파일 `~/.csspicker/pairing-token`(`0600`, Windows `icacls` 소유자 전용 — 두 파일 모두)에서 로드하고 없으면 생성하며, `--rotate-token`으로 재발급한다. 페어링은 60초 1회용 코드(`GET /pair?code=<one-time>`)로만 토큰을 교환하고, 코드는 데몬 기동 시 대화형 TTY 또는 `csspicker-daemon pair` CLI로 발급·출력한다(§6.4.3). 모든 요청에 §6.4.3 1차(`Host`)·2차(Origin + `X-CSSPicker-Token`) 검증을 적용한다.
+- **FR-09 (데몬 HTTP/WS·큐 스토어·멀티탭)**: §6.4.4 엔드포인트와 §6.4.5 WS 이벤트를 구현한다. `GET /changes/pending`은 상태를 바꾸지 않는 읽기 전용이며 선점은 `POST /changes/claim`(`pending → claimed` + `change:claimed`)으로만 한다. `GET /health`는 `service: "csspicker-daemon"`을 포함한다. 큐 스토어는 §6.3 전이 테이블만 허용하고, `claimed`는 타임아웃(기본 `7200000`ms) 또는 명시 해제 시 `pending`으로 복귀한다. 모든 `PendingChange`는 `tabId`/`origin`(`normalizeOriginKey`)/`pageUrl` 태그를 보존한다.
 - **FR-10 (Source Map 역매핑)**: `@jridgewell/trace-mapping`으로 Vite(`/@fs/...`, dev server URL)·Next(`/_next/static/...`, `webpack-internal://`) 번들 좌표와 인라인/외부 `.map`을 원본 `file:line:column`으로 역매핑한다. 데몬은 루프백 Origin(`127.0.0.1`/`localhost`/`::1`)의 번들·맵만 조회하며 실패 시 원본 번들 좌표를 `rawFile`에 보존하고 `warning(code: 'sourcemap-unresolved')`를 부착한다(크래시 금지).
-- **FR-11 (경로 정규화·`projectRoot` 3단 확정·E-10 판정)**: §6.6.1 3단(① 절대경로 `fs.realpathSync()` + 워크스페이스 루트 역산 ② 포트 리스닝 프로세스 `cwd`(macOS·Windows 네이티브 PowerShell/CIM·WSL 필수, Linux `lsof`/`ss` 최소) + `workspaceRoot` 교차 확인 ③ 수동 바인딩)과 §6.6.2 정규화 5단계, §6.6.3 WSL 변환을 구현한다. 수동 바인딩이 있으면 최우선 적용한다. 데몬 `process.cwd()`를 대상 루트로 가정·사용하지 않는다. 최종 파일은 `projectRoot` 내부 실존(`fs.existsSync()` + `fs.realpathSync()`)을 검증하고, E-10은 §6.2-3 `realpath` 기준으로 판정해 `componentChain[].isUserCode`를 보정한다.
-- **FR-12 (코드 앵커·`workspaceRoot` 격리)**: §6.6.4 `line ± 5`(`[1, totalLines]` 클램핑) 슬라이스로 `confidence`(`exact`/`anchored`/`ambiguous`)를 판정해 `verification`을 부착하고, `GET /changes/pending?workspaceRoot=`는 §6.6.5 규칙으로 프로젝트 단위 격리 필터를 데몬 쿼리 단계에서 적용한다(타 프로젝트 항목 응답·선점 제외).
-- **FR-13 (MCP `stdio` 프록시)**: `@modelcontextprotocol/sdk` `stdio` 서버가 `runtime.json`을 자동 로드해 §6.5 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes`)을 데몬 HTTP로 프록시하고, `runtime.json` 미존재·`ECONNREFUSED`·`401`을 §6.5-5 구조화 오류로 반환한다. 프로토콜 채널(stdout) 외 로그는 stderr로만 출력하고 토큰은 어디에도 출력하지 않는다.
+- **FR-11 (경로 정규화·`projectRoot` 확정·보호 영역 판정)**: §6.6.1 확정 순서(수동 바인딩 > 절대경로 역산 > 포트 리스닝 프로세스 `cwd` > `workspaceRoot` 교차 확인)와 §6.6.2 정규화 5단계, §6.6.3 WSL 변환을 구현한다. 데몬 `process.cwd()`를 대상 루트로 가정·사용하지 않는다. 최종 파일은 `projectRoot` 내부 실존(`fs.existsSync()` + `fs.realpathSync()`)을 검증하고, 보호 영역(domirror E-10 계승)은 §6.2-3 `realpath` 기준으로 판정해 `componentChain[].isUserCode`를 보정한다.
+- **FR-12 (코드 앵커·`workspaceRoot` 격리)**: §6.6.4 `line ± 5`(`[1, totalLines]` 클램핑) 슬라이스로 `confidence`(`exact`/`anchored`/`ambiguous`)를 판정해 `verification`을 부착하고, `GET /changes/pending?workspaceRoot=`·`POST /changes/claim` `{ workspaceRoot }`는 §6.6.5 규칙으로 프로젝트 단위 격리 필터를 데몬 쿼리 단계에서 적용한다(타 프로젝트 항목 응답·선점 제외).
+- **FR-13 (MCP `stdio` 프록시)**: `@modelcontextprotocol/sdk` `stdio` 서버가 포트·`pid`는 `runtime.json`, 토큰은 `~/.csspicker/pairing-token`에서 자동 로드해 §6.5 도구 4종(`list_pending_changes`·`mark_changes_applied`·`get_screenshot`(선택)·`release_changes`)을 데몬 HTTP로 프록시한다. `list_pending_changes({ claim: true })`는 `POST /changes/claim`, 그 외는 `GET /changes/pending`으로 매핑한다. `runtime.json`·`pairing-token` 미존재·`ECONNREFUSED`·`401`을 §6.5-5 구조화 오류로 반환한다. 프로토콜 채널(stdout) 외 로그는 stderr로만 출력하고 토큰은 어디에도 출력하지 않는다.
 - **FR-14 (D-06 반영 입력 보장)**: `before.authored === null`이어도 `reactTarget.location`(`source !== 'unresolved'`)과 `styleContext.recommendedEdit`(`!== 'manual-review'`)가 유효하면 데몬·MCP는 해당 항목을 `pending`으로 정상 노출해 소비자(③ `z_skill_csspicker`)가 JSX `className` 또는 `sx`/`slotProps` 편집으로 진행할 수 있게 한다(둘 다 불충분할 때만 `skipped` 권장 — 판정 규칙 §6.1.9).
+- **FR-15 (`ComponentNode.definitionLocation` 산출·검증 — intent D-21 ①)**: 데몬은 `POST /changes` 파이프라인에서 `componentChain`의 사용자 컴포넌트 노드에 컴포넌트 함수/클래스 선언 위치 `definitionLocation`(`file:line:column`)을 Source Map·함수명으로 산출하고 앵커 검증(§6.6.6)을 거쳐 부착한다. 산출 실패 시 필드를 비우고 `warning(code: 'definition-location-unresolved')`를 부착한다(크래시 금지). `scope: 'component'` 반영 위치는 이 값을 기준으로 한다(§6.1.9).
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-01 (보안 경계)**: 데몬 `127.0.0.1` 전용 바인딩, `Host`(DNS rebinding 차단) + Origin + `X-CSSPicker-Token` 이중 검증, CORS 응답 헤더 미발행, ISOLATED 브리지 `__CSSPICKER_MSG__` 네임스페이스 + 세션 `nonce` + `event.source === window` + `event.origin` 검증, MAIN world 데몬 직접 호출 금지. 2순위 포트 조회는 로컬 dev 포트(`127.0.0.1`/`localhost`/`::1`, 정수 `1..65535`) 읽기 전용 조회만 수행하고 `execFile`/`spawn`(인자 배열, `shell: false`) + 고정 타임아웃 2,000ms를 사용한다(문자열 보간 `exec` 금지).
-- **NFR-02 (비밀 보호)**: `~/.csspicker/runtime.json`은 `0600`(디렉터리 `0700`), `token`은 로그·표준출력·커밋·`mcp-servers.json`에 평문 노출 금지. 예외: 데몬 기동 시 stdout이 TTY일 때만 1회 페어링 안내(토큰·`/pair` URL)를 출력하며 파일 로그에는 기록하지 않는다. MCP 프록시는 토큰을 어떤 채널에도 출력하지 않는다.
+- **NFR-01 (보안 경계)**: 데몬 `127.0.0.1` 전용 바인딩, `Host`(DNS rebinding 차단) + Origin + `X-CSSPicker-Token` 이중 검증(인증 헤더는 `X-CSSPicker-Token` 단일 — intent D-21 ⑤), CORS 응답 헤더 미발행, ISOLATED 브리지 `__CSSPICKER_MSG__` 네임스페이스 + 세션 `nonce` + `event.source === window` + `event.origin` 검증, MAIN world 데몬 직접 호출 금지. 2순위 포트 조회는 로컬 dev 포트(`127.0.0.1`/`localhost`/`::1`, 정수 `1..65535`) 읽기 전용 조회만 수행하고 `execFile`/`spawn`(인자 배열, `shell: false`) + 고정 타임아웃 2,000ms를 사용한다(문자열 보간 `exec` 금지).
+- **NFR-02 (비밀 보호)**: `~/.csspicker/runtime.json`·`~/.csspicker/pairing-token`은 `0600`(디렉터리 `0700`, Windows는 `icacls` 소유자 전용 ACL — 실패 시 토큰 미노출 경고 + 수동 `icacls` 명령 안내, 무방비 권한의 조용한 성공 금지). 토큰은 로그·표준출력·커밋·`mcp-servers.json`·`runtime.json`에 평문 노출 금지. 1회용 페어링 코드 URL은 대화형 TTY에만 1회 출력하고 파일 로그에 기록하지 않는다. 토큰 원문은 `GET /pair?code=<one-time>` 유효 응답 본문으로만 전달한다. MCP 프록시는 토큰을 어떤 채널에도 출력하지 않는다.
 - **NFR-03 (`cwd` 배제 불변 계약)**: 데몬 경로 해석 모듈은 `process.cwd()`를 호출·참조하지 않으며 정적 검사(`process.cwd` 매치 0건)와 무관 디렉터리 실행 테스트로 입증한다.
-- **NFR-04 (안정성)**: OS 조회 도구 실패·`EACCES`·타임아웃(2,000ms), Source Map 조회 실패, 손상 파일 등 모든 외부 실패는 `null`/`unresolved`/`warning`으로 강등하고 데몬 프로세스는 크래시하지 않는다.
-- **NFR-05 (성능)**: 포트 `cwd` 조회 결과는 `normalizeOriginKey` 키 단위 TTL 10초 캐시(수동 바인딩 갱신 시 무효화), Source Map은 URL 단위 캐시, 앵커 검증은 `line ± 5` 슬라이스 중심(파일 5MB 초과 시 `ambiguous` + `reason: 'file-too-large'`로 안전 스킵). Source Map 역매핑은 비동기로 수행해 Extension 프리뷰(②)를 블로킹하지 않는다.
-- **NFR-06 (제로 설정)**: 대상 Vite/Next 프로젝트의 `vite.config.*`/`next.config.*` 수정 없이 Extension 로드 + 데몬 실행만으로 동작한다.
+- **NFR-04 (안정성)**: OS 조회 도구 실패·`EACCES`·타임아웃(2,000ms), Source Map 조회 실패, `definitionLocation` 산출 실패, 손상 파일 등 모든 외부 실패는 `null`/`unresolved`/`warning`으로 강등하고 데몬 프로세스는 크래시하지 않는다.
+- **NFR-05 (성능)**: 포트 `cwd` 조회 결과는 `normalizeOriginKey` 키 단위 TTL 10초 캐시(수동 바인딩 갱신 시 무효화), Source Map은 URL 단위 캐시, 앵커 검증은 `line ± 5` 슬라이스 중심(파일 5MB 초과 시 `ambiguous` + `reason: 'file-too-large'`로 안전 스킵). Source Map 역매핑은 비동기로 수행해 Extension 프리뷰(②)를 블로킹하지 않는다. Extension 포트 프로브는 포트당 `/health` 1회 요청으로 최대 10포트를 순차 확인한다.
+- **NFR-06 (제로 설정)**: 대상 Vite/Next 프로젝트의 `vite.config.*`/`next.config.*` 수정 없이 Extension 로드 + 데몬 실행 + 1회 페어링만으로 동작한다.
 - **NFR-07 (런타임·도구 호환)**: macOS(zsh), `node v22.22.0`, `pnpm 10.26.1`, `tsconfig.base.json`(`target: es2023`, `strict`/`erasableSyntaxOnly`/`verbatimModuleSyntax`), `oxlint`(`react`/`typescript`/`oxc`), `vitest`에서 `pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build` Exit 0. 전역 `tsc` 부재를 전제로 로컬 devDependencies를 사용한다. 데몬 경로 로직은 macOS + Windows(네이티브·WSL) 필수, Linux 최소 지원.
-- **NFR-08 (인코딩·고지)**: 모든 텍스트 파일 UTF-8 No BOM·순수 LF(CR 0건)·파일 끝 개행·2-space(`.editorconfig:4-9`). 신규 외부 오픈소스는 `THIRD_PARTY_NOTICES.md` 고지(`AGENTS.md:26`).
+- **NFR-08 (인코딩·고지)**: 모든 텍스트 파일 UTF-8 No BOM·순수 LF(CR 0건)·파일 끝 개행·2-space(`.editorconfig:4-9`). 신규 외부 오픈소스는 `THIRD_PARTY_NOTICES.md` 고지(`AGENTS.md:24`).
 
 ## 6. 인터페이스 · 데이터 스키마
-> **SSOT 선언**: 본 §6은 CSSPicker 공유 계약의 **유일한 명세**이며 `packages/shared`(`zod`)가 그 구현이다. 스키마 버전은 **단일 버전 1개**만 존재하고 `v1.1`~`v1.4` 슬롯은 폐지되었다. ② `INT-20261204-014557`·③ `INT-20261204-014558`은 아래 앵커 번호(§6.1~§6.8)로 참조만 하며 재정의하지 않는다. 표기: **[확정]** = intent·이관 원본 확정 계약, **[초안]** = 본 spec이 구현 기본값으로 제시하는 세부(구현 중 조정 가능하되 변경 시 본 §6을 먼저 갱신).
+> **SSOT 선언**: 본 §6은 CSSPicker 공유 계약의 **유일한 명세**이며 `packages/shared`(`zod`)가 그 구현이다. 스키마 버전은 **단일 버전 1개**만 존재하고 `v1.1`~`v1.4` 슬롯은 폐지되었다. ② `INT-20261204-014557`·③ `INT-20261204-014558`은 아래 앵커 번호(§6.1~§6.8)로 참조만 하며 재정의하지 않는다. 표기: **[확정]** = intent·이관 원본·사용자 결정 확정 계약, **[초안]** = 본 spec이 구현 기본값으로 제시하는 세부(구현 중 조정 가능하되 변경 시 본 §6을 먼저 갱신 — `AGENTS.md:30`).
+> **E 번호 표기**: 본 문서의 `E-nn`(두 자리, §7)은 본 spec 엣지 케이스 번호다. 기존 `z_skill_domirror`의 엣지 번호는 항상 `domirror E-n`(예: `domirror E-3`, `domirror E-10`)으로 접두해 구분한다.
 
 ### 6.1 PendingChange 및 공유 스키마 (`packages/shared/src/schemas/`) — [확정: 필드 집합 / 초안: 표기된 세부]
 #### 6.1.1 열거형 · `SourceLocation`
@@ -103,7 +131,8 @@ export const SourceLocationSchema = z.object({
 ```typescript
 export const ComponentNodeSchema = z.object({
   name: z.string(),
-  location: SourceLocationSchema.optional(),
+  location: SourceLocationSchema.optional(),           // 이 컴포넌트 요소가 생성된 JSX 위치(호출부)
+  definitionLocation: SourceLocationSchema.optional(), // [확정: D-21 ①] 컴포넌트 함수/클래스 선언 위치 — 데몬 산출·앵커 검증(§6.6.6)
   isUserCode: z.boolean(),           // Extension 휴리스틱 → 데몬 realpath(§6.2-3)로 최종 보정
 });
 
@@ -117,13 +146,14 @@ export const CodeFingerprintSchema = z.object({
 export const ReactTargetSchema = z.object({
   reactVersion: z.string().optional(),
   fiberKey: FiberKeySchema,
-  location: SourceLocationSchema,                  // 사용자 코드로 스냅된 file:line:column
+  location: SourceLocationSchema,                  // 사용자 코드로 스냅된 file:line:column (JSX 생성 위치 = 호출부)
   componentChain: z.array(ComponentNodeSchema),    // leaf -> user component -> ancestor
   slotSelector: z.string(),                        // 컴포넌트 내부 대상 슬롯/요소 CSS 셀렉터 (3D 공유)
   scope: ChangeScopeSchema,
   fingerprint: CodeFingerprintSchema.optional(),
 });
 ```
+- **`definitionLocation` 주체 [확정: D-21 ①]**: Extension은 이 필드를 보내지 않으며(보내더라도 데몬이 덮어씀 — **[초안]**), 데몬이 `POST /changes` 파이프라인에서 산출·검증해 저장한다. 산출 절차는 §6.6.6.
 #### 6.1.3 `StyleContext` (A2·A4 필드 통합)
 ```typescript
 export const DetectedStyleSystemSchema = z.enum([
@@ -219,7 +249,7 @@ export const PendingChangeSchema = z.object({
   styleContext: StyleContextSchema,
   changes: z.array(CssDeclarationDiffSchema),   // 실제 변경 속성만 (구 v1 `declarations` + 구 v1.4 `changes` 병합)
   rawCss: z.string().optional(),                // 사용자 직접 작성 Raw CSS (② 입력)
-  note: z.string().optional(),                  // 개발자 의도 메모 (② 입력)
+  note: z.string().optional(),                  // 개발자 의도 메모 (② 입력, .map() 특정 행 의도 전달 — §6.1.9)
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(),      // 데몬 부착
   screenshotId: z.string().optional(),
@@ -227,7 +257,7 @@ export const PendingChangeSchema = z.object({
 });
 export type PendingChange = z.infer<typeof PendingChangeSchema>;
 ```
-- **입력/저장 구분 [초안]**: `PendingChangeDraftInputSchema = PendingChangeSchema.omit({ id, createdAt, status, skipReason, verification })` — `POST /changes` 요청 본문 항목. 데몬이 `id`(UUID)·`createdAt`·`status: 'pending'`·`verification`·`warnings`를 부여한다. `draft` 상태는 Extension(②) 로컬에만 존재하고 데몬에 저장되지 않는다.
+- **입력/저장 구분 [초안]**: `PendingChangeDraftInputSchema = PendingChangeSchema.omit({ id, createdAt, status, skipReason, verification })` — `POST /changes` 요청 본문 항목. 데몬이 `id`(UUID)·`createdAt`·`status: 'pending'`·`verification`·`warnings`·`componentChain[].definitionLocation`을 부여한다. `draft` 상태는 Extension(②) 로컬에만 존재하고 데몬에 저장되지 않는다.
 - **`clientChangeId` [확정: 2026-12-04 사용자 승인]**: `PendingChangeDraftInputSchema`는 `clientChangeId`(필수, Extension 로컬 UUID — ② `draft` `changeId`)를 포함하고(위 `omit` 대상 아님), 데몬은 이를 변경 없이 저장해 `POST /changes` 응답 `changes[i]`에 동일 값으로 에코한다. 요청 `items[]`와 응답 `changes[]`의 짝짓기는 `clientChangeId`로만 하며 응답 순서는 요청 순서와 무관하다(**순서 비보장**). **[초안]** 한 요청 내 `clientChangeId` 중복은 `400 invalid-request`.
 - **refine 불변식**: `changes.length + (rawCss ? 1 : 0) ≥ 1`; `status === 'skipped'` ⇔ `skipReason` 존재.
 #### 6.1.7 3D 레이어 스키마 (`Layer3D*` — ② 소비)
@@ -289,8 +319,9 @@ export const Layer3DViewStateSchema = z.object({
 | :--- | :--- | :--- |
 | warning | `react-fiber-not-found` | Fiber 미탐지(E-01) |
 | warning | `sourcemap-unresolved` | 역매핑 실패(E-02) |
-| warning | `protected-area` | `realpath` 기준 실제 `node_modules`/외부 경로(E-03) |
-| warning | `workspace-root-not-provided` | `workspaceRoot` 없이 조회(§6.6.5-3) |
+| warning | `protected-area` | `realpath` 기준 실제 `node_modules`/외부 경로(E-03, domirror E-10 계승) |
+| warning | `workspace-root-not-provided` | `workspaceRoot` 없이 조회·선점(§6.6.5-3) |
+| warning | `definition-location-unresolved` | **[초안]** `definitionLocation` 산출·검증 실패(E-30, §6.6.6) |
 | reason | `non-local-origin`, `line-out-of-range`, `path-outside-project-root` | §7 E-07·E-13·E-14 |
 | reason | `no-fingerprint-match`, `multiple-matches`, `file-not-found`, `insufficient-fingerprint`, `duplicate-file-candidates`, `workspace-root-mismatch`, `file-too-large` | **[초안]** `ambiguous` 세부 사유 |
 #### 6.1.9 소비자 반영 판정 입력 규칙 (③ `z_skill_csspicker`가 참조)
@@ -301,32 +332,75 @@ export const Layer3DViewStateSchema = z.object({
 | `'ambiguous'` 또는 파일 미존재·루트 밖 | 자동 반영 금지 → `skipped`(위치 검증 실패) |
 | `warnings[].code === 'protected-area'` | `node_modules` 직접 수정 금지 → `skipped` |
 | `changes[].before === null` | `reactTarget.location.source !== 'unresolved'` AND `recommendedEdit !== 'manual-review'`이면 진행(D-06), 아니면 `skipped` |
+| `scope === 'component'` & 대상 노드 `definitionLocation` 부재 | 자동 반영 금지 → `skipped`(위치 검증 실패, `definition-location-unresolved`) |
+- **`scope`별 수정 위치 [확정: intent D-21 · `INT-20261204-120552` D-10 · 120552 spec §6.5]**:
+
+  | `scope` | 수정 대상 위치(계약 필드) | 적용 원칙 |
+  | :--- | :--- | :--- |
+  | `instance` | JSX 호출부(사용처) = `reactTarget.location`(앵커 검증 후 `verification.resolved*`) | 해당 인스턴스 호출 위치의 props(`className`, `sx`, `style` 등)만 수정 |
+  | `component` | 컴포넌트 정의 파일 = 대상 사용자 컴포넌트 노드의 `definitionLocation`(§6.6.6 검증) | 컴포넌트 정의 내부 스타일 선언을 수정해 전역/공통 반영 |
+  | `slot` | `slotSelector` 내부 대상 = 대상 컴포넌트 `definitionLocation` 파일 내 `slotSelector`가 가리키는 슬롯(`slotProps`, 하위 선택자) | 컴포넌트 내부 특정 슬롯에 한정 반영 |
+  - **대상 사용자 컴포넌트 노드 [초안]**: `componentChain`(leaf → ancestor) 중 `isUserCode === true`인 첫 노드.
+- **`.map()` 반복 리스트 [확정: intent D-21 ②]**: 특정 행 단독 수정은 범위 밖이다. `instanceCount >= 2`에서 `scope: 'instance'`는 호출부 전체(반복 렌더 모든 행)에 영향을 주는 것으로 취급하고, 특정 행 의도는 `note`로 전달되어 소비자가 수동 판단한다(listKey/index 힌트 필드 미신설 — 계약 변경 없음).
 - **domirror E-4(`source.inherited`) [확정: 2026-12-04 사용자 승인]**: 상속 판정 필드를 신설하지 않는다. 상속 값으로 수정 위치가 모호한 경우는 위 표의 위치 검증 규칙(`ambiguous`·루트 밖 → `skipped`)·`before === null` 규칙과 이를 소비하는 ③ `z_skill_csspicker` 판정 순서 #2(위치 검증 실패)·#4(`before` null·전략 불충분)·#5(`manual-review`)가 대체한다([③ spec §6.3.3](../INT-20261204-014558-fixture-e2e-and-csspicker-skill/spec.md)).
+#### 6.1.10 런타임 파일 · 영속 토큰 · `/health` 응답 스키마 — [확정: 필드 / 초안: 표기분]
+```typescript
+export const RuntimeFileSchema = z.object({     // ~/.csspicker/runtime.json (0600) — 토큰 미기록
+  pid: z.number().int().min(1),
+  port: z.number().int().min(1).max(65535),
+  version: z.string(),                          // 데몬 패키지 버전
+});
+
+export const HealthResponseSchema = z.object({
+  ok: z.literal(true),
+  service: z.literal('csspicker-daemon'),       // Extension 포트 프로브 식별자(§6.4.6)
+  version: z.string(),
+  pendingCount: z.number().int().min(0),
+  claimedCount: z.number().int().min(0),
+});
+
+export const ClaimRequestSchema = z.object({    // POST /changes/claim
+  ids: z.array(z.string()).optional(),          // 지정 시 해당 pending 항목만 선점
+  limit: z.number().int().min(1).optional(),
+  workspaceRoot: z.string().optional(),         // [초안] §6.6.5 격리 필터 (FR-12)
+  consumerId: z.string().optional(),            // 진단용, PendingChange 미저장 [초안]
+});
+export const ClaimResponseSchema = z.object({
+  claimed: z.array(PendingChangeSchema),
+  claimedAt: z.string().datetime(),
+  warnings: z.array(ChangeWarningSchema).optional(), // [초안] workspace-root-not-provided 등
+});
+```
+- **영속 토큰 파일 [확정: D-09·D-10 변경]**: `~/.csspicker/pairing-token` — 내용은 토큰 문자열 1줄(+LF). 데몬 최초 기동 시 부재면 CSPRNG 32바이트를 hex 인코딩(64자 — 120552 spec §6.2, 인코딩 전환은 **[초안]** — §9.2 A-16 참조)으로 생성·`0600` 원자 기록하고, 이후 기동은 재사용한다. 현행 `token.ts:3-6`(base64url, 기동마다 재발급)은 Step 3에서 보정한다.
+- **상수 [확정: D-21 ④]**: `CLAIM_TIMEOUT_MS_DEFAULT = 7200000`(현행 `constants.ts:12` `600_000`에서 보정), `CSSPICKER_CLAIM_TIMEOUT_MS` 재정의 유지, heartbeat/extend 미도입. **[초안]** `PAIRING_TOKEN_FILE_NAME = 'pairing-token'`, `PAIR_CODE_TTL_MS = 60000`.
 
 ### 6.2 공통 명명 · 정규화 규칙 (`packages/shared/src/normalize/`) — [확정]
 1. **바인딩·Origin 키**: 데몬 바인딩 호스트는 `127.0.0.1` 고정(`localhost`·`0.0.0.0` 바인딩 금지). `normalizeOriginKey(input: string): string | null` — `http(s)://localhost:<port>`·`http(s)://127.0.0.1:<port>`·`http(s)://[::1]:<port>`를 `http://127.0.0.1:<port>`로 정규화, 포트 생략 시 스킴 기본 포트, 비루프백 호스트는 소문자 `scheme://host:port` 그대로 반환(포트별 독립 키 유지), 파싱 불가 시 `null`.
 2. **소스 위치 표기**: `formatSourceLocation({ file, line, column }): string` → `file:line:column`(1-based, `column` 미상 시 `1`); `parseSourceLocation(text)`는 Windows 드라이브 문자 콜론(`C:\…`)을 오인하지 않는다. `ownerFile:line` 등 2항 표기 금지.
-3. **E-10 `realpath` 판정**: `isProtectedArea(realPath: string, projectRoot: string): boolean` — 판정은 반드시 `fs.realpathSync()` 결과로 수행(유틸은 경로 문자열만 받아 순수 함수로 유지, `realpath` 호출은 데몬). `node_modules/@scope/ui` → `packages/ui` 워크스페이스 symlink는 `realpath`가 `projectRoot` 내부이고 `node_modules` 세그먼트가 없으므로 사용자 코드(`isUserCode: true`). `realpath`에 `node_modules` 세그먼트가 있거나 `projectRoot` 외부면 `protected-area`.
+3. **보호 영역 `realpath` 판정(domirror E-10 계승)**: `isProtectedArea(realPath: string, projectRoot: string): boolean` — 판정은 반드시 `fs.realpathSync()` 결과로 수행(유틸은 경로 문자열만 받아 순수 함수로 유지, `realpath` 호출은 데몬). `node_modules/@scope/ui` → `packages/ui` 워크스페이스 symlink는 `realpath`가 `projectRoot` 내부이고 `node_modules` 세그먼트가 없으므로 사용자 코드(`isUserCode: true`). `realpath`에 `node_modules` 세그먼트가 있거나 `projectRoot` 외부면 `protected-area`.
 
 ### 6.3 큐 상태 머신 (`packages/shared/src/queue/`) — [확정]
+- **계약 결정 [확정: 현행 표 유지 — 근거 `queue/transitions.ts:8-14`·A-14]**: `pending → applied | skipped` 직접 전이(선점 없이 `POST /changes/applied`)를 허용하는 아래 전이표가 계약이며, 다이어그램은 이 표와 동일하게 그린다. 선점(`claimed`)은 동시 소비자 간 경쟁·Undo 잠금을 위한 권장 경로이고 필수 선행 단계가 아니다.
 ```text
-draft(Extension) ──POST /changes──▶ pending(데몬) ──claim=true──▶ claimed(데몬+에이전트)
-   │                                  │  ▲                              │
-   └─(로컬 Undo/Reset, ②)             │  └──(claim 타임아웃 / POST /changes/release · MCP release_changes)
-                                      └─(DELETE /changes/:id, 사용자 Undo)
-claimed ──mark_changes_applied ids──▶ applied (종결, WS change:applied)
-claimed ──mark_changes_applied skipped──▶ skipped (종결, WS change:skipped + reason)
+draft(Extension) ──POST /changes──▶ pending(데몬) ──POST /changes/claim──▶ claimed(데몬+에이전트)
+   │                                  │  ▲                                     │
+   └─(로컬 Undo/Reset, ②)             │  └──(claim 타임아웃 7200000ms / POST /changes/release · MCP release_changes)
+                                      ├─(DELETE /changes/:id, 사용자 Undo — pending만)
+                                      ├──POST /changes/applied ids────────▶ applied (종결, WS change:applied)
+                                      └──POST /changes/applied skipped[]──▶ skipped (종결, WS change:skipped + reason)
+claimed ──POST /changes/applied ids (MCP mark_changes_applied)────▶ applied (종결, WS change:applied)
+claimed ──POST /changes/applied skipped[] (MCP mark_changes_applied)──▶ skipped (종결, WS change:skipped + reason)
 ```
 | from | to | 트리거 | 주체 |
 | :--- | :--- | :--- | :--- |
 | `draft` | `pending` | `POST /changes` | Extension → 데몬 |
-| `pending` | `claimed` | `GET /changes/pending?claim=true` | 에이전트(MCP) |
+| `pending` | `claimed` | `POST /changes/claim`(MCP `list_pending_changes({ claim: true })`) + WS `change:claimed` | 에이전트(MCP) |
 | `pending` | (삭제) | `DELETE /changes/:id` | Extension(사용자 Undo) |
-| `claimed` | `pending` | claim 타임아웃 `CSSPICKER_CLAIM_TIMEOUT_MS`(**[초안]** 기본 `600000`) 또는 `POST /changes/release`(MCP `release_changes` — §6.5-4) | 데몬 / 에이전트(MCP) |
+| `claimed` | `pending` | claim 타임아웃 `CSSPICKER_CLAIM_TIMEOUT_MS`(기본 `7200000`) 또는 `POST /changes/release`(MCP `release_changes` — §6.5-4) + WS `change:released` | 데몬 / 에이전트(MCP) |
 | `pending`·`claimed` | `applied` | `POST /changes/applied` `ids` | 에이전트(MCP) |
 | `pending`·`claimed` | `skipped` | `POST /changes/applied` `skipped[]` | 에이전트(MCP) |
 | `applied`·`skipped` | — | 종결(재전이 불가) | — |
-- `claimed` 항목의 `DELETE`는 `409`(SidePanel Undo 잠금 근거). 종결 레코드는 재동기화용으로 **[초안]** 1시간 보존 후 메모리에서 제거한다(큐는 **[초안]** 메모리 저장 — 데몬 재기동 시 소실, Extension은 §6.4.6 재동기화로 정리).
+- `claimed` 항목의 `DELETE`는 `409`(SidePanel Undo 잠금 근거). 종결 레코드는 재동기화용으로 **[초안]** 1시간(`TERMINAL_RETENTION_MS` `3_600_000`) 보존 후 메모리에서 제거한다(큐는 **[초안]** 메모리 저장 — 데몬 재기동 시 소실, Extension은 §6.4.6 재동기화로 정리).
 
 ### 6.4 브리지 프로토콜 · 보안
 #### 6.4.1 통신 경로 — [확정]
@@ -342,19 +416,27 @@ export const BridgeEnvelopeSchema = z.object({
 ```
 - 수신 측은 `event.source === window` AND `event.origin === window.location.origin` AND `ns`·`nonce` 일치가 아니면 폐기한다. 메시지 `type` 네임스페이스는 ①(`PICK_*`, `NONCE_HANDSHAKE`)과 ②(`PREVIEW_*`, `SET_HOVER_PIN`, `CAPTURE_3D_SNAPSHOT` 등)가 분리 소유한다.
 - **[초안]** ① `PICK_*` payload(envelope `payload: z.unknown()` 계약은 불변): `PICK_REQUEST` `{ requestId: string, x: number, y: number, scope?: ChangeScope }`, `PICK_RESULT` `{ requestId, ok: true, reactTarget: ReactTarget, styleContext: StyleContext, warnings: ChangeWarning[] } | { requestId, ok: false, error: 'element-not-found' }` — ① Extension 내부 정의(현재 구현), ② Overlay가 소비, `@csspicker/shared` 스키마화는 후속.
-#### 6.4.3 데몬 바인딩 · 포트 · 토큰 · 이중 검증 — [확정]
-- 기본 `http://127.0.0.1:19520`, `CSSPICKER_PORT`로 시작 포트 재정의, 충돌 시 `19520~19529`에서 자동 할당(전부 사용 중이면 비0 종료 + 안내). 기동 성공 시 `~/.csspicker/runtime.json` `{ pid, port, token }`을 임시 파일 작성 → `chmod 0600` → `rename` 원자 기록, 정상 종료 시 삭제. **[초안]** 기존 `runtime.json`의 `pid`가 살아 있고 `/health`가 응답하면 중복 기동을 거부한다. 토큰은 32바이트 CSPRNG base64url(**[초안]**), 기동마다 재발급.
+#### 6.4.3 데몬 바인딩 · 포트 · 런타임 파일 · 영속 토큰 · 페어링 · 이중 검증 — [확정: D-09·D-10·D-21 / 초안: 표기분]
+- **바인딩·포트**: 기본 `http://127.0.0.1:19520`, `CSSPICKER_PORT`로 시작 포트 재정의, 충돌 시 `19520~19529`에서 자동 할당(전부 사용 중이면 비0 종료 + 안내). HTTP 서버는 `node:http` `createServer` + `ws`(Hono 미채택).
+- **런타임 파일**: 기동 성공 시 `~/.csspicker/runtime.json` `{ pid, port, version }`(§6.1.10 — 토큰 미기록)을 임시 파일 작성 → `chmod 0600` → `rename` 원자 기록, 정상 종료 시 `pid` 일치할 때만 삭제. **[초안]** 기존 `runtime.json`의 `pid`가 살아 있고 `/health`가 응답하면 중복 기동을 거부한다.
+- **영속 토큰**: `~/.csspicker/pairing-token`(`0600`, §6.1.10). 기동 시 로드(부재 시 생성)하고 재기동 간 동일 토큰을 유지한다. `csspicker-daemon --rotate-token`으로 기동하면 새 토큰을 생성·덮어쓴 뒤 기동하며, 이전 토큰을 쓰는 Extension·MCP 세션은 `401`을 받는다(E-19).
+- **Windows 권한 [확정: D-20 · 120552 A2]**: `runtime.json`·`pairing-token` 두 파일 모두 `icacls`로 현재 사용자 외 상속·접근을 제거한다. 실패 시 토큰을 출력하지 않는 경고 + 수동 `icacls` 명령 안내를 stderr에 남기고, 무방비 권한으로 조용히 성공 처리하지 않는다.
+- **1회용 페어링 코드 [확정: D-10 변경 · D-21 ③]**: CSPRNG 코드, TTL 60초(`60000`ms), 1회 소비 즉시 무효화, **[초안]** 동시 유효 코드는 1개(새 발급 시 이전 코드 무효화). 발급 경로 2가지:
+  1. 데몬 기동 시 stdout이 대화형 TTY이면 코드를 발급해 `http://127.0.0.1:<port>/pair?code=<one-time>`을 1회 출력한다(토큰 원문은 출력하지 않음). stdout이 비TTY이면 stderr에 `http://127.0.0.1:<port>`와 `csspicker-daemon pair` 실행 안내만 출력한다(코드·토큰 미출력).
+  2. `csspicker-daemon pair` CLI: `runtime.json`(포트·`pid` 생존)과 `pairing-token`을 읽어 실행 중 데몬의 **[초안]** `POST /pair/code`(`X-CSSPicker-Token` 인증, Origin 없음)를 호출해 코드를 발급받고, stdout이 TTY일 때만 `/pair?code=` URL을 1회 출력한다. **[초안]** stdout 비TTY면 코드 미출력·비0 종료, 데몬 미기동(`runtime.json` 부재·`pid` 미생존·`ECONNREFUSED`)이면 기동 명령 안내 후 비0 종료.
 - **1차**: `Host` 헤더가 `127.0.0.1:<port>`와 불일치 → `403`.
-- **2차**: (a) MCP 프록시(Node): `runtime.json`에서 `port`·`token` 로드 → `X-CSSPicker-Token`(Origin 헤더 없음). (b) Extension: 1회 페어링 → `chrome.storage.local` 저장 → `X-CSSPicker-Token` + `Origin: chrome-extension://<id>`. 비허용 `Origin`(웹 페이지 `http(s)://…` 등) → `403`, 토큰 불일치/누락 → `401`(응답 본문 `{ error: 'unauthorized', repairRequired: true }` — Extension은 "재페어링 필요" 상태로 전환). **[초안]** 허용 Extension ID는 `CSSPICKER_EXTENSION_IDS`(쉼표 구분) 설정 시 해당 ID만, 미설정 시 `chrome-extension://[a-p]{32}` 형식 + 유효 토큰을 허용.
+- **2차**: (a) MCP 프록시·`pair` CLI(Node): `runtime.json`에서 `port`, `pairing-token`에서 토큰 로드 → `X-CSSPicker-Token`(Origin 헤더 없음). (b) Extension: 페어링으로 저장한 토큰 → `X-CSSPicker-Token` + `Origin: chrome-extension://<id>`. 비허용 `Origin`(웹 페이지 `http(s)://…` 등) → `403`, 토큰 불일치/누락 → `401`(응답 본문 `{ error: 'unauthorized', repairRequired: true }` — Extension은 "재페어링 필요" 상태로 전환). 인증 헤더는 `X-CSSPicker-Token` **단일**이며 다른 인증 헤더(`Authorization` 기반 Bearer 방식 등)는 인정하지 않는다(intent D-21 ⑤). **[초안]** 허용 Extension ID는 `CSSPICKER_EXTENSION_IDS`(쉼표 구분) 설정 시 해당 ID만, 미설정 시 `chrome-extension://[a-p]{32}` 형식 + 유효 토큰을 허용.
 - 데몬은 어떤 응답에도 `Access-Control-Allow-Origin`을 발행하지 않는다(Extension은 `host_permissions`로 접근).
-- `GET /pair`는 1차 검증만 적용(토큰 불요)하고 토큰·포트 원클릭 복사 페이지를 반환하며 `Cache-Control: no-store`, `X-Frame-Options: DENY`를 설정한다(**[초안]** 헤더).
+- **`GET /pair?code=<one-time>`**: 1차 검증 + 코드 검증만 적용(토큰 헤더 불요). 유효 코드 → `200` HTML(토큰을 Extension 자동 수령 또는 1회 복사로 전달) 후 코드 즉시 폐기, `Cache-Control: no-store`, `X-Frame-Options: DENY`, CSP nonce 스크립트(**[초안]** 헤더). 코드 누락·만료·재사용 → **[초안]** `401` `{ error: 'invalid-pair-code' }`(토큰 미반환 — 120552 spec §6.2의 "`401` 또는 `403`" 중 `401`로 단일화, A-13).
 #### 6.4.4 HTTP 엔드포인트 — [확정: D-16 / 초안: 표기분]
 | 메서드·경로 | 요청 | 응답 | 비고 |
 | :--- | :--- | :--- | :--- |
-| `GET /health` | — | `{ ok, version, pendingCount, claimedCount }` | `version`=데몬 패키지 버전 |
-| `GET /pair` | — | HTML | 1차 검증만 |
-| `POST /changes` | `{ items: PendingChangeDraftInput[] }`(각 `items[i].clientChangeId` 필수) | `{ changes: PendingChange[] }`(각 `changes[i].clientChangeId` 에코) | 역매핑 → 3단 확정 → 정규화 → 앵커 → `pending` 저장. 짝짓기는 `clientChangeId`로만, 응답 순서 비보장(§6.1.6) |
-| `GET /changes/pending` | `?limit&workspaceRoot&claim&includeClaimed` | `{ changes: PendingChange[], warnings? }` | `claim=true` 시 `claimed` 전이 + `change:claimed`; `includeClaimed`는 **[초안]** Extension 재동기화용 |
+| `GET /health` | — | `{ ok, service: "csspicker-daemon", version, pendingCount, claimedCount }` | `version`=데몬 패키지 버전, `service`=포트 프로브 식별자(§6.4.6). **[초안]** 2차 검증 적용(현행 유지 — `401`은 재페어링 판별에 사용) |
+| `GET /pair?code=<one-time>` | — | HTML / `401` | 1차 검증 + 코드 검증만(§6.4.3) |
+| `POST /pair/code` | — | `{ code, expiresAt }` | **[초안]** `csspicker-daemon pair` 전용, 2차 검증(Origin 없는 Node 클라이언트만 — Extension Origin 요청은 `403`) |
+| `POST /changes` | `{ items: PendingChangeDraftInput[] }`(각 `items[i].clientChangeId` 필수) | `{ changes: PendingChange[] }`(각 `changes[i].clientChangeId` 에코) | 역매핑 → `projectRoot` 확정 → 정규화 → 앵커 → `definitionLocation`(§6.6.6) → `pending` 저장 + `change:pending`. 짝짓기는 `clientChangeId`로만, 응답 순서 비보장(§6.1.6) |
+| `GET /changes/pending` | `?limit&workspaceRoot&includeClaimed` | `{ changes: PendingChange[], warnings? }` | **읽기 전용**(상태 전이 없음). GET query `claim` 파라미터 폐기. `includeClaimed`는 **[초안]** Extension 재동기화용 |
+| `POST /changes/claim` | `ClaimRequest`(§6.1.10 `{ ids?, limit?, workspaceRoot?, consumerId? }`) | `ClaimResponse` `{ claimed: PendingChange[], claimedAt, warnings? }` | `pending → claimed` 전이 + WS `change:claimed`. §6.6.5 격리 필터 적용(타 프로젝트 미선점). `ids` 중 `pending`이 아닌 항목은 선점하지 않고 응답에서 제외(**[초안]**) |
 | `POST /changes/applied` | `{ ids: string[], skipped?: Array<{ id, reason }> }` | `{ appliedIds, skippedIds, notFoundIds }` | 대상이 `pending`/`claimed` 아니면 `notFoundIds`. `ids` 최소 0개 — 빈 배열 허용(§6.5-2) |
 | `POST /changes/release` | `{ ids: string[] }` | `{ releasedIds, notFoundIds }` | **[확정: 2026-12-04 사용자 승인]** `claimed → pending` 명시 해제(MCP `release_changes` 프록시 대상, 멱등 — §6.5-4) + `change:released` |
 | `DELETE /changes/:id` | — | `{ deleted: boolean }` / `409` | **[초안]** `pending`만 삭제, `claimed`는 `409` |
@@ -365,36 +447,37 @@ export const BridgeEnvelopeSchema = z.object({
 | `POST /screenshots` · `GET /screenshots/:id` | base64 | `{ screenshotId }` / 이미지 | 선택 |
 | `WS /ws` | §6.4.5 | — | 장수명 |
 - 모든 요청·응답 본문은 §6.1 스키마로 `zod` 검증하며 실패 시 `400 { error: 'invalid-request', issues }`.
-#### 6.4.5 WS `/ws` — [확정: 이벤트명 / 초안: 인증 형식]
-- 인증: 핸드셰이크 시 `Host`·`Origin` 검증 + 서브프로토콜 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>`(**[초안]**) — 불일치 시 업그레이드 거부(`401`/`403`).
+#### 6.4.5 WS `/ws` — [확정: 이벤트명·에코 규칙 / 초안: 토큰 서브프로토콜 형식]
+- 인증: 핸드셰이크 시 `Host`·`Origin` 검증 + 서브프로토콜 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>`(`WS_PROTOCOL`·`WS_TOKEN_PROTOCOL_PREFIX` — `constants.ts:7-8`) — 불일치 시 업그레이드 거부(`401`/`403`). 서버 `handleProtocols`는 `'csspicker'`만 에코하고 토큰 서브프로토콜은 검증에만 쓰며 응답 헤더에 에코하지 않는다(구현 기충족 — `ws-hub.ts:43,59-69`, intent D-10).
 - 서버 → 클라이언트 이벤트(`{ type, payload }`):
-  - `change:claimed` `{ ids: string[], tabId?: number }`
+  - `change:claimed` `{ ids: string[], tabId?: number }` (`POST /changes/claim` 성공 시)
   - `change:applied` `{ ids: string[], tabId?: number }`
   - `change:skipped` `{ items: Array<{ id: string; reason: string; tabId?: number }> }`
   - `change:released` `{ ids: string[] }` (**[초안]** `claimed → pending` 복귀)
   - `change:pending` `{ ids: string[], tabId?: number }` (**[초안]** `POST /changes` 적재 알림)
-#### 6.4.6 Extension 연결 복원력 — [확정: 방식 / 초안: 수치]
-- 지수 백오프: 초기 `500ms`, 배수 `2`, 상한 `30000ms`, ±20% 지터(**[초안]**). 재연결 성공 시 `GET /changes/pending?includeClaimed=true`(+ 로컬 미종결 ID에 대해 `GET /changes?ids=`) 재동기화 → 응답에 없는 로컬 미종결 ID는 종결로 간주해 ②에 `sync:resolved { appliedIds, skipped: [{id, reason}], unknownIds }` 전달.
-- 포트·토큰: Extension은 `runtime.json`을 읽지 않으며 기본 포트 `19520` 또는 UI 설정 포트 + 페어링 토큰만 사용한다(자동 디스커버리는 Node MCP 프록시 ↔ 데몬 구간에만 적용).
+#### 6.4.6 Extension 연결 복원력 · 포트 프로브 — [확정: 방식 D-17 / 초안: 수치]
+- **포트 프로브 [확정: D-17 변경 · 120552 spec §6.3]**: Extension은 `runtime.json`을 읽지 않는다(자동 디스커버리는 Node MCP 프록시·`pair` CLI ↔ 데몬 구간에만 적용). 저장된 페어링 토큰을 전제로 ① 마지막 성공 포트(`chrome.storage.local` `csspicker.pairing`의 `port`) → ② `19520`부터 `19529`까지(①에서 시도한 포트 제외) 순서로 `GET http://127.0.0.1:<port>/health`를 호출해 `200` + `service === "csspicker-daemon"`인 첫 포트로 WS 연결·토큰 인증을 수행하고, 성공 포트를 저장한다. **[초안]** `401` + `repairRequired: true` 응답 포트는 "데몬 발견·재페어링 필요"로 판정해 `pairing: 'required'`를 노출한다. 전 포트 실패 시 아래 지수 백오프로 프로브 주기를 반복한다.
+- **지수 백오프**: 초기 `500ms`, 배수 `2`, 상한 `30000ms`, ±20% 지터(**[초안]** — `constants.ts:18-23` `BACKOFF`). 재연결 성공 시 `GET /changes/pending?includeClaimed=true`(+ 로컬 미종결 ID에 대해 `GET /changes?ids=`) 재동기화 → 응답에 없는 로컬 미종결 ID는 종결로 간주해 ②에 `sync:resolved { appliedIds, skipped: [{id, reason}], unknownIds }` 전달.
 
 ### 6.5 MCP `stdio` 도구 계약 (`packages/mcp-server`) — [확정]
-1. `list_pending_changes(args?: { limit?: number; workspaceRoot?: string; claim?: boolean })` → `{ changes: PendingChange[], warnings?: Array<{ code: string; message: string }> }` JSON 객체(`GET /changes/pending` 응답 `PendingResponseSchema` 그대로 프록시; 각 `PendingChange`는 `verification`·항목별 `warnings` 포함, 최상위 `warnings`는 §6.6.5 격리 필터 경고 전달용 — 예: `workspaceRoot` 생략 시 `code: 'workspace-root-not-provided'`).
+1. `list_pending_changes(args?: { limit?: number; workspaceRoot?: string; claim?: boolean })` → `{ changes: PendingChange[], warnings?: Array<{ code: string; message: string }> }` JSON 객체. 매핑 [확정: D-15 변경]: `claim`이 `true`가 아니면 `GET /changes/pending?limit&workspaceRoot` 응답(`PendingResponseSchema`)을 그대로 프록시하고, `claim: true`이면 `POST /changes/claim` `{ limit, workspaceRoot }`를 호출해 응답 `claimed`를 `changes`로, `warnings`를 그대로 옮겨 반환한다(도구 4종 유지·claim 전용 도구 미신설). 각 `PendingChange`는 `verification`·항목별 `warnings`·`componentChain[].definitionLocation` 포함, 최상위 `warnings`는 §6.6.5 격리 필터 경고 전달용(예: `workspaceRoot` 생략 시 `code: 'workspace-root-not-provided'`).
 2. `mark_changes_applied(args: { ids: string[]; skipped?: Array<{ id: string; reason: string }> })` → `{ appliedIds, skippedIds, notFoundIds }`. `ids`는 **최소 0개**(`z.array(z.string())`, `.min(1)` 금지) — `ids: []`는 `applied` 전이 없이 성공하고(`skipped[]`가 있으면 그것만 처리), `ids: []`이고 `skipped`가 없거나 빈 배열이면 상태 변경 0건의 no-op 성공 `{ appliedIds: [], skippedIds: [], notFoundIds: [] }`을 반환한다(멱등, **[확정: 2026-12-04 사용자 승인]**).
 3. `get_screenshot(args: { screenshotId: string })` (선택) → 스크린샷 메타/이미지.
-4. `release_changes(args: { ids: string[] })` → `{ releasedIds, notFoundIds }` (**[확정: 2026-12-04 사용자 승인]**) — `POST /changes/release` 프록시로 `claimed → pending` 명시 해제(§6.3, 성공 id마다 WS `change:released`). `mark_changes_applied` 결과 스타일(`<동작>Ids` + `notFoundIds`)을 따른다. **멱등**: `claimed`가 아닌 id(이미 `pending`·종결·미존재)는 상태 변경 없이 `notFoundIds`로 반환하므로 재호출이 안전하다. `ids: []`는 no-op 성공 `{ releasedIds: [], notFoundIds: [] }`. 용도: 소비자(③)가 선점 후 반영 포기·중단 시 claim 타임아웃을 기다리지 않고 즉시 해제.
-5. **구조화 오류 [확정: 조건 / 초안: 코드명]**: `runtime.json` 미존재 → `{ code: 'daemon-not-running', message, hint: '<데몬 실행 명령>' }`, `ECONNREFUSED` → `daemon-unreachable`(동일 hint), `401` → `daemon-token-mismatch`(데몬 재기동 후 `runtime.json` 재로드 1회 재시도 후 반환). 실행 명령은 데몬 패키지 `bin`으로 확정한다(예: `pnpm --filter @csspicker/daemon start` — **[초안]**).
-6. 서버 실행 계약(③의 `mcp-servers.json` 엔트리 근거): `command: "node"`, `args: ["<CSSPicker>/packages/mcp-server/dist/index.js"]`, 비밀값 `env` 기재 금지(포트·토큰은 `runtime.json` 런타임 로드).
+4. `release_changes(args: { ids: string[] })` → `{ releasedIds, notFoundIds }` (**[확정: 2026-12-04 사용자 승인]**) — `POST /changes/release` 프록시로 `claimed → pending` 명시 해제(§6.3, 성공 id마다 WS `change:released`). **멱등**: `claimed`가 아닌 id(이미 `pending`·종결·미존재)는 상태 변경 없이 `notFoundIds`로 반환하므로 재호출이 안전하다. `ids: []`는 no-op 성공 `{ releasedIds: [], notFoundIds: [] }`. 용도: 소비자(③)가 선점 후 반영 포기·중단 시 claim 타임아웃(`7200000`ms)을 기다리지 않고 즉시 해제.
+5. **구조화 오류 [확정: 조건 / 초안: 코드명·hint 문자열]**: `runtime.json` 미존재·`pid` 미생존 또는 `pairing-token` 미존재 → `{ code: 'daemon-not-running', message, hint: '<데몬 실행 명령>' }`, `ECONNREFUSED`·무응답 → `daemon-unreachable`(동일 hint), `401` → `daemon-token-mismatch`(`pairing-token`·`runtime.json` 재로드 1회 재시도 후 반환 — 토큰 회전 `--rotate-token` 대응). 실행 명령은 데몬 패키지 `bin` `csspicker-daemon`(`packages/daemon/package.json:5-7`)으로 확정하며 hint 문자열은 **[초안]** 현행 `pnpm --filter ./packages/daemon start`(`errors.ts:4-5`).
+6. 서버 실행 계약(③의 `mcp-servers.json` 엔트리 근거): `command: "node"`, `args: ["<CSSPicker>/packages/mcp-server/dist/index.js"]`(`bin` `csspicker-mcp`), 비밀값 `env` 기재 금지(포트는 `runtime.json`, 토큰은 `~/.csspicker/pairing-token` 런타임 로드).
 
 ### 6.6 경로 확정 · 앵커 (`packages/daemon`) — [확정]
-#### 6.6.1 Origin ↔ `projectRoot` 3단 확정 (수동 바인딩 존재 시 최우선)
+#### 6.6.1 Origin ↔ `projectRoot` 확정 ("3단 확정" = 3개 출처 + 폴백)
+- **평가 우선순위 [확정 — "3단 확정"의 실제 순서]**: **수동 바인딩 > ① 절대경로 역산 > ② 포트 리스닝 프로세스 `cwd` > `workspaceRoot` 교차 확인(폴백)**. "3단"은 출처 3종(절대경로·포트 `cwd`·수동 바인딩)을 뜻하며, 수동 바인딩은 사용자가 명시한 값이므로 존재하면 ①·②보다 먼저 적용한다. 교차 확인은 ①·② 모두 실패한 항목에만 조회 시점에 적용하는 폴백이다.
 1. **절대경로 역산(`absolute-path-walkup`)**: `_debugSource.fileName`·Vite Source Map `sources`의 절대경로를 §6.6.2로 정제 → `fs.realpathSync()` → 상위 순회로 가장 가까운 `package.json`에서 멈추지 않고 워크스페이스 루트(`pnpm-workspace.yaml` / `.git` / `workspaces` 선언 루트 `package.json`)까지 탐색. 마커가 없는 단일 패키지 저장소만 가장 가까운 `package.json`/`.git`.
 2. **포트 리스닝 프로세스 `cwd`(`port-process-cwd`/`wsl-bridge-cwd`)**: 로컬 Origin 포트만 대상.
    - macOS: `lsof -nP -iTCP:<port> -sTCP:LISTEN -Fp` → `lsof -a -d cwd -Fn -p <pid>`.
    - Windows 네이티브: `powershell.exe -NoProfile -Command` + `Get-NetTCPConnection -LocalPort <port> -State Listen` → `Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"` 기반 `cwd`/명령줄.
    - WSL 혼합: Windows 데몬은 리스너가 `wslrelay.exe`이거나 `cwd` 미해결 시 `wsl.exe`(`ss -ltnp`/`lsof` + `/proc/<pid>/cwd` + `wslpath -w`) 브리지; WSL 데몬은 Linux 조회 우선 + `powershell.exe` interop + `wslpath -u`.
    - Linux(최소): `lsof` → `ss -ltnp` / `/proc/net/tcp*` → `/proc/<pid>/cwd` `fs.readlinkSync()`.
-   - 실패 시 `workspaceRoot` 교차 확인(`workspace-root-cross-check`): 조회 시 전달된 `workspaceRoot` 하위에 정규화 상대경로가 실존하고 앵커 재검증(§6.6.4) 결과가 `exact`/`anchored`일 때만 확정(`ambiguous`는 제외·스토어 불변 — §6.6.5-2).
-3. **수동 바인딩(`manual-binding`)**: `PUT /project-roots`로 저장된 Origin 키별 `projectRoot`(**[초안]** `~/.csspicker/project-roots.json` `0600` 영속).
+3. **수동 바인딩(`manual-binding`)**: `PUT /project-roots`로 저장된 Origin 키별 `projectRoot`(**[초안]** `~/.csspicker/project-roots.json` `0600` 영속). 평가는 최우선(위 우선순위).
+- **폴백 — `workspaceRoot` 교차 확인(`workspace-root-cross-check`)**: 조회·선점 시 전달된 `workspaceRoot` 하위에 정규화 상대경로가 실존하고 앵커 재검증(§6.6.4) 결과가 `exact`/`anchored`일 때만 확정(`ambiguous`는 제외·스토어 불변 — §6.6.5-2).
 - 모두 실패 → `rootResolutionSource: 'unresolved'`(추측 금지).
 #### 6.6.2 번들러·경로 정규화 (순서 고정)
 1. Query/Hash 제거(`?t=...`, `?v=...`, `#...`). 2. Prefix 제거: Vite `/@fs/` → `/`(`/@fs/C:/...` → `C:/...`), Next Webpack `webpack-internal:///(app-pages-browser)/./`·`webpack-internal:///(...)/./`·`webpack://_N_E/./`·`webpack://[^/]+/./`, Next Turbopack `[project]/`, `file://` 제거 + `decodeURIComponent`. 3. WSL 양방향 변환(§6.6.3), `\`↔`/`·드라이브 문자 대소문자 캐노니컬화(distro 미식별 시 `null`). 4. 절대경로면 `realpath` 후 `projectRoot` 포함 검증; 상대경로면 `path.resolve(projectRoot, p)` → 미존재 시 `pnpm-workspace.yaml`/`workspaces`(`apps/*`·`packages/*`) 패키지 루트별 후보 수집. 5. 최종 후보는 `fs.existsSync()` + `fs.realpathSync()` 기준 `projectRoot` 내부(`../`·외부 symlink 차단), 복수 후보는 추측 없이 앵커 단계로 전달.
@@ -406,135 +489,157 @@ export const BridgeEnvelopeSchema = z.object({
 | Windows → WSL(드라이브) | `C:\Users\dev\app\src\App.tsx` | `/mnt/c/Users/dev/app/src/App.tsx` | `wslpath -u` / 규칙 |
 | Windows → WSL(UNC) | `\\wsl$\Ubuntu\home\dev\app\src\App.tsx` | `/home/dev/app/src/App.tsx` | `wslpath -u` / UNC prefix 제거 |
 #### 6.6.4 코드 앵커 `confidence`
-- 슬라이스 `[max(1, line - 5), min(totalLines, line + 5)]`; 지문(`jsxTagHint` `<Tag`/`</Tag`/컴포넌트명, `staticClassTokens`, `textSnippet`, `ownerComponentName` 선언 컨텍스트) 대조.
+- 슬라이스 `[max(1, line - 5), min(totalLines, line + 5)]`; 지문(`jsxTagHint` `<Tag`/`</Tag`/컴포넌트명, `staticClassTokens`, `textSnippet`, `ownerComponentName` 선언 컨텍스트) 대조. 대조 전 주석·문자열 리터럴 등 비코드 영역은 렉시컬 스캐너로 마스킹하고 `staticClassTokens`는 `className` 값, `textSnippet`은 JSX 텍스트로 대조를 한정한다. `jsxTagHint`가 있을 때 여는 태그마다 1후보이며 지문 대조 문맥은 그 여는 태그부터 동일 태그 깊이 종료 지점까지(중첩 self-closing 무시, 최대 `앵커 줄 + 10`줄)이고, 같은 줄의 동일 요소 2개는 2건으로 센다(E-11). 슬라이스는 앵커 후보 탐색 범위다. `jsxTagHint`가 없으면 후보 줄 단위로 `staticClassTokens`·`textSnippet`을 대조한다.
 - `exact`: `targetLine`(드리프트 0)에서 일치 + 파일 후보 단일. `anchored`: `±1~5`줄 보정 위치에서 동일 파일 내 단일 유일 일치(`matchCount === 1`, `lineDelta` 기록). 동명 파일 후보가 여럿이고 그중 정확히 1개만 드리프트 0(`targetLine`)에서 일치하면 `anchored`(`lineDelta` 0). `ambiguous`: 일치 0건·`line ± 5` 내 복수 일치·파일 미존재·`line-out-of-range`·`path-outside-project-root`·`non-local-origin`·지문 부족·동명 파일 복수 일치(`candidateFiles`)·`workspaceRoot` 경계 불일치.
 - 확정 시 `SourceLocation.file`·`line`·`column`을 `resolved*`와 동기화하고 원시 경로는 `rawFile`에 보존한다.
-#### 6.6.5 `workspaceRoot` 격리 필터 (`GET /changes/pending`)
-1. `workspaceRoot`를 `realpath`(+ WSL 동치 정규화) 후, `projectRoot` 확정 항목은 동일 또는 상위-하위 포함 관계만 반환(타 프로젝트 완전 제외 — 응답·선점 모두).
-2. `projectRoot` 미확정 항목은 `workspaceRoot` 하위 실존 + 앵커 재검증 결과가 `exact`/`anchored`일 때만 교차 확정해 포함하고, 하위 미실존·`ambiguous`·비로컬 Origin(E-07)·경로 정규화 실패는 이 `workspaceRoot` 응답에서 제외하며 스토어는 변경하지 않는다(미확정 유지 — 근거: FR-12 타 프로젝트 제외 우선, 추측 금지). 고아 방지: 제외되어 소비되지 않는 `pending` 항목은 Extension(사용자 Undo, §6.3)에서 `DELETE /changes/:id`로 삭제 정리할 수 있다(`claimed`는 `409`).
-3. `workspaceRoot` 생략 시에만 전체 반환 + `warning(code: 'workspace-root-not-provided')`.
+- 후보 파일 오류 처리는 후보 수와 무관하게 적용한다. 5MB 초과(`file-too-large`) 후보가 1개라도 있으면 검증 불가로 보고 `exact`·`anchored`로 확정하지 않으며 `ambiguous` + `file-too-large`(+`candidateFiles`)를 반환한다. `line-out-of-range`·`file-not-found` 후보는 확정 대상에서 제외하고, 검증 가능 후보가 0개일 때 사유 우선순위는 `file-too-large` > `line-out-of-range` > `file-not-found`로 정한다(구현 `code-anchor-verifier.ts:45-51,911-938` — 미커밋, Step 5 정합 확인).
+#### 6.6.5 `workspaceRoot` 격리 필터 (`GET /changes/pending` · `POST /changes/claim`)
+1. `workspaceRoot`를 `realpath`(+ WSL 동치 정규화) 후, `projectRoot` 확정 항목은 동일 또는 상위-하위 포함 관계만 반환·선점(타 프로젝트 완전 제외 — 응답·선점 모두).
+2. `projectRoot` 미확정 항목은 `workspaceRoot` 하위 실존 + 앵커 재검증 결과가 `exact`/`anchored`일 때만 교차 확정해 포함하고, 하위 미실존·`ambiguous`·비로컬 Origin(E-07)·경로 정규화 실패는 이 `workspaceRoot` 응답·선점에서 제외하며 스토어는 변경하지 않는다(미확정 유지 — 근거: FR-12 타 프로젝트 제외 우선, 추측 금지). 고아 방지: 제외되어 소비되지 않는 `pending` 항목은 Extension(사용자 Undo, §6.3)에서 `DELETE /changes/:id`로 삭제 정리할 수 있다(`claimed`는 `409`).
+3. `workspaceRoot` 생략 시에만 전체 반환·선점 대상 + `warning(code: 'workspace-root-not-provided')`.
+#### 6.6.6 `definitionLocation` 산출 · 앵커 검증 — [확정: D-21 ① 주체·필드 / 초안: 알고리즘]
+1. **대상**: `projectRoot` 확정 및 보호 영역 판정(§6.2-3) 후 `isUserCode === true`인 `componentChain` 노드.
+2. **후보 파일**: 해당 노드가 소유(owner)한 요소의 역매핑·정규화된 원본 좌표 파일(대상 사용자 컴포넌트 노드는 `reactTarget.location`의 파일), 없으면 Source Map `sources`·`names`에서 노드 `name`을 포함하는 원본 파일(§6.6.2 정규화·`projectRoot` 내부 한정).
+3. **선언 탐색**: 후보 파일에서 `function <name>`, `const|let <name> =`, `class <name>`, `export default function <name>` 선언을 탐색한다(소유 요소 좌표가 있으면 그 줄에서 위쪽으로 가장 가까운 선언 우선). 비코드 영역 마스킹은 §6.6.4 스캐너를 재사용한다.
+4. **앵커 검증**: 선언 줄에 `name`이 정확히 1회 유일 일치하면 `definitionLocation`(`file:line:column`, `source`는 원 좌표의 `source` 계승)으로 부착한다. 0건·복수 일치·익명/HOC(`memo`·`forwardRef` 래핑으로 선언명 불일치)·5MB 초과·`projectRoot` 밖이면 필드를 비우고 `warning(code: 'definition-location-unresolved')`를 부착한다(추측 금지, 크래시 금지).
 
 ### 6.7 Extension 코어 구조 (`packages/extension`, WXT) — [확정: D-18 / 초안: 패턴]
-- `wxt.config.ts` `manifest`: `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(`debugger`는 필수 권한 — A-11, `attach`/사용 로직은 ②; `storage`는 FR-07 페어링 저장 필수 — A-12), `side_panel`(`entrypoints/sidepanel/`), `host_permissions`(**[초안]** `http://127.0.0.1/*`, `http://localhost/*`, `http://[::1]/*`).
+- `wxt.config.ts` `manifest`: `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(`debugger`는 필수 권한 — A-11, `attach`/사용 로직은 ②; `storage`는 FR-07 페어링 저장 필수 — A-12), `optional_permissions` 미선언, `side_panel`(`entrypoints/sidepanel/`), `host_permissions`(**[초안]** `http://127.0.0.1/*`, `http://localhost/*`, `http://[::1]/*` — `lib/constants.ts:2-6`). `https://localhost:*` 페이지에서도 Extension은 `http://127.0.0.1:<port>` 루프백으로 데몬과 통신한다(D-20).
 - `entrypoints/main-world.content.ts`: `world: 'MAIN'`, `all_frames: true`, `matches` = 로컬 dev Origin(**[초안]** host_permissions와 동일) — 동일 출처·로컬 Storybook `iframe` 포함.
 - `entrypoints/content.ts`(ISOLATED): nonce 생성·중계·검증(§6.4.2), ② 프리뷰/Overlay 모듈 마운트 지점 제공.
-- `entrypoints/background.ts`: 단발 HTTP(토큰 첨부), `captureVisibleTab` 라우팅, `chrome.tabs.onRemoved` → `tab:removed { tabId }` 내부 이벤트.
-- `entrypoints/sidepanel/`: ①은 `lib/daemon-client`(WS 호스트·백오프·재동기화·페어링 저장·`pairing` 상태)만 제공, 화면은 ②.
+- `entrypoints/background.ts`: 단발 HTTP(`X-CSSPicker-Token` 첨부), `captureVisibleTab` 라우팅, `chrome.tabs.onRemoved` → `tab:removed { tabId }` 내부 이벤트.
+- `entrypoints/sidepanel/`: ①은 `lib/daemon-client`(포트 프로브·WS 호스트·백오프·재동기화·페어링 저장(`csspicker.pairing` `{ port, token }`)·`pairing` 상태)만 제공, 화면(페어링 입력 포함)은 ②.
 
 ### 6.8 소비자 경계 (②·③ 참조 앵커 요약)
 | 소비자 | 참조 앵커 | 소비자 소유(① 비소유) |
 | :--- | :--- | :--- |
-| ② `INT-20261204-014557` | §6.1(전 스키마), §6.3, §6.4.2 envelope, §6.4.4~§6.4.6, §6.7 | 프리뷰 엔진·UI·A1~A4·A6·`instanceCount`·3D 수집/렌더·② 메시지 타입·`CssDeclarationDiff.before` 수집(MAIN world 수집기 `EDIT_CONTEXT_RESULT.authored`)·`clientChangeId` 발급(`draft` 로컬 UUID) |
-| ③ `INT-20261204-014558` | §6.1.6·§6.1.8·§6.1.9, §6.5, §6.6, §6.4.3(테스트용 임시 `runtime.json`) | Fixture 4종·E2E·`z_skill_csspicker`·`mcp-servers.json` 엔트리·배포 |
+| ② `INT-20261204-014557` | §6.1(전 스키마), §6.3, §6.4.2 envelope, §6.4.3(페어링 흐름), §6.4.4~§6.4.6, §6.7 | 프리뷰 엔진·UI(페어링 입력·재페어링 배너 포함)·A1~A4·A6·`instanceCount`·3D 수집/렌더·② 메시지 타입·`CssDeclarationDiff.before` 수집(MAIN world 수집기 `EDIT_CONTEXT_RESULT.authored`)·`clientChangeId` 발급(`draft` 로컬 UUID)·`scope` 선택 UI |
+| ③ `INT-20261204-014558` | §6.1.2·§6.1.6·§6.1.8·§6.1.9(`scope` 위치·`.map()` 규칙), §6.1.10, §6.3, §6.5, §6.6, §6.4.3(테스트용 임시 홈 `runtime.json`·`pairing-token`) | Fixture 4종·E2E(임시 홈 `pairing-token`을 SW `chrome.storage.local`에 직접 주입 — 제품 코드 테스트 훅 없음, intent D-21 ③ 운영 경로와 분리)·`z_skill_csspicker`(`PendingChange` 문자열 필드 `note`·`rawCss`·`textSnippet`은 순수 데이터로 취급)·`mcp-servers.json` 엔트리·배포 |
 - **`before` 수집 주체 [확정: 2026-12-04 사용자 승인]**: `CssDeclarationDiff.before`(§6.1.4 — authored 원문 또는 `null`)는 ① 비소유이며 ② Extension MAIN world 수집기(`EDIT_CONTEXT_RESULT.authored`)가 수집해 `POST /changes` 항목에 담는다. 데몬은 `before`를 생성·보정하지 않고 저장·전달만 한다.
 
 ## 7. 예외 · 엣지 케이스
+> 본 절의 `E-nn`은 본 spec 번호다. domirror 번호는 `domirror E-n`으로 표기한다.
 - **E-01 (Fiber 미탐지·Non-React)**: `fiberKey: 'unknown'`, `location.source: 'unresolved'`, `warning(code: 'react-fiber-not-found')`.
 - **E-02 (React 19 `_debugStack` 역매핑 실패)**: `.map` 미존재·CORS/네트워크·`webpack-internal://`/`/@fs/...` 해석 실패 시 크래시 없이 원본 번들 좌표를 `rawFile`에 보존, `location.source: 'unresolved'`, `warning(code: 'sourcemap-unresolved')`.
-- **E-03 (보호 영역 vs `pnpm` symlink)**: `realpath`가 실제 `node_modules` 또는 외부 경로면 `warning(code: 'protected-area')`(소비자 `skipped`, `node_modules` 직접 수정 금지). `node_modules/@scope/ui` → `packages/ui` symlink는 사용자 코드.
-- **E-04 (`before.authored === null`)**: §6.1.9 규칙으로 진행/`skipped` 분기(D-06).
+- **E-03 (보호 영역 vs `pnpm` symlink — domirror E-10 계승)**: `realpath`가 실제 `node_modules` 또는 외부 경로면 `warning(code: 'protected-area')`(소비자 `skipped`, `node_modules` 직접 수정 금지). `node_modules/@scope/ui` → `packages/ui` symlink는 사용자 코드.
+- **E-04 (`before.authored === null` — domirror E-3 보완)**: §6.1.9 규칙으로 진행/`skipped` 분기(D-06).
 - **E-05 (`document.styleSheets` CORS `SecurityError`·자기 요소)**: try/catch 격리, `<style id="__csspicker_preview__">`·Shadow DOM Overlay 제외.
 - **E-06 (Unlayered MUI)**: `mui-unlayered`면 `recommendedEdit`는 `'mui-sx-or-slotprops'` 강제(스키마 refine으로 차단).
 - **E-07 (비로컬 Origin)**: 2순위 포트 조회·Source Map 조회 미실행, 수동 바인딩만 확인, 미바인딩 시 `ambiguous` + `reason: 'non-local-origin'`.
 - **E-08 (다중 dev 서버)**: `localhost:3000`·`127.0.0.1:3000`은 동일 키, `:3000`·`:5173`은 독립 바인딩·독립 격리.
 - **E-09 (OS 조회 도구 부재·`EACCES`·타임아웃 2,000ms)**: 예외 삼킴 → `null` → 교차 확인/수동 바인딩 폴백, 데몬 크래시 금지.
-- **E-10 (모노레포 동명 파일)**: 후보별 앵커 검증, 정확히 1개 파일만 일치 시 확정, 0개·2개 이상이면 `ambiguous` + `candidateFiles`.
-- **E-11 (`line ± 5` 내 복수 일치)**: `matchCount >= 2`면 `anchored` 승격 금지 → `ambiguous`.
+- **E-10 (모노레포 동명 파일)**: 후보별 앵커 검증. `line-out-of-range`·`file-not-found` 후보는 확정 대상에서 제외하고, 남은 검증 가능 후보 중 정확히 1개 파일만 일치 시 확정, 0개·2개 이상이면 `ambiguous` + `candidateFiles`. 5MB 초과(`file-too-large`) 후보가 1개라도 있으면 일치 수와 무관하게 확정하지 않고 `ambiguous`(`file-too-large`, `+candidateFiles`).
+- **E-11 (`line ± 5` 내 복수 일치)**: `matchCount >= 2`면 `anchored` 승격 금지 → `ambiguous`(같은 줄 동일 요소 2개도 2건).
 - **E-12 (지문 부족)**: `staticClassTokens`·`textSnippet` 모두 비고 `jsxTagHint`만으로 유일 식별 불가 → `ambiguous`.
-- **E-13 (경계 클램핑·범위 초과)**: 슬라이스 `[1, totalLines]` 클램핑, `originalLine > totalLines` → `ambiguous` + `line-out-of-range`.
+- **E-13 (경계 클램핑·범위 초과)**: 슬라이스 `[1, totalLines]` 클램핑, `originalLine > totalLines`인 후보는 부적격으로 제외하며 검증 가능 후보 0개면 후보 수 무관 `ambiguous` + `line-out-of-range`.
 - **E-14 (경로 탈출)**: `../` 포함 또는 `realpath`가 `projectRoot` 밖 → `ambiguous` + `path-outside-project-root`.
 - **E-15 (WSL distro 미식별·UNC 접근 불가)**: 추측 금지 → `rootResolutionSource: 'unresolved'` → 교차 확인/수동 바인딩.
 - **E-16 (복합 번들러 경로)**: `/@fs/C:/Users/dev/app/src/App.tsx?t=1733240000&v=abc#hash`, `webpack-internal:///(app-pages-browser)/./src/app/page.tsx?rsc=1`, `webpack://_N_E/./src/components/Button.tsx`, `[project]/apps/web/src/app/page.tsx`, `\`↔`/` 혼용을 손실 없이 정규화.
 - **E-17 (데몬 미기동 MCP 호출)**: `runtime.json` 미존재·`ECONNREFUSED` → §6.5-5 구조화 오류(미기동 안내 + 실행 명령).
-- **E-18 (보안 거부)**: 비허용 `Host` `403`, 비허용 `Origin` `403`, 토큰 불일치/누락 `401`(Extension "재페어링 필요" 상태), ISOLATED nonce·`event.source`·`event.origin` 불일치 메시지 폐기.
-- **E-19 (데몬 재기동으로 토큰 변경)**: Extension `401` → `pairing: 'required'`; MCP `401` → `runtime.json` 재로드 1회 재시도 후 `daemon-token-mismatch`.
+- **E-18 (보안 거부)**: 비허용 `Host` `403`, 비허용 `Origin` `403`, 토큰 불일치/누락 `401`(Extension "재페어링 필요" 상태), `X-CSSPicker-Token` 외 인증 헤더만 보낸 요청은 토큰 누락 `401`, ISOLATED nonce·`event.source`·`event.origin` 불일치 메시지 폐기.
+- **E-19 (토큰 회전·파일 교체)**: 토큰은 `pairing-token` 영속으로 데몬 재기동만으로는 바뀌지 않는다. `--rotate-token` 기동 또는 `pairing-token` 파일 교체 후: Extension `401` → `pairing: 'required'`(새 1회용 코드로 재페어링); MCP `401` → `pairing-token`·`runtime.json` 재로드 1회 재시도 후 `daemon-token-mismatch`.
 - **E-20 (포트 범위 소진·중복 기동)**: `19520~19529` 전부 사용 중 → 비0 종료 + 안내; 살아 있는 기존 데몬 감지 시 중복 기동 거부(**[초안]**).
 - **E-21 (stale `runtime.json`)**: `runtime.json` 미존재·읽기 실패·JSON/스키마 불일치 또는 `pid` 미생존 → MCP는 `daemon-not-running`; `pid` 생존이나 연결 거부(`ECONNREFUSED` 등)·무응답(타임아웃) → `daemon-unreachable`(`runtime.json` 재로드 결과가 달라진 경우=데몬 재기동에만 1회 재시도, 재로드 시 `pid` 미생존이면 `daemon-not-running`) — AC-10과 일치. 데몬 기동 시 `runtime.json` 덮어쓰기.
 - **E-22 (WS 단절·SidePanel 닫힘 중 종결 이벤트 누락)**: §6.4.6 재동기화로 복구, 데몬 재기동으로 큐 소실 시 `unknownIds`로 ②에 통지(프리뷰 정리 판단은 ②).
-- **E-23 (claim 고아)**: 에이전트가 `claimed` 후 보고 없이 종료 → 타임아웃 후 `pending` 복귀 + `change:released`(정상 중단 경로는 MCP `release_changes`로 즉시 해제 — §6.5-4, 타임아웃은 폴백).
-- **E-24 (잘못된 상태 전이 요청)**: 종결·미존재 ID는 `notFoundIds`, `claimed` 삭제 요청은 `409`, 스키마 위반 본문은 `400`.
+- **E-23 (claim 고아)**: 에이전트가 `claimed` 후 보고 없이 종료 → 타임아웃(기본 `7200000`ms) 후 `pending` 복귀 + `change:released`(정상 중단 경로는 MCP `release_changes`로 즉시 해제 — §6.5-4, 타임아웃은 폴백, heartbeat/extend 없음).
+- **E-24 (잘못된 상태 전이 요청)**: 종결·미존재 ID는 `notFoundIds`, `claimed` 삭제 요청은 `409`, 스키마 위반 본문은 `400`, `POST /changes/claim` `ids` 중 `pending`이 아닌 항목은 선점·응답 제외.
 - **E-25 (CSP `script-src 'self'`·`iframe`)**: 인라인 `<script>` 주입 없이 WXT `world: 'MAIN'` + `all_frames: true`로 동작, 크로스-오리진 sandboxed iframe은 범위 밖(탐지 실패 시 E-01).
 - **E-26 (멀티 탭 동일 Origin)**: `tabId: 101`/`102` 태그로 WS 이벤트 `tabId` 라우팅, 탭 종료 시 `tab:removed` 발행(② 드래프트·debugger 정리 트리거).
+- **E-27 (페어링 코드 누락·만료·재사용)**: `GET /pair` 코드 누락, 발급 후 60초 경과, 이미 소비된 코드, 새 코드 발급으로 무효화된 코드 → `401` `{ error: 'invalid-pair-code' }`, 토큰 미반환(**[초안]** 상태 코드).
+- **E-28 (`csspicker-daemon pair` 실패 경로)**: 데몬 미기동(`runtime.json` 부재·`pid` 미생존·`ECONNREFUSED`) → 기동 명령 안내 + 비0 종료; `pairing-token` 부재·`401` → 토큰 불일치 안내 + 비0 종료; stdout 비TTY → 코드 미출력 + 비0 종료(**[초안]**).
+- **E-29 (포트 프로브 전 포트 실패)**: 마지막 성공 포트·`19520~19529` 모두 연결 실패 또는 `service` 불일치(타 서비스 점유) → 미연결 상태 유지 + 지수 백오프 재프로브, 타 서비스 포트에는 토큰을 보내 WS 연결하지 않는다(`/health` 응답 `service` 확인 전 WS 미연결).
+- **E-30 (`definitionLocation` 산출 실패)**: 선언 미발견·복수 일치·익명/HOC·5MB 초과·`projectRoot` 밖 → 필드 비움 + `warning(code: 'definition-location-unresolved')`; `scope: 'component'`/`'slot'` 소비자는 `skipped`(위치 검증 실패), `instance`는 영향 없음.
+- **E-31 (`.map()` 반복 리스트)**: `instanceCount >= 2`에서 특정 행만 바꾸려는 의도는 계약으로 표현하지 않는다 — `instance`는 호출부 전체 영향, 특정 행 의도는 `note`로 전달되어 소비자 수동 판단(D-21 ②).
 
 ## 8. 수용 기준 (AC-n)
-- **AC-01 (모노레포 검증)**: 루트에서 `pnpm install` 후 `pnpm lint`(`oxlint`), `pnpm typecheck`(`pnpm -r typecheck`), `pnpm test`(`pnpm -r test`), `pnpm build`(`pnpm -r build`, WXT 빌드 포함)가 모두 Exit 0. `pnpm-workspace.yaml`에 `examples/*` 미포함, 루트 devDependencies에 `oxlint`·`typescript`·`vitest` 존재, `THIRD_PARTY_NOTICES.md`에 도입 라이브러리 고지.
-- **AC-02 (단일 버전 공유 계약)**: `packages/shared` 단위 테스트로 §6.1 전 스키마 parse 성공/실패 케이스, refine 불변식(`mui-unlayered`·`skipped`⇔`skipReason`·`changes`/`rawCss` ≥ 1), §6.3 전이 테이블(표의 허용 전이만 수락·종결 상태 재전이 등 금지 전이 거부)을 검증하고, `rg -n "v1\.[1-4]" packages/shared/src` 0건, TS 타입은 `z.infer` 파생만 존재.
+- **AC-01 (모노레포 검증)**: 루트에서 `pnpm install` 후 `pnpm lint`(`oxlint`), `pnpm typecheck`(`pnpm -r typecheck`), `pnpm test`(`pnpm -r test`), `pnpm build`(`pnpm -r build`, WXT 빌드 포함)가 모두 Exit 0, `pnpm format:check` Exit 0. `pnpm-workspace.yaml`에 `examples/*` 미포함, 루트 devDependencies에 `oxlint`·`oxfmt`·`typescript`·`vitest` 존재, 데몬 의존성에 Hono 0건(`node:http + ws`), `THIRD_PARTY_NOTICES.md`에 도입 라이브러리 고지.
+- **AC-02 (단일 버전 공유 계약)**: `packages/shared` 단위 테스트로 §6.1 전 스키마(§6.1.10 `RuntimeFileSchema` `{ pid, port, version }`·`HealthResponseSchema` `service`·`ClaimRequestSchema`/`ClaimResponseSchema`·`ComponentNode.definitionLocation` 포함) parse 성공/실패 케이스, refine 불변식(`mui-unlayered`·`skipped`⇔`skipReason`·`changes`/`rawCss` ≥ 1), §6.3 전이 테이블(표의 허용 전이만 수락·종결 상태 재전이 등 금지 전이 거부)을 검증하고, `CLAIM_TIMEOUT_MS_DEFAULT === 7200000`, `rg -n "v1\.[1-4]" packages/shared/src` 0건, TS 타입은 `z.infer` 파생만 존재.
 - **AC-03 (정규화 유틸)**: `normalizeOriginKey`(`localhost:<port>`·`127.0.0.1:<port>`·`[::1]:<port>` 동일 키, 포트별 분리, 비루프백 보존), `formatSourceLocation`/`parseSourceLocation`(1-based, Windows 드라이브), `isProtectedArea`(`pnpm` symlink 허용·실제 `node_modules`/외부 차단) 단위 테스트 통과.
-- **AC-04 (데몬 보안)**: `127.0.0.1` 바인딩, `19520` 충돌 시 `19520~19529` 자동 할당, `runtime.json` `{ pid, port, token }` 권한 `0600`·원자 기록, 비허용 `Host` `403`·비허용 `Origin` `403`·토큰 불일치/누락 `401`(+`repairRequired`)·유효 MCP/Extension 요청 수락, CORS 헤더 0건, 로그·stdout(비TTY) 토큰 문자열 0건을 테스트로 입증.
-- **AC-05 (큐·엔드포인트·WS·멀티탭)**: §6.4.4 엔드포인트별 정상/오류 응답, `claim=true` → `claimed` + `change:claimed`, `POST /changes/applied` → `change:applied`/`change:skipped`(`reason`), `ids: []` 허용(no-op 성공), claim 타임아웃 및 `POST /changes/release` → `pending` 복귀 + `change:released`, `POST /changes` 응답 `changes[i].clientChangeId` 에코(응답 순서를 섞어도 `clientChangeId` 짝짓기 성립)·요청 내 중복 `400`, `claimed` `DELETE` `409`, WS 서브프로토콜 인증 거부, `tabId`/`origin`/`pageUrl` 보존을 통합 테스트로 입증.
+- **AC-04 (데몬 보안·영속 토큰·페어링)**: `127.0.0.1` 바인딩, `19520` 충돌 시 `19520~19529` 자동 할당, `runtime.json` 키가 정확히 `pid`·`port`·`version`(토큰 문자열 0건)·권한 `0600`·원자 기록, `pairing-token` `0600`·재기동 간 동일 토큰 유지·`--rotate-token` 시 변경(이전 토큰 `401`), 비허용 `Host` `403`·비허용 `Origin` `403`·토큰 불일치/누락 `401`(+`repairRequired`)·`X-CSSPicker-Token` 외 인증 헤더 불인정·유효 MCP/Extension 요청 수락, `GET /pair?code=` 유효 코드 1회만 `200`(재사용·만료(60초 경과, 시계 주입)·누락 `401`·토큰 미포함), TTY 배너에 코드 URL만(토큰 0건)·비TTY 출력에 코드·토큰 0건, `csspicker-daemon pair`가 실행 중 데몬에서 코드를 발급(TTY 모의)하고 데몬 미기동 시 비0 종료, Windows `icacls` 호출 인자(두 파일)·실패 경고를 모의 실행으로 입증, CORS 헤더 0건, 로그·stdout(비TTY) 토큰 문자열 0건을 테스트로 입증.
+- **AC-05 (큐·엔드포인트·WS·멀티탭)**: §6.4.4 엔드포인트별 정상/오류 응답, `GET /changes/pending` 호출 전후 상태 불변(읽기 전용), `POST /changes/claim` → `claimed` + `change:claimed`(`ids`·`limit`·`workspaceRoot` 경로), `GET /health` `service === "csspicker-daemon"`, `POST /changes/applied` → `change:applied`/`change:skipped`(`reason`)(`pending` 직접 전이 포함), `ids: []` 허용(no-op 성공), claim 타임아웃(기본 `7200000`, 테스트는 `CSSPICKER_CLAIM_TIMEOUT_MS` 단축) 및 `POST /changes/release` → `pending` 복귀 + `change:released`, `POST /changes` 응답 `changes[i].clientChangeId` 에코(응답 순서를 섞어도 `clientChangeId` 짝짓기 성립)·요청 내 중복 `400`, `claimed` `DELETE` `409`, WS 서브프로토콜 인증 거부·`'csspicker'`만 에코, `tabId`/`origin`/`pageUrl` 보존을 통합 테스트로 입증.
 - **AC-06 (Source Map 역매핑)**: Vite(`/@fs/...`)·Next(`/_next/static/...`, `webpack-internal://`) 샘플 맵(인라인/외부)에서 정확한 원본 `file:line:column` 반환, `.map` 미존재·fetch 실패 시 `unresolved` + `sourcemap-unresolved` + `rawFile` 보존(크래시 0).
-- **AC-07 (경로 정규화·3단 확정)**: E-16 복합 경로 전 케이스·§6.6.3 WSL 4방향·`pnpm` symlink 허용 vs `../`/외부 symlink 차단 테스트 통과; 3단 우선순위(수동 > ① > ② > 교차 확인)와 `packages/ui/package.json` 조기 중단 방지 입증; macOS·Windows 네이티브·WSL·Linux 어댑터의 `execFile`(`shell: false`) 인자·출력 파싱·비로컬 차단·도구 부재/`EACCES`/타임아웃 2,000ms `null` 폴백을 모의 실행으로 입증; 경로 해석 모듈 `process.cwd` 매치 0건 + 무관 디렉터리 실행 테스트 통과.
-- **AC-08 (코드 앵커)**: `exact`(드리프트 0), `anchored`(1~5줄 + `matchCount === 1`, `lineDelta`), `ambiguous`(6줄 이상, 일치 0, 복수 일치, 파일 미존재, `line-out-of-range`, 동명 `Button.tsx` 복수, 지문 부족, 5MB 초과) 전 시나리오와 `file:line:column` 동기화 단위 테스트 통과.
-- **AC-09 (`workspaceRoot` 격리)**: 프로젝트 A(`localhost:3000`)·B(`localhost:5173`) 항목 적재 후 `list_pending_changes({ workspaceRoot: projectA, claim: true })`가 A만 반환·선점하고 B는 응답·상태 모두 불변; 미확정 항목 교차 확정 규칙과 생략 시 `workspace-root-not-provided` 경고를 통합 테스트로 입증.
-- **AC-10 (MCP 프록시)**: `@modelcontextprotocol/sdk` 클라이언트로 `list_pending_changes`·`mark_changes_applied`·`get_screenshot`·`release_changes` 호출 성공(도구 목록 4종), `mark_changes_applied({ ids: [] })` no-op 성공(`{ appliedIds: [], skippedIds: [], notFoundIds: [] }`), `release_changes({ ids })` → `claimed → pending` + `releasedIds`, 동일 호출 재실행 시 상태 변경 없이 `notFoundIds`(멱등), `runtime.json` 미존재 → `daemon-not-running`, `ECONNREFUSED` → `daemon-unreachable`, `401` → 재로드 1회 후 `daemon-token-mismatch`, stdout에 MCP 프로토콜 외 출력 0건·토큰 문자열 0건.
-- **AC-11 (Extension 코어)**: 빌드된 매니페스트에 `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(`optional_permissions`에 `debugger` 0건), `side_panel`, MAIN world content script `world: 'MAIN'`·`all_frames: true` 존재, 수동 `manifest.json`·인라인 `<script>` 주입 코드 0건. 단위 테스트용 합성 Fixture로 React 16.x(`__reactInternalInstance$` + `_debugSource`), 17~18(`__reactFiber$` + `_debugSource`), 19+(`__reactFiber$` + `_debugStack` + `_debugInfo`), `node_modules` 경유 `_debugOwner` 스냅, Fiber 미탐지(E-01)를 검증하고, 스타일 시스템 합성 Fixture(MUI v5/v6 unlayered, MUI v6.4+/v7 `enableCssLayer`, AntD v5 `StyleProvider layer`, shadcn/ui Tailwind v3/v4, CSS Modules, Plain CSS)로 `detectedSystem`·`recommendedEdit`·자기 요소 제외를 검증; `CodeFingerprint` 수집(password 제외, 40자·5개 상한), nonce/`event.source`/`event.origin` 불일치 폐기, WS 백오프 수열·재동기화 `sync:resolved` 산출, `401` → `pairing: 'required'` 전환 단위 테스트 통과.
-- **AC-12 (Vertical Slice)**: 테스트 데몬(임시 홈·동적 포트·임시 `runtime.json` `0600`) 기동 → `POST /changes`(`pending`) → MCP `list_pending_changes({ workspaceRoot, claim: true })`(`claimed`) → `mark_changes_applied({ ids, skipped })`(`applied`/`skipped` + WS 이벤트) 통합 테스트와 데몬 미기동 시 `ECONNREFUSED` 진단 통합 테스트 통과, 이후 `pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build` Exit 0.
+- **AC-07 (경로 정규화·`projectRoot` 확정)**: E-16 복합 경로 전 케이스·§6.6.3 WSL 4방향·`pnpm` symlink 허용 vs `../`/외부 symlink 차단 테스트 통과; 확정 우선순위(수동 > 절대경로 > 포트 `cwd` > 교차 확인)와 `packages/ui/package.json` 조기 중단 방지 입증; macOS·Windows 네이티브·WSL·Linux 어댑터의 `execFile`(`shell: false`) 인자·출력 파싱·비로컬 차단·도구 부재/`EACCES`/타임아웃 2,000ms `null` 폴백을 모의 실행으로 입증; 경로 해석 모듈 `process.cwd` 매치 0건 + 무관 디렉터리 실행 테스트 통과.
+- **AC-08 (코드 앵커)**: `exact`(드리프트 0), `anchored`(1~5줄 + `matchCount === 1`, `lineDelta`), `ambiguous`(6줄 이상, 일치 0, 복수 일치(같은 줄 동일 요소 2개 포함), 파일 미존재, `line-out-of-range`, 동명 `Button.tsx` 복수, 지문 부족, 5MB 초과) 전 시나리오와 `file:line:column` 동기화 단위 테스트 통과. 추가로 `동명 후보 중 1개 5MB 초과 + 나머지 1개 일치 → ambiguous(file-too-large, candidateFiles)`, `후보 전원 line-out-of-range → line-out-of-range` 2케이스를 포함한다.
+- **AC-09 (`workspaceRoot` 격리)**: 프로젝트 A(`localhost:3000`)·B(`localhost:5173`) 항목 적재 후 `list_pending_changes({ workspaceRoot: projectA, claim: true })`(→ `POST /changes/claim`)가 A만 반환·선점하고 B는 응답·상태 모두 불변; 미확정 항목 교차 확정 규칙과 생략 시 `workspace-root-not-provided` 경고를 `GET`·`POST /changes/claim` 양 경로에서 통합 테스트로 입증.
+- **AC-10 (MCP 프록시)**: `@modelcontextprotocol/sdk` 클라이언트로 `list_pending_changes`·`mark_changes_applied`·`get_screenshot`·`release_changes` 호출 성공(도구 목록 4종), `list_pending_changes({ claim: true })`가 `POST /changes/claim`을 호출하고 GET 요청에 `claim` 쿼리 0건, 토큰을 `pairing-token`에서 로드(`runtime.json`에 토큰 없음), `mark_changes_applied({ ids: [] })` no-op 성공(`{ appliedIds: [], skippedIds: [], notFoundIds: [] }`), `release_changes({ ids })` → `claimed → pending` + `releasedIds`, 동일 호출 재실행 시 상태 변경 없이 `notFoundIds`(멱등), `runtime.json`/`pairing-token` 미존재 → `daemon-not-running`, `ECONNREFUSED` → `daemon-unreachable`, `401` → 재로드 1회 후 `daemon-token-mismatch`, stdout에 MCP 프로토콜 외 출력 0건·토큰 문자열 0건.
+- **AC-11 (Extension 코어)**: 빌드된 매니페스트에 `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(`optional_permissions`에 `debugger` 0건), `side_panel`, MAIN world content script `world: 'MAIN'`·`all_frames: true` 존재, 수동 `manifest.json`·인라인 `<script>` 주입 코드 0건. 단위 테스트용 합성 Fixture로 React 16.x(`__reactInternalInstance$` + `_debugSource`), 17~18(`__reactFiber$` + `_debugSource`), 19+(`__reactFiber$` + `_debugStack` + `_debugInfo`), `node_modules` 경유 `_debugOwner` 스냅, Fiber 미탐지(E-01)를 검증하고, 스타일 시스템 합성 Fixture(MUI v5/v6 unlayered, MUI v6.4+/v7 `enableCssLayer`, AntD v5 `StyleProvider layer`, shadcn/ui Tailwind v3/v4, CSS Modules, Plain CSS)로 `detectedSystem`·`recommendedEdit`·자기 요소 제외를 검증; `CodeFingerprint` 수집(password 제외, 40자·5개 상한), nonce/`event.source`/`event.origin` 불일치 폐기, 포트 프로브 순서(마지막 성공 포트 → `19520~19529`, `service` 불일치 포트 건너뜀, 성공 포트 저장, 전 포트 실패 시 백오프), WS 백오프 수열·재동기화 `sync:resolved` 산출, `401` → `pairing: 'required'` 전환 단위 테스트 통과.
+- **AC-12 (Vertical Slice)**: 테스트 데몬(임시 홈·동적 포트·임시 `runtime.json`·`pairing-token` `0600`) 기동 → `POST /changes`(`pending`) → MCP `list_pending_changes({ workspaceRoot, claim: true })`(`claimed`) → `mark_changes_applied({ ids, skipped })`(`applied`/`skipped` + WS 이벤트) 통합 테스트와 데몬 미기동 시 `ECONNREFUSED` 진단 통합 테스트 통과, 이후 `pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build` Exit 0.
 - **AC-13 (인코딩)**: 신규 텍스트 파일 전부 UTF-8 No BOM·CR 0건·파일 끝 개행.
+- **AC-14 (`definitionLocation`·`scope` 위치)**: 합성 소스(함수 선언·`const` 화살표·`export default function`·`class` 컴포넌트·`memo`/`forwardRef` 래핑·동명 선언 2개·5MB 초과)로 `POST /changes` 파이프라인이 사용자 컴포넌트 노드에 유일 선언 위치를 `definitionLocation`(`file:line:column`)으로 부착하고, 선언 미발견·복수 일치·익명/HOC·5MB 초과·`projectRoot` 밖에서는 필드 부재 + `definition-location-unresolved` 경고(크래시 0)를 단위·통합 테스트로 입증. 응답 `PendingChange`가 §6.1.2 스키마를 통과한다.
 
 ## 9. 가정과 리스크
-### 9.1 핵심 결정 요약 (intent `D-01`~`D-19` — 원문은 intent.md)
+### 9.1 핵심 결정 요약 (intent `D-01`~`D-21` — 원문은 intent.md)
 - **D-01** 5단계 로드맵 중 본 intent는 2단계 코어 Vertical Slice(+3단계 Extension 코어 계층) 담당 — 폐기: 3D 우선·Fixture 없는 실앱 디버깅.
 - **D-02** 그룹 1/3(코어) 묶음 — 폐기: 7개 분산 유지·단일 intent.
 - **D-03** 단일 스키마 버전(§6.1), `v1.1`~`v1.4` 슬롯 폐지 — 폐기: 버전 슬롯 유지·intent별 재정의.
 - **D-04** Fiber + `_debugSource`/`_debugStack`+Source Map/`_debugOwner` 스냅, 실패 시 `react-fiber-not-found`/`sourcemap-unresolved` — 폐기: `_debugSource` 단일 의존·빌드 플러그인 강제·CSS 파일 위치 중심.
 - **D-05** `styleContext.recommendedEdit` 분기, unlayered MUI `'mui-sx-or-slotprops'` 강제 — 폐기: 일괄 `@layer` override.
 - **D-06** `before.authored === null`이어도 위치·전략 유효 시 진행(§6.1.9) — 폐기: `null` 일괄 `skipped(판단 필요)`.
-- **D-07** E-10 `fs.realpathSync()` 판정 — 폐기: 경로 문자열 `node_modules` 포함 판정.
+- **D-07** 보호 영역(domirror E-10) `fs.realpathSync()` 판정 — 폐기: 경로 문자열 `node_modules` 포함 판정.
 - **D-08** 큐 `draft → pending → claimed → applied | skipped`(§6.3) — 폐기: 2상태.
-- **D-09** 데몬 + MCP `stdio` 프록시 분리, `127.0.0.1:19520`·`CSSPICKER_PORT`·`19520~19529`·`runtime.json` `0600` — 폐기: 브라우저 내 Source Map 파싱·MCP 기동 시 브리지 동시 오픈·하드코딩 단일 포트.
-- **D-10** `Host` + 구간별 토큰 + Origin 이중 검증, `/pair`, ISOLATED nonce(§6.4.2·§6.4.3) — 폐기: Origin 단독·MAIN 직접 `fetch`·Extension `runtime.json` 직접 읽기.
+- **D-09** 데몬 + MCP `stdio` 프록시 분리, `127.0.0.1:19520`·`CSSPICKER_PORT`·`19520~19529`, `runtime.json` `{ pid, port, version }`(토큰 미기록) `0600`, 데몬 HTTP `node:http + ws`(Hono 미채택), 영속 `~/.csspicker/pairing-token`(`0600`), MCP 토큰은 `pairing-token` 로드, Windows `icacls` 두 파일(§6.1.10·§6.4.3) — 폐기: 브라우저 내 Source Map 파싱·MCP 기동 시 브리지 동시 오픈·하드코딩 단일 포트.
+- **D-10** `Host` + 구간별 토큰 + Origin 이중 검증, 영속 토큰 + `--rotate-token` + 60초 1회용 코드 `GET /pair?code=<one-time>`(누락·만료·재사용 시 토큰 미반환), WS `handleProtocols` `'csspicker'`만 에코(구현 기충족), ISOLATED nonce(§6.4.2·§6.4.3·§6.4.5) — 폐기: Origin 단독·MAIN 직접 `fetch`·Extension `runtime.json` 직접 읽기.
 - **D-11** `tabId`/`origin`/`pageUrl` 태그 + `chrome.tabs.onRemoved` 정리 — 폐기: Origin 단위 공유 큐.
-- **D-12** Origin↔`projectRoot` 3단(§6.6.1) — 폐기: `process.cwd()`·가장 가까운 `package.json`·프로젝트별 데몬.
+- **D-12** Origin↔`projectRoot` 3단 확정(§6.6.1, 평가 순서 수동 > 절대경로 > 포트 `cwd` > 교차 확인) — 폐기: `process.cwd()`·가장 가까운 `package.json`·프로젝트별 데몬.
 - **D-13** 경로 정규화기(§6.6.2·§6.6.3), 실패 시 `null` — 폐기: 번들러별 하드코딩·symlink 미정규화.
 - **D-14** 코드 앵커 `line ± 5` `confidence`(§6.6.4) — 폐기: `file:line` 무검증 덮어쓰기.
-- **D-15** `workspaceRoot` 데몬 쿼리 단계 격리(§6.6.5) — 폐기: 에이전트 사후 필터링.
-- **D-16** 데몬 HTTP/WS 엔드포인트(§6.4.4) — 원 `000207/spec.md §6.5~§6.6` 이관.
-- **D-17** WS 호스트 SidePanel/Offscreen + 지수 백오프 + 재동기화, `runtime.json` 디스커버리는 MCP↔데몬 구간만(§6.4.6) — 폐기: SW 내 WS.
-- **D-18** WXT 구조(§6.7) — 폐기: 수동 `manifest.json`·인라인 `<script>`.
+- **D-15** `workspaceRoot` 데몬 쿼리 단계 격리(§6.6.5), MCP 도구 4종(`release_changes` 포함), 선점은 `POST /changes/claim`·MCP `list_pending_changes({ claim: true })`는 프록시가 `POST /changes/claim`으로 매핑(§6.5-1) — 폐기: 에이전트 사후 필터링, claim 전용 도구 신설.
+- **D-16** 데몬 HTTP/WS 엔드포인트(§6.4.4): `GET /health` `service: "csspicker-daemon"`, `GET /pair?code=<one-time>`, 읽기 전용 `GET /changes/pending`, `POST /changes/claim` + `change:claimed`, `POST /changes/release` — 폐기: GET query `claim` 유지, Hono 도입.
+- **D-17** WS 호스트 SidePanel/Offscreen + 지수 백오프 + 재동기화, Extension 포트는 마지막 성공 포트 → `19520~19529` `/health` 프로브(`service` 확인)(§6.4.6) — 폐기: SW 내 WS.
+- **D-18** WXT 구조, `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`·`optional_permissions` 없음(§6.7, A-11·A-12) — 폐기: 수동 `manifest.json`·인라인 `<script>`.
 - **D-19** `pnpm workspace + TypeScript`, MVP 제로 설정(dev 플러그인 후속), 2순위 OS 범위 macOS + Windows 필수·Linux 최소(2026-12-04 답변) — 폐기: npm/bun workspace·MVP에 dev 플러그인.
+- **D-20** 운영·온보딩 — 포맷 `pnpm format`/`pnpm format:check`(`oxfmt`), Windows 토큰 파일 `icacls` 소유자 전용 ACL(실패 시 토큰 미노출 경고 + 수동 명령 안내), `https://localhost:*` → `http://127.0.0.1:<port>` 루프백 통신·`host_permissions` 매칭 범위 명시, `bin` 실행 명령·README 온보딩 — 폐기: OS별 권한·매칭 범위 미정의.
+- **D-21** 설계 공백 확정(G1~G5): ① `ComponentNode.definitionLocation` 데몬 산출·앵커 검증 → `scope: component` 기준(§6.1.2·§6.1.9·§6.6.6) ② `.map()` 특정 행 단독 수정 범위 밖(§6.1.9·E-31) ③ 비TTY 페어링은 `csspicker-daemon pair` CLI 60초 1회용 코드(§6.4.3) ④ claim 타임아웃 기본 `7200000`ms(heartbeat/extend 미도입, §6.1.10·§6.3) ⑤ 인증 헤더 `X-CSSPicker-Token` 단일(§6.4.3) — 폐기: 에이전트 탐색으로 정의 파일 추정, listKey/index 힌트, TTY 전용 페어링, 짧은 타임아웃+heartbeat, `Authorization` 기반 Bearer 방식.
 
 ### 9.2 가정 (본 spec 작성 시 확정한 세부 — §6 [초안] 표기와 연동)
 - **A-01**: 구 v1 `declarations`와 구 v1.4 `changes`를 `PendingChange.changes: CssDeclarationDiff[]` 단일 필드로 병합한다(D-03 단일화의 귀결, ② 편집 Diff = 실제 변경 속성만).
-- **A-02**: 큐는 메모리 저장, 종결 레코드 1시간 보존, claim 타임아웃 기본 `600000`ms. 재기동 시 큐 소실은 §6.4.6 `unknownIds`로 흡수한다.
-- **A-03**: 데몬의 `ambiguous`·`protected-area` 판정은 항목을 `pending`으로 적재하고 `verification`/`warnings`로 표시하며, `skipped` 전이는 에이전트의 `mark_changes_applied` `skipped`로 수행한다(데몬 자동 skip 없음 — 판단 주체 일원화).
-- **A-04**: `/pair`·토큰 출력은 TTY 1회 안내만 예외로 허용(NFR-02) — intent 제약(토큰 표준출력 노출 금지)과 D-10(데몬 출력 토큰 붙여넣기)을 동시에 만족시키는 해석.
+- **A-02**: 큐는 메모리 저장, 종결 레코드 1시간 보존. claim 타임아웃 기본값은 **`7200000`ms**(intent D-21 ④ 확정으로 기존 `600000` 대체). 재기동 시 큐 소실은 §6.4.6 `unknownIds`로 흡수한다.
+- **A-03**: 데몬의 `ambiguous`·`protected-area`·`definition-location-unresolved` 판정은 항목을 `pending`으로 적재하고 `verification`/`warnings`로 표시하며, `skipped` 전이는 에이전트의 `mark_changes_applied` `skipped`로 수행한다(데몬 자동 skip 없음 — 판단 주체 일원화).
+- **A-04**: 대화형 TTY에는 1회용 코드 URL만 1회 출력하고 토큰 원문은 출력하지 않는다(intent 제약의 "TTY 1회 출력 허용"은 상한이며, 영속 토큰 + 코드 교환 도입으로 토큰 출력 불요 — D-10 변경). 토큰은 `GET /pair?code=` 유효 응답으로만 전달.
 - **A-05**: Extension ID 허용은 `CSSPICKER_EXTENSION_IDS` 선택 설정 + 형식 검증 + 토큰 필수(웹 페이지는 `chrome-extension://` Origin 위조 불가).
 - **A-06 — 확정(2026-12-04 사용자 승인)**: `POST /changes` 요청 `items[i].clientChangeId`(Extension 로컬 UUID) ↔ 응답 `changes[i].clientChangeId` 에코로만 짝짓고 응답 순서는 비보장(§6.1.6·§6.4.4) — ② B-01 긴장 해소.
 - **A-07 — 확정(2026-12-04 사용자 승인)**: `CssDeclarationDiff.before`는 ② MAIN world 수집기(`EDIT_CONTEXT_RESULT.authored`)가 수집(§6.1.4·§6.8) — ② B-02 긴장 해소.
 - **A-08 — 확정(2026-12-04 사용자 승인)**: MCP `release_changes({ ids })` → `{ releasedIds, notFoundIds }`, 멱등, `POST /changes/release`와 동일 의미(§6.5-4·§6.3) — ③ B-04 긴장 해소. claim 타임아웃(A-02)은 폴백으로 유지.
 - **A-09 — 확정(2026-12-04 사용자 승인)**: `mark_changes_applied`의 `ids` 최소 0개, 빈 배열은 no-op 성공(멱등, §6.5-2) — ③ B-05 긴장 해소.
 - **A-10 — 확정(2026-12-04 사용자 승인)**: domirror E-4 `source.inherited` 대응 필드 미신설, §6.1.9 위치 검증·`before === null` 규칙 + ③ 판정 #2·#4·#5로 대체 — ③ B-02 긴장 해소.
-- **A-11 — 확정(2026-12-04 사용자 결정)**: Chrome은 `debugger`를 `optional_permissions`로 선언할 수 없으므로(선택 권한 불가 목록) §6.7 manifest의 `debugger`를 필수 `permissions`로 이동하고, 설치 시 디버거 권한 경고 표시를 수용한다(intent D-18의 `optional_permissions: ['debugger']` 기술을 대체).
-- **A-12 — 확정(2026-12-04 검증 결함 반영)**: FR-07의 `chrome.storage.local` 페어링 저장은 `storage` 권한이 필수이며, 미선언 시 실브라우저(Chromium 145)에서 `chrome.storage`가 `undefined`가 되어 페어링·WS·단발 HTTP가 전부 동작하지 않음이 확인되어 §6.7 manifest·AC-11 `permissions`에 `storage`를 추가한다.
+- **A-11 — 확정(2026-12-04 사용자 결정)**: Chrome은 `debugger`를 선택 권한으로 선언할 수 없으므로 §6.7 manifest의 `debugger`를 필수 `permissions`로 두고, 설치 시 디버거 권한 경고 표시를 수용한다(intent D-18 변경 반영, `optional_permissions` 미선언).
+- **A-12 — 확정(2026-12-04 검증 결함 반영)**: FR-07의 `chrome.storage.local` 페어링 저장은 `storage` 권한이 필수이며, 미선언 시 실브라우저(Chromium 145)에서 `chrome.storage`가 `undefined`가 되어 페어링·WS·단발 HTTP가 전부 동작하지 않음이 확인되어 §6.7 manifest·AC-11 `permissions`에 `storage`를 포함한다.
+- **A-13 [초안]**: 페어링 코드 누락·만료·재사용 응답 상태 코드는 `401`로 단일화한다 — 근거: 120552 spec §6.2는 "`401` 또는 `403`"만 정하고 사용자 결정이 없으므로, 코드는 자격 증명 성격이며 기존 토큰 불일치 `401`과 의미를 맞춘다(`403`은 `Host`/`Origin` 출처 거부 전용 유지). 변경 시 본 §6.4.3 선갱신.
+- **A-14 — 계약 결정(현행 표 유지)**: §6.3에서 다이어그램(구판: `claimed → applied`만 표기)과 전이표(`pending → applied`/`skipped` 허용)가 불일치했다. 사용자 결정 근거가 없으므로 현행 구현(`queue/transitions.ts:8-14`)·기존 표를 계약으로 유지하고 다이어그램을 표에 맞췄다(선점은 권장 경로, 필수 아님).
+- **A-15**: WS 토큰 서브프로토콜 형식은 현행 `csspicker.token.<token>`(`constants.ts:8`, intent D-10 "구현 기충족")을 계약으로 유지한다. 120552 spec §6.4 예시의 `csspicker-token.` 표기는 예시 드리프트로 보고 본 §6.4.5가 SSOT다.
+- **A-16 [초안]**: `definitionLocation` 알고리즘(§6.6.6)·`POST /pair/code` 엔드포인트·`pair` CLI 비TTY 동작·토큰 hex 인코딩 전환은 구현 기본값이며, 변경 시 본 §6 선갱신.
 
 ### 9.3 리스크
 1. React 19 `_debugStack` 포맷이 마이너·번들러(Vite/Next Turbopack/Webpack)별로 상이 → 멀티 패턴 파서 + 합성 Fixture 케이스 확보(AC-11).
 2. 호스트 페이지 위조 `postMessage` → `__CSSPICKER_MSG__` + 세션 `nonce` + `event.source`/`event.origin` 검증(E-18).
-3. Windows/WSL 어댑터는 macOS 개발 환경에서 실행 불가 → 2단계는 `execFile` 모의 기반 단위 테스트로 입증하고 실환경 크로스 검증은 ③ 5단계로 위임.
+3. Windows/WSL 어댑터·`icacls`는 macOS 개발 환경에서 실행 불가 → 2단계는 `execFile` 모의 기반 단위 테스트로 입증하고 실환경 크로스 검증은 ③ 5단계로 위임.
 4. 데몬의 dev 서버 번들·맵 HTTP 조회는 대형 번들에서 지연 → URL 캐시 + 2,000ms 타임아웃 + 비동기 처리(NFR-05).
-5. §6 [초안] 세부를 ②③이 먼저 소비하면 드리프트 → 변경은 반드시 본 §6 갱신 후 반영(앵커 번호 고정).
-6. 신규 외부 의존성(`wxt`, `zod`, `@jridgewell/trace-mapping`, `@modelcontextprotocol/sdk`, React/Tailwind) 버전 업데이트로 빌드 파손 → `pnpm-lock.yaml` 고정 + `THIRD_PARTY_NOTICES.md` 동기화.
+5. §6 [초안] 세부를 ②③이 먼저 소비하면 드리프트 → 변경은 반드시 본 §6 갱신 후 반영(앵커 번호 고정, 신규는 하위 번호).
+6. 신규 외부 의존성 버전 업데이트로 빌드 파손 → `pnpm-lock.yaml` 고정 + `THIRD_PARTY_NOTICES.md` 동기화.
+7. 영속 토큰은 기동마다 재발급하던 현행보다 유출 시 노출 기간이 길다 → `0600`/`icacls`, 토큰 비출력(코드 교환), `--rotate-token` 회전 경로로 완화.
+8. `definitionLocation` 선언 탐색은 HOC·`memo`·`forwardRef`·재-export에서 실패할 수 있다 → 추측 없이 `definition-location-unresolved` + 소비자 `skipped`(E-30), 오반영보다 미반영 우선.
+9. 계약 본문(§6)은 2026-12-04 intent 변경을 반영 완료했으나 구현은 이전 계약 상태다(§3.3 "미구현" 항목: 영속 토큰·`pair` CLI·`/pair?code=`·`POST /changes/claim`·`/health` `service`·포트 프로브·`definitionLocation`·claim 기본값·`runtime.json` `version`·MCP 토큰 출처) → `plan.md` Step 2·3·5·6·7에서 보정하고 DoD 정적 검사로 회귀 차단.
 
 ### 9.4 환경
-- macOS(zsh), 작업 저장소 `/Users/dev-juhee/dev-Joy/CSSPicker`(루트 설정 파일·`docs/intent/`만 존재), 연동 저장소 `/Users/dev-juhee/dev-Joy/zAgentSet`, `node v22.22.0`, `pnpm 10.26.1`, Chrome Extension Manifest V3(`WXT`, `world: 'MAIN'`), React 16.8~19+ · Vite/Next.js dev, 검증 대상 OS macOS·Windows(네이티브/WSL).
+- macOS(zsh), 작업 저장소 `/Users/dev-juhee/dev-Joy/CSSPicker`(루트 설정·문서 + `packages/{shared,daemon,mcp-server,extension}` 스캐폴딩·구현 존재 — `scripts/`·`examples/`·`e2e/`·`docs/works/` 미존재, 파일 존재만으로 T-08 등 완료 판정 아님), 연동 저장소 `/Users/dev-juhee/dev-Joy/zAgentSet`, `node v22.22.0`, `pnpm 10.26.1`, Chrome Extension Manifest V3(`WXT`, `world: 'MAIN'`), React 16.8~19+ · Vite/Next.js dev, 검증 대상 OS macOS·Windows(네이티브/WSL).
 
 ### 9.5 인계 충실성 대조표 (맥락 인벤토리 11범주)
 | 범주 | `intent.md` 기록 위치 | `spec.md` 반영 | `plan.md` 반영 | 판정 |
 | :--- | :--- | :--- | :--- | :--- |
 | ① 원 요구·출처 | `## 배경 · 결정 · 참조` `- 원 요구:` | §1 원 요구·출처 | §2 Step 1~9 | 통과 |
-| ② 문제·영향 | `## 문제` | §1 배경 및 문제, §2 범위 | §5 리스크·파급 | 통과 |
-| ③ 제안 결과 | `## 제안 결과` | §4 FR-01~FR-14, §8 AC-01~AC-13 | §3 태스크 매핑 | 통과 |
-| ④ 영향 시스템·`경로:라인` | `## 영향 사용자 및 시스템` + `- 참조:` | §3.1(±0 확인 `경로:라인`), §3.2 | §2 Step별 대상 | 통과 |
-| ⑤ 제약·금지·불변 계약 | `## 제약` | §5 NFR-01~NFR-08, §6.2·§6.4, §7 | §5 리스크·파급 | 통과 |
-| ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:`~`- D-19:` | §9.1 | §5 리스크·파급 | 통과 |
-| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` | §2 Out-of-scope | §5 리스크·파급 | 통과 |
-| ⑧ 용어·표기·선호·기각 접근 | `D-n` 폐기 대안, `## 제약` 명명·정규화 | §6.2(명명), §6.1.8(코드), §7 | §5 리스크·파급 | 통과 |
-| ⑨ 환경·재현 | `- 환경·재현:` | §5 NFR-07, §9.4 | §2 Step 1, §4 검증 계획 | 통과 |
-| ⑩ 미확정·가정 | `## 미해결 질문`(`- 없음`), `## 제약` | §9.2 가정 A-01~A-05 + 확정 A-06~A-12(2026-12-04 사용자 승인·결정·검증 결함 반영), §10 | §5 리스크·파급 | 통과 |
-| ⑪ 다음 단계·인계 지시 | `- 인계 지시:` | §1 인계 요약, §9.5 모의 독해 | §3 태스크 매핑, §6 실행 흐름 | 통과 |
+| ② 문제·영향 | `## 문제`, `## 영향 사용자 및 시스템` | §1 배경 및 문제, §2 범위, §3 | §5 리스크·파급 | 통과 |
+| ③ 제안 결과 | `## 제안 결과` | §4 FR-01~FR-15, §8 AC-01~AC-14 | §3 태스크 매핑 | 통과 |
+| ④ 영향 시스템·`경로:라인` | `## 영향 사용자 및 시스템` + `- 참조:` | §3.1(±0 확인 `경로:라인`), §3.2(구현 인벤토리·미커밋 변경), §3.3(FR↔구현 상태) | §2 Step별 대상 | 통과 |
+| ⑤ 제약·금지·불변 계약 | `## 제약` | §5 NFR-01~NFR-08, §6.2·§6.4, §7 | §4 정적 검사, §5 | 통과 |
+| ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:`~`- D-21:` | §9.1(D-01~D-21 요약), §6 본문(D-09·D-10·D-15·D-16·D-17·D-21 변경 계약 반영 완료), §9.2 A-13~A-16 | §2 Step 2·3·5·6·7, §5 | 통과 |
+| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` | §2 Out-of-scope(`.map()` 특정 행·heartbeat 포함) | §5 리스크·파급 | 통과 |
+| ⑧ 용어·표기·선호·기각 접근 | `D-n` 폐기 대안, `## 제약` 명명·정규화 | §6 E 번호 표기 규칙, §6.2(명명), §6.1.8(코드), §7, §9.1 폐기 대안 | §4 정적 검사, §5 | 통과 |
+| ⑨ 환경·재현 | `- 환경·재현:` | §5 NFR-07, §9.4 | §2 공통, §4 검증 계획 | 통과 |
+| ⑩ 미확정·가정 | `## 미해결 질문`(`- 없음`), D-21 확정분 | §9.2 A-01~A-16(초안 A-13·A-16 명시), §10 | §5 리스크·파급 | 통과 |
+| ⑪ 다음 단계·인계 지시 | `- 인계 지시:` | §1 인계 요약·재작성 반영분, §9.5 모의 독해 | §3 태스크 매핑, §6 실행 흐름 | 통과 |
 
-- **원문 보존 확인**: 수치(`19520`, `19520~19529`, `0600`, `line ± 5`, `2,000ms`, `maxNodes = 250`, `maxDepth = 40`, 40자·5개), 명령(`pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build`, `lsof`/`Get-NetTCPConnection`/`wslpath`), `경로:라인`(§3.1 ±0 재확인), 버전(`node v22.22.0`, `pnpm 10.26.1`, React 16.8~19+, `es2023`) 원문 유지.
-- **모의 독해 판정**: 통과 — 새 세션이 본 `spec.md`(§6 단일 계약·§6.6 경로 알고리즘·§8 AC)와 `plan.md`(Step 1~9·검증·롤백)만 읽고 T-02부터 모노레포·`@csspicker/shared`·데몬·MCP·Extension 코어를 추가 질의 없이 구현·검증할 수 있으며, ②③ 범위는 §2·§6.8로 명확히 배제된다.
+- **원문 보존 확인**: 수치(`19520`, `19520~19529`, `0600`, `0700`, `7200000`, `600_000`, 60초, `line ± 5`, `2,000ms`, `5_000`, `maxNodes = 250`, `maxDepth = 40`, 40자·5개, 32바이트, `500ms`/`2`/`30000ms`/±20%), 명령·식별자(`pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build`, `pnpm format`/`pnpm format:check`, `csspicker-daemon pair`, `--rotate-token`, `GET /pair?code=<one-time>`, `POST /changes/claim`, `X-CSSPicker-Token`, `service: "csspicker-daemon"`, `lsof`/`Get-NetTCPConnection`/`wslpath`/`icacls`), `경로:라인`(§3.1~§3.3 `zAgent-researcher` 실측값 사용·주요 심볼 ±0 재확인), 버전(`0.1.3`, `node v22.22.0`, `pnpm 10.26.1`, `pnpm@10.26.1`, `>=22.12`, `^6.0.3`, `^1.96.0`, `^0.81.0`, `^5.1.2`, React 16.8~19+, `es2023`) 원문 유지.
+- **모의 독해 판정**: 통과 — 새 세션이 본 `spec.md`(§3.2·§3.3 실측 인벤토리와 "미구현" 목록, §6 단일 계약·§6.4.3 페어링·§6.6 경로/앵커/`definitionLocation` 알고리즘, §8 AC)와 `plan.md`(Step 1~9·검증·롤백)만 읽고 T-02부터 잔여 구현과 계약 보정(영속 토큰·`pair` CLI·`POST /changes/claim`·포트 프로브·`definitionLocation`·claim 기본값·`/health` `service`)을 추가 질의 없이 수행·검증할 수 있으며, ②③ 범위는 §2·§6.8로 명확히 배제된다.
 
 ## 10. 미해결 질문 (Open questions)
 - 없음

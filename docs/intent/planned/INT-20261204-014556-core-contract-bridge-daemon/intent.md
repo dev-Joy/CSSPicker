@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-04
 updated: 2026-12-04
-updated_at: 2026-12-04T19:00:28+09:00
+updated_at: 2026-12-04T21:34:15+09:00
 ---
 
 # Intent: CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시
@@ -62,6 +62,7 @@ updated_at: 2026-12-04T19:00:28+09:00
 - D-18: WXT 구조 — `wxt.config.ts`(`permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`, `optional_permissions` 없음, `side_panel`, `host_permissions`), `entrypoints/background.ts`, `entrypoints/sidepanel/`, `entrypoints/content.ts`, `entrypoints/main-world.content.ts`(`world: 'MAIN'`, `all_frames: true`) — 근거: 수동 `manifest.json` 드리프트 제거 및 CSP(`script-src 'self'`)·`iframe`(Storybook) 지원 / 폐기 대안: 수동 `manifest.json` + `src/background`·`src/sidepanel` 수동 번들, 인라인 `<script>` 주입 — 변경(2026-12-04): spec A-11(사용자 결정 — Chrome은 `debugger`를 선택 권한으로 선언 불가 → 필수 `permissions` 이동)·A-12(`storage` 필수, Chromium 145 실증) 반영으로 기존 `optional_permissions: ['debugger']` 기술 대체
 - D-19: 확정 답변 이관 — 패키지 매니저 `pnpm workspace + TypeScript`, Phase 1 MVP는 제로 설정(Chrome Extension + Source Map 역매핑) 완결·Vite/Next dev 플러그인(`data-cp-src` 주입)은 후속 분리, 2순위 `cwd` 조회 OS 범위는 macOS + Windows 필수·Linux 최소(2026-12-04 답변) — 근거: 기존 `000207`·`001332` 미해결 질문 확정분 / 폐기 대안: npm/bun workspace, MVP에 dev 플러그인 포함
 - D-20: 운영·온보딩 — 포맷 `pnpm format`/`pnpm format:check`(`oxfmt`), Windows는 토큰 파일에 `icacls` 소유자 전용 ACL(실패 시 토큰 미노출 경고 + 수동 `icacls` 명령 안내, 무방비 권한의 조용한 성공 금지), `https://localhost:*` 페이지의 `http://127.0.0.1:<port>` 루프백 통신·Extension `host_permissions` 매칭 범위 명시, `bin` 실행 명령·README 온보딩 — 근거: `INT-20261204-120552` `#10~#11`(spec E-06·E-07) / 폐기 대안: OS별 권한·매칭 범위 미정의
+- D-21: 2026-12-04 설계 공백 확정(INT-20261204-120552 G1~G5) — ① `ComponentNode`에 `definitionLocation`(`file:line:column`)을 추가해 `scope: component` 반영 위치를 데몬이 Source Map·함수명으로 산출·앵커 검증 ② `.map()` 반복 리스트의 특정 행 단독 수정은 범위 밖(`instance`는 호출부 전체 영향, 특정 행 의도는 `note`) ③ 비TTY 페어링은 `csspicker-daemon pair` CLI가 실행 중 데몬에서 60초 1회용 코드를 발급 ④ claim 타임아웃 기본 `7200000`ms(`CSSPICKER_CLAIM_TIMEOUT_MS` 재정의 유지, heartbeat/extend 미도입) ⑤ 인증 헤더는 `X-CSSPicker-Token` 단일 — 근거: 정합성 리뷰 설계 공백 / 폐기 대안: 에이전트 탐색으로 정의 파일 추정, listKey/index 힌트, TTY 전용 페어링, 짧은 타임아웃+heartbeat, `Authorization: Bearer`
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/AGENTS.md` (`§1~§3`) 검증 명령 `pnpm lint`/`pnpm typecheck`/`pnpm test`/`pnpm build`, UTF-8 No BOM·LF, `THIRD_PARTY_NOTICES.md`, Spec/Plan Gate 규약
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/tsconfig.base.json` `strict: true`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`
 - 참조: `/Users/dev-juhee/dev-Joy/CSSPicker/.oxlintrc.json` `react`, `typescript`, `oxc` 플러그인

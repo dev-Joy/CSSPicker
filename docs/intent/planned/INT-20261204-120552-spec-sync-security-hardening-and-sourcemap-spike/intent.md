@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-04
 updated: 2026-12-04
-updated_at: 2026-12-04T19:00:28+09:00
+updated_at: 2026-12-04T21:33:36+09:00
 ---
 
 # Intent: 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크
@@ -75,6 +75,11 @@ updated_at: 2026-12-04T19:00:28+09:00
 - [x] `#8` `rawCss` + JSX 전략(`mui-sx-or-slotprops`·`jsx-classname`) 처리 정책을 어떻게 확정할까요? (후보: MUI `sx` camelCase·Tailwind arbitrary(`[prop:val]`) 변환 허용 + 변환 불가 구문만 `skipped` / UI에서 JSX 전략 시 Raw CSS 입력 비활성화 + 배지 안내) → 답변: MUI sx camelCase·Tailwind arbitrary([prop:val]) 변환 허용 + 변환 불가 구문만 skipped (2026-12-04)
 - [x] 보완 도구 채택 매트릭스(`hono`+`@hono/node-server`+`ws` 채택, `css-tree` 번들 상한 조건부 채택, `@modelcontextprotocol/inspector` dev 전용 `npx`, `oxlint`+`verify-invariants.mjs` 하이브리드, `stacktrace-parser` 스파이크 후 결정)를 이대로 확정할까요? → 답변: 통합 매트릭스 그대로 확정 (2026-12-04) — 변경(2026-12-04): Hono 채택은 번복 — `node:http + ws` 유지(D-05, 사용자 확정 결정), 나머지 4종은 유효
 - [x] (A2) 영속 토큰(`~/.csspicker/pairing-token`) 도입 시 `~/.csspicker/runtime.json`의 `token` 필드 처리·MCP 프록시 토큰 출처·Windows `icacls` 보호 범위·기존 토큰 이관 방안 → 답변: `runtime.json`은 `{ pid, port, version }`만 기록하고 `token` 필드는 제거, MCP 프록시 토큰은 `~/.csspicker/pairing-token`에서 로드(`runtime.json`은 포트 디스커버리 전용), Windows `icacls` 보호 대상은 두 파일 모두, 기존 `runtime.json` 토큰은 무시·제거하고 Extension `chrome.storage.local` 토큰은 `401` 수신 시 "재페어링 필요" 배너 + `GET /pair?code=<one-time>` 재페어링 (2026-12-04)
+- [x] (G1) `scope=component`일 때 정의 파일 위치를 어떻게 확보할까요? (현 계약 `reactTarget.location`은 JSX 호출부 좌표뿐) → 답변: ① §6.1.2 `ComponentNode`에 `definitionLocation`(`file:line:column`) 필드를 추가하고 데몬이 Source Map·함수명으로 산출·앵커 검증한다 (2026-12-04)
+- [x] (G2) `.map()` 반복 리스트에서 `scope=instance`의 의미는? → 답변: 특정 행 단독 수정은 범위 밖으로 명시 — `instanceCount >= 2`에서 `instance`는 호출부 전체 영향으로 안내하고 특정 행 의도는 `note`로 전달해 에이전트가 수동 판단(계약 변경 없음) (2026-12-04)
+- [x] (G3) TTY가 없는 환경(E2E·백그라운드 데몬)의 Extension 페어링 경로는? → 답변: 운영은 `csspicker-daemon pair` CLI가 실행 중 데몬에서 60초 1회용 코드를 발급해 TTY에 출력, E2E는 임시 홈 `pairing-token`을 Service Worker `chrome.storage.local`에 직접 주입(제품 코드 테스트 훅 없음) (2026-12-04)
+- [x] (G4) claim 타임아웃 기본 `600000`ms가 에이전트 구현↔테스트 루프보다 짧은 문제는? → 답변: 기본값을 `7200000`ms(2시간)로 상향하고 `CSSPICKER_CLAIM_TIMEOUT_MS` 재정의 유지, 정상 중단은 `release_changes` — heartbeat/extend 미도입(MCP 도구 4종 유지) (2026-12-04)
+- [x] (G5) 데몬 HTTP 인증 헤더 통일 대상은? → 답변: `X-CSSPicker-Token`으로 통일하고 120552 spec §6.1의 `Authorization: Bearer` 표기는 정정 대상(코드 변경 없음) (2026-12-04)
 
 ## 작업 (Tasks)
 - [x] T-01 [P2] (착수 시 분해 예정) — T-02~T-08로 분해 완료(2026-12-04)
