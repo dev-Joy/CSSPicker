@@ -29,6 +29,7 @@ import {
   parseSetHoverPinResult,
   parseSnapshot3DResult,
   parseSnapshotDirty,
+  parseTabNavigated,
 } from '../../lib/messages/schemas';
 import { createPairingAutoWatch, type PairingAutoWatch } from '../../lib/chrome/pairing-auto';
 import {
@@ -753,6 +754,24 @@ function SidePanel() {
         if (tabId !== null) {
           storeRef.current.handleTabRemoved(tabId);
         }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.TAB_NAVIGATED) {
+        const parsed = parseTabNavigated(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const selected = selectedIdRef.current;
+        const item =
+          selected === null
+            ? undefined
+            : storeRef.current.state.items.find((entry) => entry.changeId === selected);
+        if (item !== undefined && item.tabId === parsed.value.tabId && item.status === 'draft') {
+          releaseHoverPin(item.changeId);
+          setSelectedId(null);
+        }
+        storeRef.current.dispatch({ type: 'tab/navigated', tabId: parsed.value.tabId });
         return false;
       }
 

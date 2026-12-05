@@ -210,6 +210,22 @@ describe('editReducer — queue transitions (FR-07·FR-08)', () => {
     expect(next.activeTabId).toBeNull();
   });
 
+  it('removes only drafts on tab/navigated and keeps the active tab (NFR-05)', () => {
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [
+        createEditItem({ changeId: 'draft', status: 'draft', tabId: 101 }),
+        pendingItem({ changeId: 'pending', serverId: 's2', tabId: 101 }),
+        createEditItem({ changeId: 'other', tabId: 102 }),
+      ],
+    };
+
+    const next = editReducer(state, { type: 'tab/navigated', tabId: 101 });
+    expect(next.items.map((item) => item.changeId)).toEqual(['pending', 'other']);
+    expect(next.activeTabId).toBe(101);
+  });
+
   it('resets drafts of a tab only', () => {
     const state: EditState = {
       ...INITIAL_EDIT_STATE,

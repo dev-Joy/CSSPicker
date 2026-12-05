@@ -20,6 +20,7 @@ import type {
   OverlayPickModePayload,
   PickStatePayload,
   PrepareCapturePayload,
+  PreviewClearPayload,
   PreviewRemoveItemPayload,
   PreviewRekeyPayload,
   PreviewResetTabPayload,
@@ -31,6 +32,7 @@ import type {
   SetHoverPinResult,
   Snapshot3DResultPayload,
   SnapshotDirtyPayload,
+  TabNavigatedPayload,
   ToggleOverlayModePayload,
 } from './types';
 
@@ -301,6 +303,12 @@ export const parsePreviewRekey = (value: unknown): ParseResult<PreviewRekeyPaylo
   isNonEmptyString(value['toId'])
     ? ok({ tabId: value['tabId'], fromId: value['fromId'], toId: value['toId'] })
     : fail();
+
+export const parsePreviewClear = (value: unknown): ParseResult<PreviewClearPayload> =>
+  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+
+export const parseTabNavigated = (value: unknown): ParseResult<TabNavigatedPayload> =>
+  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
 
 export const parseSetHoverPin = (value: unknown): ParseResult<SetHoverPinPayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {

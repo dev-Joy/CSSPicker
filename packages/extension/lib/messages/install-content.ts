@@ -36,6 +36,7 @@ import {
   parseOverlayPickMode,
   parsePrepareCapture,
   parsePreviewRemoveItem,
+  parsePreviewClear,
   parsePreviewRekey,
   parsePreviewResetTab,
   parsePreviewSet,
@@ -517,6 +518,22 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       preview.rekey(parsed.value.fromId, parsed.value.toId);
       scheduleRectCheck();
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.PREVIEW_CLEAR, (payload) => {
+      const parsed = parsePreviewClear(payload);
+      if (!parsed.ok) {
+        return;
+      }
+      // NFR-05 — 탭 이동 시 이전 라우트의 프리뷰 규칙·마킹·hover 강제 속성을 모두 해제한다.
+      preview?.clear();
+      preview?.setHoverPinRule(null);
+      clearAllPreviewMarks(deps.doc);
+      clearForceHovers(deps.doc);
+      lastContext.mountTokens = undefined;
+      lastContext.slotSelector = undefined;
     }),
   );
 

@@ -7,11 +7,13 @@ import {
   parseHighlight2DNode,
   parseOverlayPickMode,
   parsePickState,
+  parsePreviewClear,
   parsePreviewSet,
   parsePreviewSetResult,
   parseSetHoverPin,
   parseSetHoverPinResult,
   parseSnapshot3DResult,
+  parseTabNavigated,
   parseToggleOverlayMode,
 } from './schemas';
 
@@ -117,6 +119,13 @@ describe('feature payload guards', () => {
     });
     expect(parsePickState({ enabled: 'no' }).ok).toBe(false);
     expect(parsePickState({ tabId: '9', enabled: false }).ok).toBe(false);
+  });
+
+  it('validates preview clear and tab navigated messages', () => {
+    expect(parsePreviewClear({ tabId: 9 })).toEqual({ ok: true, value: { tabId: 9 } });
+    expect(parsePreviewClear({ tabId: '9' }).ok).toBe(false);
+    expect(parseTabNavigated({ tabId: 9 })).toEqual({ ok: true, value: { tabId: 9 } });
+    expect(parseTabNavigated({}).ok).toBe(false);
   });
 
   it('validates preview payloads', () => {

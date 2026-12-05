@@ -384,12 +384,25 @@ describe('feature background router', () => {
   it('releases the debugger session and clears tab state on navigation (NFR-05)', () => {
     const hover = createHover();
     const clearTabState = vi.fn();
-    const router = createFeatureRouter(createDeps({ hover, clearTabState }));
+    const deps = createDeps({ hover, clearTabState });
+    const router = createFeatureRouter(deps);
 
     onTabUpdated(9, { status: 'loading' }, router);
 
     expect(hover.release).toHaveBeenCalledWith(9);
     expect(clearTabState).toHaveBeenCalledWith(9);
+    // 이전 라우트 프리뷰 해제(SW→content) + SidePanel 목록 무효화 broadcast.
+    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+      9,
+      { type: FEATURE_MESSAGE_TYPES.PREVIEW_CLEAR, payload: { tabId: 9 } },
+      { frameId: 0 },
+    );
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.TAB_NAVIGATED,
+      payload: { tabId: 9 },
+      tabId: 9,
+      frameId: 0,
+    });
   });
 
   it('treats a url change as navigation and ignores unrelated updates (NFR-05)', () => {

@@ -266,6 +266,14 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
         : { ...state, items, activeTabId };
     }
 
+    case 'tab/navigated': {
+      // NFR-05 — 서버에 전송되지 않은 draft 만 무효화한다(pending/claimed/applied 유지).
+      const items = state.items.filter(
+        (item) => !(item.tabId === action.tabId && item.status === 'draft'),
+      );
+      return items.length === state.items.length ? state : { ...state, items };
+    }
+
     case 'tab/activated':
       return state.activeTabId === action.tabId ? state : { ...state, activeTabId: action.tabId };
 

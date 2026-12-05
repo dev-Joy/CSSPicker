@@ -106,6 +106,7 @@ export type EditAction =
   | { readonly type: 'ws/event'; readonly event: WsServerEvent }
   | { readonly type: 'sync/resolved'; readonly resolved: SyncResolved }
   | { readonly type: 'tab/removed'; readonly tabId: number }
+  | { readonly type: 'tab/navigated'; readonly tabId: number }
   | { readonly type: 'tab/activated'; readonly tabId: number }
   | { readonly type: 'view/toggleAllTabs' }
   | { readonly type: 'item/togglePreview'; readonly changeId: string; readonly enabled: boolean }

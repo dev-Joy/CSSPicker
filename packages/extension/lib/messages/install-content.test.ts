@@ -294,6 +294,47 @@ describe('installContentFeatures', () => {
     features.destroy();
   });
 
+  it('clears every preview rule, mark and force-hover on PREVIEW_CLEAR (NFR-05)', () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-a');
+    target.setAttribute('data-cp-force-hover', 'true');
+    document.body.append(target);
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    features.handleMessage({
+      type: 'PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        changeId: 'c1',
+        cssRule: buildPreviewRule({
+          changeId: 'c1',
+          changes: [{ property: 'color', after: 'red' }],
+        }),
+        targets: { scope: 'instance' },
+      },
+    });
+    expect(target.getAttribute('data-cp-preview')).toBe('c1');
+
+    features.handleMessage({ type: 'PREVIEW_CLEAR', payload: { tabId: 1 } });
+
+    const style = Array.from(document.querySelectorAll('style')).find(
+      (element) => element.id === PREVIEW_STYLE_ID,
+    );
+    expect(style?.textContent).toBe('');
+    expect(target.hasAttribute('data-cp-preview')).toBe(false);
+    expect(target.hasAttribute('data-cp-force-hover')).toBe(false);
+
+    features.destroy();
+  });
+
   it('applies and clears force hover via SET_HOVER_PIN (FR-09)', () => {
     const win = createBridgeWindow();
     const target = document.createElement('div');

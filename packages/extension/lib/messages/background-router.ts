@@ -67,6 +67,7 @@ const TO_CONTENT_TYPES: readonly string[] = [
 /** content → SidePanel 로 중계하는 ② 결과(요청성 메시지는 제외). */
 const TO_SIDEPANEL_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PICK_STATE,
+  FEATURE_MESSAGE_TYPES.TAB_NAVIGATED,
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
@@ -79,6 +80,7 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
 /** content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강하는 결과 타입(§6.4). */
 const TAB_ID_ENRICHED_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PICK_STATE,
+  FEATURE_MESSAGE_TYPES.TAB_NAVIGATED,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
@@ -270,8 +272,26 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       deps.clearTabState?.(tabId);
     },
     onTabNavigated(tabId) {
-      // NFR-05 — 네비게이션 시 debugger 세션을 예외 없이 detach 하고 탭 상태를 초기화한다.
+      // NFR-05 — 네비게이션 시 이전 라우트 프리뷰·debugger 세션·탭 상태를 예외 없이 정리한다.
       hoverRequests.delete(tabId);
+      const payload = { tabId };
+      swallow(
+        deps.tabs.sendMessage(
+          tabId,
+          { type: FEATURE_MESSAGE_TYPES.PREVIEW_CLEAR, payload },
+          { frameId: 0 },
+        ),
+      );
+      swallow(
+        Promise.resolve(
+          deps.broadcast({
+            type: FEATURE_MESSAGE_TYPES.TAB_NAVIGATED,
+            payload,
+            tabId,
+            frameId: 0,
+          }),
+        ),
+      );
       void deps.hover?.release(tabId);
       deps.clearTabState?.(tabId);
     },

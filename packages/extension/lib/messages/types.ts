@@ -27,6 +27,7 @@ export const FEATURE_MESSAGE_TYPES = {
   PREVIEW_REMOVE_ITEM: 'PREVIEW_REMOVE_ITEM',
   PREVIEW_RESET_TAB: 'PREVIEW_RESET_TAB',
   PREVIEW_REKEY: 'PREVIEW_REKEY',
+  PREVIEW_CLEAR: 'PREVIEW_CLEAR',
   SET_HOVER_PIN: 'SET_HOVER_PIN',
   SET_HOVER_PIN_RESULT: 'SET_HOVER_PIN_RESULT',
   CAPTURE_3D_SNAPSHOT: 'CAPTURE_3D_SNAPSHOT',
@@ -38,6 +39,7 @@ export const FEATURE_MESSAGE_TYPES = {
   TOGGLE_OVERLAY_MODE: 'TOGGLE_OVERLAY_MODE',
   LAYER3D_OVERLAY_CLOSED: 'LAYER3D_OVERLAY_CLOSED',
   LAYER3D_OVERLAY_SELECTED: 'LAYER3D_OVERLAY_SELECTED',
+  TAB_NAVIGATED: 'TAB_NAVIGATED',
 } as const;
 
 export type FeatureMessageType = (typeof FEATURE_MESSAGE_TYPES)[keyof typeof FEATURE_MESSAGE_TYPES];
@@ -141,6 +143,16 @@ export type PreviewRekeyPayload = {
   readonly tabId: number;
   readonly fromId: string;
   readonly toId: string;
+};
+
+/** NFR-05 — SW→content. 탭 이동 시 이전 라우트 프리뷰·마킹·hover 강제 상태 전체 해제. */
+export type PreviewClearPayload = {
+  readonly tabId: number;
+};
+
+/** NFR-05 — SW→SidePanel. 탭 이동으로 서버 미전송 draft 목록을 무효화한다(tabId 는 SW 생성). */
+export type TabNavigatedPayload = {
+  readonly tabId: number;
 };
 
 export type SetHoverPinPayload = {
