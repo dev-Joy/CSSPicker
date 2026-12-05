@@ -532,6 +532,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       preview?.setHoverPinRule(null);
       clearAllPreviewMarks(deps.doc);
       clearForceHovers(deps.doc);
+      picks.clear();
       lastContext.mountTokens = undefined;
       lastContext.slotSelector = undefined;
     }),
@@ -717,9 +718,11 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       const cached = picks.get(payload.requestId);
-      if (cached !== undefined) {
-        cached.reactTarget = payload.reactTarget;
+      // F-4 — PREVIEW_CLEAR/네비게이션으로 폐기된 요청의 늦은 결과는 명시적으로 무시한다.
+      if (cached === undefined) {
+        return;
       }
+      cached.reactTarget = payload.reactTarget;
     },
     whenIdle() {
       return snapshotTask;

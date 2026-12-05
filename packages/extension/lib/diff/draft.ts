@@ -31,6 +31,14 @@ export const buildDraft = (input: PendingChangeDraftInput): BuildDraftResult => 
     }
   }
 
+  // N-1 — after/property 도 프리뷰 규칙 탈출 구문을 포함하면 전송 단계에서 차단한다(방어).
+  for (const [index, change] of input.changes.entries()) {
+    const validation = validateRawCss(`${change.property}: ${change.after}`);
+    if (!validation.ok) {
+      issues.push(`changes[${index}]: ${validation.message}`);
+    }
+  }
+
   const parsed = PendingChangeDraftInputSchema.safeParse(input);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {

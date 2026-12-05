@@ -308,6 +308,8 @@ function SidePanel() {
   const hoverPinRef = useRef<HoverPinState>(hoverPin);
   const pairingAutoRef = useRef<PairingAutoWatch | null>(null);
   const pending3DEditRef = useRef<Pending3DEdit | null>(null);
+  /** F-4 — 탭 네비게이션 직후 늦은 PICK_RESULT 로 이전 라우트 선택이 되살아나는 것을 막는다. */
+  const acceptPickBlockedRef = useRef(false);
 
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
@@ -560,6 +562,9 @@ function SidePanel() {
       const fromOtherTab = tabId !== null && expectedTabId !== null && tabId !== expectedTabId;
 
       if (record.type === RUNTIME_MESSAGE_TYPES.PICK_RESULT) {
+        if (acceptPickBlockedRef.current) {
+          return false;
+        }
         if (!isPickResultPayload(record.payload) || !record.payload.ok) {
           return false;
         }
@@ -767,24 +772,21 @@ function SidePanel() {
           return false;
         }
         const navTabId = parsed.value.tabId;
-        const selected = selectedIdRef.current;
-        const item =
-          selected === null
-            ? undefined
-            : storeRef.current.state.items.find((entry) => entry.changeId === selected);
-        if (item !== undefined && item.tabId === navTabId && item.status === 'draft') {
+        // E-07 — 배경 탭 네비게이션은 목록(draft)만 정리하고 활성 탭 UI/hover 는 유지한다.
+        const activeTabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+        if (navTabId === activeTabId) {
+          acceptPickBlockedRef.current = true;
+          // F-4 — 이전 라우트의 인플라이트 응답이 새 draft 를 추가하지 못하도록 요청 상태를 폐기한다.
+          selectionRef.current = null;
+          contextPickRef.current = null;
+          layerRequestRef.current = null;
+          pending3DEditRef.current = null;
+          setSelection(null);
           setSelectedId(null);
+          setActiveChainIndex(null);
+          setPortalBoundaryIndexes([]);
+          releaseHoverPin(null);
         }
-        // F-4 — 이전 라우트의 인플라이트 응답이 새 draft 를 추가하지 못하도록 요청 상태를 폐기한다.
-        selectionRef.current = null;
-        contextPickRef.current = null;
-        layerRequestRef.current = null;
-        pending3DEditRef.current = null;
-        setSelection(null);
-        setSelectedId(null);
-        setActiveChainIndex(null);
-        setPortalBoundaryIndexes([]);
-        releaseHoverPin(null);
         storeRef.current.dispatch({ type: 'tab/navigated', tabId: navTabId });
         return false;
       }
@@ -811,6 +813,10 @@ function SidePanel() {
     }
     storeRef.current.setActiveTab(tab.id);
     const next = !pickActive;
+    if (next) {
+      // F-4 — 사용자가 새 Pick 을 시작하면 이전 네비게이션 차단을 해제한다.
+      acceptPickBlockedRef.current = false;
+    }
     setPickActive(next);
     setNotice(null);
     try {

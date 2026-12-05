@@ -74,4 +74,25 @@ describe('buildDraft — E-09 refine pre-validation', () => {
   it('allows at-rule rawCss when at least one change exists', () => {
     expect(buildDraft(draft({ rawCss: '@import url("x.css");' })).ok).toBe(true);
   });
+
+  it('blocks after values that escape the preview rule body (N-1)', () => {
+    const result = buildDraft(
+      draft({
+        changes: [
+          {
+            property: 'color',
+            before: null,
+            beforeComputed: 'rgb(0, 0, 0)',
+            after: 'red } body { display:none',
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.some((issue) => issue.includes('changes[0]'))).toBe(true);
+    }
+
+    expect(buildDraft(draft()).ok).toBe(true);
+  });
 });

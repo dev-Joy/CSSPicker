@@ -213,4 +213,91 @@ describe('App — AC-01 integration', () => {
 
     expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(0);
   });
+
+  it('rejects a late PICK_RESULT after navigation until a new Pick starts (F-4)', async () => {
+    const { fake, result } = await renderApp();
+    const sentBefore = fake.sent.length;
+
+    await dispatch(fake, {
+      type: 'TAB_NAVIGATED',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7 },
+    });
+    await dispatch(fake, pickMessage([]));
+
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).toBeNull();
+    expect(result.container.textContent).toContain('Pick을 시작해');
+    expect(
+      fake.sent
+        .slice(sentBefore)
+        .some((message) => (message as { type?: string }).type === 'EDIT_CONTEXT_REQUEST'),
+    ).toBe(false);
+
+    // 새 Pick 을 시작하면 차단이 해제되어 정상 결과를 수용한다.
+    const pickButton = Array.from(result.container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pick 시작'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      pickButton.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await dispatch(fake, {
+      ...pickMessage([]),
+      payload: { ...pickMessage([]).payload, requestId: 'pick-2' },
+    });
+
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+  });
+
+  it('keeps the active tab selection and hover pin on a background tab navigation (E-07)', async () => {
+    const { fake, result } = await renderApp();
+    fake.tabs.push({ id: 102, url: 'http://localhost:5173/other', active: false, windowId: 1 });
+
+    await dispatch(fake, pickMessage([]));
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: editContext('pick-1'),
+    });
+    await dispatch(fake, {
+      type: 'SET_HOVER_PIN_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, appliedMode: 'stylesheet-clone' },
+    });
+
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
+    const hoverButton = result.container.querySelector(
+      'button[aria-label="hover 고정 토글"]',
+    ) as HTMLButtonElement;
+    expect(hoverButton.getAttribute('aria-pressed')).toBe('true');
+
+    await dispatch(fake, {
+      type: 'TAB_NAVIGATED',
+      tabId: 102,
+      frameId: 0,
+      payload: { tabId: 102 },
+    });
+
+    // 배경 탭 네비게이션은 활성 탭 selection/hover 를 유지한다.
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+    expect(
+      (result.container.querySelector(
+        'button[aria-label="hover 고정 토글"]',
+      ) as HTMLButtonElement).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
+
+    // 활성 탭 네비게이션은 전역 UI 를 초기화한다.
+    await dispatch(fake, {
+      type: 'TAB_NAVIGATED',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7 },
+    });
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).toBeNull();
+    expect(result.container.querySelector('button[aria-label="hover 고정 토글"]')).toBeNull();
+  });
 });
