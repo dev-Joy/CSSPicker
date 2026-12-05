@@ -1,6 +1,6 @@
 {
   "name": "csspicker",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.26.1",
@@ -15,13 +15,23 @@
     "format:check": "oxfmt --check packages scripts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "test:e2e:core": "playwright test --config=e2e/playwright.core.config.ts",
+    "test:e2e": "playwright test --config=e2e/playwright.config.ts",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",
+    "e2e:install": "playwright install chromium",
+    "e2e:setup": "node e2e/scripts/install-fixtures.mjs"
   },
   "devDependencies": {
+    "@csspicker/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",
+    "@types/ws": "^8.18.2",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "ws": "^8.23.1"
   }
 }

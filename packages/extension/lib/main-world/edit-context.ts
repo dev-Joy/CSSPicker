@@ -141,18 +141,17 @@ export const collectAuthoredDeclarations = (deps: CollectAuthoredDeps): Authored
         return;
       }
       const nested = rule.cssRules;
-      if (nested !== undefined) {
+      if (
+        typeof rule.selectorText === 'string' &&
+        matchesElement(deps.element, rule.selectorText)
+      ) {
+        for (const declaration of readStyleDeclarations(rule)) {
+          authored.set(declaration.property, declaration.value); // cascade 순서대로 마지막 선언이 유효
+        }
+      }
+      // 부모 style rule 의 선언을 먼저 반영한 뒤 중첩 규칙을 방문한다(CSS nesting).
+      if (nested !== undefined && nested.length > 0) {
         walk(Array.from(nested));
-        continue;
-      }
-      if (typeof rule.selectorText !== 'string') {
-        continue;
-      }
-      if (!matchesElement(deps.element, rule.selectorText)) {
-        continue;
-      }
-      for (const declaration of readStyleDeclarations(rule)) {
-        authored.set(declaration.property, declaration.value); // cascade 순서대로 마지막 선언이 유효
       }
     }
   };

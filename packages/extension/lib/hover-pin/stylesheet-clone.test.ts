@@ -4,6 +4,8 @@ import {
   mediaRule,
   previewSheet,
   shadowOverlaySheet,
+  layerBlock,
+  layerStatement,
   sheet,
   styleRule,
 } from '../testing/synthetic-style-sheets';
@@ -51,6 +53,23 @@ describe('cloneHoverRules', () => {
     expect(result.css).toContain(`.card${FORCE_HOVER_SELECTOR} { background: blue; }`);
     expect(result.css).toContain('@supports (display: grid) {');
     expect(result.css).toContain(`.chip${FORCE_HOVER_SELECTOR} { color: green; }`);
+  });
+
+  it('recursively clones @layer blocks preserving the layer header and ignores @layer statements', () => {
+    const element = target();
+    const statement = layerStatement('theme', 'base', 'components', 'utilities');
+    const layer = layerBlock('utilities', [
+      styleRule('.bg-sky-600:hover', 'background: rgb(3, 105, 161);'),
+    ]);
+
+    const result = cloneHoverRules(element, document, [sheet([statement, layer])]);
+
+    expect(result.cloned).toBe(1);
+    expect(result.css).toContain('@layer utilities {');
+    expect(result.css).toContain(
+      `.bg-sky-600${FORCE_HOVER_SELECTOR} { background: rgb(3, 105, 161); }`,
+    );
+    expect(result.css).not.toContain('@layer theme, base, components, utilities;');
   });
 
   it('excludes the preview style, shadow root sheets and counts blocked CORS sheets (E-02)', () => {

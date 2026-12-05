@@ -1,0 +1,68 @@
+body {
+  margin: 0;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.page__eyebrow {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #7c3aed;
+}
+
+.page__title {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.page__description {
+  margin: 0;
+  color: #475569;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background-color: #ffffff;
+  padding: 1.5rem;
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+@layer utilities {
+  .px-4 {
+    padding-inline: 1rem;
+  }
+
+  .py-2 {
+    padding-block: 0.5rem;
+  }
+}

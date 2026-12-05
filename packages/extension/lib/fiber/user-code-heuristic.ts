@@ -4,6 +4,8 @@ const LIBRARY_PATH_PATTERNS: readonly RegExp[] = [
   /\/\.vite\/deps\//,
   /\/_next\/static\/chunks\/(?:framework|main|main-app|webpack|polyfills)[-.]/,
   /\/_next\/static\/chunks\/[^/]*node_modules_/,
+  // Next 16 Turbopack: 의존성 청크는 `0ibo__pnpm_<hash>._.js` 처럼 불투명한 이름을 쓴다(실측).
+  /\/_next\/static\/chunks\/[^/]*__pnpm_/,
   /[\\/]react-dom[\\/._-]/,
   /react[\\/_]jsx-(?:dev-)?runtime/,
 ];

@@ -35,3 +35,11 @@ coverage
 .omo/
 .codegraph/
 .playwright-mcp/
+
+# Playwright E2E artifacts
+e2e/.artifacts/
+test-results/
+playwright-report/
+
+# Fixture build caches
+examples/**/.next/

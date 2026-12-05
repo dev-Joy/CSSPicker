@@ -19,6 +19,7 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `typescript` | `^6.0.3` | 6.0.3 | Apache-2.0 | https://github.com/microsoft/TypeScript | 루트 |
 | `vitest` | `^5.1.2` | 5.1.2 | MIT | https://github.com/vitest-dev/vitest | 루트 |
+| `@playwright/test` | `1.65.2` | 1.65.2 | Apache-2.0 | https://github.com/microsoft/playwright | 루트 (E2E) |
 | `oxlint` | `^1.96.0` | 1.96.0 | MIT | https://github.com/oxc-project/oxc | 루트 |
 | `oxfmt` | `^0.81.0` | 0.81.0 | MIT | https://github.com/oxc-project/oxc | 루트 |
 | `@types/node` | `^22.20.7` | 22.20.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 루트 |
@@ -31,3 +32,23 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@types/react` | `^19.3.3` | 19.3.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
 | `@types/react-dom` | `^19.3.0` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
 | `happy-dom` | `^21.0.4` | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | `@csspicker/extension` |
+
+## E2E Fixture 의존성 (examples/)
+
+`examples/` Fixture는 루트 워크스페이스와 분리 설치되며(각자 `package.json`·`pnpm-lock.yaml`), 아래 직접 의존을 E2E 대상 앱에서 사용합니다.
+
+| 패키지 | 버전 범위 | 라이선스 | 저장소 | 사용처 |
+| :--- | :--- | :--- | :--- | :--- |
+| `react` | `18.3.1`, `19.3.1` | MIT | https://github.com/facebook/react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next16-react19-antd5`, `monorepo-pnpm-app` |
+| `react-dom` | `18.3.1`, `19.3.1` | MIT | https://github.com/facebook/react | 동일 |
+| `vite` | `^7.3.8` | MIT | https://github.com/vitejs/vite | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `monorepo-pnpm-app` |
+| `@vitejs/plugin-react` | `^5.2.0` | MIT | https://github.com/vitejs/vite-plugin-react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `monorepo-pnpm-app` |
+| `tailwindcss` | `^4.3.5` | MIT | https://github.com/tailwindlabs/tailwindcss | `vite-react19-shadcn-tw4` |
+| `@tailwindcss/vite` | `^4.3.5` | MIT | https://github.com/tailwindlabs/tailwindcss | `vite-react19-shadcn-tw4` |
+| `next` | `16.5.0` | MIT | https://github.com/vercel/next.js | `next16-react19-antd5` |
+| `antd` | `^5.29.3` | MIT | https://github.com/ant-design/ant-design | `next16-react19-antd5` |
+| `@ant-design/cssinjs` | `^2.2.0` | MIT | https://github.com/ant-design/cssinjs | `next16-react19-antd5` |
+| `@ant-design/v5-patch-for-react-19` | `^1.0.3` | MIT | https://github.com/ant-design/v5-patch-for-react-19 | `next16-react19-antd5` |
+| `@mui/material` | `^5.18.0` | MIT | https://github.com/mui/material-ui | `vite-react18-mui-v5` |
+| `@emotion/react` | `^11.14.0` | MIT | https://github.com/emotion-js/emotion | `vite-react18-mui-v5` |
+| `@emotion/styled` | `^11.14.1` | MIT | https://github.com/emotion-js/emotion | `vite-react18-mui-v5` |

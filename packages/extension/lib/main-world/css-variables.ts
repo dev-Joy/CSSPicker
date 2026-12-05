@@ -93,9 +93,8 @@ export const readStyleDeclarations = (rule: CssRuleLike): DeclarationPair[] => {
       }
       out.push({ property, value: style.getPropertyValue(property) });
     }
-    if (out.length > 0) {
-      return out;
-    }
+    // 실제 CSSStyleDeclaration 은 빈 선언도 권위 있는 값이다(cssText 폴백은 중첩 규칙을 오파싱).
+    return out;
   }
   const cssText = typeof rule.cssText === 'string' ? rule.cssText : '';
   return parseDeclarationText(cssText);

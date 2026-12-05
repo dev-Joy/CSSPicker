@@ -42,7 +42,9 @@ const isGroupRule = (rule: CssRuleLike): boolean => {
     return false;
   }
   const cssText = typeof rule.cssText === 'string' ? rule.cssText.trimStart() : '';
-  return cssText.startsWith('@media') || cssText.startsWith('@supports');
+  return (
+    cssText.startsWith('@media') || cssText.startsWith('@supports') || cssText.startsWith('@layer')
+  );
 };
 
 const replaceHover = (selectorText: string): string | null => {
@@ -114,7 +116,7 @@ const sheetsOf = (doc: Document, sheets?: Iterable<StyleSheetLike>): StyleSheetL
  * `:hover` 규칙을 `[data-cp-force-hover="true"]` 로 치환 복제한다.
  * - 자기 프리뷰 `<style>`·Shadow DOM 시트는 제외한다(NFR-04).
  * - 교차 출처 시트(SecurityError)는 `blocked` 로 집계하고 건너뛴다(E-02).
- * - `@media`/`@supports` 그룹 규칙은 재귀 복제한다.
+ * - `@media`/`@supports`/`@layer` 그룹 규칙은 재귀 복제한다(레이어 헤더 보존).
  */
 export const cloneHoverRules = (
   element: Element | null,

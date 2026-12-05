@@ -168,4 +168,79 @@ describe('edit context', () => {
     });
     expect(authored.map((entry) => entry.property)).toEqual(['padding']);
   });
+
+  it('collects parent declarations and nested child declarations in source order', () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    const nestedChild = styleRule('button', 'color: blue;');
+    const parentStyleRule = {
+      ...styleRule('button', 'color: red; background-color: white;'),
+      cssRules: [nestedChild],
+    };
+
+    const authored = collectAuthoredDeclarations({
+      doc: document,
+      element: button,
+      sheets: [sheet([parentStyleRule], ownerNode())],
+      variables: [],
+    });
+
+    expect(authored.map((entry) => entry.property)).toEqual(['color', 'background-color']);
+    expect(authored.find((entry) => entry.property === 'color')?.before).toBe('blue');
+    expect(authored.find((entry) => entry.property === 'background-color')?.before).toBe('white');
+  });
+
+  it('does not parse cssText for a matching parent with only nested rules', () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    const emptyStyle = {
+      length: 0,
+      item: () => null,
+      getPropertyValue: () => '',
+    };
+    const parentStyleRule = {
+      selectorText: 'button',
+      cssText: 'button { & .nested { color: rgba(0, 0, 0, 0.1); } }',
+      style: emptyStyle,
+      cssRules: [styleRule('button', 'color: blue;')],
+    };
+
+    const authored = collectAuthoredDeclarations({
+      doc: document,
+      element: button,
+      sheets: [sheet([parentStyleRule], ownerNode())],
+      variables: [],
+    });
+
+    expect(authored.map((entry) => entry.property)).toEqual(['color']);
+    expect(authored[0]?.before).toBe('blue');
+    expect(
+      authored.every((entry) => !entry.property.includes('{') && !entry.property.includes('&')),
+    ).toBe(true);
+  });
+
+  it('still reads declarations when CSSStyleRule exposes an empty cssRules (CSS nesting)', () => {
+    const button = document.createElement('button');
+    button.className = 'token-cta';
+    document.body.append(button);
+    const nestedStyleRule = {
+      ...styleRule('button.token-cta', 'background-color: var(--primary);'),
+      cssRules: [],
+    };
+
+    const authored = collectAuthoredDeclarations({
+      doc: document,
+      element: button,
+      sheets: [sheet([nestedStyleRule], ownerNode())],
+      variables: [],
+    });
+
+    expect(authored).toEqual([
+      {
+        property: 'background-color',
+        before: 'var(--primary)',
+        beforeComputed: expect.any(String),
+      },
+    ]);
+  });
 });
