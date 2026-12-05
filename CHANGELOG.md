@@ -2,6 +2,31 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.28] - 2026-12-05
+
+### Added
+
+- Extension UI·편집 계층: SidePanel 2D Pick·Breadcrumb(`componentChain`)·`scope` 선택·Shadow DOM Overlay 하이라이트
+- 프리뷰 엔진: 단일 Unlayered `<style id="__csspicker_preview__">` + `Map<changeId,{cssRule,enabled}>` 재직렬화, 선언 단위 `!important`, A1 유령 프리뷰 해제(`change:applied`/`change:skipped`/`sync:resolved`)
+- A2 컨텍스트(`viewportWidth`·`colorScheme`·`pseudoState`) + `:hover` 고정(`stylesheet-clone` 기본, `chrome-debugger` 옵션·폴백)
+- A3 Portal Fiber 경계(`portalGroupId`)·Breadcrumb Portal 배지, A4 `:root` CSS 변수·`matchedToken` 토큰 힌트
+- A6 배치 편집(On/Off·개별 Undo·`claimed` 강제 해제 확인·전체 Reset·묶음 전송·`clientChangeId` 재키잉·`tabId` 격리)
+- 편집 Diff(변경 속성만)·`px/rem/%/auto` 단위·Raw CSS(E-08 경계)·메모·`instanceCount` 영향 배지·전송 전 확인 체크
+- 3D 레이어 뷰: Subtree Focus 스냅샷·WrapperCluster·CSS 3D Scene·카메라 프리셋·Billboard·`captureVisibleTab` 베이스·Overlay 확대·3D 선택→동일 편집 큐
+- SPA 네비게이션 프리뷰 초기화(`PREVIEW_CLEAR`·`TAB_NAVIGATED`)·Pick 상태 동기화 등 ② 메시지 타입
+
+### Changed
+
+- `packages/extension` 엔트리(content/main-world/background)에 ② 기능 모듈을 최소 마운트하고 ① 코어 계약은 재정의하지 않음
+- 공유 계약은 `@csspicker/shared`에서만 소비(zod 스키마 재사용 + 수기 타입가드)
+
+### Fixed
+
+- 늦은 `PICK_RESULT`/`EDIT_CONTEXT_RESULT`로 이전 라우트 draft가 생성되는 문제(활성 탭·Pick 차단)
+- `PREVIEW_REKEY` 시 규칙 셀렉터 미갱신·다중 초안 mount 토큰 소실
+- invalid rawCss/`changes[].after`의 프리뷰 규칙 탈출 차단
+- hover 해제 후 UI가 다시 ON으로 표시되는 문제·네비게이션 탭 격리·비-React Pick 편집 불가 안내
+
 ## [0.1.10] - 2026-12-05
 
 ### Changed

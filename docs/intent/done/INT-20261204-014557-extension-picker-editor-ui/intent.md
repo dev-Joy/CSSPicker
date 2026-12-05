@@ -1,11 +1,11 @@
 ---
 id: INT-20261204-014557
 title: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
-status: planned
+status: done
 priority: P2
 created: 2026-12-04
 updated: 2026-12-05
-updated_at: 2026-12-05T11:21:46+09:00
+updated_at: 2026-12-05T12:14:05+09:00
 ---
 
 # Intent: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
@@ -75,10 +75,15 @@ updated_at: 2026-12-05T11:21:46+09:00
 
 ## 작업 (Tasks)
 - [x] T-01 [P2] 1단계: `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md` 산출(① spec 선행) (2026-12-04)
-- [ ] T-02 [P2] 3단계: SidePanel 2D Pick·Shadow DOM 하이라이트·Breadcrumb(`componentChain`)·`scope` UI·CSS 선언 편집·D-23 페어링 상태/복사 폴백 소비 (depends: T-01; 선행: ① `INT-20261204-014556` T-08)
-- [ ] T-03 [P2] 3단계: 프리뷰 엔진 `Map<changeId, { cssRule, enabled }>` + A1 유령 프리뷰 해제(`change:applied`/`change:skipped`·재동기화 정리·`skipped` 사유 배지) (depends: T-02)
-- [ ] T-04 [P2] 3단계: A6 배치 편집(On/Off·개별 `Undo`·`claimed` 잠금·D-22 강제 해제 확인 UI·전체 `Reset`·묶음 전송) + `tabId` 격리 UI (depends: T-03)
-- [ ] T-05 [P2] 3단계: 편집 패널 Diff(`changes`)·`px / rem / % / auto` 단위·Raw CSS·메모 + `instanceCount` 집계·`영향 인스턴스: N개` 배지·전송 전 확인 체크 (depends: T-02)
-- [ ] T-06 [P2] 3단계: A2 `viewportWidth`/`colorScheme`/`pseudoState` 수집 + `:hover` 고정(`stylesheet-clone` 기본, `chrome-debugger` 옵션(필수 `debugger` 권한)·폴백) (depends: T-02)
-- [ ] T-07 [P2] 3단계: A3 Portal Fiber 연결(`portalGroupId`) + A4 디자인 토큰 힌트(`cssVariables`, `matchedToken`) (depends: T-02)
-- [ ] T-08 [P3] 4단계(후순위·별도): 3D 레이어 뷰 — CSS 3D Scene·Subtree Focus·`captureVisibleTab` 베이스·래퍼 접기·컬러 코딩/Spotlight·카메라 프리셋·Billboard·dirty 재캡처·Portal Z-그룹·SidePanel 분할 + Overlay 확대 (depends: T-03, T-07)
+- [x] T-02 [P2] 3단계: SidePanel 2D Pick·Shadow DOM 하이라이트·Breadcrumb(`componentChain`)·`scope` UI·CSS 선언 편집·D-23 페어링 상태/복사 폴백 소비 (depends: T-01; 선행: ① `INT-20261204-014556` T-08) (2026-12-05)
+- [x] T-03 [P2] 3단계: 프리뷰 엔진 `Map<changeId, { cssRule, enabled }>` + A1 유령 프리뷰 해제(`change:applied`/`change:skipped`·재동기화 정리·`skipped` 사유 배지) (depends: T-02) (2026-12-05)
+- [x] T-04 [P2] 3단계: A6 배치 편집(On/Off·개별 `Undo`·`claimed` 잠금·D-22 강제 해제 확인 UI·전체 `Reset`·묶음 전송) + `tabId` 격리 UI (depends: T-03) (2026-12-05)
+- [x] T-05 [P2] 3단계: 편집 패널 Diff(`changes`)·`px / rem / % / auto` 단위·Raw CSS·메모 + `instanceCount` 집계·`영향 인스턴스: N개` 배지·전송 전 확인 체크 (depends: T-02) (2026-12-05)
+- [x] T-06 [P2] 3단계: A2 `viewportWidth`/`colorScheme`/`pseudoState` 수집 + `:hover` 고정(`stylesheet-clone` 기본, `chrome-debugger` 옵션(필수 `debugger` 권한)·폴백) (depends: T-02) (2026-12-05)
+- [x] T-07 [P2] 3단계: A3 Portal Fiber 연결(`portalGroupId`) + A4 디자인 토큰 힌트(`cssVariables`, `matchedToken`) (depends: T-02) (2026-12-05)
+- [x] T-08 [P3] 4단계(후순위·별도): 3D 레이어 뷰 — CSS 3D Scene·Subtree Focus·`captureVisibleTab` 베이스·래퍼 접기·컬러 코딩/Spotlight·카메라 프리셋·Billboard·dirty 재캡처·Portal Z-그룹·SidePanel 분할 + Overlay 확대 (depends: T-03, T-07) (2026-12-05)
+
+## 결과 (Outcome)
+- `packages/extension` ② UI·편집 계층을 구현해 커밋 `2f3a2dd`~`90663a3` 16건(최종 커밋 후속)으로 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/단위/Raw CSS/메모/`instanceCount`·3D 레이어 뷰(T-02~T-08 전부 `[x]`, 미완료 0건).
+- 루트 `pnpm lint`/`typecheck`/`test`/`build` Exit 0(shared 13/103 · daemon 40/352 · extension 87/532 · mcp 7/34), `[verify-manifest] ok`, 정합성 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`(요구 위반 0). 브라우저 E2E는 AC-10 허용 조항으로 ③ 소관 미수행.
+- 상세: [result.md](result.md)

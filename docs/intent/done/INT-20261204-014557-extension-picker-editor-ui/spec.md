@@ -1,6 +1,6 @@
 # Spec: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
-- Intent: [INT-20261204-014557](intent.md) | Status: planned | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-05T11:21:46+09:00
+- Intent: [INT-20261204-014557](intent.md) | Status: done | 작성일: 2026-12-04
+- Intent updated_at: 2026-12-05T12:14:05+09:00
 
 ## 1. 개요
 - **원 요구·출처**: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(① 코어 / ② Extension UI·편집 / ③ Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(domirror E-3 `before.authored === null`, domirror E-10 `node_modules` 보호 영역)을 보완한다. 본 문서는 그중 ② Extension UI·편집을 명세한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷, [INT-20261204-014557](intent.md))
