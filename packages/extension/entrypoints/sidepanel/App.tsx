@@ -525,10 +525,14 @@ function SidePanel() {
         styleContext: payload.styleContext,
         warnings: payload.warnings,
       };
+      const fiberMissing = payload.warnings.some(
+        (warning) => warning.code === 'react-fiber-not-found',
+      );
       selectionRef.current = next;
       setSelection(next);
       setSelectedId(null);
-      setActiveChainIndex(0);
+      // E-15 — Fiber 미탐지 시 활성 체인 없이 instance·Raw CSS 로 제한한다.
+      setActiveChainIndex(fiberMissing ? null : 0);
       setPortalBoundaryIndexes([]);
       scopeRef.current = 'instance';
       setScope('instance');
@@ -762,16 +766,26 @@ function SidePanel() {
         if (!parsed.ok) {
           return false;
         }
+        const navTabId = parsed.value.tabId;
         const selected = selectedIdRef.current;
         const item =
           selected === null
             ? undefined
             : storeRef.current.state.items.find((entry) => entry.changeId === selected);
-        if (item !== undefined && item.tabId === parsed.value.tabId && item.status === 'draft') {
-          releaseHoverPin(item.changeId);
+        if (item !== undefined && item.tabId === navTabId && item.status === 'draft') {
           setSelectedId(null);
         }
-        storeRef.current.dispatch({ type: 'tab/navigated', tabId: parsed.value.tabId });
+        // F-4 — 이전 라우트의 인플라이트 응답이 새 draft 를 추가하지 못하도록 요청 상태를 폐기한다.
+        selectionRef.current = null;
+        contextPickRef.current = null;
+        layerRequestRef.current = null;
+        pending3DEditRef.current = null;
+        setSelection(null);
+        setSelectedId(null);
+        setActiveChainIndex(null);
+        setPortalBoundaryIndexes([]);
+        releaseHoverPin(null);
+        storeRef.current.dispatch({ type: 'tab/navigated', tabId: navTabId });
         return false;
       }
 
@@ -1079,6 +1093,16 @@ function SidePanel() {
         <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>
       ) : (
         <section className="space-y-2" aria-label="선택한 요소">
+          {reactFiberMissing ? (
+            <p
+              data-fiber-missing=""
+              className="rounded bg-amber-50 p-2 text-xs text-amber-800"
+              role="status"
+            >
+              React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만 사용할
+              수 있습니다.
+            </p>
+          ) : null}
           <Breadcrumb
             chain={selection.reactTarget.componentChain}
             portalBoundaryIndexes={portalBoundaryIndexes}
@@ -1091,6 +1115,7 @@ function SidePanel() {
             slotSelector={selection.reactTarget.slotSelector}
             instanceCount={selectedDraft?.instanceCount ?? null}
             instanceCountTruncated={selectedDraft?.instanceCountTruncated ?? false}
+            fiberMissing={reactFiberMissing}
           />
           {selectedDraft === null ? (
             <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>

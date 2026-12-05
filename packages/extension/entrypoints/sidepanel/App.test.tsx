@@ -1,0 +1,216 @@
+import { act } from 'react';
+import type { ReactTarget, StyleContext } from '@csspicker/shared';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { cleanupDom, render, type RenderResult } from '../../lib/testing/render';
+import { App } from './App';
+
+// AC-01 — SidePanel App 통합: Pick 결과 주입 → Breadcrumb(조상→leaf) 렌더 + EDIT_CONTEXT_REQUEST 전송.
+// F-4 — 탭 네비게이션 후 늦게 도착한 EDIT_CONTEXT_RESULT 가 draft 를 만들지 않는지 확인한다.
+// E-15 — react-fiber-not-found 경고 시 안내·scope 비활성.
+
+type Listener = (message: unknown, sender?: unknown, sendResponse?: unknown) => unknown;
+
+type FakeBrowser = {
+  listeners: Set<Listener>;
+  sent: unknown[];
+  tabs: Array<{ id: number; url: string; active: boolean; windowId: number }>;
+  browser: unknown;
+};
+
+const createFakeBrowser = (): FakeBrowser => {
+  const listeners = new Set<Listener>();
+  const sent: unknown[] = [];
+  const tabs = [{ id: 7, url: 'http://localhost:5173/', active: true, windowId: 1 }];
+  const event = {
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  };
+  const browser = {
+    runtime: {
+      id: 'test-extension',
+      onMessage: {
+        addListener: (listener: Listener) => listeners.add(listener),
+        removeListener: (listener: Listener) => listeners.delete(listener),
+      },
+      sendMessage: async (message: unknown) => {
+        sent.push(message);
+        return undefined;
+      },
+    },
+    tabs: {
+      query: async (query: { active?: boolean; currentWindow?: boolean }) =>
+        tabs.filter((tab) => (query.active === true ? tab.active : true)),
+      sendMessage: async () => ({}),
+      onActivated: event,
+      onRemoved: event,
+    },
+    storage: {
+      local: {
+        get: async () => ({}),
+        set: async () => undefined,
+        remove: async () => undefined,
+      },
+    },
+  };
+  return { listeners, sent, tabs, browser };
+};
+
+const dispatch = async (
+  fake: FakeBrowser,
+  message: Record<string, unknown>,
+): Promise<void> => {
+  await act(async () => {
+    for (const listener of fake.listeners) {
+      listener(message, {}, () => undefined);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+};
+
+const reactTarget: ReactTarget = {
+  fiberKey: 'unknown',
+  location: { file: '/repo/src/App.tsx', line: 12, column: 5, source: 'debugSource' },
+  componentChain: Array.from({ length: 6 }, (_, index) => ({
+    name: `Layer${index}`,
+    isUserCode: true,
+    location: {
+      file: `/repo/src/Layer${index}.tsx`,
+      line: index + 1,
+      column: 1,
+      source: 'debugSource' as const,
+    },
+  })),
+  slotSelector: ':scope > .slot',
+  scope: 'instance',
+};
+
+const styleContext: StyleContext = {
+  detectedSystem: 'plain-css',
+  cssLayers: [],
+  hasUnlayeredConflict: false,
+  recommendedEdit: 'plain-css-file',
+};
+
+const editContext = (pickId: string) => ({
+  pickId,
+  viewportWidth: 1280,
+  colorScheme: 'light',
+  rootFontSizePx: 16,
+  cssVariables: [],
+  instanceCount: null,
+  instanceCountTruncated: false,
+  authored: [],
+  portalBoundaryIndexes: [],
+  targetKeySet: ['i-a'],
+});
+
+const pickMessage = (warnings: readonly { code: string; message: string }[]) => ({
+  type: 'csspicker:pick-result',
+  tabId: 7,
+  frameId: 0,
+  payload: {
+    requestId: 'pick-1',
+    ok: true,
+    reactTarget,
+    styleContext,
+    warnings,
+  },
+});
+
+let mounted: RenderResult | null = null;
+
+beforeAll(() => {
+  // 데몬 미연결 경로만 사용하지만 행업 방지를 위해 안전 stub.
+  (globalThis as { WebSocket?: unknown }).WebSocket = class {
+    onopen: unknown = null;
+    onclose: unknown = null;
+    onerror: unknown = null;
+    onmessage: unknown = null;
+    close(): void {}
+  };
+  (globalThis as { fetch?: unknown }).fetch = () => new Promise(() => undefined);
+});
+
+afterEach(() => {
+  mounted?.unmount();
+  mounted = null;
+  cleanupDom();
+  delete (globalThis as { browser?: unknown }).browser;
+  delete (globalThis as { chrome?: unknown }).chrome;
+});
+
+const renderApp = async (): Promise<{ fake: FakeBrowser; result: RenderResult }> => {
+  const fake = createFakeBrowser();
+  (globalThis as { browser?: unknown }).browser = fake.browser;
+  const result = render(<App />);
+  mounted = result;
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  return { fake, result };
+};
+
+describe('App — AC-01 integration', () => {
+  it('renders the picked 6-layer chain ancestor→leaf and requests EDIT_CONTEXT', async () => {
+    const { fake, result } = await renderApp();
+
+    await dispatch(fake, pickMessage([]));
+
+    const names = Array.from(
+      result.container.querySelectorAll<HTMLButtonElement>(
+        'nav[aria-label="컴포넌트 체인"] button',
+      ),
+    ).map((button) => button.textContent);
+    expect(names).toEqual(['Layer5', 'Layer4', 'Layer3', 'Layer2', 'Layer1', 'Layer0']);
+
+    expect(fake.sent).toContainEqual(
+      expect.objectContaining({
+        type: 'EDIT_CONTEXT_REQUEST',
+        tabId: 7,
+        payload: expect.objectContaining({ pickId: 'pick-1' }),
+      }),
+    );
+  });
+
+  it('shows the fiber-missing notice and disables component/slot scopes (E-15)', async () => {
+    const { fake, result } = await renderApp();
+
+    await dispatch(
+      fake,
+      pickMessage([{ code: 'react-fiber-not-found', message: 'React Fiber 없음' }]),
+    );
+
+    expect(result.container.querySelector('[data-fiber-missing]')?.textContent).toContain(
+      'Raw CSS만 사용할 수 있습니다',
+    );
+    const component = result.container.querySelector(
+      'input[value="component"]',
+    ) as HTMLInputElement;
+    const slot = result.container.querySelector('input[value="slot"]') as HTMLInputElement;
+    expect(component.disabled).toBe(true);
+    expect(slot.disabled).toBe(true);
+  });
+
+  it('drops a late EDIT_CONTEXT_RESULT after TAB_NAVIGATED (F-4)', async () => {
+    const { fake, result } = await renderApp();
+    await dispatch(fake, pickMessage([]));
+
+    await dispatch(fake, {
+      type: 'TAB_NAVIGATED',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7 },
+    });
+    expect(result.container.querySelector('[data-fiber-missing]')).toBeNull();
+    expect(result.container.textContent).toContain('Pick을 시작해');
+
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: editContext('pick-1'),
+    });
+
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(0);
+  });
+});

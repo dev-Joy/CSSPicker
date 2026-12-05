@@ -85,4 +85,24 @@ describe('ScopeSelector', () => {
     );
     expect(single.container.querySelector('[data-instance-impact]')).toBeNull();
   });
+
+  it('disables component/slot and explains the reason when React Fiber is missing (E-15)', () => {
+    const { container } = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector=".outline"
+        instanceCount={null}
+        fiberMissing
+      />,
+    );
+    const component = container.querySelector('input[value="component"]') as HTMLInputElement;
+    const slot = container.querySelector('input[value="slot"]') as HTMLInputElement;
+    const instance = container.querySelector('input[value="instance"]') as HTMLInputElement;
+    expect(component.disabled).toBe(true);
+    expect(slot.disabled).toBe(true);
+    expect(instance.disabled).toBe(false);
+    expect(component.title).toContain('React Fiber');
+    expect(container.textContent).toContain('Raw CSS만 사용할 수 있습니다');
+  });
 });
