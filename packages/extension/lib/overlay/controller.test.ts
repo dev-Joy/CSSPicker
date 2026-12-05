@@ -6,6 +6,8 @@ import type { Highlight } from './highlight';
 const createHighlightDouble = (): Highlight => ({
   show: vi.fn(),
   hide: vi.fn(),
+  restore: vi.fn(),
+  isVisible: vi.fn(() => false),
   destroy: vi.fn(),
 });
 

@@ -70,7 +70,7 @@ describe('CameraControls', () => {
     expect(onChangeView).toHaveBeenCalledWith({ depthRange: [3, 40] });
   });
 
-  it('toggles wrapper filter, spotlight, auto recapture and full page', () => {
+  it('toggles wrapper filter, spotlight, offscreen nodes, auto recapture and full page', () => {
     const onChangeView = vi.fn();
     const onToggleSpotlight = vi.fn();
     const onToggleFullPage = vi.fn();
@@ -87,6 +87,11 @@ describe('CameraControls', () => {
       (container.querySelector('[data-spotlight-toggle]') as HTMLButtonElement).click();
     });
     expect(onToggleSpotlight).toHaveBeenCalledTimes(1);
+
+    const offscreen = container.querySelector('[data-offscreen-nodes]') as HTMLInputElement;
+    expect(offscreen.checked).toBe(false);
+    act(() => offscreen.click());
+    expect(onChangeView).toHaveBeenCalledWith({ showOffscreenNodes: true });
 
     act(() => {
       (container.querySelector('[data-auto-recapture]') as HTMLInputElement).click();

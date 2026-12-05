@@ -493,16 +493,26 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     });
     const overlay = document.getElementById(OVERLAY_HOST_ID);
     expect(overlay).not.toBeNull();
+    const box = overlay?.shadowRoot?.querySelector<HTMLElement>('[data-cp-highlight]') ?? null;
+
+    features.handleMessage({
+      type: 'HIGHLIGHT_2D_NODE',
+      payload: { tabId: 1, nodeId: 'layer-1', rect: { x: 4, y: 6, width: 20, height: 10 } },
+    });
+    expect(box?.style.display).toBe('block');
 
     features.handleMessage({ type: 'PREPARE_CAPTURE_HIDE', payload: { tabId: 1 } });
     expect(overlay?.style.visibility).toBe('hidden');
     expect(style.style.display).toBe('none');
+    expect(box?.style.display).toBe('none');
     features.handleMessage({ type: 'PREPARE_CAPTURE_HIDE', payload: { tabId: 1 } });
     expect(overlay?.style.visibility).toBe('hidden');
 
     features.handleMessage({ type: 'RESTORE_AFTER_CAPTURE', payload: { tabId: 1 } });
     expect(overlay?.style.visibility).toBe('');
     expect(style.style.display).toBe('');
+    // F-09 — 캡처 전에 보이던 하이라이트 박스를 복원한다.
+    expect(box?.style.display).toBe('block');
     features.handleMessage({ type: 'RESTORE_AFTER_CAPTURE', payload: { tabId: 1 } });
 
     features.destroy();
@@ -618,9 +628,25 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     features.destroy();
   });
 
-  it('emits SNAPSHOT_DIRTY on scroll after the 500ms debounce (AC-09)', () => {
-    vi.useFakeTimers();
+  it('emits SNAPSHOT_DIRTY on scroll only when a tracked rect moves more than 2px (AC-09)', async () => {
     const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.className = 'outline';
+    document.body.append(target);
+    let width = 100;
+    target.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        width,
+        height: 50,
+        right: width,
+        bottom: 50,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
     const sendRuntime = vi.fn();
     const features = installContentFeatures({
       win,
@@ -631,15 +657,33 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
       isTopFrame: true,
     });
 
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: { snapshot: snapshot3dOf('.outline') },
+    });
+    await features.whenIdle();
+
+    vi.useFakeTimers();
+    const dirtyCalls = () =>
+      sendRuntime.mock.calls.filter(
+        ([message]) => (message as { type?: string }).type === 'SNAPSHOT_DIRTY',
+      );
+
+    // 1px 변화는 무시한다.
+    width = 101;
     window.dispatchEvent(new Event('scroll'));
-    window.dispatchEvent(new Event('scroll'));
-    expect(sendRuntime).not.toHaveBeenCalled();
     vi.advanceTimersByTime(500);
-    const dirtyCalls = sendRuntime.mock.calls.filter(
-      ([message]) => (message as { type?: string }).type === 'SNAPSHOT_DIRTY',
-    );
-    expect(dirtyCalls).toHaveLength(1);
-    const dirtyMessage = dirtyCalls[0]?.[0] as { payload?: { reason?: string } } | undefined;
+    expect(dirtyCalls()).toHaveLength(0);
+
+    // 3px 초과 변화만 dirty 로 전송한다.
+    width = 104;
+    window.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(500);
+    const calls = dirtyCalls();
+    expect(calls).toHaveLength(1);
+    const dirtyMessage = calls[0]?.[0] as { payload?: { reason?: string } } | undefined;
     expect(dirtyMessage?.payload?.reason).toBe('scroll');
 
     features.destroy();

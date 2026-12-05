@@ -210,6 +210,16 @@ export function CameraControls({
       <label className="flex items-center gap-2 text-slate-600">
         <input
           type="checkbox"
+          data-offscreen-nodes=""
+          checked={viewState.showOffscreenNodes}
+          onChange={(event) => onChangeView({ showOffscreenNodes: event.target.checked })}
+        />
+        뷰포트 밖 노드 표시
+      </label>
+
+      <label className="flex items-center gap-2 text-slate-600">
+        <input
+          type="checkbox"
           data-auto-recapture=""
           checked={viewState.autoRecaptureOnEdit}
           onChange={(event) => onChangeView({ autoRecaptureOnEdit: event.target.checked })}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ownerNode, sheet, styleRule } from '../testing/synthetic-style-sheets';
 import { createMountTree, detachMountTree } from '../testing/synthetic-mount-tree';
+import { createComponentFiber } from '../testing/synthetic-fiber';
 import {
   collectAuthoredDeclarations,
   collectEditContext,
@@ -80,6 +81,22 @@ describe('edit context', () => {
     expect(context.instanceCount).toBeNull();
     expect(context.targetKeySet).toEqual([]);
     expect(context.viewportWidth).toBe(800);
+  });
+
+  it('stamps a component token when only the source key is unresolved (FR-08)', () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    const context = collectEditContext({
+      doc: document,
+      win: { innerWidth: 800 },
+      element: button,
+      fiber: createComponentFiber('NoSource'),
+      pickId: 'pick-component',
+      sheets: [],
+    });
+    expect(context.instanceCount).toBeNull();
+    expect(context.targetKeySet).toHaveLength(1);
+    expect(context.targetKeySet[0]).toMatch(/^c-/);
   });
 
   it('detects dark mode in the documented 4-step order', () => {

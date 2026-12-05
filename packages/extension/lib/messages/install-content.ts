@@ -180,6 +180,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
 
   let hiddenState: { readonly overlayVisibility: string; readonly previewDisplay: string } | null =
     null;
+  let highlightVisibleBeforeCapture = false;
   let trackedRects: Array<{ readonly selector: string; readonly rect: LayerRect }> = [];
   let snapshotTask: Promise<void> = Promise.resolve();
 
@@ -208,6 +209,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     if (style !== null) {
       style.style.display = 'none';
     }
+    highlightVisibleBeforeCapture = highlight?.isVisible() ?? false;
     highlight?.hide();
   };
 
@@ -225,6 +227,10 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     if (style !== null) {
       style.style.display = saved.previewDisplay;
     }
+    if (highlightVisibleBeforeCapture) {
+      highlight?.restore();
+    }
+    highlightVisibleBeforeCapture = false;
   };
 
   const nextFrame = (): Promise<void> =>
@@ -307,7 +313,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     if (!deps.isTopFrame) {
       return;
     }
-    dirtyScheduler.request(() => sendSnapshotDirty(reason));
+    // AC-09 — scroll/resize 도 편집 경로와 동일하게 rect 2px 초과 변화일 때만 dirty 로 본다.
+    dirtyScheduler.request(() => {
+      if (trackedRectsDirty()) {
+        sendSnapshotDirty(reason);
+      }
+    });
   };
 
   /** 편집 rect ±2px 변화 감지(500ms 디바운스). */

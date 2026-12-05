@@ -12,6 +12,10 @@ const ESCAPE_TOKENS = /[{}<]/;
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** CSS 속성 선택자 문자열 값으로 안전하게 escape 한다(따옴표·역슬래시). */
+const escapeCssAttributeValue = (value: string): string =>
+  value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+
 export type PreviewRuleChange = {
   readonly property: string;
   readonly after: string;
@@ -89,5 +93,7 @@ export const rekeyPreviewRule = (cssRule: string, fromId: string, toId: string):
     `\\[${PREVIEW_ATTR}~="${escapeRegExp(fromId)}"\\]`,
     'g',
   );
-  return cssRule.replace(pattern, `[${PREVIEW_ATTR}~="${toId}"]`);
+  const replacement = `[${PREVIEW_ATTR}~="${escapeCssAttributeValue(toId)}"]`;
+  // 함수 치환으로 `$&`·`$1` 같은 replacement 패턴 해석을 막는다.
+  return cssRule.replace(pattern, () => replacement);
 };

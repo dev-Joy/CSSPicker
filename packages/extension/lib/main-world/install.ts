@@ -3,9 +3,11 @@ import { resolveReactTarget } from '../fiber/resolve-react-target';
 import { postEnvelope } from '../bridge/envelope';
 import type { StyleSheetLike } from '../style/detect-style-system';
 import type { FiberLike } from '../fiber/find-fiber';
+import { PREVIEW_STYLE_ID } from '@csspicker/shared';
 import { createBridgeChannel, type BridgeWindowWithEvents } from '../messages/bridge';
 import { FEATURE_MESSAGE_TYPES } from '../messages/types';
 import { parseCapture3DSnapshot, parseEditContextBridgeRequest } from '../messages/schemas';
+import { OVERLAY_HOST_ID } from '../overlay/host';
 import { collectEditContext, type ColorSchemeWindow } from './edit-context';
 import { layerElementOf } from './layer-target';
 import { collectLayer3DSnapshot } from './snapshot-3d';
@@ -25,6 +27,8 @@ export type MainWorldCollectorDeps = {
   readonly doc: Document;
   readonly nonce: () => string | null;
   readonly elementAt?: (x: number, y: number) => Element | null;
+  /** FR-15 테스트 주입용. 미지정 시 doc.elementsFromPoint 를 쓴다. */
+  readonly elementsAt?: (x: number, y: number) => readonly Element[];
   readonly sheets?: Iterable<StyleSheetLike>;
 };
 
@@ -36,12 +40,41 @@ const elementAtPoint = (doc: Document, x: number, y: number): Element | null => 
   }
 };
 
+const elementsAtPoint = (doc: Document, x: number, y: number): readonly Element[] => {
+  try {
+    return typeof doc.elementsFromPoint === 'function' ? doc.elementsFromPoint(x, y) : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Overlay host·프리뷰 style 등 자기 요소인지 판정한다(FR-15 — Overlay 열림 중 자기 적중 방지). */
+export const isOwnCollectorElement = (element: Element): boolean =>
+  element.id === OVERLAY_HOST_ID ||
+  element.hasAttribute('data-cp-overlay') ||
+  element.id === PREVIEW_STYLE_ID;
+
+/** hit-test 후보 중 자기 요소를 제외한 첫 페이지 요소. */
+export const firstPageElementOf = (
+  candidates: readonly Element[],
+): Element | null => candidates.find((element) => !isOwnCollectorElement(element)) ?? null;
+
 export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => void) => {
-  const resolveElement = deps.elementAt ?? ((x, y) => elementAtPoint(deps.doc, x, y));
+  const resolveElement =
+    deps.elementsAt !== undefined
+      ? (x: number, y: number): Element | null =>
+          firstPageElementOf(deps.elementsAt?.(x, y) ?? []) ??
+          deps.elementAt?.(x, y) ??
+          elementAtPoint(deps.doc, x, y)
+      : deps.elementAt !== undefined
+        ? deps.elementAt
+        : (x: number, y: number): Element | null =>
+            firstPageElementOf(elementsAtPoint(deps.doc, x, y)) ??
+            elementAtPoint(deps.doc, x, y);
   /** FR-12 — 3D 스냅샷은 마지막 Pick 좌표의 요소를 기준으로 삼는다. */
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
-  /** FR-03 — Breadcrumb 층 재선택은 최초 Pick Fiber 의 owner 체인을 기준으로 한다. */
-  let pickFiber: FiberLike | null = null;
+  /** FR-03 — pickId 별 최초 Pick Fiber. 3D point 요청이 다른 selection 의 체인을 오염시키지 않는다. */
+  const pickFiberByPickId = new Map<string, FiberLike | null>();
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -88,9 +121,13 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       }
       if (layerIndex === undefined) {
         lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
-        pickFiber = findFiber(pickElement)?.fiber ?? null;
+        pickFiberByPickId.set(
+          request.value.pickId,
+          findFiber(pickElement)?.fiber ?? null,
+        );
       }
-      // FR-03 — layerIndex 가 있으면 최초 Pick Fiber 의 owner 체인에서 그 층의 호스트 요소를 재선택한다.
+      // FR-03 — layerIndex 가 있으면 같은 pickId 의 Pick Fiber owner 체인에서 그 층을 재선택한다.
+      const pickFiber = pickFiberByPickId.get(request.value.pickId) ?? null;
       const layerElement =
         layerIndex === undefined || pickFiber === null
           ? null

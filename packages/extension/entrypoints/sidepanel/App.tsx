@@ -39,6 +39,7 @@ import {
 } from '../../lib/layer-3d/controller';
 import { hasSidePanel } from '../../lib/chrome/sidepanel-api';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
+import { overlaySyncSignatureOf } from '../../lib/layer-3d/overlay-sync';
 import { Scene3DStage } from '../../components/layer-3d/Scene3DStage';
 import { CameraControls } from '../../components/layer-3d/CameraControls';
 import { LayerInspectorPanel } from '../../components/layer-3d/LayerInspectorPanel';
@@ -798,7 +799,10 @@ function SidePanel() {
         item.status === 'draft' &&
         (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
     ) ?? null;
-  const overlayDraftSignature = draftSignatureOf(selectedDraft);
+  const overlayDraftSignature = overlaySyncSignatureOf(
+    draftSignatureOf(selectedDraft),
+    layer3d?.viewState ?? DEFAULT_3D_VIEW_STATE,
+  );
 
   /** FR-03 — Breadcrumb 층 클릭 시 그 층의 호스트 요소로 컨텍스트를 재수집한다. */
   const handleChainSelect = (index: number): void => {
@@ -960,7 +964,9 @@ function SidePanel() {
       setNotice('Overlay 모드를 요청하지 못했습니다.');
       return;
     }
-    overlaySyncedSignatureRef.current = open ? draftSignatureOf(draftItem ?? null) : null;
+    overlaySyncedSignatureRef.current = open
+      ? overlaySyncSignatureOf(draftSignatureOf(draftItem ?? null), current.viewState)
+      : null;
     layer3dRef.current?.toggleOverlay(open);
     if (open && !sidePanelAvailable()) {
       setNotice(

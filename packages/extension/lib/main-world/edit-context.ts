@@ -211,8 +211,9 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
 
   // FR-08 — Pick 간 이전 초안 스탬프를 지우지 않는다. 새 토큰만 추가해 각 초안이 독립적으로
   // 자기 타깃에 매칭된다. 전체 제거는 destroy/해제(NFR-04)에서만 수행한다.
+  // sourceKey 가 없어도 typeKey 가 있으면 component(c-) 토큰은 스탬프한다(instance 토큰만 생략).
   const stamp =
-    sourceKey === null
+    sourceKey === null && typeKey === null
       ? { targetKeySet: [] as string[], instanceTokens: [] as string[] }
       : ((): { targetKeySet: string[]; instanceTokens: string[] } => {
           const result = stampTargetKeys({ instances, sourceKey, typeKey });

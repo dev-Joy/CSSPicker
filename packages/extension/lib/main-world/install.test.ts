@@ -4,6 +4,7 @@ import type { BridgeMessageEventLike } from '../bridge/envelope';
 import type { BridgeWindowWithEvents } from '../messages/bridge';
 import type { EditContextResult } from '../messages/types';
 import { createLayerChainScenario } from '../testing/layer-chain-scenario';
+import { OVERLAY_HOST_ID } from '../overlay/host';
 import { installMainWorldCollector } from './install';
 
 const NONCE = 'n'.repeat(32);
@@ -109,6 +110,87 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     expect(result?.pickId).toBe('3d-1');
     expect(result?.reactTarget).toBeDefined();
     expect(result?.targetKeySet.length).toBeGreaterThan(0);
+
+    uninstall();
+  });
+
+  it('keeps pickId-scoped fibers so a 3D point request does not corrupt Breadcrumb layers (F-01)', () => {
+    const win = createBridgeWindow();
+    const scenarioA = createLayerChainScenario(document);
+    const scenarioB = createLayerChainScenario(document);
+    scenarioB.paper._debugSource = {
+      fileName: '/repo/src/Other.tsx',
+      lineNumber: 8,
+      columnNumber: 5,
+    };
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: (x) => (x > 100 ? scenarioB.target : scenarioA.target),
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-a', point: { x: 4, y: 6 } },
+    });
+    // 3D 편집 point 요청은 자기 pickId 항목만 갱신한다.
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-b', point: { x: 200, y: 6 }, includeTarget: true },
+    });
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-a', point: { x: 4, y: 6 }, layerIndex: 1 },
+    });
+
+    const layered = results(win).at(-1);
+    expect(layered?.reactTarget?.componentChain[0]?.name).toBe('MuiPaper');
+    expect(layered?.reactTarget?.location.file).toBe('/repo/src/Page.tsx');
+
+    uninstall();
+  });
+
+  it('ignores the overlay host when resolving a point (F-02)', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    const overlay = document.createElement('div');
+    overlay.id = OVERLAY_HOST_ID;
+    document.body.append(overlay);
+    let overlayOpen = true;
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementsAt: () => (overlayOpen ? [overlay, scenario.target] : [scenario.target]),
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'open', point: { x: 4, y: 6 }, includeTarget: true },
+    });
+    const withOverlay = results(win).at(-1);
+
+    overlayOpen = false;
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'closed', point: { x: 4, y: 6 }, includeTarget: true },
+    });
+    const withoutOverlay = results(win).at(-1);
+
+    expect(withOverlay?.reactTarget?.componentChain[0]?.name).toBe('CustomButton');
+    expect(withOverlay?.reactTarget?.location.file).toBe(withoutOverlay?.reactTarget?.location.file);
+    expect(withOverlay?.targetKeySet).toEqual(withoutOverlay?.targetKeySet);
 
     uninstall();
   });

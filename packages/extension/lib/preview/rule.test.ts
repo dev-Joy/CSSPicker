@@ -101,4 +101,17 @@ describe('buildPreviewRule', () => {
     expect(rekeyPreviewRule(rule, 'a', 'a')).toBe(rule);
     expect(rekeyPreviewRule('', 'a', 'b')).toBe('');
   });
+
+  it('escapes quotes and replacement tokens in the new id (F-07)', () => {
+    const rule = buildPreviewRule({
+      changeId: 'from-id',
+      changes: [{ property: 'color', after: 'red' }],
+    });
+    const toId = 'a"b$&c\\d';
+    const rekeyed = rekeyPreviewRule(rule, 'from-id', toId);
+
+    expect(rekeyed).toContain(`[${PREVIEW_ATTR}~="a\\"b$&c\\\\d"]`);
+    expect(rekeyed).not.toContain('from-id');
+    expect(rekeyed).toContain('{ color: red !important; }');
+  });
 });
