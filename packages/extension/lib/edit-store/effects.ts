@@ -210,7 +210,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       const result = await sendDrafts(deps.batch, items);
       if (result.kind === 'ok' || result.kind === 'partial') {
         if (result.pairs.length > 0) {
-          sendRekeys(deps.getState(), result.pairs);
+          // 재키잉 알림은 send/success 부수효과 한 경로에서만 보낸다(중복 전송 금지).
           deps.dispatch({ type: 'send/success', pairs: result.pairs });
         }
       }
@@ -222,7 +222,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       switch (result.kind) {
         case 'local':
         case 'deleted':
-          removePreview(item.changeId, item.tabId);
+          // item/remove 부수효과가 프리뷰 제거를 단일 경로로 수행한다(중복 전송 금지).
           deps.dispatch({ type: 'item/remove', changeId: item.changeId });
           return;
         case 'claimed':

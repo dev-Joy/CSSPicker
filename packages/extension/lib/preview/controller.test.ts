@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOVER_PIN_KEY, createPreviewController, type PreviewContext } from './controller';
 import { createPreviewEngine, type PreviewEngine } from './engine';
+import { FORCE_HOVER_ATTR, PREVIEW_ATTR, buildPreviewRule } from './rule';
 import { hasPreviewMark } from './targets';
 
 type Harness = {
@@ -77,13 +78,31 @@ describe('createPreviewController', () => {
   it('resets only the requested tab rules and rekeys engine + DOM tokens', () => {
     const element = mount('i-a');
     const harness = createHarness({ mountTokens: ['i-a'] });
-    harness.controller.set({ changeId: 'c1', cssRule: 'rule-1', targets: { scope: 'instance' } });
-    harness.controller.set({ changeId: 'c2', cssRule: 'rule-2', targets: { scope: 'instance' } });
+    const ruleC1 = buildPreviewRule({
+      changeId: 'c1',
+      changes: [{ property: 'color', after: 'red' }],
+      pseudoState: 'hover',
+    });
+    const ruleC2 = buildPreviewRule({
+      changeId: 'c2',
+      changes: [{ property: 'padding', after: '4px' }],
+    });
+    harness.controller.set({ changeId: 'c1', cssRule: ruleC1, targets: { scope: 'instance' } });
+    harness.controller.set({ changeId: 'c2', cssRule: ruleC2, targets: { scope: 'instance' } });
 
     harness.controller.rekey('c1', 'server-1');
     expect(harness.engine.entries().map((entry) => entry.changeId)).toEqual(['server-1', 'c2']);
     expect(element.getAttribute('data-cp-preview')).toBe('server-1 c2');
     expect(hasPreviewMark(document, 'server-1')).toBe(true);
+
+    // 규칙 문자열의 실제 셀렉터도 새 changeId 로 치환되어야 DOM 마크와 일치한다(FR-06).
+    const serialized = harness.engine.serialize();
+    expect(serialized).toContain(`[${PREVIEW_ATTR}~="server-1"]:hover`);
+    expect(serialized).toContain(
+      `[${PREVIEW_ATTR}~="server-1"][${FORCE_HOVER_ATTR}="true"]`,
+    );
+    expect(serialized).not.toContain(`[${PREVIEW_ATTR}~="c1"]`);
+    expect(serialized).toContain(`[${PREVIEW_ATTR}~="c2"]`);
 
     harness.controller.resetTab(['server-1']);
     expect(harness.engine.entries().map((entry) => entry.changeId)).toEqual(['c2']);
@@ -91,6 +110,42 @@ describe('createPreviewController', () => {
 
     harness.controller.resetTab(['c2']);
     expect(harness.engine.serialize()).toBe('');
+  });
+
+  it('keeps two drafts independently previewable after a second pick (FR-08)', () => {
+    const first = mount('i-a');
+    const second = mount('i-b');
+    const harness = createHarness({ mountTokens: ['i-a'] });
+    const firstRule = buildPreviewRule({
+      changeId: 'first',
+      changes: [{ property: 'color', after: 'red' }],
+    });
+    const secondRule = buildPreviewRule({
+      changeId: 'second',
+      changes: [{ property: 'padding', after: '4px' }],
+    });
+
+    expect(
+      harness.controller.set({ changeId: 'first', cssRule: firstRule, targets: { scope: 'instance' } }),
+    ).toEqual({ marked: 1, detached: false });
+    expect(
+      harness.controller.set({
+        changeId: 'second',
+        cssRule: secondRule,
+        targets: { scope: 'instance', mountTokens: ['i-b'] },
+      }),
+    ).toEqual({ marked: 1, detached: false });
+
+    // 두 번째 Pick 이후 첫 초안을 다시 PREVIEW_SET 해도 첫 요소에 그대로 매칭된다.
+    expect(
+      harness.controller.set({ changeId: 'first', cssRule: firstRule, targets: { scope: 'instance' } }),
+    ).toEqual({ marked: 1, detached: false });
+
+    expect(first.getAttribute('data-cp-preview')).toContain('first');
+    expect(second.getAttribute('data-cp-preview')).toBe('second');
+    const serialized = harness.engine.serialize();
+    expect(serialized).toContain(`[${PREVIEW_ATTR}~="first"]`);
+    expect(serialized).toContain(`[${PREVIEW_ATTR}~="second"]`);
   });
 
   it('keeps the reserved hover-pin rule across clear/reset and removes it on null', () => {

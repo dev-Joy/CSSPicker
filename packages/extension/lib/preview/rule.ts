@@ -10,6 +10,8 @@ export { FORCE_HOVER_ATTR };
 
 const ESCAPE_TOKENS = /[{}<]/;
 
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export type PreviewRuleChange = {
   readonly property: string;
   readonly after: string;
@@ -73,4 +75,19 @@ export const buildPreviewRule = (input: PreviewRuleInput): string => {
     return '';
   }
   return `${selectorFor(input.changeId, input.pseudoState)} { ${declarations.join(' ')} }`;
+};
+
+/**
+ * PREVIEW_REKEY — 규칙 문자열의 `[data-cp-preview~="<from>"]` 셀렉터를 `toId` 로 치환한다.
+ * hover 병기(`[data-cp-force-hover="true"]`)는 같은 베이스 셀렉터를 공유하므로 함께 치환된다.
+ */
+export const rekeyPreviewRule = (cssRule: string, fromId: string, toId: string): string => {
+  if (fromId === toId || cssRule.length === 0) {
+    return cssRule;
+  }
+  const pattern = new RegExp(
+    `\\[${PREVIEW_ATTR}~="${escapeRegExp(fromId)}"\\]`,
+    'g',
+  );
+  return cssRule.replace(pattern, `[${PREVIEW_ATTR}~="${toId}"]`);
 };

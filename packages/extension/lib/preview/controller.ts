@@ -7,6 +7,7 @@ import {
   resolveTargetElements,
 } from './targets';
 import type { PreviewTargets } from '../messages/types';
+import { rekeyPreviewRule } from './rule';
 
 // FR-06·FR-08 — 프리뷰 엔진과 문서 타깃 마킹을 묶는 창구.
 // 마지막 Pick 의 mount 토큰을 기본값으로 두고, PREVIEW_SET payload 가 있으면 그것을 우선한다.
@@ -92,14 +93,19 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
         rekeyPreviewMarks(doc, fromId, toId);
         return;
       }
+      // 규칙 문자열의 셀렉터도 새 changeId 로 맞춰야 DOM 마크와 프리뷰가 일치한다(FR-06).
       engine.clear();
       for (const entry of previous) {
         if (entry.changeId === toId) {
           continue; // 재키잉 대상과 충돌하는 이전 규칙은 버린다.
         }
-        const changeId = entry.changeId === fromId ? toId : entry.changeId;
-        engine.set(changeId, entry.cssRule);
-        engine.toggle(changeId, entry.enabled);
+        if (entry.changeId === fromId) {
+          engine.set(toId, rekeyPreviewRule(entry.cssRule, fromId, toId));
+          engine.toggle(toId, entry.enabled);
+          continue;
+        }
+        engine.set(entry.changeId, entry.cssRule);
+        engine.toggle(entry.changeId, entry.enabled);
       }
       rekeyPreviewMarks(doc, fromId, toId);
     },

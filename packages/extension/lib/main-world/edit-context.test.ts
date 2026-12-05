@@ -7,7 +7,7 @@ import {
   detectColorScheme,
   rootFontSizeOf,
 } from './edit-context';
-import { MOUNT_ATTRIBUTE } from './stamp';
+import { MOUNT_ATTRIBUTE, clearMountStamps } from './stamp';
 
 const trees: Array<ReturnType<typeof createMountTree>> = [];
 
@@ -111,7 +111,7 @@ describe('edit context', () => {
     expect(rootFontSizeOf(doc(null))).toBe(16);
   });
 
-  it('clears previous pick mount stamps before stamping the new pick (NFR-04)', () => {
+  it('keeps previous draft mount stamps across picks and clears them on destroy (FR-08·NFR-04)', () => {
     const tree = createMountTree(document, { rows: 2 });
     trees.push(tree);
     const stale = document.createElement('div');
@@ -127,8 +127,14 @@ describe('edit context', () => {
       sheets: [],
     });
 
-    expect(stale.hasAttribute(MOUNT_ATTRIBUTE)).toBe(false);
+    // 이전 초안 토큰은 유지되어야 각 초안 프리뷰가 독립적으로 매칭된다.
+    expect(stale.getAttribute(MOUNT_ATTRIBUTE)).toBe('i-old c-old');
     expect(tree.targetElement.getAttribute(MOUNT_ATTRIBUTE)).toContain('i-');
+
+    // destroy/해제 시에만 전체 제거한다.
+    clearMountStamps(document);
+    expect(stale.hasAttribute(MOUNT_ATTRIBUTE)).toBe(false);
+    expect(tree.targetElement.hasAttribute(MOUNT_ATTRIBUTE)).toBe(false);
   });
 
   it('skips own preview stylesheets in authored collection', () => {

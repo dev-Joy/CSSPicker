@@ -1,6 +1,6 @@
 import type { WsServerEvent } from '@csspicker/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { createEditEffects } from './effects';
+import { createEditEffects, type EditEffects } from './effects';
 import { editReducer } from './reducer';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem, type EditState } from './types';
 import type { BatchDeps, DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
@@ -23,12 +23,15 @@ const createHarness = (items: EditItem[], batchOverrides: Partial<BatchDeps> = {
   let state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId: 101 };
   const sent: Sent[] = [];
   const dispatched: EditAction[] = [];
+  let effects: EditEffects | null = null;
   const dispatch = (action: EditAction): void => {
+    // Provider 와 동일한 순서: 부수효과 → 상태 반영.
+    effects?.handle(action);
     dispatched.push(action);
     state = editReducer(state, action);
   };
   const batch = createBatch(batchOverrides);
-  const effects = createEditEffects({
+  effects = createEditEffects({
     getState: () => state,
     dispatch,
     sendFeature: (type, payload) => {
@@ -116,7 +119,6 @@ describe('createEditEffects', () => {
       changeId: UUID_A,
       patch: { detachedTarget: true },
     };
-    harness.effects.handle(action);
     harness.dispatch(action);
 
     expect(harness.sent).toHaveLength(0);
@@ -251,6 +253,7 @@ describe('createEditEffects', () => {
       type: 'PREVIEW_REKEY',
       payload: { tabId: 101, fromId: UUID_A, toId: 'server-a' },
     });
+    expect(harness.sent.filter((message) => message.type === 'PREVIEW_REKEY')).toHaveLength(1);
   });
 
   it('locks claimed items after a 409 DELETE without removing the preview', async () => {

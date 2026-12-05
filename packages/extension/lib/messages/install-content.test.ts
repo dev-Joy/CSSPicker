@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
 import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_HOST_ID } from '../overlay/host';
+import { PREVIEW_ATTR, buildPreviewRule } from '../preview/rule';
 import { UUID_A } from '../testing/edit-item';
 import type { BridgeWindowWithEvents } from './bridge';
 import { installContentFeatures } from './install-content';
@@ -240,13 +241,17 @@ describe('installContentFeatures', () => {
       payload: { ...editContext, targetKeySet: ['i-a', 'c-x'] },
     });
 
+    const ruleC1 = buildPreviewRule({
+      changeId: 'c1',
+      changes: [{ property: 'color', after: 'red' }],
+    });
     expect(
       features.handleMessage({
         type: 'PREVIEW_SET',
         payload: {
           tabId: 1,
           changeId: 'c1',
-          cssRule: 'rule-c1',
+          cssRule: ruleC1,
           targets: { scope: 'instance' },
         },
       }),
@@ -254,7 +259,7 @@ describe('installContentFeatures', () => {
     const style = Array.from(document.querySelectorAll('style')).find(
       (element) => element.id === PREVIEW_STYLE_ID,
     );
-    expect(style?.textContent).toBe('rule-c1');
+    expect(style?.textContent).toBe(ruleC1);
     expect(target.getAttribute('data-cp-preview')).toBe('c1');
     // E-14 — PREVIEW_SET 결과(마킹 수·타깃 분리)를 SidePanel 로 돌려준다.
     expect(sendRuntime).toHaveBeenCalledWith({
@@ -267,6 +272,12 @@ describe('installContentFeatures', () => {
       payload: { tabId: 1, fromId: 'c1', toId: 'server-1' },
     });
     expect(target.getAttribute('data-cp-preview')).toBe('server-1');
+    // 실제 규칙 셀렉터도 재키잉되어 DOM 마크와 일치한다(FR-06).
+    const rekeyedStyle = Array.from(document.querySelectorAll('style')).find(
+      (element) => element.id === PREVIEW_STYLE_ID,
+    );
+    expect(rekeyedStyle?.textContent).toContain(`[${PREVIEW_ATTR}~="server-1"]`);
+    expect(rekeyedStyle?.textContent).not.toContain(`[${PREVIEW_ATTR}~="c1"]`);
 
     features.handleMessage({
       type: 'PREVIEW_TOGGLE_ITEM',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORCE_HOVER_ATTR, PREVIEW_ATTR, buildPreviewRule } from './rule';
+import { FORCE_HOVER_ATTR, PREVIEW_ATTR, buildPreviewRule, rekeyPreviewRule } from './rule';
 
 const importantCount = (text: string): number => (text.match(/!important/g) ?? []).length;
 
@@ -79,5 +79,26 @@ describe('buildPreviewRule', () => {
     });
     expect(rule).toContain('color: red !important;');
     expect(rule).not.toContain('body');
+  });
+
+  it('rekeys the actual selector including the hover force-hover variant (FR-06)', () => {
+    const rule = buildPreviewRule({
+      changeId: 'from-id',
+      changes: [{ property: 'color', after: 'red' }],
+      pseudoState: 'hover',
+    });
+    const rekeyed = rekeyPreviewRule(rule, 'from-id', 'to-id');
+
+    expect(rekeyed).toContain(`[${PREVIEW_ATTR}~="to-id"]:hover`);
+    expect(rekeyed).toContain(`[${PREVIEW_ATTR}~="to-id"][${FORCE_HOVER_ATTR}="true"]`);
+    expect(rekeyed).not.toContain('from-id');
+    // 불투명 문자열이 아닌 실제 셀렉터가 유지된다.
+    expect(rekeyed).toMatch(/\{ color: red !important; \}$/);
+  });
+
+  it('keeps the rule unchanged when ids are equal or empty', () => {
+    const rule = `[${PREVIEW_ATTR}~="a"] { color: red !important; }`;
+    expect(rekeyPreviewRule(rule, 'a', 'a')).toBe(rule);
+    expect(rekeyPreviewRule('', 'a', 'b')).toBe('');
   });
 });

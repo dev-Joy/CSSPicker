@@ -17,7 +17,7 @@ import {
 } from './fiber-tree';
 import { collectPortalBoundaries } from './portal';
 import { sourceKeyOfFiber, typeKeyOf } from './source-key';
-import { clearMountStamps, stampTargetKeys } from './stamp';
+import { stampTargetKeys } from './stamp';
 
 // FR-05·FR-09·FR-11·B-02 — MAIN world 편집 컨텍스트 조립.
 // viewportWidth·colorScheme·authored(before)·instanceCount·Portal 경계·타깃 토큰을 한 번에 산출한다.
@@ -209,8 +209,8 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
   // 공유 계약 instanceCount 는 min(1) — 0건은 0 이 아니라 null 로 전달해야 스키마 검증을 통과한다.
   const instanceCount = counted === 0 ? null : counted;
 
-  // NFR-04 — 새 Pick 스탬프 전 이전 Pick 누적분을 제거한다.
-  clearMountStamps(deps.doc);
+  // FR-08 — Pick 간 이전 초안 스탬프를 지우지 않는다. 새 토큰만 추가해 각 초안이 독립적으로
+  // 자기 타깃에 매칭된다. 전체 제거는 destroy/해제(NFR-04)에서만 수행한다.
   const stamp =
     sourceKey === null
       ? { targetKeySet: [] as string[], instanceTokens: [] as string[] }

@@ -96,15 +96,6 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
 
   const effectsRef = useRef<EditEffects | null>(null);
 
-  useEffect(() => {
-    effectsRef.current = createEditEffects({
-      getState: () => stateRef.current,
-      dispatch: applyAction,
-      sendFeature,
-      batch: resolvedBatch,
-    });
-  }, [applyAction, sendFeature, resolvedBatch]);
-
   const dispatch = useCallback(
     (action: EditAction) => {
       effectsRef.current?.handle(action);
@@ -112,6 +103,16 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
     },
     [applyAction],
   );
+
+  useEffect(() => {
+    effectsRef.current = createEditEffects({
+      getState: () => stateRef.current,
+      // 부수효과도 동일 경로로 보내 send/success 재키잉이 sendPending 과 중복되지 않게 한다.
+      dispatch,
+      sendFeature,
+      batch: resolvedBatch,
+    });
+  }, [dispatch, sendFeature, resolvedBatch]);
 
   const tabsApi = tabs;
 
