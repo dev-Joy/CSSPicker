@@ -4,8 +4,8 @@ title: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케�
 status: planned
 priority: P2
 created: 2026-12-04
-updated: 2026-12-04
-updated_at: 2026-12-05T01:05:29+09:00
+updated: 2026-12-05
+updated_at: 2026-12-05T10:30:00+09:00
 ---
 
 # Intent: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
@@ -39,6 +39,7 @@ updated_at: 2026-12-05T01:05:29+09:00
 - `scope`별 수정 위치 안내는 `INT-20261204-120552` D-10 및 ① §6.1.9를 따른다.
 - `rawCss` 입력·변환 경계는 `INT-20261204-120552` `#8`·spec §6.6을 따른다. UI는 JSX 전략에서도 입력을 허용하고 변환 판정은 ③에 위임하며, 프리뷰 전용 스타일은 전송 데이터와 분리한다.
 - 3D 뷰는 실제 페이지 DOM에 `preserve-3d` 직접 적용 금지(독립 Extension 스테이지), 기본 Subtree Focus(10~40층), 전체 페이지 3D는 명시 토글 + `maxNodes = 250`·`maxDepth = 40` 절단(`truncated: true` 배너).
+- Overlay 열림·3D `이 층 편집` point 재수집 시 `elementsFromPoint`에서 자기 요소를 제외하고 `pickId`별 Fiber 캐시로 기존 Breadcrumb 층 선택을 오염시키지 않으며, `component` 타깃 토큰은 `sourceKey`가 `null`이어도 `typeKey`가 있으면 부여한다.
 - 파일 인코딩 UTF-8 No BOM·순수 LF(CR 0건).
 
 ## 배경 · 결정 · 참조 (Context handoff)

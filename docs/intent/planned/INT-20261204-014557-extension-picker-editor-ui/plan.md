@@ -1,6 +1,6 @@
 # Plan: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
 - Intent: [INT-20261204-014557](intent.md) | Tier: 3 | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-05T01:05:29+09:00
+- Intent updated_at: 2026-12-05T10:30:00+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
@@ -14,6 +14,12 @@
 ## 2. 실행 순서 (Steps)
 > **공통 전제**: 환경 macOS(zsh), `node v22.22.0`, `pnpm 10.26.1`. 공통 검증 명령(저장소 루트, `AGENTS.md:9-13`): `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build`(단일 패키지 반복 검증은 `pnpm --filter @csspicker/extension test` — `AGENTS.md:35`). 공통 롤백: Step별 독립 커밋, 실패 시 해당 Step 신규 파일 삭제 또는 `git restore`/`git clean`으로 직전 Step 복귀(① 소유 파일은 ② 모듈 마운트 줄만 되돌림, intent 문서 무변경).
 > **① 선행 의존 (착수 게이트)**: ① [INT-20261204-014556 plan](../INT-20261204-014556-core-contract-bridge-daemon/plan.md)의 Step 2(T-03 shared 계약)·Step 7(T-08 Extension 코어 계층) 완료가 Step 1 착수 조건이다. T-08 완료는 실제 구현·검증 후에만 인정한다. 데몬 실연동 통합(Step 3·4·7)은 ① Step 3(T-04 HTTP/WS) 완료 후 수행하며, 그 전에는 모의 검증한다.
+> **구현 편차 반영(2026-12-05)**: ② 내부 결과 타입(`SET_HOVER_PIN_RESULT`·`PREVIEW_SET_RESULT`·`LAYER3D_OVERLAY_*`)을 §6.4에 추가하고, `SET_HOVER_PIN`/`PREVIEW_SET`은 `mountTokens`로 타깃 토큰을 재사용한다. 3D 캡처는 content 가 `hide → rAF → captureVisibleTab 요청 → finally restore`를 오케스트레이션하며(SW 는 캡처 라우팅만), Overlay 는 읽기 전용 뷰로 `editDraft`를 `"편집 초안: N개 변경"` 배지에만 반영한다.
+> **구현 편차 반영(2차)**: `item/updateMeta` 는 메타만 갱신하며 `PREVIEW_SET` 재전송 대상에서 제외하고, `App.tsx` 는 `EditStoreProvider` 에 `runtime`·`tabs` 를 명시 주입한다(전역 직접 참조 금지). Overlay `editDraft` 는 `200ms` 디바운스로 재동기화하며, `onTabUpdated`(status `loading`/url 변경)에서 debugger detach·프리뷰 정리를 수행하고 `pagehide`/`beforeunload`에서 `features.destroy()` 를 1회 호출한다.
+> **구현 편차 반영(3차, `8f74ffc`)**: Pick 종료·`Escape` 취소는 content 가 `PICK_STATE`(`{ tabId?, enabled }`)로 올려 SidePanel Pick 토글과 동기화하고, 3D `이 층 편집`은 노드 rect 중심 `point`+`includeTarget`으로 `EDIT_CONTEXT_REQUEST`를 보내 `authored`·`targetKeySet`·`rootFontSizePx`를 재수집해 초안 `baseline`·`previewTargets.mountTokens`를 채운다. 전송 응답 `warnings`는 항목에 전파해 `protected-area`·`definition-location-unresolved` 배지로 표시하며, snapshot dirty 판정은 rect 차이가 `±2px`를 초과할 때만 true다(경계값 불변).
+> **구현 편차 반영(4차, `e58ff02`)**: `PREVIEW_REKEY` 는 `rekeyPreviewRule` 로 규칙 문자열 셀렉터를 `toId` 로 재작성해 DOM 마크와 일치시키고, Pick 간 `data-cp-mount` 스탬프를 지우지 않아 다중 초안이 각자 타깃에 매칭되며(NFR-04 — 전체 제거는 destroy/해제 시에만), 재키잉 알림은 `send/success` 단일 경로에서 1회만 전송한다(중복 전송 제거).
+> **구현 편차 반영(5차, `dc8af95`)**: MAIN 수집기는 `pickId` 별 Fiber 캐시로 3D point 재수집이 Breadcrumb 층 재선택을 오염시키지 않고, Overlay hit-test 는 Overlay host·프리뷰 `<style>` 자기 요소를 제외하며, `showOffscreenNodes` 토글과 scroll/resize dirty(±2px 초과 시에만)를 반영한다. `component` 토큰은 `sourceKey` 가 `null` 이어도 `typeKey` 로 스탬프하고, SPA `tabs.onUpdated` 가 `clearTabState`·`hover.release` 를 배선하며, 캡처 hide 후 2D 하이라이트 표시 상태를 복원한다.
+> **구현 편차 반영(6차)**: SPA 네비게이션 정리를 실제 동작으로 완성 — `onTabNavigated` 가 content 로 `PREVIEW_CLEAR`(프리뷰 규칙·마킹·hover 강제 전체 해제)를 보내고 SidePanel 로 `TAB_NAVIGATED` 를 broadcast 해 reducer 가 해당 탭의 draft 만 제거한다(pending/claimed/applied 보존).
 
 - **Step 1 — SidePanel 셸·연결 상태·페어링 UX·2D Pick·Breadcrumb·`scope` (T-02)** — 선행: ① Step 2·Step 7
   - 대상: `entrypoints/sidepanel/{index.html,main.tsx,App.tsx}`(① 최소 셸 `App.tsx:8`에 ② 화면 장착), `components/`(`ConnectionStatus` — ① 연결·프로브·`pairing` 상태 4종 표시, `PairingBanner` — `/pair?code=` 자동 수령 상태 표시·자동 경로 실패 시 1회 복사 폴백(D-23 소비), `PickToolbar`, `Breadcrumb`, `ScopeSelector` — D-13 수정 위치 안내·기본 `instance`·`.map()` 호출부 전체 영향/`note` 안내, `EditPanel` 골격), `lib/overlay/`(Shadow DOM Overlay·캡처 단계 Pick·`Escape`·자기 요소 제외 — `content.ts` 마운트), `lib/messages/`(`OVERLAY_PICK_MODE`, `EDIT_CONTEXT_REQUEST/RESULT` 스키마), `lib/main-world/` 수집기 진입점(`EDIT_CONTEXT_REQUEST` 핸들러 골격). spec FR-01·FR-02·FR-03·FR-16, §6.4·§6.6, E-23.
@@ -33,7 +39,7 @@
   - 롤백: 큐 컴포넌트·전송 로직 제거(Step 3 상태).
 - **Step 5 — A2 컨텍스트·`:hover` 고정 (T-06)** — 선행: Step 1, Step 3(`__hover-pin__` 예약 키 B-06)
   - 대상: `lib/main-world/`(`viewportWidth`·`colorScheme` 4단 판정), 편집 패널 `pseudoState` 선택, `lib/hover-pin/`(`stylesheet-clone` 복제기 — content, `chrome-debugger` 핸들러 — `background.ts` 등록: 필수 `debugger` 권한(① A-11) 전제로 사용자 명시 선택 시에만 `attach` → `CSS.forcePseudoState` → `detach` 보장, `onDetach`(`canceled_by_user`)·`attach` 실패·CDP 충돌 시 폴백 — 권한 요청 코드 없음), `HoverPinToggle`(`C-8` 안내·경고 배지), `SET_HOVER_PIN`. spec FR-09, E-02·E-03·E-05.
-  - 검증: spec AC-06(`chrome` API 모의), 정적 검사 `rg -n "chrome\.debugger\.attach" packages/extension` 호출부마다 `detach` 경로 존재 확인, `rg -n "chrome\.permissions|optional_permissions" packages/extension --glob '!scripts/verify-manifest.mjs'` 0건, `pnpm --filter @csspicker/extension build`(`verify-manifest.mjs` 포함) Exit 0.
+  - 검증: spec AC-06(`chrome` API 모의), 정적 검사 `rg -n "debuggerApi\.attach" packages/extension` 호출부마다 `debuggerApi\.detach` 경로 존재 확인(`rg -n "debuggerApi\.detach" packages/extension` ≥ 1건), `rg -n "chrome\.permissions|optional_permissions" packages/extension --glob '!scripts/verify-manifest.mjs' --glob '!**/scripts/verify-manifest.mjs'` 0건, `pnpm --filter @csspicker/extension build`(`verify-manifest.mjs` 포함) Exit 0.
   - 롤백: `lib/hover-pin/` 제거·`background.ts` 등록 줄 복구.
 - **Step 6 — A3 Portal 경계 + A4 디자인 토큰 힌트 (T-07)** — 선행: Step 1
   - 대상: `lib/main-world/`(HostPortal `fiber.tag === 4` 경계 탐지·`portalBoundaryIndexes`·경계별 `portalGroupId`, `:root`/다크 루트/조상 `--*` 최대 64개·`var(--...)` 역추적·`matchedToken`·`resolvedTokenValue`·CORS 폴백·자기 요소 제외), Breadcrumb `Portal` 배지, 편집 패널 토큰 힌트. spec FR-10·FR-11, E-02·E-06.
@@ -61,11 +67,12 @@
 | T-08 | 3D 레이어 뷰(P3·4단계) | Step 8 | FR-12~FR-15, §6.7, AC-08·AC-09 |
 | (통합) | 3단계 통합 검증 | Step 7 | AC-10 |
 - 의존: intent `depends` 그대로 — T-02 → {T-03 → T-04, T-05, T-06, T-07}, {T-03, T-07} → T-08. 추가 제약: T-06(Step 5)은 B-06(`__hover-pin__` 예약 키)으로 T-03(Step 3) 이후 수행(intent 의존보다 엄격, 위반 아님). Step 순서(T-05를 T-03보다 앞)는 편집 Diff가 프리뷰 규칙 입력이므로 선행 구현하는 것이며 intent 의존과 충돌하지 않는다.
+- 롤백 경계: ② 신규 모듈(`lib/*`, `components/*`)·컴포넌트 삭제와 ① 엔트리 파일의 ② 마운트 줄 복구로 한정한다. `packages/shared`·데몬·`wxt.config.ts` 권한은 ②가 변경하지 않으므로 되돌릴 대상이 아니다.
 - 인계 지시 반영: Spec/Plan Gate 통과 후 **사용자 명시 지시 + ① T-08(① plan Step 7) 실제 완료 확인** 후 T-02(Step 1)부터 착수, 3D는 별도 T-08(Step 8, 4단계).
 
 ## 4. 검증 계획 (DoD)
 - **Tier 3 전수 확인**: 루트 `pnpm lint`(`oxlint`), `pnpm typecheck`(`pnpm -r typecheck`), `pnpm test`(`pnpm -r test`), `pnpm build`(`pnpm -r build`, WXT 빌드 + `verify-manifest.mjs`) 모두 Exit 0 + spec AC-01~AC-10 충족(T-08 착수 전 3단계 완료 판정은 AC-01~AC-07·AC-10).
-- **정적 불변식**: `packages/extension`에서 ① 공유 스키마 동명 선언 0건(`rg -n "(PendingChange|StyleContext|CssDeclarationDiff|ReactTarget|Layer3D\w*)Schema\s*=" packages/extension` 0건), 데몬 직접 `fetch`/`WebSocket`이 `main-world` 경로에 0건(`rg -n "fetch\(|new WebSocket" packages/extension/entrypoints/main-world.content.ts packages/extension/lib/main-world` 0건), 프리뷰 `<style>` id 정의 0건(`rg -n "'__csspicker_preview__'" packages/extension` 0건 — ① `PREVIEW_STYLE_ID` import만), 런타임 권한 요청·선택 권한 표기 0건(`rg -n "chrome\.permissions|optional_permissions" packages/extension --glob '!scripts/verify-manifest.mjs'` 0건), TS `enum` 0건.
+- **정적 불변식**: `packages/extension`에서 ① 공유 스키마 동명 선언 0건(`rg -n "(PendingChange|StyleContext|CssDeclarationDiff|ReactTarget|Layer3D\w*)Schema\s*=" packages/extension` 0건), 데몬 직접 `fetch`/`WebSocket`이 `main-world` 경로에 0건(`rg -n "fetch\(|new WebSocket" packages/extension/entrypoints/main-world.content.ts packages/extension/lib/main-world` 0건), 프리뷰 `<style>` id 정의 0건(`rg -n "'__csspicker_preview__'" packages/extension --glob '!*.test.*'` 0건 — 생산 코드 정의 0건, ① `PREVIEW_STYLE_ID` import만), 런타임 권한 요청·선택 권한 표기 0건(`rg -n "chrome\.permissions|optional_permissions" packages/extension --glob '!scripts/verify-manifest.mjs' --glob '!**/scripts/verify-manifest.mjs'` 0건), TS `enum` 0건.
 - **F-E 브라우저 검증**: `ego-browser`(PATH → WSL interop → `active_version_dir` 순 probe) → `Aside MCP` → `Playwright` 순 폴백으로 빌드 Extension 로드 후 페어링 입력·Pick·프리뷰 반영·Undo·콘솔 에러 0건 확인(대상: ③ Fixture `vite-react18-mui-v5` 등 가용 시, 아니면 가용 React dev 페이지). 실환경 E2E 하네스·OS 크로스는 ③ 소관. 모두 불가 시 미수행 사유 보고.
 - **인코딩**: 변경 텍스트 파일 BOM 0건(`head -c3` ≠ `EF BB BF`)·CR 0건(`grep -c $'\r'` = 0)·파일 끝 개행.
 - **고지**: 신규 외부 의존성 도입 시 `THIRD_PARTY_NOTICES.md` 갱신(`AGENTS.md:24`, DOM 테스트는 기도입 `happy-dom` 재사용).
