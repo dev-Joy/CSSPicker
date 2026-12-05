@@ -8,8 +8,6 @@ import { parseRawDeclarations, validateRawCss } from '../diff/raw-css';
 export const PREVIEW_ATTR = 'data-cp-preview' as const;
 export { FORCE_HOVER_ATTR };
 
-const ESCAPE_TOKENS = /[{}<]/;
-
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** CSS 속성 선택자 문자열 값으로 안전하게 escape 한다(따옴표·역슬래시). */
@@ -64,8 +62,8 @@ export const buildPreviewRule = (input: PreviewRuleInput): string => {
     if (change.after.trim().length === 0) {
       continue;
     }
-    if (ESCAPE_TOKENS.test(change.property) || ESCAPE_TOKENS.test(change.after)) {
-      // 선언 단위로도 탈출 구문을 차단한다.
+    // F2 — 선언 원문에 규칙 탈출·미종결 주석/따옴표가 있으면 그 선언만 직렬화에서 제외한다.
+    if (!validateRawCss(`${change.property}: ${change.after}`).ok) {
       continue;
     }
     declarations.push(`${change.property}: ${withImportant(change.after)};`);

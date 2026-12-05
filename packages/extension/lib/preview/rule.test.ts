@@ -81,6 +81,21 @@ describe('buildPreviewRule', () => {
     expect(rule).not.toContain('body');
   });
 
+  it('drops declarations with unterminated comments or quotes (F2)', () => {
+    const rule = buildPreviewRule({
+      changeId: 'c1',
+      changes: [
+        { property: 'color', after: 'red' },
+        { property: 'background', after: 'red /*' },
+        { property: 'border-color', after: 'red"' },
+      ],
+    });
+    expect(rule).toContain('color: red !important;');
+    expect(rule).not.toContain('background');
+    expect(rule).not.toContain('border-color');
+    expect(rule).not.toContain('/*');
+  });
+
   it('rekeys the actual selector including the hover force-hover variant (FR-06)', () => {
     const rule = buildPreviewRule({
       changeId: 'from-id',

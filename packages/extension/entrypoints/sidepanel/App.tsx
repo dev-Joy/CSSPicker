@@ -309,11 +309,27 @@ function SidePanel() {
   const pairingAutoRef = useRef<PairingAutoWatch | null>(null);
   const pending3DEditRef = useRef<Pending3DEdit | null>(null);
   /** F-4 — 탭 네비게이션 직후 늦은 PICK_RESULT 로 이전 라우트 선택이 되살아나는 것을 막는다. */
-  const acceptPickBlockedRef = useRef(false);
+  const blockedPickTabRef = useRef<number | null>(null);
+  /** FR-09 — 마지막 SET_HOVER_PIN 요청(해제 결과를 active=false 로 수렴시키는 기준). */
+  const lastHoverRequestRef = useRef<{ readonly enabled: boolean; readonly mode: HoverPinMode }>({
+    enabled: false,
+    mode: 'stylesheet-clone',
+  });
 
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
     setHoverPin(next);
+  };
+
+  /** FR-09 — 실제 전송과 마지막 요청을 함께 기록해 결과 active 를 요청 기준으로 수렴시킨다. */
+  const sendHoverPin = (
+    tabId: number,
+    enabled: boolean,
+    mode: HoverPinMode,
+    mountTokens?: readonly string[],
+  ): void => {
+    lastHoverRequestRef.current = { enabled, mode };
+    sendSetHoverPin(tabId, enabled, mode, mountTokens);
   };
 
   const releaseHoverPin = (clearItemId: string | null = selectedIdRef.current): void => {
@@ -322,7 +338,7 @@ function SidePanel() {
       return;
     }
     if (previous.tabId !== null) {
-      sendSetHoverPin(previous.tabId, false, previous.mode);
+      sendHoverPin(previous.tabId, false, previous.mode);
     }
     applyHoverPin({ active: false, mode: previous.mode, tabId: previous.tabId });
     if (clearItemId !== null) {
@@ -354,6 +370,16 @@ function SidePanel() {
     const previous = previousActiveTabRef.current;
     previousActiveTabRef.current = store.state.activeTabId;
     if (previous !== null && previous !== store.state.activeTabId) {
+      // F1 — 탭 전환 시 이전 탭의 인플라이트 결과를 폐기하고 전역 선택 UI 를 초기화한다.
+      blockedPickTabRef.current = previous;
+      selectionRef.current = null;
+      contextPickRef.current = null;
+      layerRequestRef.current = null;
+      pending3DEditRef.current = null;
+      setSelection(null);
+      setSelectedId(null);
+      setActiveChainIndex(null);
+      setPortalBoundaryIndexes([]);
       releaseHoverPin();
     }
   }, [store.state.activeTabId]);
@@ -558,11 +584,15 @@ function SidePanel() {
       };
       const tabId = typeof record.tabId === 'number' ? record.tabId : null;
       const frameId = typeof record.frameId === 'number' ? record.frameId : 0;
-      const expectedTabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+      // F1 — activeTabId 단일 기준(전환 직후 이전 탭 selection 보다 우선).
+      const expectedTabId = storeRef.current.state.activeTabId ?? selectionRef.current?.tabId;
       const fromOtherTab = tabId !== null && expectedTabId !== null && tabId !== expectedTabId;
 
       if (record.type === RUNTIME_MESSAGE_TYPES.PICK_RESULT) {
-        if (acceptPickBlockedRef.current) {
+        if (tabId !== null && blockedPickTabRef.current === tabId) {
+          return false;
+        }
+        if (fromOtherTab) {
           return false;
         }
         if (!isPickResultPayload(record.payload) || !record.payload.ok) {
@@ -735,24 +765,37 @@ function SidePanel() {
         if (resultTab !== null && current.tabId !== null && resultTab !== current.tabId) {
           return false;
         }
+        // FR-09 — 결과 active 는 마지막 요청의 enabled 를 따른다(해제 결과를 ON 으로 되돌리지 않음).
+        const requestedActive = lastHoverRequestRef.current.enabled;
         // content 결과에는 fallbackReason 이 없으므로 SW 폴백 배지를 유지한다(E-05).
-        const fallback =
-          parsed.value.fallbackReason ??
-          (parsed.value.appliedMode === 'stylesheet-clone' ? current.fallbackReason : undefined);
-        applyHoverPin({
-          active: true,
-          mode: parsed.value.appliedMode,
-          tabId: resultTab ?? current.tabId,
-          ...(fallback === undefined ? {} : { fallbackReason: fallback }),
-        });
+        const fallback = requestedActive
+          ? (parsed.value.fallbackReason ??
+            (parsed.value.appliedMode === 'stylesheet-clone'
+              ? current.fallbackReason
+              : undefined))
+          : undefined;
+        applyHoverPin(
+          requestedActive
+            ? {
+                active: true,
+                mode: parsed.value.appliedMode,
+                tabId: resultTab ?? current.tabId,
+                ...(fallback === undefined ? {} : { fallbackReason: fallback }),
+              }
+            : {
+                active: false,
+                mode: parsed.value.appliedMode,
+                tabId: resultTab ?? current.tabId,
+              },
+        );
         if (selectedIdRef.current !== null) {
           storeRef.current.dispatch({
             type: 'item/updateMeta',
             changeId: selectedIdRef.current,
             patch: {
               hoverPinMode: parsed.value.appliedMode,
-              hoverPinFallbackReason: fallback ?? null,
-              hoverPinBlockedCount: parsed.value.blockedCount ?? 0,
+              hoverPinFallbackReason: requestedActive ? (fallback ?? null) : null,
+              hoverPinBlockedCount: requestedActive ? (parsed.value.blockedCount ?? 0) : 0,
             },
           });
         }
@@ -773,9 +816,9 @@ function SidePanel() {
         }
         const navTabId = parsed.value.tabId;
         // E-07 — 배경 탭 네비게이션은 목록(draft)만 정리하고 활성 탭 UI/hover 는 유지한다.
-        const activeTabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+        const activeTabId = storeRef.current.state.activeTabId ?? selectionRef.current?.tabId;
         if (navTabId === activeTabId) {
-          acceptPickBlockedRef.current = true;
+          blockedPickTabRef.current = navTabId;
           // F-4 — 이전 라우트의 인플라이트 응답이 새 draft 를 추가하지 못하도록 요청 상태를 폐기한다.
           selectionRef.current = null;
           contextPickRef.current = null;
@@ -815,7 +858,7 @@ function SidePanel() {
     const next = !pickActive;
     if (next) {
       // F-4 — 사용자가 새 Pick 을 시작하면 이전 네비게이션 차단을 해제한다.
-      acceptPickBlockedRef.current = false;
+      blockedPickTabRef.current = null;
     }
     setPickActive(next);
     setNotice(null);
@@ -889,7 +932,7 @@ function SidePanel() {
         ? {}
         : { fallbackReason: hoverPinRef.current.fallbackReason }),
     });
-    sendSetHoverPin(tabId, enabled, mode, mountTokens);
+    sendHoverPin(tabId, enabled, mode, mountTokens);
     if (!enabled && item !== undefined) {
       storeRef.current.dispatch({
         type: 'item/updateMeta',

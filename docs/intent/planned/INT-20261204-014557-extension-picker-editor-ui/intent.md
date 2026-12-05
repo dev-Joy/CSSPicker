@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-04
 updated: 2026-12-05
-updated_at: 2026-12-05T10:30:00+09:00
+updated_at: 2026-12-05T11:21:46+09:00
 ---
 
 # Intent: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
@@ -53,7 +53,7 @@ updated_at: 2026-12-05T10:30:00+09:00
 - D-07: A6·멀티탭 UI — 항목별 프리뷰 On/Off(원본 비교)·개별 `Undo`(`claimed` 잠금)·전체 `Reset`·`Pending` 묶음 전송을 SidePanel과 프리뷰 Map에 통합하고, 같은 Origin 2개 탭(`tabId: 101`/`102`)은 `tabId` 기준으로 프리뷰·목록·WS 해제를 격리 — 근거: 한 화면 `4~6군데` 편집 후 일괄 전송 실무 흐름 / 폐기 대안: 항목 단건 즉시 전송
 - D-08: 편집 패널은 변경 속성만 Diff(`changes`)로 전송하고 `px / rem / % / auto` 단위 선택기·자유 Raw CSS·자연어 메모를 기본 제공, `instanceCount`(동일 `file:line:column` 공유 마운트 인스턴스 수)는 `영향 인스턴스: N개` 경고 배지로 표시하며 `instanceCount >= 2`면 큐 전송 전 1회 확인 체크(2026-12-04 확정 답변) — 근거: computed 픽셀 일괄 전송 반응형 파괴 및 `.map()` 광역 수정 사고 예방 / 폐기 대안: 전체 computed 스타일 덤프·px 고정 슬라이더, 경고 배지만 표시 후 즉시 전송
 - D-09: 3D 레이어 뷰는 4단계 후순위 별도 태스크로 분리 — 렌더 엔진은 독립 CSS 3D Scene(`perspective` + `preserve-3d` + `translateZ`), 컨테이너는 Chrome SidePanel 상시 분할 뷰 + 필요 시 전체 Overlay 확대 토글(`chrome.sidePanel` 부재 시 Shadow DOM 전체 Overlay 폴백, `z-index: 2147483647`, `Escape` 복귀)(2026-12-04 확정 답변) — 근거: 2D Pick·편집 완성 후 시각 층 선택을 적층해 회귀 리스크 최소화 / 폐기 대안: Three.js WebGL 캔버스, 페이지 위 Overlay 모달 단독
-- D-10: 3D 흐름 — 2D 1클릭 → Fiber `return`/`_debugOwner` 기준 Subtree Focus 3D 전개(조상~자손 10~40층, + 전체 페이지 3D 토글), Portal은 최상위 독립 Z-그룹, `MAIN` world에서 Fiber + `getBoundingClientRect()`·`depth`·`isLibrary`(① `realpath` 판정 연계)·`slotSelector` 스냅샷 추출 후 독립 스테이지에 투영, 비-React 페이지는 크래시 없이 `"React 16.8+ 앱이 감지되지 않았습니다"` 안내, 0×0·`display: contents`·`React.Fragment` 노드는 자손 union bounding box 보정 또는 `componentChain`에만 보존 — 근거: MUI/AntD `overflow: hidden`·`transform`·`z-index` stacking context로 인한 3D 깨짐 차단 / 폐기 대안: 원본 페이지 DOM에 CSS 3D 변환 주입, 항상 전체 페이지 전수 렌더링
+- D-10: 3D 흐름 — 2D 1클릭 → Fiber `return`/`_debugOwner` 기준 Subtree Focus 3D 전개(조상~자손 10~40층, + 전체 페이지 3D 토글), Portal은 최상위 독립 Z-그룹, `MAIN` world에서 Fiber + `getBoundingClientRect()`·`depth`·`isLibrary`(① `realpath` 판정 연계)·`slotSelector` 스냅샷 추출 후 독립 스테이지에 투영, 비-React 페이지는 크래시 없이 `"React 16.8+ 앱이 감지되지 않았습니다"` 안내, Fiber 미탐지 시 편집은 Raw CSS 전용(`component`/`slot` 비활성·E-15), 0×0·`display: contents`·`React.Fragment` 노드는 자손 union bounding box 보정 또는 `componentChain`에만 보존 — 근거: MUI/AntD `overflow: hidden`·`transform`·`z-index` stacking context로 인한 3D 깨짐 차단 / 폐기 대안: 원본 페이지 DOM에 CSS 3D 변환 주입, 항상 전체 페이지 전수 렌더링
 - D-11: 3D 가독성 — ① 베이스 레이어(`z = 0`) `chrome.tabs.captureVisibleTab()` 스크린샷 투영(캡처 직전 `<style id="__csspicker_preview__">`·Shadow DOM Overlay·2D 하이라이트 숨김 → `requestAnimationFrame` 1프레임 대기 → 캡처 → `finally` 복원, 실패 시 그리드 패턴 폴백 + 안내 배지) ② 동일 `rect(±2px)` 라이브러리 래퍼 `+N wrappers` 아코디언 접기(사용자 컴포넌트가 끼면 앞뒤 별도 `WrapperCluster`) ③ 사용자/라이브러리 컬러 코딩 + Spotlight 딤(`opacity` 감쇄) ④ 카메라 프리셋(`Isometric 45°`, `Top-Down 2D`, `Side Explode`)·Explode Gap·Depth Range 슬라이더 ⑤ 정면 지향 Billboard 라벨(역회전 `rotateZ(-rotateZ) rotateX(-rotateX)`)/리더선 콜아웃 ⑥ `rect` `±2px` 초과 변경 시 `snapshotDirty = true` + `"레이아웃 변경됨 [스냅샷 갱신]"`, 자동 재캡처 `500ms` 디바운스, 뷰포트 밖(`isOffscreen === true`) 노드는 와이어프레임 + `"뷰포트 밖"` 배지 — 근거: 와이어프레임 나열 시 실제 UI 대응 파악 불가·텍스트 겹침 해소 / 폐기 대안: 배경 없는 반투명 와이어프레임 박스 나열, 무보정 1회성 캡처
 - D-12: 3D에서 층 또는 내부 슬롯(`.MuiOutlinedInput-notchedOutline` 등) 선택 후 편집하면 2D 원본 페이지 `<style id="__csspicker_preview__">`에 즉시 반영하고 Pending 큐에 `file:line:column` + `slotSelector`로 적재(사용자 코드 스냅 실패·실제 `node_modules`면 `warning(code: 'protected-area')`) — 근거: 3D 선택과 2D 편집 파이프라인 단일화 / 폐기 대안: 3D 전용 별도 편집 큐
 - D-13: `scope` 선택 UI는 ① D-21·§6.1.9 및 `INT-20261204-120552` D-10의 위치 계약을 소비한다.

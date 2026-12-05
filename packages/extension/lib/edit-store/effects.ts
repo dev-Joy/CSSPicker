@@ -40,6 +40,13 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       removePreview(item.changeId, item.tabId);
       return;
     }
+    // F2 — changes[].after 도 미종결 주석/따옴표·탈출 구문이면 프리뷰에 싣지 않는다.
+    for (const change of item.changes) {
+      if (!validateRawCss(`${change.property}: ${change.after}`).ok) {
+        removePreview(item.changeId, item.tabId);
+        return;
+      }
+    }
     const cssRule = buildPreviewRule({
       changeId: item.changeId,
       changes: item.changes,

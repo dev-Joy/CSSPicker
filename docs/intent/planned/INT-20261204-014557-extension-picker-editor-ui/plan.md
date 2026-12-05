@@ -1,6 +1,6 @@
 # Plan: CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰
 - Intent: [INT-20261204-014557](intent.md) | Tier: 3 | 작성일: 2026-12-04
-- Intent updated_at: 2026-12-05T10:30:00+09:00
+- Intent updated_at: 2026-12-05T11:21:46+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
@@ -20,6 +20,9 @@
 > **구현 편차 반영(4차, `e58ff02`)**: `PREVIEW_REKEY` 는 `rekeyPreviewRule` 로 규칙 문자열 셀렉터를 `toId` 로 재작성해 DOM 마크와 일치시키고, Pick 간 `data-cp-mount` 스탬프를 지우지 않아 다중 초안이 각자 타깃에 매칭되며(NFR-04 — 전체 제거는 destroy/해제 시에만), 재키잉 알림은 `send/success` 단일 경로에서 1회만 전송한다(중복 전송 제거).
 > **구현 편차 반영(5차, `dc8af95`)**: MAIN 수집기는 `pickId` 별 Fiber 캐시로 3D point 재수집이 Breadcrumb 층 재선택을 오염시키지 않고, Overlay hit-test 는 Overlay host·프리뷰 `<style>` 자기 요소를 제외하며, `showOffscreenNodes` 토글과 scroll/resize dirty(±2px 초과 시에만)를 반영한다. `component` 토큰은 `sourceKey` 가 `null` 이어도 `typeKey` 로 스탬프하고, SPA `tabs.onUpdated` 가 `clearTabState`·`hover.release` 를 배선하며, 캡처 hide 후 2D 하이라이트 표시 상태를 복원한다.
 > **구현 편차 반영(6차)**: SPA 네비게이션 정리를 실제 동작으로 완성 — `onTabNavigated` 가 content 로 `PREVIEW_CLEAR`(프리뷰 규칙·마킹·hover 강제 전체 해제)를 보내고 SidePanel 로 `TAB_NAVIGATED` 를 broadcast 해 reducer 가 해당 탭의 draft 만 제거한다(pending/claimed/applied 보존).
+> **구현 편차 반영(7차, `f8ead64`)**: E-15 — Pick 결과에 `react-fiber-not-found` 경고가 있으면 Breadcrumb 활성 체인을 비우고 `scope`를 `instance`로 고정, `component`/`slot` 라디오를 비활성화(사유 title)하며 Raw CSS 전용 안내 배지를 표시한다(`ScopeSelector` `fiberMissing`). F-4 — `TAB_NAVIGATED` 수신 시 선택·`EDIT_CONTEXT`·3D 요청 상태와 hover pin 을 즉시 폐기해 이전 라우트의 늦은 응답이 새 draft 를 만들지 못하게 한다. `App.test.tsx` 통합 테스트(AC-01 6층 체인·`EDIT_CONTEXT` 요청, E-15 안내·scope 비활성, F-4 늦은 `EDIT_CONTEXT_RESULT` 폐기)를 추가했다.
+> **구현 편차 반영(8차)**: F-4 — 활성 탭 `TAB_NAVIGATED` 후 `acceptPickBlocked` 로 늦은 `PICK_RESULT` 를 새 Pick 시작 전까지 차단해 이전 라우트 선택이 되살아나지 않게 한다. E-07 — 배경 탭 네비게이션은 해당 탭 `draft`만 정리하고 활성 탭 선택·UI/hover pin 은 유지한다. N-1 — `buildDraft` 가 `changes[].property`·`after` 를 `property: after` 로 재검증해 규칙 탈출 구문 포함 항목을 전송 전 차단한다(`App.test.tsx` F-4 늦은 `PICK_RESULT`·E-07 배경 탭 테스트, `draft.test.ts` N-1 테스트).
+> **구현 편차 반영(9차)**: FR-09 — `SET_HOVER_PIN_RESULT` 의 active 는 마지막 요청 `enabled` 를 따르고(해제 결과는 false 유지·폴백/차단 배지 초기화), F1 — `PICK_RESULT`/`PICK_STATE`/`TAB_NAVIGATED` 판정을 `activeTabId` 단일 기준으로 통일하며 탭 활성화 시 이전 탭 늦은 결과를 탭 단위로 차단한다. F2 — `buildPreviewRule`·프리뷰 경로가 `after` 의 미종결 주석/따옴표를 검사해 실패 선언/항목을 제외하고 기존 규칙을 제거한다.
 
 - **Step 1 — SidePanel 셸·연결 상태·페어링 UX·2D Pick·Breadcrumb·`scope` (T-02)** — 선행: ① Step 2·Step 7
   - 대상: `entrypoints/sidepanel/{index.html,main.tsx,App.tsx}`(① 최소 셸 `App.tsx:8`에 ② 화면 장착), `components/`(`ConnectionStatus` — ① 연결·프로브·`pairing` 상태 4종 표시, `PairingBanner` — `/pair?code=` 자동 수령 상태 표시·자동 경로 실패 시 1회 복사 폴백(D-23 소비), `PickToolbar`, `Breadcrumb`, `ScopeSelector` — D-13 수정 위치 안내·기본 `instance`·`.map()` 호출부 전체 영향/`note` 안내, `EditPanel` 골격), `lib/overlay/`(Shadow DOM Overlay·캡처 단계 Pick·`Escape`·자기 요소 제외 — `content.ts` 마운트), `lib/messages/`(`OVERLAY_PICK_MODE`, `EDIT_CONTEXT_REQUEST/RESULT` 스키마), `lib/main-world/` 수집기 진입점(`EDIT_CONTEXT_REQUEST` 핸들러 골격). spec FR-01·FR-02·FR-03·FR-16, §6.4·§6.6, E-23.

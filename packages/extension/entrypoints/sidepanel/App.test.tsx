@@ -15,12 +15,18 @@ type FakeBrowser = {
   sent: unknown[];
   tabs: Array<{ id: number; url: string; active: boolean; windowId: number }>;
   browser: unknown;
+  activate(tabId: number): void;
 };
 
-const createFakeBrowser = (): FakeBrowser => {
+const createFakeBrowser = (
+  initialTabs: Array<{ id: number; url: string; active: boolean; windowId: number }> = [
+    { id: 7, url: 'http://localhost:5173/', active: true, windowId: 1 },
+  ],
+): FakeBrowser => {
   const listeners = new Set<Listener>();
   const sent: unknown[] = [];
-  const tabs = [{ id: 7, url: 'http://localhost:5173/', active: true, windowId: 1 }];
+  let tabs = initialTabs.map((tab) => ({ ...tab }));
+  const activeListeners = new Set<(info: { readonly tabId: number }) => void>();
   const event = {
     addListener: () => undefined,
     removeListener: () => undefined,
@@ -41,7 +47,14 @@ const createFakeBrowser = (): FakeBrowser => {
       query: async (query: { active?: boolean; currentWindow?: boolean }) =>
         tabs.filter((tab) => (query.active === true ? tab.active : true)),
       sendMessage: async () => ({}),
-      onActivated: event,
+      onActivated: {
+        addListener: (listener: (info: { readonly tabId: number }) => void) => {
+          activeListeners.add(listener);
+        },
+        removeListener: (listener: (info: { readonly tabId: number }) => void) => {
+          activeListeners.delete(listener);
+        },
+      },
       onRemoved: event,
     },
     storage: {
@@ -52,7 +65,20 @@ const createFakeBrowser = (): FakeBrowser => {
       },
     },
   };
-  return { listeners, sent, tabs, browser };
+  return {
+    listeners,
+    sent,
+    get tabs() {
+      return tabs;
+    },
+    browser,
+    activate(tabId) {
+      tabs = tabs.map((tab) => ({ ...tab, active: tab.id === tabId }));
+      for (const listener of activeListeners) {
+        listener({ tabId });
+      }
+    },
+  };
 };
 
 const dispatch = async (
@@ -139,8 +165,10 @@ afterEach(() => {
   delete (globalThis as { chrome?: unknown }).chrome;
 });
 
-const renderApp = async (): Promise<{ fake: FakeBrowser; result: RenderResult }> => {
-  const fake = createFakeBrowser();
+const renderApp = async (
+  initialTabs?: Array<{ id: number; url: string; active: boolean; windowId: number }>,
+): Promise<{ fake: FakeBrowser; result: RenderResult }> => {
+  const fake = createFakeBrowser(initialTabs);
   (globalThis as { browser?: unknown }).browser = fake.browser;
   const result = render(<App />);
   mounted = result;
@@ -261,6 +289,14 @@ describe('App — AC-01 integration', () => {
       frameId: 0,
       payload: editContext('pick-1'),
     });
+    await act(async () => {
+      (
+        result.container.querySelector(
+          'button[aria-label="hover 고정 토글"]',
+        ) as HTMLButtonElement
+      ).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     await dispatch(fake, {
       type: 'SET_HOVER_PIN_RESULT',
       tabId: 7,
@@ -299,5 +335,140 @@ describe('App — AC-01 integration', () => {
     });
     expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).toBeNull();
     expect(result.container.querySelector('button[aria-label="hover 고정 토글"]')).toBeNull();
+  });
+
+  it('keeps hover pin OFF after an OFF result and clears fallback badges (FR-09)', async () => {
+    const { fake, result } = await renderApp();
+    await dispatch(fake, pickMessage([]));
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: editContext('pick-1'),
+    });
+
+    const toggle = () =>
+      result.container.querySelector('button[aria-label="hover 고정 토글"]') as HTMLButtonElement;
+
+    await act(async () => {
+      toggle().click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await dispatch(fake, {
+      type: 'SET_HOVER_PIN_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        tabId: 7,
+        appliedMode: 'stylesheet-clone',
+        fallbackReason: 'attach-failed',
+        blockedCount: 2,
+      },
+    });
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    expect(result.container.querySelector('[data-hover-fallback]')).not.toBeNull();
+    expect(result.container.querySelector('[data-hover-blocked]')).not.toBeNull();
+
+    await act(async () => {
+      toggle().click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await dispatch(fake, {
+      type: 'SET_HOVER_PIN_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        tabId: 7,
+        appliedMode: 'stylesheet-clone',
+        fallbackReason: 'attach-failed',
+        blockedCount: 2,
+      },
+    });
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    expect(result.container.querySelector('[data-hover-fallback]')).toBeNull();
+    expect(result.container.querySelector('[data-hover-blocked]')).toBeNull();
+
+    // OFF 후 늦게 도착한 결과도 상태를 다시 켜지 않는다.
+    await dispatch(fake, {
+      type: 'SET_HOVER_PIN_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, appliedMode: 'stylesheet-clone' },
+    });
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('uses activeTabId as the single routing basis across tab switches (F1·E-07)', async () => {
+    const { fake, result } = await renderApp([
+      { id: 101, url: 'http://localhost:5173/a', active: true, windowId: 1 },
+      { id: 102, url: 'http://localhost:5173/b', active: false, windowId: 1 },
+    ]);
+
+    await dispatch(fake, { ...pickMessage([]), tabId: 101 });
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+
+    await act(async () => {
+      fake.activate(102);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).toBeNull();
+
+    // 102 활성 상태의 Pick 결과/Pick 상태는 수용한다.
+    await dispatch(fake, {
+      ...pickMessage([]),
+      tabId: 102,
+      payload: { ...pickMessage([]).payload, requestId: 'pick-102' },
+    });
+    await dispatch(fake, {
+      type: 'PICK_STATE',
+      tabId: 102,
+      frameId: 0,
+      payload: { tabId: 102, enabled: true },
+    });
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+    expect(result.container.textContent).toContain('Pick 끄기');
+
+    // 이전 탭(101)의 늦은 PICK_RESULT/PICK_STATE 는 폐기한다.
+    const sentBefore = fake.sent.length;
+    await dispatch(fake, {
+      ...pickMessage([]),
+      tabId: 101,
+      payload: { ...pickMessage([]).payload, requestId: 'pick-late-101' },
+    });
+    await dispatch(fake, {
+      type: 'PICK_STATE',
+      tabId: 101,
+      frameId: 0,
+      payload: { tabId: 101, enabled: false },
+    });
+    expect(result.container.textContent).toContain('Pick 끄기');
+    expect(
+      fake.sent
+        .slice(sentBefore)
+        .some(
+          (message) =>
+            (message as { type?: string; payload?: { pickId?: string } }).type ===
+              'EDIT_CONTEXT_REQUEST' &&
+            (message as { payload?: { pickId?: string } }).payload?.pickId === 'pick-late-101',
+        ),
+    ).toBe(false);
+
+    // 101 활성 + 102 배경 네비게이션은 101 selection 을 건드리지 않는다.
+    await act(async () => {
+      fake.activate(101);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await dispatch(fake, {
+      ...pickMessage([]),
+      tabId: 101,
+      payload: { ...pickMessage([]).payload, requestId: 'pick-101-again' },
+    });
+    await dispatch(fake, {
+      type: 'TAB_NAVIGATED',
+      tabId: 102,
+      frameId: 0,
+      payload: { tabId: 102 },
+    });
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
   });
 });

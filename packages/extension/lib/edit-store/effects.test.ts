@@ -110,6 +110,33 @@ describe('createEditEffects', () => {
     expect(cssRule).toContain('color: red !important;');
   });
 
+  it('rejects change values with unterminated comments/quotes and removes preview (F2)', () => {
+    const harness = createHarness([]);
+    harness.effects.handle({
+      type: 'draft/add',
+      item: createEditItem({
+        changeId: UUID_A,
+        changes: [
+          {
+            property: 'color',
+            before: null,
+            beforeComputed: 'rgb(0, 0, 0)',
+            after: 'red /*',
+          },
+        ],
+      }),
+    });
+    expect(harness.sent).not.toContainEqual(expect.objectContaining({ type: 'PREVIEW_SET' }));
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 101, changeId: UUID_A },
+    });
+
+    const valid = createHarness([]);
+    valid.effects.handle({ type: 'draft/add', item: createEditItem({ changeId: UUID_B }) });
+    expect(valid.sent.map((message) => message.type)).toContain('PREVIEW_SET');
+  });
+
   it('updates meta fields without resending PREVIEW_SET (B2 loop guard)', () => {
     const harness = createHarness([createEditItem({ changeId: UUID_A })]);
     harness.sent.length = 0;

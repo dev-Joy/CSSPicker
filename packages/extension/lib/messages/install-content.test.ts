@@ -335,6 +335,72 @@ describe('installContentFeatures', () => {
     features.destroy();
   });
 
+  it('keeps other drafts preview rules when one item is removed (F2)', () => {
+    const win = createBridgeWindow();
+    const first = document.createElement('div');
+    first.setAttribute('data-cp-mount', 'i-a');
+    document.body.append(first);
+    const second = document.createElement('div');
+    second.setAttribute('data-cp-mount', 'i-b');
+    document.body.append(second);
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { ...editContext, pickId: 'p1', targetKeySet: ['i-a'] },
+    });
+    features.handleMessage({
+      type: 'PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        changeId: 'c1',
+        cssRule: buildPreviewRule({ changeId: 'c1', changes: [{ property: 'color', after: 'red' }] }),
+        targets: { scope: 'instance' },
+      },
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { ...editContext, pickId: 'p2', targetKeySet: ['i-b'] },
+    });
+    features.handleMessage({
+      type: 'PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        changeId: 'c2',
+        cssRule: buildPreviewRule({
+          changeId: 'c2',
+          changes: [{ property: 'color', after: 'blue' }],
+        }),
+        targets: { scope: 'instance' },
+      },
+    });
+
+    features.handleMessage({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 1, changeId: 'c2' },
+    });
+
+    const style = Array.from(document.querySelectorAll('style')).find(
+      (element) => element.id === PREVIEW_STYLE_ID,
+    );
+    expect(style?.textContent).toContain(`[${PREVIEW_ATTR}~="c1"]`);
+    expect(style?.textContent).not.toContain(`[${PREVIEW_ATTR}~="c2"]`);
+
+    features.destroy();
+  });
+
   it('applies and clears force hover via SET_HOVER_PIN (FR-09)', () => {
     const win = createBridgeWindow();
     const target = document.createElement('div');
