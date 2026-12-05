@@ -147,6 +147,7 @@ const applySendPairs = (state: EditState, pairs: readonly SendPair[]): EditState
       ...(pair.definitionLocationText === undefined
         ? {}
         : { definitionLocationText: pair.definitionLocationText }),
+      ...(pair.warnings === undefined ? {} : { warnings: pair.warnings }),
     };
   });
   return changed ? { ...state, items } : state;

@@ -5,15 +5,21 @@ import { parseStack, pickUserFrame, stackTextOf } from '../fiber/debug-stack-par
 // React 16~18: fiber._debugSource(fileName:lineNumber:columnNumber) / React 19+: _debugStack 최상위 사용자 프레임.
 // 데몬 역매핑 전 원시 좌표를 그대로 키로 사용하며, 산출 불가면 null(추정 금지).
 
-const positiveInt = (value: unknown, fallback: number): number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : fallback;
+const positiveIntOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
 
 /** 한 Fiber 의 원시 소스 키. `_debugSource` → `_debugStack` 순. */
 export const sourceKeyOfFiber = (fiber: FiberLike): string | null => {
   const source = fiber._debugSource;
   if (source !== null && source !== undefined && typeof source.fileName === 'string') {
     if (source.fileName.length > 0) {
-      return `${source.fileName}:${positiveInt(source.lineNumber, 0)}:${positiveInt(source.columnNumber, 0)}`;
+      const line = positiveIntOrNull(source.lineNumber);
+      const column = positiveIntOrNull(source.columnNumber);
+      // 좌표가 양의 정수가 아니면 0 으로 추정하지 않고 키를 만들지 않는다.
+      if (line === null || column === null) {
+        return null;
+      }
+      return `${source.fileName}:${line}:${column}`;
     }
   }
   const text = stackTextOf(fiber._debugStack);

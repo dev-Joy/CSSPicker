@@ -28,6 +28,23 @@ describe('source key', () => {
     expect(sourceKeyOfFiber(createComponentFiber('Anonymous'))).toBeNull();
   });
 
+  it('returns null when line/column are not positive integers (NEW-08)', () => {
+    expect(
+      sourceKeyOfFiber(
+        createComponentFiber('ZeroLine', {
+          source: { fileName: '/repo/src/List.tsx', lineNumber: 0, columnNumber: 5 },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      sourceKeyOfFiber(
+        createComponentFiber('ZeroColumn', {
+          source: { fileName: '/repo/src/List.tsx', lineNumber: 12, columnNumber: 0 },
+        }),
+      ),
+    ).toBeNull();
+  });
+
   it('hash12 is deterministic and 12 chars long', () => {
     expect(hash12('abc')).toBe(hash12('abc'));
     expect(hash12('abc')).toHaveLength(12);

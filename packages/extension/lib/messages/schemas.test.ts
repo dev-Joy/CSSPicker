@@ -6,6 +6,7 @@ import {
   parseEditContextResult,
   parseHighlight2DNode,
   parseOverlayPickMode,
+  parsePickState,
   parsePreviewSet,
   parsePreviewSetResult,
   parseSetHoverPin,
@@ -88,6 +89,9 @@ describe('feature payload guards', () => {
     expect(withLayer.ok ? withLayer.value.layerIndex : null).toBe(2);
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: -1 }).ok).toBe(false);
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 1.5 }).ok).toBe(false);
+    const withPoint = parseEditContextRequest({ pickId: '3d-1', point: { x: 4, y: 6 } });
+    expect(withPoint.ok ? withPoint.value.point : null).toEqual({ x: 4, y: 6 });
+    expect(parseEditContextRequest({ pickId: '3d-1', point: { x: '4', y: 6 } }).ok).toBe(false);
     const bridge = parseEditContextBridgeRequest({
       pickId: 'p1',
       point: { x: 1, y: 2 },
@@ -103,6 +107,16 @@ describe('feature payload guards', () => {
     expect(parseOverlayPickMode({ tabId: 1, enabled: true }).ok).toBe(true);
     expect(parseOverlayPickMode({ tabId: 1, enabled: 'yes' }).ok).toBe(false);
     expect(parseOverlayPickMode({ tabId: '1', enabled: true }).ok).toBe(false);
+  });
+
+  it('validates pick state messages (NEW-07)', () => {
+    expect(parsePickState({ enabled: false })).toEqual({ ok: true, value: { enabled: false } });
+    expect(parsePickState({ tabId: 9, enabled: true })).toEqual({
+      ok: true,
+      value: { tabId: 9, enabled: true },
+    });
+    expect(parsePickState({ enabled: 'no' }).ok).toBe(false);
+    expect(parsePickState({ tabId: '9', enabled: false }).ok).toBe(false);
   });
 
   it('validates preview payloads', () => {

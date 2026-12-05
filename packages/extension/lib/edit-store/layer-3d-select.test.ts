@@ -1,5 +1,6 @@
 import type { Layer3DNode, Layer3DSnapshot, ReactTarget, WrapperCluster } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
+import type { EditContextResult } from '../messages/types';
 import { draftFrom3DNode, resolve3DReactTarget } from './layer-3d-select';
 
 const reactTarget: ReactTarget = {
@@ -110,5 +111,45 @@ describe('draftFrom3DNode (FR-15)', () => {
     expect(draft?.instanceCount).toBe(3);
     expect(draft?.instanceCountTruncated).toBe(true);
     expect(draft?.instanceConfirmed).toBe(false);
+  });
+
+  it('fills baseline and mount tokens from the EDIT_CONTEXT_RESULT (NEW-03)', () => {
+    const selected = node({
+      nodeId: 'slot',
+      reactTarget,
+      slotSelector: '.MuiOutlinedInput-notchedOutline',
+    });
+    const context: EditContextResult = {
+      pickId: '3d-1',
+      viewportWidth: 1440,
+      colorScheme: 'dark',
+      rootFontSizePx: 18,
+      cssVariables: [{ name: '--primary', value: '#3b82f6', scope: 'root' }],
+      instanceCount: 4,
+      instanceCountTruncated: false,
+      authored: [
+        { property: 'width', before: '10px', beforeComputed: '10px' },
+        { property: 'color', before: 'var(--primary)', beforeComputed: 'rgb(59, 130, 246)' },
+      ],
+      portalBoundaryIndexes: [],
+      targetKeySet: ['i-a', 'i-b'],
+      reactTarget: { ...reactTarget, slotSelector: ':scope > .from-context' },
+    };
+
+    const draft = draftFrom3DNode({
+      ...input(selected, snapshotOf([selected])),
+      context,
+    });
+
+    expect(draft).not.toBeNull();
+    expect(draft?.status).toBe('draft');
+    expect(draft?.baseline.size).toBeGreaterThan(0);
+    expect(draft?.previewTargets.mountTokens).toEqual(['i-a', 'i-b']);
+    // 노드 슬롯 선택자를 유지한다(컨텍스트의 leaf 셀렉터로 덮어쓰지 않음).
+    expect(draft?.previewTargets.slotSelector).toBe('.MuiOutlinedInput-notchedOutline');
+    expect(draft?.rootFontSizePx).toBe(18);
+    expect(draft?.instanceCount).toBe(4);
+    expect(draft?.styleContext.viewportWidth).toBe(1440);
+    expect(draft?.styleContext.colorScheme).toBe('dark');
   });
 });

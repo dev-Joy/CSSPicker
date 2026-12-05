@@ -40,6 +40,13 @@ describe('StatusBadge', () => {
     expect(dirty.container.textContent).toContain('레이아웃 변경됨');
   });
 
+  it('shows the protected-area warning badge (NEW-02)', () => {
+    const protectedArea = render(<StatusBadge status="pending" protectedArea />);
+    expect(
+      protectedArea.container.querySelector('[data-badge="protected-area"]')?.textContent,
+    ).toContain('보호 영역');
+  });
+
   it('shows the detached target badge and clears it when remapped (E-14)', () => {
     const detached = render(<StatusBadge status="draft" detachedTarget />);
     expect(

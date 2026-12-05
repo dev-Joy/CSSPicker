@@ -50,4 +50,34 @@ describe('buildPreviewRule', () => {
   it('returns an empty rule when there is nothing to preview', () => {
     expect(buildPreviewRule({ changeId: 'c1', changes: [], rawCss: '@import url(x);' })).toBe('');
   });
+
+  it('rejects rawCss that can escape the preview rule block (NEW-01)', () => {
+    const escaped = buildPreviewRule({
+      changeId: 'c1',
+      changes: [{ property: 'color', after: 'red' }],
+      rawCss: 'color: red } body { display: none',
+    });
+    expect(escaped).toBe('');
+    expect(escaped).not.toContain('body');
+
+    const valid = buildPreviewRule({
+      changeId: 'c1',
+      changes: [],
+      rawCss: 'color: red;',
+    });
+    expect(valid).toContain('color: red !important;');
+    expect(valid).not.toContain('body');
+  });
+
+  it('drops change declarations that contain rule escape tokens (NEW-01)', () => {
+    const rule = buildPreviewRule({
+      changeId: 'c1',
+      changes: [
+        { property: 'color', after: 'red' },
+        { property: 'background', after: 'green } body { display: none' },
+      ],
+    });
+    expect(rule).toContain('color: red !important;');
+    expect(rule).not.toContain('body');
+  });
 });

@@ -82,11 +82,13 @@ export const sendDrafts = async (
       continue;
     }
     const definitionLocationText = definitionLocationTextOf(change);
+    const warnings = change.warnings ?? [];
     pairs.push({
       fromId: item.changeId,
       toId: change.id,
       serverId: change.id,
       ...(definitionLocationText === undefined ? {} : { definitionLocationText }),
+      ...(warnings.length === 0 ? {} : { warnings }),
     });
   }
   if (missingIds.length > 0) {

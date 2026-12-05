@@ -364,7 +364,12 @@ export const collectLayer3DSnapshot = (
       deps.mode === 'full-page' ? FULL_PAGE_MAX_DEPTH : SUBTREE_MAX_DEPTH,
     ),
   );
-  const maxNodes = Math.max(1, deps.maxNodes ?? FULL_PAGE_MAX_NODES);
+  const requestedMaxNodes = deps.maxNodes ?? FULL_PAGE_MAX_NODES;
+  // FR-12 — full-page 는 요청 상한이 더 커도 FULL_PAGE_MAX_NODES 를 넘지 않는다.
+  const maxNodes =
+    deps.mode === 'full-page'
+      ? Math.max(1, Math.min(requestedMaxNodes, FULL_PAGE_MAX_NODES))
+      : Math.max(1, requestedMaxNodes);
 
   const portalIds =
     focus === null ? [] : collectPortalBoundaries(focus).boundaries.map((item) => item.portalGroupId);

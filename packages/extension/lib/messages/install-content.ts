@@ -89,6 +89,20 @@ const newRequestId = (): string => {
   return `pick-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
 };
 
+/** FR-02 — Pick 종료/취소를 SidePanel 이 알 수 있도록 상태를 올린다(tabId 는 SW 보강). */
+const sendPickState = (deps: InstallContentDeps, enabled: boolean): void => {
+  try {
+    void Promise.resolve(
+      deps.sendRuntime({
+        type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+        payload: { enabled },
+      }),
+    ).catch(() => undefined);
+  } catch {
+    // 확장 컨텍스트 종료 등 — Pick 상태 알림 실패가 기능을 막지 않는다.
+  }
+};
+
 const rectOfElement = (element: Element): LayerRect => {
   const rect = element.getBoundingClientRect();
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -137,7 +151,11 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         const requestId = newRequestId();
         lastPickPoint = { x: point.x, y: point.y };
         picks.set(requestId, { point });
+        sendPickState(deps, false);
         deps.requestPick({ requestId, x: point.x, y: point.y });
+      },
+      onCancel() {
+        sendPickState(deps, false);
       },
     });
     previewEngine = createPreviewEngine({ doc: deps.doc });
@@ -399,14 +417,17 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       const cached = picks.get(parsed.value.pickId);
-      if (cached === undefined) {
+      const point = parsed.value.point ?? cached?.point;
+      if (point === undefined) {
         return;
       }
+      const includeTarget = parsed.value.point !== undefined;
       channel.post(FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST, {
         pickId: parsed.value.pickId,
-        point: cached.point,
-        ...(cached.reactTarget === undefined ? {} : { reactTarget: cached.reactTarget }),
+        point,
+        ...(cached?.reactTarget === undefined ? {} : { reactTarget: cached.reactTarget }),
         ...(parsed.value.layerIndex === undefined ? {} : { layerIndex: parsed.value.layerIndex }),
+        ...(includeTarget ? { includeTarget: true } : {}),
       });
     }),
   );

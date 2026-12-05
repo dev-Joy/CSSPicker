@@ -88,4 +88,28 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
 
     uninstall();
   });
+
+  it('returns a reactTarget for point-based includeTarget requests (NEW-03)', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => scenario.target,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: '3d-1', point: { x: 4, y: 6 }, includeTarget: true },
+    });
+    const result = results(win).at(-1);
+    expect(result?.pickId).toBe('3d-1');
+    expect(result?.reactTarget).toBeDefined();
+    expect(result?.targetKeySet.length).toBeGreaterThan(0);
+
+    uninstall();
+  });
 });

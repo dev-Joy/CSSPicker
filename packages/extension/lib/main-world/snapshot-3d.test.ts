@@ -6,6 +6,7 @@ import {
   createHostFiber,
   type MutableFiber,
 } from '../testing/synthetic-fiber';
+import { FULL_PAGE_MAX_NODES } from '../layer-3d/snapshot';
 import { nearestComponentOf } from './fiber-tree';
 import { collectLayer3DSnapshot } from './snapshot-3d';
 
@@ -394,5 +395,42 @@ describe('collectLayer3DSnapshot — full page (FR-12)', () => {
     });
     expect(snapshot.nodes).toEqual([]);
     expect(snapshot.mode).toBe('subtree-focus');
+  });
+
+  it('clamps full-page maxNodes to FULL_PAGE_MAX_NODES (NEW-04)', () => {
+    const hostRoot = createHostFiber(document.body, { source: USER_SOURCE('Root') });
+    const rootFiber = {
+      tag: 3,
+      type: null,
+      elementType: null,
+      child: hostRoot,
+      sibling: null,
+      return: null,
+      stateNode: null,
+    } as unknown as MutableFiber;
+    hostRoot.return = rootFiber;
+    attachFiber(document.body, hostRoot, '__reactFiber$');
+
+    let previous = hostRoot;
+    for (let index = 0; index < FULL_PAGE_MAX_NODES + 50; index += 1) {
+      const element = document.createElement('div');
+      document.body.append(element);
+      setRect(element, index, index, 10, 10);
+      const host = createHostFiber(element);
+      host.return = hostRoot;
+      previous.sibling = host;
+      previous = host;
+    }
+
+    const snapshot = collectLayer3DSnapshot({
+      doc: document,
+      win: { innerWidth: 800, innerHeight: 600 },
+      fiber: hostRoot,
+      mode: 'full-page',
+      maxNodes: FULL_PAGE_MAX_NODES * 10,
+    });
+    expect(snapshot.nodes.length).toBeLessThanOrEqual(FULL_PAGE_MAX_NODES);
+    expect(snapshot.nodes.length).toBeGreaterThan(FULL_PAGE_MAX_NODES - 5);
+    expect(snapshot.nodes.length).toBeLessThan(FULL_PAGE_MAX_NODES + 50);
   });
 });

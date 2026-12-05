@@ -79,6 +79,34 @@ describe('createEditEffects', () => {
     expect(disabled.sent[1]?.payload).toMatchObject({ enabled: false });
   });
 
+  it('does not send PREVIEW_SET for invalid rawCss and removes the previous preview (NEW-01)', () => {
+    const harness = createHarness([]);
+    const invalid = createEditItem({
+      changeId: UUID_A,
+      rawCss: 'color: red } body { display: none',
+    });
+    harness.effects.handle({ type: 'draft/add', item: invalid });
+
+    expect(harness.sent).not.toContainEqual(
+      expect.objectContaining({ type: 'PREVIEW_SET' }),
+    );
+    expect(harness.sent).toContainEqual({
+      type: 'PREVIEW_REMOVE_ITEM',
+      payload: { tabId: 101, changeId: UUID_A },
+    });
+
+    const validHarness = createHarness([]);
+    validHarness.effects.handle({
+      type: 'draft/add',
+      item: createEditItem({ changeId: UUID_B, rawCss: 'color: red;' }),
+    });
+    const set = validHarness.sent.find((message) => message.type === 'PREVIEW_SET');
+    expect(set).toBeDefined();
+    const cssRule = (set?.payload as { cssRule: string } | undefined)?.cssRule ?? '';
+    expect(cssRule).not.toContain('body');
+    expect(cssRule).toContain('color: red !important;');
+  });
+
   it('updates meta fields without resending PREVIEW_SET (B2 loop guard)', () => {
     const harness = createHarness([createEditItem({ changeId: UUID_A })]);
     harness.sent.length = 0;

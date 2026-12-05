@@ -1,7 +1,7 @@
 import { PREVIEW_STYLE_ID } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { crossOriginSheet, ownerNode, sheet, styleRule } from '../testing/synthetic-style-sheets';
-import { collectCssVariables, matchDesignToken, tokenHintOf } from './css-variables';
+import { authoredTokenOf, collectCssVariables, matchDesignToken, tokenHintOf } from './css-variables';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -72,6 +72,20 @@ describe('css variables (A4)', () => {
     });
     expect(matchDesignToken('#000000', variables)).toBeNull();
     expect(tokenHintOf('var(--primary)', variables)).toBe('var(--primary)');
+  });
+
+  it('attaches matchedToken only for var() references (NEW-09)', () => {
+    const variables = collectCssVariables({
+      doc: document,
+      sheets: [sheet([styleRule(':root', '--primary: #3b82f6;')], ownerNode())],
+    });
+    expect(authoredTokenOf('var(--primary)', variables)).toEqual({
+      matchedToken: 'var(--primary)',
+      resolvedTokenValue: '#3b82f6',
+    });
+    // 리터럴 값 동등성은 authored matchedToken 에 부착하지 않는다(힌트 전용).
+    expect(authoredTokenOf('#3b82f6', variables)).toBeNull();
+    expect(tokenHintOf('#3b82f6', variables)).toBe('var(--primary)');
   });
 
   it('returns an empty list when there are no variables', () => {

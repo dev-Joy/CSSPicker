@@ -96,6 +96,19 @@ describe('QueueItemRow', () => {
     expect(container.textContent).toContain('instance로 다시 보내는 것을 권장합니다');
   });
 
+  it('shows the protected-area badge from daemon warnings (NEW-02)', () => {
+    const item = createEditItem({
+      changeId: 'c3',
+      serverId: 'c3',
+      status: 'pending',
+      warnings: [{ code: 'protected-area', message: '보호 영역' }],
+    });
+    const { container } = render(<QueueItemRow {...baseProps} item={item} />);
+    expect(
+      container.querySelector('[data-badge="protected-area"]')?.textContent,
+    ).toContain('보호 영역');
+  });
+
   it('forwards preview toggles and shows the skipped reason', () => {
     const onTogglePreview = vi.fn();
     const item = createEditItem({ changeId: 'p1', status: 'pending', serverId: 'p1' });

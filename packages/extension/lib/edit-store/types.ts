@@ -74,6 +74,8 @@ export type SendPair = {
   readonly toId: string;
   readonly serverId: string;
   readonly definitionLocationText?: string;
+  /** 데몬이 부착한 경고(protected-area·definition-location-unresolved 등)를 항목 배지로 전달. */
+  readonly warnings?: readonly ChangeWarning[];
 };
 
 /** 편집 패널 입력 변경 patch. edits/units 가 있으면 changes 를 기준선과 대조해 재계산한다. */

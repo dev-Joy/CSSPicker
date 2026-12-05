@@ -6,6 +6,7 @@ export type StatusBadgeProps = {
   readonly status: ChangeStatus;
   readonly skipReason?: string;
   readonly definitionLocationUnresolved?: boolean;
+  readonly protectedArea?: boolean;
   readonly unknownAfterSync?: boolean;
   readonly snapshotDirty?: boolean;
   readonly detachedTarget?: boolean;
@@ -31,6 +32,7 @@ export function StatusBadge({
   status,
   skipReason,
   definitionLocationUnresolved = false,
+  protectedArea = false,
   unknownAfterSync = false,
   snapshotDirty = false,
   detachedTarget = false,
@@ -51,6 +53,11 @@ export function StatusBadge({
           data-badge="definition-location-unresolved"
         >
           정의 위치 미확정
+        </span>
+      ) : null}
+      {protectedArea ? (
+        <span className="rounded bg-rose-100 px-1 text-rose-700" data-badge="protected-area">
+          보호 영역
         </span>
       ) : null}
       {unknownAfterSync ? (

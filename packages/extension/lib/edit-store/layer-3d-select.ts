@@ -1,5 +1,7 @@
 import type { Layer3DNode, Layer3DSnapshot, ReactTarget, StyleContext } from '@csspicker/shared';
 import { createBaseline, type Baseline } from '../diff/baseline';
+import { newChangeId } from '../ids/uuid';
+import type { EditContextResult } from '../messages/types';
 import type { EditItem } from './types';
 
 // FR-15·D-12 — 3D 선택 → 2D 와 동일한 EditItem/큐 적재.
@@ -13,6 +15,8 @@ export type Draft3DNodeInput = {
   readonly origin: string;
   readonly pageUrl: string;
   readonly baseline?: Baseline;
+  /** FR-15 — rect 중심 point 로 재수집한 컨텍스트(baseline·mountTokens·root font-size 파생). */
+  readonly context?: EditContextResult;
   /** 4B 편집 패널이 실제 컨텍스트를 넘길 때 사용. 미지정 시 plain-css 기본값. */
   readonly styleContext?: StyleContext;
   /** MAIN 이 스탬프한 타깃 토큰(없으면 content 가 마지막 EDIT_CONTEXT_RESULT 사용). */
@@ -29,14 +33,6 @@ const DEFAULT_STYLE_CONTEXT: StyleContext = {
   hasUnlayeredConflict: false,
   recommendedEdit: 'plain-css-file',
   pseudoState: 'default',
-};
-
-const newChangeId = (): string => {
-  const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof source?.randomUUID === 'function') {
-    return source.randomUUID();
-  }
-  return `draft-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
 };
 
 const findNode = (snapshot: Layer3DSnapshot, nodeId: string): Layer3DNode | null => {
@@ -73,14 +69,32 @@ export const resolve3DReactTarget = (
 };
 
 export const draftFrom3DNode = (input: Draft3DNodeInput): EditItem | null => {
-  const { node, snapshot } = input;
-  const target = resolve3DReactTarget(node, snapshot);
+  const { node, snapshot, context } = input;
+  const target = context?.reactTarget ?? resolve3DReactTarget(node, snapshot);
   if (target === null) {
     return null;
   }
   const scope = node.slotSelector === undefined ? 'instance' : 'slot';
   const slotSelector = (node.slotSelector ?? target.slotSelector).trim();
-  const mountTokens = input.mountTokens?.filter((token) => token.length > 0) ?? [];
+  const mountTokens =
+    input.mountTokens?.filter((token) => token.length > 0) ??
+    context?.targetKeySet.filter((token) => token.length > 0) ??
+    [];
+  const baseline =
+    input.baseline ?? (context === undefined ? createBaseline([], []) : createBaseline(context.authored, []));
+  const rootFontSizePx = input.rootFontSizePx ?? context?.rootFontSizePx;
+  const instanceCount = input.instanceCount ?? context?.instanceCount ?? null;
+  const instanceCountTruncated = input.instanceCountTruncated ?? context?.instanceCountTruncated;
+  const styleContext: StyleContext =
+    context === undefined
+      ? (input.styleContext ?? { ...DEFAULT_STYLE_CONTEXT })
+      : {
+          ...(input.styleContext ?? DEFAULT_STYLE_CONTEXT),
+          viewportWidth: context.viewportWidth,
+          colorScheme: context.colorScheme,
+          cssVariables: context.cssVariables,
+          pseudoState: 'default',
+        };
 
   return {
     changeId: newChangeId(),
@@ -90,16 +104,14 @@ export const draftFrom3DNode = (input: Draft3DNodeInput): EditItem | null => {
     pageUrl: input.pageUrl,
     status: 'draft',
     reactTarget: { ...target, scope },
-    styleContext: input.styleContext ?? { ...DEFAULT_STYLE_CONTEXT },
-    baseline: input.baseline ?? createBaseline([], []),
+    styleContext,
+    baseline,
     edits: {},
     units: {},
     changes: [],
-    instanceCount: input.instanceCount ?? null,
-    ...(input.instanceCountTruncated === undefined
-      ? {}
-      : { instanceCountTruncated: input.instanceCountTruncated }),
-    ...(input.rootFontSizePx === undefined ? {} : { rootFontSizePx: input.rootFontSizePx }),
+    instanceCount,
+    ...(instanceCountTruncated === undefined ? {} : { instanceCountTruncated }),
+    ...(rootFontSizePx === undefined ? {} : { rootFontSizePx }),
     instanceConfirmed: false,
     previewEnabled: true,
     previewTargets: {

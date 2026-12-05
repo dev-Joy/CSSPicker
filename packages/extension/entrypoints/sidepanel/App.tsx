@@ -24,6 +24,7 @@ import {
   parseEditContextResult,
   parseLayer3DOverlayClosed,
   parseLayer3DOverlaySelected,
+  parsePickState,
   parsePreviewSetResult,
   parseSetHoverPinResult,
   parseSnapshot3DResult,
@@ -42,6 +43,8 @@ import { Scene3DStage } from '../../components/layer-3d/Scene3DStage';
 import { CameraControls } from '../../components/layer-3d/CameraControls';
 import { LayerInspectorPanel } from '../../components/layer-3d/LayerInspectorPanel';
 import { createBaseline } from '../../lib/diff/baseline';
+import { draftFrom3DNode } from '../../lib/edit-store/layer-3d-select';
+import { newChangeId } from '../../lib/ids/uuid';
 import { draftInputOf, type EditItem } from '../../lib/edit-store/types';
 import type { SendDraftsResult } from '../../lib/edit-store/batch';
 import { EditStoreProvider } from '../../lib/edit-store/provider';
@@ -67,6 +70,17 @@ type Selection = {
   readonly reactTarget: ReactTarget;
   readonly styleContext: StyleContext;
   readonly warnings: readonly ChangeWarning[];
+};
+
+/** FR-15 — 3D '이 층 편집'이 rect 중심 컨텍스트 결과를 기다리는 동안 보관하는 요청 상태. */
+type Pending3DEdit = {
+  readonly pickId: string;
+  readonly node: Layer3DNode;
+  readonly snapshot: Layer3DSnapshot;
+  readonly tabId: number;
+  readonly frameId: number;
+  readonly pageUrl: string;
+  readonly styleContext?: StyleContext;
 };
 
 type ActiveTab = {
@@ -105,13 +119,7 @@ const sendSetHoverPin = (
   }
 };
 
-const newChangeId = (): string => {
-  const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof source?.randomUUID === 'function') {
-    return source.randomUUID();
-  }
-  return `draft-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
-};
+const newPending3DId = (): string => `3d-${newChangeId()}`;
 
 const originOf = (url: string): string => {
   try {
@@ -297,6 +305,7 @@ function SidePanel() {
   const selectedIdRef = useRef<string | null>(selectedId);
   const hoverPinRef = useRef<HoverPinState>(hoverPin);
   const pairingAutoRef = useRef<PairingAutoWatch | null>(null);
+  const pending3DEditRef = useRef<Pending3DEdit | null>(null);
 
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
@@ -555,8 +564,36 @@ function SidePanel() {
 
       if (record.type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
         const parsed = parseEditContextResult(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const pending3D = pending3DEditRef.current;
+        if (pending3D !== null && parsed.value.pickId === pending3D.pickId) {
+          pending3DEditRef.current = null;
+          const item = draftFrom3DNode({
+            node: pending3D.node,
+            snapshot: pending3D.snapshot,
+            tabId: pending3D.tabId,
+            frameId: pending3D.frameId,
+            origin: originOf(pending3D.pageUrl),
+            pageUrl: pending3D.pageUrl,
+            context: parsed.value,
+            ...(pending3D.styleContext === undefined
+              ? {}
+              : { styleContext: pending3D.styleContext }),
+          });
+          if (item === null) {
+            setNotice('이 층에는 편집할 React 타깃이 없습니다 — 인스펙터의 상위 폴백 안내를 확인하세요.');
+            return false;
+          }
+          storeRef.current.dispatch({ type: 'draft/add', item });
+          setSelectedId(item.changeId);
+          setPortalBoundaryIndexes(parsed.value.portalBoundaryIndexes);
+          setNotice(`3D 선택을 편집 초안으로 추가했습니다 (${pending3D.node.componentName}).`);
+          return false;
+        }
         const current = selectionRef.current;
-        if (!parsed.ok || current === null || parsed.value.pickId !== current.pickId) {
+        if (current === null || parsed.value.pickId !== current.pickId) {
           return false;
         }
         // MAIN 은 층 재선택 결과에만 reactTarget 을 채운다(FR-03).
@@ -612,6 +649,15 @@ function SidePanel() {
         if (!nextSelection.warnings.some((warning) => warning.code === 'react-fiber-not-found')) {
           layer3dRef.current?.requestCapture('subtree-focus');
         }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.PICK_STATE) {
+        const parsed = parsePickState(record.payload);
+        if (!parsed.ok || fromOtherTab) {
+          return false;
+        }
+        setPickActive(parsed.value.enabled);
         return false;
       }
 
@@ -827,18 +873,51 @@ function SidePanel() {
 
   const handle3DEdit = (node: Layer3DNode): void => {
     const controller = layer3dRef.current;
-    if (controller === null) {
+    const snapshot = layer3dRef.current?.getState().snapshot ?? snapshotRef.current;
+    if (controller === null || snapshot === null) {
+      setNotice('3D 스냅샷이 없습니다. Pick 후 3D 스테이지를 먼저 캡처하세요.');
       return;
     }
     controller.selectNode(node.nodeId);
-    const item = controller.editSelected();
-    if (item === null) {
-      setNotice('이 층에는 편집할 React 타깃이 없습니다 — 인스펙터의 상위 폴백 안내를 확인하세요.');
+    const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+    if (tabId === null) {
+      setNotice('활성 탭을 찾지 못했습니다.');
       return;
     }
-    storeRef.current.dispatch({ type: 'draft/add', item });
-    setSelectedId(item.changeId);
-    setNotice(`3D 선택을 편집 초안으로 추가했습니다 (${node.componentName}).`);
+    const frameId = selectionRef.current?.frameId ?? 0;
+    const pageUrl = selectionRef.current?.pageUrl ?? '';
+    const styleContext = selectionRef.current?.styleContext;
+    const pickId = newPending3DId();
+    // FR-15 — rect 중심 좌표로 편집 컨텍스트를 재수집한 뒤 baseline·mountTokens 를 채운 초안을 만든다.
+    pending3DEditRef.current = {
+      pickId,
+      node,
+      snapshot,
+      tabId,
+      frameId,
+      pageUrl,
+      ...(styleContext === undefined ? {} : { styleContext }),
+    };
+    const point = {
+      x: node.rect.x + node.rect.width / 2,
+      y: node.rect.y + node.rect.height / 2,
+    };
+    try {
+      void Promise.resolve(
+        browser.runtime.sendMessage({
+          type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+          tabId,
+          frameId,
+          payload: { pickId, point },
+        }),
+      ).catch(() => {
+        pending3DEditRef.current = null;
+        setNotice('편집 컨텍스트를 요청하지 못했습니다.');
+      });
+    } catch {
+      pending3DEditRef.current = null;
+      setNotice('편집 컨텍스트를 요청하지 못했습니다.');
+    }
   };
 
   const handleOpenOverlay = (): void => {

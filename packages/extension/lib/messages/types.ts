@@ -18,6 +18,7 @@ import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 
 export const FEATURE_MESSAGE_TYPES = {
   OVERLAY_PICK_MODE: 'OVERLAY_PICK_MODE',
+  PICK_STATE: 'PICK_STATE',
   EDIT_CONTEXT_REQUEST: 'EDIT_CONTEXT_REQUEST',
   EDIT_CONTEXT_RESULT: 'EDIT_CONTEXT_RESULT',
   PREVIEW_SET: 'PREVIEW_SET',
@@ -46,6 +47,8 @@ export type EditContextRequestPayload = {
   readonly pickId: string;
   /** FR-03 — Breadcrumb 층 재선택 시 ① componentChain 인덱스(0 = leaf). */
   readonly layerIndex?: number;
+  /** FR-15 — 3D 노드 rect 중심 좌표. 있으면 Pick 캐시 대신 이 좌표로 컨텍스트를 재수집한다. */
+  readonly point?: { readonly x: number; readonly y: number };
 };
 
 /** ISOLATED → MAIN 브리지 요청: Pick 좌표 + ① 결과(선택) + 층 재선택 인덱스(선택). */
@@ -54,6 +57,8 @@ export type EditContextBridgeRequest = {
   readonly point: { readonly x: number; readonly y: number };
   readonly reactTarget?: ReactTarget;
   readonly layerIndex?: number;
+  /** FR-15 — point 기반 3D 재수집 시 결과에 reactTarget 을 포함하도록 지시한다. */
+  readonly includeTarget?: boolean;
 };
 
 /** authored `before` 한 건(B-02 — ② MAIN 수집기 산출). beforeComputed 는 같은 속성의 computed 값. */
@@ -84,6 +89,12 @@ export type EditContextResult = {
 
 export type OverlayPickModePayload = {
   readonly tabId: number;
+  readonly enabled: boolean;
+};
+
+/** FR-02 — content 가 Pick 종료/취소를 SidePanel 에 알린다(tabId 는 SW 가 보강). */
+export type PickStatePayload = {
+  readonly tabId?: number;
   readonly enabled: boolean;
 };
 

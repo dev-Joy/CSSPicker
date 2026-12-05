@@ -66,6 +66,7 @@ const TO_CONTENT_TYPES: readonly string[] = [
 
 /** content → SidePanel 로 중계하는 ② 결과(요청성 메시지는 제외). */
 const TO_SIDEPANEL_TYPES: readonly string[] = [
+  FEATURE_MESSAGE_TYPES.PICK_STATE,
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
@@ -77,6 +78,7 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
 
 /** content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강하는 결과 타입(§6.4). */
 const TAB_ID_ENRICHED_TYPES: readonly string[] = [
+  FEATURE_MESSAGE_TYPES.PICK_STATE,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,

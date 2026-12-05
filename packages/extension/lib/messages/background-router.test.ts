@@ -455,8 +455,25 @@ describe('feature background router', () => {
     });
   });
 
-  it('relays LAYER3D_OVERLAY_CLOSED with the sender tabId injected', () => {
+  it('relays PICK_STATE to the SidePanel with the sender tabId injected (NEW-07)', () => {
     const deps = createDeps();
+    const router = createFeatureRouter(deps);
+
+    expect(
+      router.handle(
+        { type: FEATURE_MESSAGE_TYPES.PICK_STATE, payload: { enabled: false } },
+        { tab: { id: 7 }, frameId: 0 },
+      ),
+    ).toBe(true);
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+      payload: { enabled: false, tabId: 7 },
+      tabId: 7,
+      frameId: 0,
+    });
+  });
+
+  it('relays LAYER3D_OVERLAY_CLOSED with the sender tabId injected', () => {    const deps = createDeps();
     const router = createFeatureRouter(deps);
 
     expect(

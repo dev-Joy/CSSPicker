@@ -157,6 +157,23 @@ describe('sendDrafts — B-01 clientChangeId pairing', () => {
     }
   });
 
+  it('carries daemon warnings onto the send pair (NEW-02)', async () => {
+    const warned = createPendingChange({
+      clientChangeId: UUID_A,
+      id: 'server-a',
+      warnings: [{ code: 'protected-area', message: '보호 영역' }],
+    });
+    const deps = createDeps({
+      postChanges: async () => ({ kind: 'ok', response: { changes: [warned] } }),
+    });
+
+    const result = await sendDrafts(deps, [createEditItem({ changeId: UUID_A })]);
+    expect(result.kind).toBe('ok');
+    if (result.kind === 'ok') {
+      expect(result.pairs[0]?.warnings).toEqual([{ code: 'protected-area', message: '보호 영역' }]);
+    }
+  });
+
   it('does not call the daemon when there are no drafts', async () => {
     const postChanges = vi.fn(
       async (_items: readonly PendingChangeDraftInput[]): Promise<PostOutcome> => ({

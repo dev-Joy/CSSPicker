@@ -1,11 +1,12 @@
 import type { CssRuleLike, StyleSheetLike } from '../style/detect-style-system';
 import { isOwnInjectedSheet } from '../main-world/css-variables';
+import { FORCE_HOVER_ATTR } from '../constants';
 
 // FR-09·E-02·B-06 — 스타일시트 복제 기반 `:hover` 고정(기본 모드).
 // 접근 가능한 document.styleSheets 의 `:hover` 선택자를 `[data-cp-force-hover="true"]` 로 치환해
 // 프리뷰 `<style>` 예약 키 `__hover-pin__` 에 주입할 CSS 를 만든다. CORS 시트는 SecurityError 로 건너뛴다.
 
-export const FORCE_HOVER_ATTR = 'data-cp-force-hover' as const;
+export { FORCE_HOVER_ATTR };
 export const FORCE_HOVER_SELECTOR = `[${FORCE_HOVER_ATTR}="true"]` as const;
 
 export type HoverCloneResult = {

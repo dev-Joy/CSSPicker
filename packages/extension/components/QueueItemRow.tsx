@@ -43,6 +43,8 @@ export function QueueItemRow({
   const terminal = isTerminal(item);
   const unresolved =
     item.warnings?.some((warning) => warning.code === 'definition-location-unresolved') ?? false;
+  const protectedArea =
+    item.warnings?.some((warning) => warning.code === 'protected-area') ?? false;
 
   return (
     <li
@@ -60,6 +62,7 @@ export function QueueItemRow({
           status={item.status}
           {...(item.skipReason === undefined ? {} : { skipReason: item.skipReason })}
           definitionLocationUnresolved={unresolved}
+          protectedArea={protectedArea}
           unknownAfterSync={item.unknownAfterSync ?? false}
           detachedTarget={item.detachedTarget ?? false}
         />

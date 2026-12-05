@@ -18,6 +18,7 @@ import type {
   Layer3DOverlayClosedPayload,
   Layer3DOverlaySelectedPayload,
   OverlayPickModePayload,
+  PickStatePayload,
   PrepareCapturePayload,
   PreviewRemoveItemPayload,
   PreviewRekeyPayload,
@@ -64,6 +65,20 @@ export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickMod
   return ok({ tabId: value['tabId'], enabled: value['enabled'] });
 };
 
+export const parsePickState = (value: unknown): ParseResult<PickStatePayload> => {
+  if (!isRecord(value) || typeof value['enabled'] !== 'boolean') {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (tabId !== undefined && !isInteger(tabId)) {
+    return fail();
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    enabled: value['enabled'],
+  });
+};
+
 const layerIndexOf = (value: unknown): number | undefined | null => {
   if (value === undefined) {
     return undefined;
@@ -79,9 +94,14 @@ export const parseEditContextRequest = (value: unknown): ParseResult<EditContext
   if (layerIndex === null) {
     return fail();
   }
+  const point = value['point'];
+  if (point !== undefined && !isPoint(point)) {
+    return fail();
+  }
   return ok({
     pickId: value['pickId'],
     ...(layerIndex === undefined ? {} : { layerIndex }),
+    ...(isPoint(point) ? { point: { x: point.x, y: point.y } } : {}),
   });
 };
 
@@ -95,10 +115,14 @@ export const parseEditContextBridgeRequest = (
   if (layerIndex === null) {
     return fail();
   }
+  if (value['includeTarget'] !== undefined && typeof value['includeTarget'] !== 'boolean') {
+    return fail();
+  }
   const request: EditContextBridgeRequest = {
     pickId: value['pickId'],
     point: { x: value['point'].x, y: value['point'].y },
     ...(layerIndex === undefined ? {} : { layerIndex }),
+    ...(value['includeTarget'] === true ? { includeTarget: true } : {}),
   };
   const reactTarget = value['reactTarget'];
   if (reactTarget !== undefined) {

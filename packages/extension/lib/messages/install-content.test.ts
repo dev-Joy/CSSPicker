@@ -147,6 +147,11 @@ describe('installContentFeatures', () => {
     const request = requestPick.mock.calls[0]?.[0] as { requestId: string; x: number; y: number };
     expect(request.x).toBe(4);
     expect(request.y).toBe(6);
+    // NEW-07 — Pick 종료/취소를 PICK_STATE 로 SidePanel 에 알린다.
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'PICK_STATE',
+      payload: { enabled: false },
+    });
 
     features.onPickResult({
       requestId: request.requestId,
@@ -164,6 +169,28 @@ describe('installContentFeatures', () => {
       (message) => (message as { type?: string }).type === 'EDIT_CONTEXT_REQUEST',
     ) as { payload?: { point?: { x: number; y: number } } } | undefined;
     expect(forwarded?.payload?.point).toEqual({ x: 4, y: 6 });
+
+    // NEW-03 — point 가 있으면 Pick 캐시 없이 그 좌표로 재수집하고 reactTarget 포함을 지시한다.
+    features.handleMessage({
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: '3d-1', point: { x: 12, y: 34 } },
+    });
+    const direct = win.posted
+      .filter((message) => (message as { type?: string }).type === 'EDIT_CONTEXT_REQUEST')
+      .at(-1) as { payload?: { point?: { x: number; y: number }; includeTarget?: boolean } };
+    expect(direct?.payload?.point).toEqual({ x: 12, y: 34 });
+    expect(direct?.payload?.includeTarget).toBe(true);
+
+    // Escape 취소도 PICK_STATE {enabled:false} 를 한 번 더 올린다.
+    features.handleMessage({
+      type: 'OVERLAY_PICK_MODE',
+      payload: { tabId: 1, enabled: true },
+    });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const pickStates = sendRuntime.mock.calls.filter(
+      (call) => (call[0] as { type?: string }).type === 'PICK_STATE',
+    );
+    expect(pickStates).toHaveLength(2);
 
     // FR-03 — Breadcrumb 층 재선택 layerIndex 를 MAIN 으로 그대로 전달한다.
     features.handleMessage({

@@ -81,6 +81,7 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         return;
       }
       const { layerIndex } = request.value;
+      const includeTarget = request.value.includeTarget === true;
       const pickElement = resolveElement(request.value.point.x, request.value.point.y);
       if (pickElement === null) {
         return;
@@ -107,7 +108,8 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         pickId: request.value.pickId,
         ...(deps.sheets === undefined ? {} : { sheets: deps.sheets }),
       });
-      const result = layerIndex === undefined ? context : { ...context, reactTarget: reactTarget };
+      const result =
+        layerIndex === undefined && !includeTarget ? context : { ...context, reactTarget: reactTarget };
       postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, result);
     },
   });

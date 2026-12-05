@@ -3,6 +3,7 @@ import { forceRelease, sendDrafts, undoItem, type BatchDeps, type SendDraftsResu
 import { selectDraftsOfTab, selectPseudoState, selectSendable } from './selectors';
 import { editReducer } from './reducer';
 import { buildPreviewRule } from '../preview/rule';
+import { validateRawCss } from '../diff/raw-css';
 import { FEATURE_MESSAGE_TYPES } from '../messages/types';
 
 // FR-07·FR-08 — 액션 → 부수효과(프리뷰 메시지·묶음 전송) 얇은 오케스트레이터.
@@ -33,6 +34,12 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   };
 
   const sendPreviewSet = (item: EditItem): void => {
+    // FR-04·E-08 — 규칙 탈출 구문이 있는 rawCss 는 프리뷰에 반영하지 않는다.
+    // 이전 프리뷰가 남아 조작된 규칙을 유지하지 않도록 제거 후 PREVIEW_SET 을 보내지 않는다.
+    if (item.rawCss !== undefined && !validateRawCss(item.rawCss).ok) {
+      removePreview(item.changeId, item.tabId);
+      return;
+    }
     const cssRule = buildPreviewRule({
       changeId: item.changeId,
       changes: item.changes,

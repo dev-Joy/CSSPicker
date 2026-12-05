@@ -9,6 +9,7 @@ import { selectVisibleItems } from './selectors';
 import { EditStoreContext, type EditStore } from './store-context';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem } from './types';
 import type { BatchDeps } from './batch';
+import { newChangeId } from '../ids/uuid';
 
 // spec §6.2 — 편집 스토어 Provider. useReducer(editReducer) + dispatchWithEffects 로
 // 상태 변경과 프리뷰·전송 부수효과를 같은 경로에 묶고, 데몬 WS·탭 수명주기 콜백을 노출한다.
@@ -23,14 +24,6 @@ type ProviderTabs = Pick<ChromeTabsApi, 'onActivated' | 'onRemoved'>;
  * 미주입 시에는 안전하게 no-op 으로 동작한다.
  */
 const NOOP_RUNTIME: RuntimeSend = { sendMessage: () => Promise.resolve(undefined) };
-
-const newChangeId = (): string => {
-  const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof source?.randomUUID === 'function') {
-    return source.randomUUID();
-  }
-  return `draft-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
-};
 
 const resendOf = (item: EditItem): EditItem => ({
   changeId: newChangeId(),

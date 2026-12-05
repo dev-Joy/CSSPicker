@@ -1,11 +1,14 @@
 import type { PseudoState } from '@csspicker/shared';
-import { parseRawDeclarations } from '../diff/raw-css';
+import { FORCE_HOVER_ATTR } from '../constants';
+import { parseRawDeclarations, validateRawCss } from '../diff/raw-css';
 
 // FR-06·§6.3 — 프리뷰 규칙 직렬화. 선언 단위 `!important` 1회(이미 있으면 중복 부여 금지).
 // 전송 데이터(changes[].after·rawCss)는 변경하지 않는다 — 규칙 문자열에만 반영한다.
 
 export const PREVIEW_ATTR = 'data-cp-preview' as const;
-export const FORCE_HOVER_ATTR = 'data-cp-force-hover' as const;
+export { FORCE_HOVER_ATTR };
+
+const ESCAPE_TOKENS = /[{}<]/;
 
 export type PreviewRuleChange = {
   readonly property: string;
@@ -46,9 +49,17 @@ const selectorFor = (changeId: string, pseudoState: PseudoState | undefined): st
  * at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다.
  */
 export const buildPreviewRule = (input: PreviewRuleInput): string => {
+  // 방어: 호출부가 검증을 건너뛰더라도 규칙 탈출 구문이 있으면 규칙 전체를 만들지 않는다.
+  if (input.rawCss !== undefined && !validateRawCss(input.rawCss).ok) {
+    return '';
+  }
   const declarations: string[] = [];
   for (const change of input.changes) {
     if (change.after.trim().length === 0) {
+      continue;
+    }
+    if (ESCAPE_TOKENS.test(change.property) || ESCAPE_TOKENS.test(change.after)) {
+      // 선언 단위로도 탈출 구문을 차단한다.
       continue;
     }
     declarations.push(`${change.property}: ${withImportant(change.after)};`);

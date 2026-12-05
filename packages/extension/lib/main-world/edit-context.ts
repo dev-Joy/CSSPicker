@@ -3,9 +3,9 @@ import type { FiberLike } from '../fiber/find-fiber';
 import type { CssRuleLike, StyleSheetLike } from '../style/detect-style-system';
 import type { AuthoredDeclaration, EditContextResult } from '../messages/types';
 import {
+  authoredTokenOf,
   collectCssVariables,
   isOwnInjectedSheet,
-  matchDesignToken,
   readStyleDeclarations,
 } from './css-variables';
 import {
@@ -171,7 +171,7 @@ export const collectAuthoredDeclarations = (deps: CollectAuthoredDeps): Authored
   const computedStyle = computedStyleOf(deps.doc, deps.element);
 
   return Array.from(authored, ([property, before]) => {
-    const token = matchDesignToken(before, deps.variables);
+    const token = authoredTokenOf(before, deps.variables);
     const beforeComputed = computedStyle?.getPropertyValue(property) ?? '';
     return token === null
       ? { property, before, beforeComputed }

@@ -273,18 +273,30 @@ export type TokenMatch = {
 
 const VAR_REFERENCE_RE = /var\(\s*(--[A-Za-z0-9_-]+)\s*\)/;
 
+/** authored 선언 원문이 `var(--x)` 참조일 때만 토큰을 부착한다(리터럴 동등성은 힌트 전용). */
+export const authoredTokenOf = (
+  value: string,
+  variables: readonly CssVariableEntry[],
+): TokenMatch | null => {
+  const reference = VAR_REFERENCE_RE.exec(value);
+  if (reference === null) {
+    return null;
+  }
+  const name = reference[1];
+  const entry = variables.find((variable) => variable.name === name);
+  return entry === undefined
+    ? null
+    : { matchedToken: `var(${name})`, resolvedTokenValue: entry.value };
+};
+
 /** 선언 값이 기존 토큰(`var(--x)`) 또는 토큰 값과 일치하면 힌트를 만든다. */
 export const matchDesignToken = (
   value: string,
   variables: readonly CssVariableEntry[],
 ): TokenMatch | null => {
-  const reference = VAR_REFERENCE_RE.exec(value);
+  const reference = authoredTokenOf(value, variables);
   if (reference !== null) {
-    const name = reference[1];
-    const entry = variables.find((variable) => variable.name === name);
-    if (entry !== undefined) {
-      return { matchedToken: `var(${name})`, resolvedTokenValue: entry.value };
-    }
+    return reference;
   }
   const trimmed = value.trim();
   if (trimmed.length === 0) {

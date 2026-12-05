@@ -37,6 +37,33 @@ describe('editReducer — queue transitions (FR-07·FR-08)', () => {
     expect(next.items[1]?.definitionLocationText).toBe('/repo/src/App.tsx:3:1');
   });
 
+  it('applies daemon warnings from send/success to the item (NEW-02)', () => {
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [createEditItem({ changeId: UUID_A })],
+    };
+
+    const next = editReducer(state, {
+      type: 'send/success',
+      pairs: [
+        {
+          fromId: UUID_A,
+          toId: 'server-a',
+          serverId: 'server-a',
+          warnings: [
+            { code: 'protected-area', message: '보호 영역' },
+            { code: 'definition-location-unresolved', message: '복수 일치' },
+          ],
+        },
+      ],
+    });
+
+    expect(next.items[0]?.warnings).toEqual([
+      { code: 'protected-area', message: '보호 영역' },
+      { code: 'definition-location-unresolved', message: '복수 일치' },
+    ]);
+  });
+
   it('allows pending → applied directly (A-14) and ignores terminal re-transitions', () => {
     const state: EditState = {
       ...INITIAL_EDIT_STATE,
