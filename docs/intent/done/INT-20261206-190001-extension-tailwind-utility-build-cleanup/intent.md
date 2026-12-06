@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-190001
 title: Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-06
@@ -42,4 +42,12 @@ updated_at: 2026-12-06T19:00:01+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 구버전 `packages/extension/output/chrome-mv3/` 추적 파일 8개 삭제 및 로컬 잔여 정리 (2026-12-06)
+- [x] T-02 [P2] clean build 기준 `sidepanel-*.css` Tailwind v4 유틸리티 생성 재확인 (depends: T-01) (2026-12-06)
+- [x] T-03 [P2] `packages/extension/scripts/verify-manifest.mjs` CSS 유틸리티 및 `output/` 부재 회귀 가드 추가·네거티브 검증 (depends: T-02) (2026-12-06)
+- [x] T-04 [P2] `.oxlintrc.json` 정합성 확인 및 `pnpm lint`·`format:check`·`typecheck`·`test`·`build` 전체 검증 (depends: T-03) (2026-12-06)
+
+## 결과 (Outcome)
+- 구버전 `packages/extension/output/chrome-mv3/` 추적 파일 8개 및 로컬 잔여를 제거해 `.oxlintrc.json`(`".output/**"`) 정합성을 복구하고 `oxlint` 2,494건 경고를 0건으로 해소했다(완료일: 2026-12-06, T-01~T-04 완료).
+- clean build 기준 `sidepanel-DB-S0Tj6.css`(16.81 kB)의 `.min-w-0`·`[overflow-wrap:anywhere]` 정상 생성을 확인하고, `verify-manifest.mjs` 회귀 가드 및 `verify-manifest.test.mjs` 단위 테스트 13건을 추가해 `@csspicker/extension` test(88/558)·typecheck·build·정합성 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`를 통과했다.
+- 상세: [result.md](result.md)

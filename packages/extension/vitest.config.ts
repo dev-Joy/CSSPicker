@@ -16,6 +16,7 @@ export default defineConfig({
       'lib/**/*.test.{ts,tsx}',
       'components/**/*.test.{ts,tsx}',
       'entrypoints/**/*.test.{ts,tsx}',
+      'scripts/**/*.test.mjs',
     ],
   },
 });

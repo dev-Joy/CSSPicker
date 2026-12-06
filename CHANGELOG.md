@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.36] - 2026-12-06
+
+### Changed
+
+- `packages/extension/scripts/verify-manifest.mjs`에 구버전 `output/` 미존재 검증 및 빌드된 `sidepanel-*.css` 필수 Tailwind v4 유틸리티(`.min-w-0`, `overflow-wrap:anywhere`) 회귀 가드와 단위 테스트(`verify-manifest.test.mjs`) 추가
+
+### Fixed
+
+- 커밋된 구버전 `packages/extension/output/chrome-mv3/` 빌드 산출물 8개 파일 제거로 `oxlint` 2,494건 경고 해소
+
 ## [0.1.34] - 2026-12-06
 
 ### Changed
