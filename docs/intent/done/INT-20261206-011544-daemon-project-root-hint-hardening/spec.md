@@ -1,5 +1,5 @@
 # Spec: 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강
-- Intent: [INT-20261206-011544](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-011544](intent.md) | Status: done | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T14:55:00+09:00
 
 ## 1. 개요

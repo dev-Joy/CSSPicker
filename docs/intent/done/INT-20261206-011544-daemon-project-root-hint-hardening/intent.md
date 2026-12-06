@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-011544
 title: 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강
-status: planned
+status: done
 priority: P1
 created: 2026-12-06
 updated: 2026-12-06
@@ -75,4 +75,9 @@ updated_at: 2026-12-06T14:55:00+09:00
 - [x] projectRoot 결정 시 페이지 절대경로 힌트를 완전 제거할지 vs 포트 cwd 결과와 일치할 때만 허용할지. → 답변: 포트 cwd 일치 시에만 허용 — dev 서버 포트 cwd 조회 결과를 기준 루트로 삼고, 페이지 절대경로 힌트는 그 루트 내부일 때만 채택(cwd 조회 불가 환경에서는 힌트를 루트 결정에 쓰지 않고 workspace cross-check로 대체 — spec에서 확정) (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] (착수 시 분해 예정 — INT-20261206-005538 구현보다 먼저 완료, D-02)
+- [x] T-01 [P1] (착수 시 분해 예정 — INT-20261206-005538 구현보다 먼저 완료, D-02) — 구현·검증·커밋 완료(`a864f82`, v0.1.32) (2026-12-06)
+
+## 결과 (Outcome)
+- `project-root-resolver` 우선순위 재정렬(포트 cwd 내부 힌트만 이중 검증 채택), `workspace-isolation-filter` 상위 루트 포함 제거 및 루트 밖 MCP 노출 차단·보조 필드 strip/redact, `path-candidates` OS/UNC/WSL 정규화 보강, `QueueItemRow` 차단 안내 UI를 구현해 커밋 `a864f82`(v0.1.32)로 반영 완료(완료일: 2026-12-06).
+- `core-contract` spec §6.6.1·§6.6.5 행동 기술 동기화 및 단위·공격 시나리오 회귀 테스트를 함께 반영했으며 `packages/shared` 변경은 0건.
+- 상세: [result.md](result.md)
