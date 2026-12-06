@@ -66,7 +66,7 @@ export function ScopeSelector({
   ];
 
   return (
-    <fieldset className="space-y-2 rounded border border-slate-200 p-2 text-xs">
+    <fieldset className="min-w-0 space-y-2 rounded border border-slate-200 p-2 text-xs">
       <legend className="px-1 text-[11px] font-semibold text-slate-600">적용 범위</legend>
       {options.map((option) => (
         <label
@@ -85,12 +85,14 @@ export function ScopeSelector({
             title={option.disabled ? option.description : undefined}
             className="mt-0.5"
           />
-          <span>
+          <span className="min-w-0">
             <span className="font-medium text-slate-700">
               {option.label}
               <span className="ml-1 font-normal text-slate-400">· {option.place}</span>
             </span>
-            <span className="block text-slate-500">{option.description}</span>
+            <span className="block text-slate-500 [overflow-wrap:anywhere]">
+              {option.description}
+            </span>
           </span>
         </label>
       ))}

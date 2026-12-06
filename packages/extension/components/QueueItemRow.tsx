@@ -72,7 +72,8 @@ export function QueueItemRow({
         scope: {item.reactTarget.scope}
         {item.definitionLocationText === undefined ? null : (
           <span className="ml-1 text-slate-600">
-            · 정의 위치: <code>{item.definitionLocationText}</code>
+            · 정의 위치:{' '}
+            <code className="[overflow-wrap:anywhere]">{item.definitionLocationText}</code>
           </span>
         )}
       </p>

@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.31] - 2026-12-06
+
+### Changed
+
+- `INT-20261206-005537` 완료 전이(`done`) 및 `docs/intent/` 계획·아이디어 문서 정리
+
+### Fixed
+
+- 사이드패널 `QueueItemRow`·`EditPanel`·`ScopeSelector`의 긴 소스 경로/셀렉터에 `[overflow-wrap:anywhere]` 및 `min-w-0`을 적용해 가로 넘침 방지 및 회귀 테스트 추가
+
 ## [0.1.29] - 2026-12-05
 
 ### Added

@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=67e5f9073b6263254d61f6bf6bba3b38963fffdb last-date=2026-12-05 -->
+<!-- version-history: last-sha=67991359d1e19d22ccc9d094b1cd7b6edc7dffeb last-date=2026-12-06 -->
+
+## v0.1.31 (2026-12-06)
+- 사이드패널에 긴 파일 경로나 요소 위치가 표시될 때 화면 폭 밖으로 넘치지 않고 자동으로 줄바꿈되어 전체 경로를 확인할 수 있도록 개선했습니다.
 
 ## v0.1.29 (2026-12-05)
 - Fixture 4종·Playwright E2E 하네스·z_skill_csspicker 인계 기반 구축

@@ -4,8 +4,8 @@ title: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 �
 status: planned
 priority: P2
 created: 2026-12-04
-updated: 2026-12-04
-updated_at: 2026-12-05T01:05:29+09:00
+updated: 2026-12-06
+updated_at: 2026-12-06T16:00:18+09:00
 ---
 
 # Intent: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)
@@ -17,7 +17,7 @@ updated_at: 2026-12-05T01:05:29+09:00
 
 ## 제안 결과 (Proposed outcome)
 - `examples/` 실앱 Fixture 4종(`vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next16-react19-antd5`, `monorepo-pnpm-app`) + `Playwright --load-extension` E2E 하네스가 클릭 → 경로 확정 → MCP 반환(+ 3D·엣지 연계) 흐름을 자동 회귀 검증하고(`pnpm test:e2e:core`, `pnpm test:e2e`), macOS + Windows(네이티브·WSL) 실환경 크로스 검증이 통과한다. Next 15 Webpack/Turbopack/RSC 커버리지는 120552의 spike matrix에서 유지한다.
-- 정상 운영 페어링 E2E는 코드 발급 → `/pair?code=` 이동 → Extension 자동 수령·같은 포트 `/health` 인증 성공 후 저장 → 연결 상태를 검증한다(D-23 참조). 코어 E2E용 직접 `chrome.storage.local` 주입은 별도 경로로만 유지한다. UI E2E는 claimed 강제 해제 클릭·확인·재선점 가능 상태를 검증한다(D-22 참조).
+- 정상 운영 페어링 E2E는 코드 발급 → `/pair?code=` 이동 → Extension 자동 수령(수령 즉시 1회용 코드 무효화)·같은 포트 `/health` 인증 성공 후 저장 → 연결 상태를 검증한다(D-23 참조, 운영 시 `CSSPICKER_EXTENSION_IDS` 설정 권장 보안 경계 포함). 코어 E2E용 직접 `chrome.storage.local` 주입은 별도 경로로만 유지한다. UI E2E는 claimed 강제 해제 클릭·확인·재선점 가능 상태를 검증한다(D-22 참조).
 - `z_skill_csspicker` 설계·연동 계약이 확정된다: zAgentSet 저장소 `src/skills/z_skill_csspicker/SKILL.md` 절차(조회 `claim: true` + `workspaceRoot` → 컴포넌트(Fiber 소유 컴포넌트 `file:line:column`) 중심 요약 → `zAgent-code-implementer` 반영(`styleContext.recommendedEdit` 분기) → `zAgent-code-tester` 검증 → `applied`/`skipped` 동시 보고)와 `src/mcp/mcp-servers.json` `csspicker` 엔트리 계약.
 - domirror 실패 지점(E-3·E-4·E-5·E-9·E-10, `skipped` 미보고, 격리 부재)이 CSSPicker 계약으로 보완됐음이 Fixture E2E로 입증되고, `z_skill_domirror`는 대체·폐기 계획에 따라 정리되며, 사용자 승인 후 zAgentSet `update.sh` 배포가 수행된다.
 
@@ -36,7 +36,7 @@ updated_at: 2026-12-05T01:05:29+09:00
 - Fixture 4종(E2E 실앱)과 ① 단위 테스트용 합성 Fixture(React 16/17·MUI v6.4+/v7·Tailwind v3·CSS Modules)는 역할을 구분한다. 파일 인코딩 UTF-8 No BOM·순수 LF(CR 0건).
 - `scope`별 수정 위치: `instance`=JSX 호출부, `component`=컴포넌트 정의 파일, `slot`=`slotSelector` 내부 대상이며 `z_skill_csspicker` 반영 위임 시에도 동일 의미를 사용한다(`INT-20261204-120552` D-10·spec §6.5).
 - `rawCss` 처리·변환 경계는 `INT-20261204-120552` `#8`·§6.6을 참조하며, 본 intent에서 공통 변환 정책을 재정의하지 않는다.
-- SKILL.md의 사용자·페이지 유래 문자열 순수 데이터 취급은 `INT-20261204-120552` D-02·§6.3을 따른다.
+- SKILL.md의 사용자·페이지 유래 문자열 순수 데이터 취급은 `INT-20261204-120552` D-02·§6.3을 따르며, `INT-20261206-005538` D-05·D-06 구현 후 페이지 유래 문자열 전체 순수 데이터 확장 및 `styleRequest` 단독 항목(`changes: []`) 판정·`scope`별 수정 범위·`url(`/`@import` 금지 규칙을 활성화한다. `INT-20261206-011544` 구현 후 `path-outside-project-root` 항목은 데몬 격리에서 MCP 사전 차단(미반환)되며 스킬 판정 #2는 방어적 2차 경계로 유지한다.
 
 ## 배경 · 결정 · 참조 (Context handoff)
 - 원 요구: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(코어 / Extension UI·편집 / Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(E-3 `before.authored === null`, E-10 `node_modules` 보호 영역)을 보완한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷) (공통 — INT-20261204-014556)
@@ -58,19 +58,19 @@ updated_at: 2026-12-05T01:05:29+09:00
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-001332-source-path-resolution-and-anchor-verification/spec.md` (`§6.5`) 이관 출처 — `z_skill_csspicker` 정책 계약
 - 참조: `git show 4495a75:docs/intent/planned/INT-20261204-000207-csspicker-initial-architecture/spec.md` (`§3.2·§6.7·§8 AC-07`) 및 `git show 4495a75:docs/intent/planned/INT-20261204-011547-mv3-connection-resilience-and-daemon-discovery/intent.md` (미해결 질문 답변) 이관 출처 — zAgentSet 연동·domirror 단일화
 - 범위 밖·전제: zAgentSet 저장소 파일의 실제 편집·커밋(해당 저장소 intent/절차 소관), DOMirror 서버 자체 수정, Chrome Web Store 배포는 범위 밖이며, Fixture·E2E 코드 생성은 Spec/Plan Gate 통과 후 사용자 명시 지시로 착수한다.
-- 환경·재현: macOS(zsh), 작업 저장소 `/Users/dev-juhee/dev-Joy/CSSPicker`(루트 `package.json`·`pnpm-workspace.yaml`·`.oxfmtrc.json`·`THIRD_PARTY_NOTICES.md`·`packages/{shared,daemon,mcp-server,extension}` 존재, `scripts/`·`examples/`·`e2e/` 미존재), 연동 저장소 `/Users/dev-juhee/dev-Joy/zAgentSet`, `node v22.22.0`, `pnpm 10.26.1`, Chrome Extension Manifest V3(`WXT`, `world: 'MAIN'`), React 16.8~19+ · Vite/Next.js dev, 검증 대상 OS macOS·Windows(네이티브/WSL) (공통 — INT-20261204-014556)
-- 인계 지시: `spec.md`·`plan.md`는 현재 intent와 동기화되었다. 사용자 명시 구현 지시·Spec/Plan Gate 통과 후 T-02부터 진행한다. T-02는 ① 2단계와 병행, E2E 실행은 ① T-09 이후, `update.sh` 배포·domirror 폐기는 5단계 크로스 검증 통과와 사용자 승인 후다. 정상 페어링 E2E와 코어용 직접 주입 경로는 별도 검증한다.
-- 관련 intent: INT-20261204-014556, INT-20261204-014557, INT-20261204-120552
+- 환경·재현: macOS(zsh), 작업 저장소 `/Users/dev-juhee/dev-Joy/CSSPicker`(`package.json` `"version": "0.1.29"`, `@playwright/test` `1.65.2`, `pnpm-workspace.yaml`, `.oxlintrc.json`, `THIRD_PARTY_NOTICES.md`, `packages/{shared,daemon,mcp-server,extension}` 및 `packages/extension/entrypoints/pair.content.ts`, `scripts/` 2종(`verify-invariants.mjs`·`verify-docs.mjs`), `examples/` 4종(`vite-react18-mui-v5`·`vite-react19-shadcn-tw4`·`next16-react19-antd5`·`monorepo-pnpm-app`), `e2e/` 하네스(코어 9개·UI 6개·`cross-os-matrix.md`) 실존), 연동 저장소 `/Users/dev-juhee/dev-Joy/zAgentSet`(`src/skills/z_skill_csspicker/SKILL.md` 119줄·`src/mcp/mcp-servers.json` `csspicker` 엔트리 등록 및 `src/skills/z_skill_domirror/` 삭제 완료), `node v22.22.0`, `pnpm 10.26.1`, Chrome Extension Manifest V3(`WXT`, `world: 'MAIN'`), React 16.8~19+ · Vite/Next.js dev, 검증 대상 OS macOS·Windows(네이티브/WSL) (공통 — INT-20261204-014556)
+- 인계 지시: T-02~T-06(2026-12-05 커밋 `e735a98` — macOS `pnpm test:e2e:core` 20 passed + 1 X-14 expected fail, `pnpm test:e2e` 30 passed + 1 X-14 expected fail)과 T-08(2026-12-05 zAgentSet `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제·배포)이 완료되었다. 남은 작업은 ① T-07 Windows 네이티브·WSL 실환경(`windows`, `wsl-hybrid`) 크로스 검증 및 T-08 후속 확인(Windows 호스트 Hyper-V VM 재검증·`zAgentSet/README.md:205` MCP 5종 문구 정리), ② Next Webpack X-14(① F-1 인라인 eval 소스맵) 해소 후 기대 실패(`test.fail`) 제거, ③ `INT-20261206-011544`·`INT-20261206-005538` 구현 후 연계 E2E 보강이다.
+- 관련 intent: INT-20261204-014556, INT-20261204-014557, INT-20261204-120552, INT-20261206-011544, INT-20261206-005538
 
 ## 미해결 질문 (Open questions)
 - [x] domirror 실사용 중 발생한 오류 목록(E-3·E-10 외 추가 사례) 확인 → 답변: 구조적 원인은 CSS 파일 위치(source.file:line) 중심 설계 → MUI·AntD·shadcn/ui에서 E-10(node_modules 보호 영역)·E-3(before.authored === null)로 대부분 skipped. 확인 출처: zAgentSet mcp-servers.json, zAgent-code-implementer.md, z_skill_domirror/SKILL.md (사용자 확인 2026-12-04)
 
 ## 작업 (Tasks)
 - [x] T-01 [P2] 1단계: `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md` 산출(①② spec 선행) (2026-12-04)
-- [ ] T-02 [P2] 2단계: `examples/vite-react19-shadcn-tw4`·`examples/next16-react19-antd5` Fixture 스캐폴딩(① 2단계 병행) (depends: T-01)
-- [ ] T-03 [P2] 2단계: `Playwright --load-extension` 하네스(Extension ID 동적 주입·동적 포트·임시 `runtime.json`·코어 회귀용 직접 storage 주입) + `pnpm test:e2e:core` (depends: T-02; 선행: ① `INT-20261204-014556` T-08 Extension 빌드 산출물)
-- [ ] T-04 [P2] 3단계: `z_skill_csspicker` 설계·연동 계약 확정(정책 매트릭스·domirror 보완 매핑·`mcp-servers.json` 엔트리) 및 zAgentSet 저장소 작업 인계 (depends: T-01)
-- [ ] T-05 [P2] 3단계: 2D Pick → 데몬 → MCP → `z_skill_csspicker` 반영 E2E(E-3·E-10 보완 시나리오 포함) + 운영 `/pair?code=` 자동 페어링 + claimed 강제 해제 UI 확인·재선점 E2E (depends: T-03, T-04)
-- [ ] T-06 [P2] 5단계: `examples/vite-react18-mui-v5`·`examples/monorepo-pnpm-app` 추가 + `pnpm test:e2e` 전체(symlink·3D·엣지) (depends: T-05)
-- [ ] T-07 [P2] 5단계: macOS·Windows(네이티브/WSL) 실환경 E2E 크로스 검증 (depends: T-06)
-- [ ] T-08 [P2] 5단계: 사용자 승인 후 `z_skill_domirror` 폐기 정리 + zAgentSet `update.sh` 배포 (depends: T-07)
+- [x] T-02 [P2] 2단계: `examples/vite-react19-shadcn-tw4`·`examples/next16-react19-antd5` Fixture 스캐폴딩(① 2단계 병행) (depends: T-01) (2026-12-05, `e735a98`)
+- [x] T-03 [P2] 2단계: `Playwright --load-extension` 하네스(Extension ID 동적 주입·동적 포트·임시 `runtime.json`·코어 회귀용 직접 storage 주입) + `pnpm test:e2e:core` (depends: T-02; 선행: ① `INT-20261204-014556` T-08 Extension 빌드 산출물) (2026-12-05, `e735a98` — macOS 20 passed + 1 X-14 expected fail)
+- [x] T-04 [P2] 3단계: `z_skill_csspicker` 설계·연동 계약 확정(정책 매트릭스·domirror 보완 매핑·`mcp-servers.json` 엔트리) 및 zAgentSet 저장소 작업 인계 (depends: T-01) (2026-12-05, `e735a98`)
+- [x] T-05 [P2] 3단계: 2D Pick → 데몬 → MCP → `z_skill_csspicker` 반영 E2E(E-3·E-10 보완 시나리오 포함) + 운영 `/pair?code=` 자동 페어링 + claimed 강제 해제 UI 확인·재선점 E2E (depends: T-03, T-04) (2026-12-05, `e735a98`)
+- [x] T-06 [P2] 5단계: `examples/vite-react18-mui-v5`·`examples/monorepo-pnpm-app` 추가 + `pnpm test:e2e` 전체(symlink·3D·엣지) (depends: T-05) (2026-12-05, `e735a98` — macOS 30 passed + 1 X-14 expected fail)
+- [ ] T-07 [P2] 5단계: macOS·Windows(네이티브/WSL) 실환경 E2E 크로스 검증 — macOS Pass 완료, `windows`·`wsl-hybrid` 장비 미가용 미실행(Not run) + Next Webpack X-14(① F-1) 잔여 (depends: T-06)
+- [x] T-08 [P2] 5단계: 사용자 승인 후 `z_skill_domirror` 폐기 정리 + zAgentSet `update.sh` 배포 — zAgentSet `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제·배포 완료(후속 확인: Windows 호스트 Hyper-V VM 재검증, `zAgentSet/README.md:205` MCP 5종 문구 정리) (depends: T-07) (2026-12-05)

@@ -133,4 +133,19 @@ describe('QueueItemRow', () => {
     expect(container.textContent).toContain('실패: protected-area');
     expect(buttonByText(container, '닫기')).toBeDefined();
   });
+
+  it('wraps a long definition location instead of truncating it (FR-1)', () => {
+    const longPath = `/Users/dev/${'nested-directory/'.repeat(14)}ZBCButton.tsx:160:8`;
+    expect(longPath.length).toBeGreaterThanOrEqual(200);
+    const item = createEditItem({ definitionLocationText: longPath });
+    const { container } = render(<QueueItemRow {...baseProps} item={item} />);
+
+    const code = Array.from(container.querySelectorAll('code')).find(
+      (element) => element.textContent === longPath,
+    ) as HTMLElement;
+    expect(code).toBeDefined();
+    expect(code.classList.contains('[overflow-wrap:anywhere]')).toBe(true);
+    expect(code.classList.contains('truncate')).toBe(false);
+    expect(container.textContent).toContain(longPath);
+  });
 });

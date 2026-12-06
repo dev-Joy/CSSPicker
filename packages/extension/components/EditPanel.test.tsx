@@ -282,4 +282,34 @@ describe('EditPanel', () => {
     act(() => button.click());
     expect(onHoverPinToggle).toHaveBeenCalledWith(false, 'chrome-debugger');
   });
+
+  it('wraps a long source location in the selection summary (FR-2)', () => {
+    const longFile = `/Users/dev/${'nested-directory/'.repeat(14)}ZBCButton.tsx`;
+    const item = createItem({
+      reactTarget: {
+        ...createItem().reactTarget,
+        location: { file: longFile, line: 125, column: 25, source: 'debugSource' },
+      },
+    });
+    const expected = `${longFile}:125:25`;
+    expect(expected.length).toBeGreaterThanOrEqual(200);
+    const { container } = render(
+      <EditPanel
+        item={item}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+
+    const summary = container.querySelector('[data-selection-summary="true"]') as HTMLElement;
+    const location = Array.from(summary.querySelectorAll('span')).find(
+      (element) => element.textContent === expected,
+    ) as HTMLElement;
+    expect(location).toBeDefined();
+    expect(location.classList.contains('[overflow-wrap:anywhere]')).toBe(true);
+    expect(location.classList.contains('truncate')).toBe(false);
+    expect(container.textContent).toContain(expected);
+  });
 });

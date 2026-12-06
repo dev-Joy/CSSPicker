@@ -105,4 +105,28 @@ describe('ScopeSelector', () => {
     expect(component.title).toContain('React Fiber');
     expect(container.textContent).toContain('Raw CSS만 사용할 수 있습니다');
   });
+
+  it('keeps the fieldset shrinkable and wraps a long slotSelector description (FR-3)', () => {
+    const longSelector = `:scope > ${'.very-long-generated-class-name'.repeat(8)}`;
+    expect(longSelector.length).toBeGreaterThanOrEqual(200);
+    const { container } = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector={longSelector}
+        instanceCount={null}
+      />,
+    );
+
+    const fieldset = container.querySelector('fieldset') as HTMLFieldSetElement;
+    expect(fieldset.classList.contains('min-w-0')).toBe(true);
+    const description = Array.from(
+      container.querySelectorAll('[data-scope-option="slot"] span.block'),
+    ).find((element) => element.textContent?.includes(longSelector)) as HTMLElement;
+    expect(description).toBeDefined();
+    expect(description.parentElement?.classList.contains('min-w-0')).toBe(true);
+    expect(description.classList.contains('[overflow-wrap:anywhere]')).toBe(true);
+    expect(description.classList.contains('truncate')).toBe(false);
+    expect(container.textContent).toContain(longSelector);
+  });
 });
