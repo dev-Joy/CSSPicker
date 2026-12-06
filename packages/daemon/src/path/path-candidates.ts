@@ -20,17 +20,76 @@ const WSL_LOCALHOST_UNC = /^([\\/]{2})wsl\.localhost(?=[\\/])/i;
 export const canonicalizeWslUnc = (path: string): string =>
   path.replace(WSL_LOCALHOST_UNC, '$1wsl$$');
 
-const normalizeForCompare = (path: string): string => {
-  const unified = canonicalizeWslUnc(path)
-    .replace(/\\/g, '/')
-    .replace(/^([A-Za-z]):/, (_, d: string) => `${d.toLowerCase()}:`);
-  return unified.length > 1 && unified.endsWith('/') ? unified.slice(0, -1) : unified;
+export type IsWithinRootOptions = {
+  readonly caseInsensitive?: boolean;
+};
+
+const WIN_DRIVE_PATH = /^[A-Za-z]:/;
+const WIN_DRIVE_ROOT = /^[A-Za-z]:\/$/;
+const NON_WSL_SMB_UNC = /^\/\/(?!wsl\$\/)[^/]+\/[^/]+/i;
+const WSL_MNT_DRIVE = /^\/mnt\/[A-Za-z](?:\/|$)/;
+const WSL_UNC_DISTRO = /^\/\/wsl\$\/([^/]+)(\/.*)?$/i;
+
+const normalizeForCompare = (path: string, caseInsensitive?: boolean): string => {
+  const trimmed = path.trim();
+  if (trimmed === '') {
+    return '';
+  }
+
+  const replaced = canonicalizeWslUnc(trimmed).replace(/\\/g, '/');
+  let unified =
+    replaced.startsWith('//') && !replaced.startsWith('///')
+      ? `//${replaced.slice(2).replace(/\/{2,}/g, '/')}`
+      : replaced.replace(/\/{2,}/g, '/');
+
+  if (unified === '//') {
+    return '';
+  }
+
+  if (unified.length > 1 && unified.endsWith('/') && !WIN_DRIVE_ROOT.test(unified)) {
+    unified = unified.slice(0, -1);
+  }
+
+  if (caseInsensitive === true) {
+    return unified.toLowerCase();
+  }
+  if (caseInsensitive === false) {
+    return unified
+      .replace(/^([A-Za-z]):/, (_, d: string) => `${d.toLowerCase()}:`)
+      .replace(/^\/\/wsl\$\//i, '//wsl$/');
+  }
+
+  if (
+    WIN_DRIVE_PATH.test(unified) ||
+    NON_WSL_SMB_UNC.test(unified) ||
+    WSL_MNT_DRIVE.test(unified)
+  ) {
+    return unified.toLowerCase();
+  }
+
+  const wslUnc = unified.match(WSL_UNC_DISTRO);
+  if (wslUnc !== null) {
+    return `//wsl$/${(wslUnc[1] ?? '').toLowerCase()}${wslUnc[2] ?? ''}`;
+  }
+
+  if (unified.startsWith('/') && (process.platform === 'darwin' || process.platform === 'win32')) {
+    return unified.toLowerCase();
+  }
+
+  return unified;
 };
 
 /** realPath 가 realRoot 와 같거나 그 하위인지(문자열 비교 — 두 값 모두 realpath 결과여야 한다). */
-export const isWithinRoot = (realPath: string, realRoot: string): boolean => {
-  const target = normalizeForCompare(realPath);
-  const root = normalizeForCompare(realRoot);
+export const isWithinRoot = (
+  realPath: string,
+  realRoot: string,
+  options?: IsWithinRootOptions,
+): boolean => {
+  const target = normalizeForCompare(realPath, options?.caseInsensitive);
+  const root = normalizeForCompare(realRoot, options?.caseInsensitive);
+  if (target === '' || root === '') {
+    return false;
+  }
   if (target === root) {
     return true;
   }

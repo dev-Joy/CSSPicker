@@ -10,7 +10,9 @@ import {
   type PendingChangeDraftInput,
   type SourceLocation,
 } from '@csspicker/shared';
+import { createCodeAnchorVerifier } from '../anchor/code-anchor-verifier.js';
 import { nodeFsDeps } from '../fs-deps.js';
+import { createWorkspaceIsolationFilter } from '../isolation/workspace-isolation-filter.js';
 import { createLogger } from '../logger.js';
 import { createManualBindingStore, type ManualBindingStore } from '../root/manual-bindings.js';
 import type { CwdQueryResult } from '../root/os-adapters/types.js';
@@ -127,6 +129,7 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
 
   it('Vite /@fs/ inline map → original file:line:column, absolute walkup root, rawFile kept', async () => {
     const url = serveViteApp();
+    cwdResult = { cwd: tree.root, source: 'port-process-cwd' };
     const change = await pipeline.process(withLocation(debugStackLocation(url, 10, 5)));
     expect(change.reactTarget.location).toEqual({
       file: 'src/App.tsx',
@@ -760,5 +763,87 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
     const change = await pipeline.process(inputAt('src/pages/App.tsx', 1));
     expect(change.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
     expect(change.warnings).toBeUndefined();
+  });
+});
+
+describe('createChangePipeline FR-6 E2E attack reproduction (AC-1~AC-4)', () => {
+  let base: string;
+  let homeRoot: string;
+  let projRoot: string;
+  let otherRoot: string;
+  let sshConfig: string;
+
+  beforeEach(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-pipeline-attack-')));
+    homeRoot = join(base, 'home');
+    projRoot = join(homeRoot, 'proj');
+    otherRoot = join(homeRoot, 'other');
+    sshConfig = join(homeRoot, '.ssh', 'config');
+
+    for (const root of [homeRoot, projRoot, otherRoot]) {
+      mkdirSync(join(root, '.git'), { recursive: true });
+      writeFileSync(join(root, 'package.json'), '{}');
+    }
+    mkdirSync(join(homeRoot, '.ssh'), { recursive: true });
+    writeFileSync(sshConfig, 'Host *\n');
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  it('prevents ancestor root escalation and blocks outside-root path from MCP isolation results', async () => {
+    const manual = createManualBindingStore({
+      homeDir: join(base, 'daemon-home'),
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: () => {} }),
+    });
+    const pipeline = createChangePipeline({
+      resolution: {
+        sourceMap: createSourceMapResolver({
+          fetchFn: async () => {
+            throw new Error('must not fetch');
+          },
+        }),
+        rootResolver: createProjectRootResolver({
+          manual,
+          cwdQuery: async () => ({ cwd: projRoot, source: 'port-process-cwd' }),
+          fs: nodeFsDeps,
+        }),
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+    const isolation = createWorkspaceIsolationFilter({
+      fs: nodeFsDeps,
+      verify: createCodeAnchorVerifier(nodeFsDeps),
+      runtime: 'darwin',
+    });
+
+    const input = draftInput({ origin: 'http://localhost:5173' });
+    const change = await pipeline.process({
+      ...input,
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: `file://${sshConfig}`,
+          line: 1,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+    });
+
+    expect(change.verification?.projectRoot).toBe(projRoot);
+    expect(change.verification?.reason).toBe('path-outside-project-root');
+
+    for (const result of [
+      isolation.apply([change], projRoot),
+      isolation.apply([change], otherRoot),
+      isolation.apply([change]),
+    ]) {
+      expect(result.included).toEqual([]);
+      expect(JSON.stringify(result)).not.toContain(sshConfig);
+    }
   });
 });

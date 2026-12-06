@@ -104,11 +104,8 @@ describe('createWorkspaceIsolationFilter', () => {
     const prefixSibling = confirmed(`${projectA}-other`);
     const changes = [a, b, nested, prefixSibling];
     expect(ids(filter.apply(changes, projectA).included)).toEqual([a.id, nested.id]);
-    // workspaceRoot 가 projectRoot 하위여도 포함 관계로 인정
-    expect(ids(filter.apply(changes, join(projectA, 'apps', 'web')).included)).toEqual([
-      a.id,
-      nested.id,
-    ]);
+    // workspaceRoot 가 projectRoot 하위이면 상위 루트 항목(a)은 제외(FR-4 · AC-6)
+    expect(ids(filter.apply(changes, join(projectA, 'apps', 'web')).included)).toEqual([nested.id]);
     expect(ids(filter.apply(changes, projectB).included)).toEqual([b.id]);
   });
 
@@ -222,5 +219,585 @@ describe('createWorkspaceIsolationFilter', () => {
     expect(wslFilter.normalizeWorkspaceRoot('C:\\work\\project-a')).toBe(`${DRIVE}/project-a`);
     expect(ids(wslFilter.apply([a, b], 'C:\\work\\project-a').included)).toEqual([a.id]);
     expect(ids(wslFilter.apply([a, b], 'c:/work/project-b/').included)).toEqual([b.id]);
+  });
+});
+
+describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · AC-6)', () => {
+  let base: string;
+  let homeRoot: string;
+  let projRoot: string;
+  let otherRoot: string;
+  let sshConfig: string;
+  let filter: WorkspaceIsolationFilter;
+
+  const write = (path: string, content: string): void => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  };
+
+  beforeEach(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-isolation-attack-')));
+    homeRoot = join(base, 'home');
+    projRoot = join(homeRoot, 'proj');
+    otherRoot = join(homeRoot, 'other');
+    sshConfig = join(homeRoot, '.ssh', 'config');
+
+    for (const root of [homeRoot, projRoot, otherRoot]) {
+      mkdirSync(join(root, '.git'), { recursive: true });
+      write(join(root, 'package.json'), '{}');
+    }
+    write(join(projRoot, 'src', 'components', 'Button.tsx'), BUTTON_TSX);
+    write(sshConfig, 'Host *\n');
+
+    filter = createWorkspaceIsolationFilter({
+      fs: nodeFsDeps,
+      verify: createCodeAnchorVerifier(nodeFsDeps),
+      runtime: 'darwin',
+    });
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  const confirmedAt = (projectRoot: string): PendingChange =>
+    pendingChange({
+      verification: {
+        confidence: 'exact',
+        projectRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+      },
+    });
+
+  it('AC-3/AC-6: excludes confirmed item whose projectRoot is an ancestor of workspaceRoot', () => {
+    const item = confirmedAt(homeRoot);
+    expect(filter.apply([item], otherRoot).included).toEqual([]);
+  });
+
+  it('AC-4: blocks path-outside-project-root items from MCP results with and without workspaceRoot', () => {
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: sshConfig,
+          rawFile: `file://${sshConfig}`,
+          line: 1,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: {
+        confidence: 'ambiguous',
+        projectRoot: projRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'path-outside-project-root',
+      },
+    });
+
+    for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+      expect(result.included).toEqual([]);
+      expect(JSON.stringify(result)).not.toContain(sshConfig);
+    }
+  });
+
+  it('AC-4: strips/redacts outside paths in auxiliary fields without mutating the source item', () => {
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: 'src/components/Button.tsx',
+          rawFile: `file://${sshConfig}`,
+          line: 4,
+          column: 7,
+          source: 'debugSource',
+        },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: sshConfig,
+              rawFile: sshConfig,
+              line: 1,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: projRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+      },
+    });
+
+    for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+      expect(result.included).toHaveLength(1);
+      expect(JSON.stringify(result)).not.toContain(sshConfig);
+    }
+
+    // 스토어 원본 객체 불변 확인
+    expect(item.reactTarget.location.rawFile).toBe(`file://${sshConfig}`);
+    expect(item.reactTarget.componentChain[0]?.location?.file).toBe(sshConfig);
+    expect(item.reactTarget.componentChain[0]?.location?.rawFile).toBe(sshConfig);
+  });
+
+  it('FR-5 (b): excludes confirmed items whose location.file is an outside-root absolute path even without reason', () => {
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: sshConfig,
+          line: 1,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: projRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 1,
+      },
+    });
+
+    for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+      expect(result.included).toEqual([]);
+      expect(JSON.stringify(result)).not.toContain(sshConfig);
+    }
+  });
+
+  it('FR-5 (c): excludes unresolved items with absolute location.file when workspaceRoot is omitted', () => {
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: `file://${sshConfig}`,
+          line: 1,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: {
+        confidence: 'ambiguous',
+        rootResolutionSource: 'unresolved',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'file-not-found',
+      },
+    });
+
+    const result = filter.apply([item]);
+    expect(result.included).toEqual([]);
+    expect(JSON.stringify(result)).not.toContain(sshConfig);
+  });
+
+  it('FR-5 D-05: strips outside definitionLocation, rawFile on valid chain location, and outside candidateFiles', () => {
+    const insideButton = join(projRoot, 'src', 'components', 'Button.tsx');
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: 'src/components/Button.tsx',
+          line: 4,
+          column: 7,
+          source: 'debugSource',
+        },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: insideButton,
+              rawFile: `file://${sshConfig}`,
+              line: 4,
+              column: 7,
+              source: 'debugSource',
+            },
+            definitionLocation: {
+              file: sshConfig,
+              rawFile: sshConfig,
+              line: 1,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'ambiguous',
+        projectRoot: projRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 0,
+        candidateFiles: [insideButton, sshConfig],
+      },
+    });
+
+    const result = filter.apply([item], projRoot);
+    expect(result.included).toHaveLength(1);
+    const sanitized = result.included[0];
+    expect(JSON.stringify(result)).not.toContain(sshConfig);
+    expect(sanitized?.reactTarget.componentChain[0]?.location).toEqual({
+      file: insideButton,
+      line: 4,
+      column: 7,
+      source: 'debugSource',
+    });
+    expect(sanitized?.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+    expect(sanitized?.verification?.candidateFiles).toEqual([insideButton]);
+
+    // 스토어 원본 불변 확인
+    expect(item.reactTarget.componentChain[0]?.location?.rawFile).toBe(`file://${sshConfig}`);
+    expect(item.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(sshConfig);
+    expect(item.verification?.candidateFiles).toEqual([insideButton, sshConfig]);
+  });
+
+  it('FR-5 / AC-4: fail-closes unnormalizable absolute paths (.next traversal via file:// and Windows drive) in location.file', () => {
+    const bypassPaths = [
+      `file://${projRoot}/.next/../../.ssh/config`,
+      'C:/Users/v/.next/../../.ssh/config',
+    ];
+
+    for (const bypassPath of bypassPaths) {
+      const input = draftInput();
+      const confirmedItem = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: bypassPath,
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: projRoot,
+          rootResolutionSource: 'port-process-cwd',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 1,
+        },
+      });
+
+      const unresolvedItem = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: bypassPath,
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'ambiguous',
+          rootResolutionSource: 'unresolved',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 0,
+          reason: 'file-not-found',
+        },
+      });
+
+      for (const item of [confirmedItem, unresolvedItem]) {
+        for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+          expect(result.included).toEqual([]);
+          expect(JSON.stringify(result)).not.toContain(bypassPath);
+          expect(JSON.stringify(result)).not.toContain('.ssh/config');
+        }
+      }
+    }
+  });
+
+  it('FR-5 / AC-4: strips unnormalizable absolute paths (.next traversal via file:// and Windows drive) from auxiliary fields without mutating source', () => {
+    const bypassPaths = [
+      `file://${projRoot}/.next/../../.ssh/config`,
+      'C:/Users/v/.next/../../.ssh/config',
+    ];
+
+    for (const bypassPath of bypassPaths) {
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            rawFile: bypassPath,
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+          },
+          componentChain: [
+            {
+              name: 'Button',
+              isUserCode: true,
+              location: {
+                file: bypassPath,
+                line: 1,
+                column: 1,
+                source: 'debugSource',
+              },
+            },
+          ],
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: projRoot,
+          rootResolutionSource: 'port-process-cwd',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+        },
+      });
+
+      for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+        expect(result.included).toHaveLength(1);
+        const sanitized = result.included[0];
+        expect(sanitized?.reactTarget.location.rawFile).toBeUndefined();
+        expect(sanitized?.reactTarget.componentChain[0]?.location).toBeUndefined();
+        expect(JSON.stringify(result)).not.toContain(bypassPath);
+        expect(JSON.stringify(result)).not.toContain('.ssh/config');
+      }
+
+      // 스토어 원본 객체 불변 확인
+      expect(item.reactTarget.location.rawFile).toBe(bypassPath);
+      expect(item.reactTarget.componentChain[0]?.location?.file).toBe(bypassPath);
+    }
+  });
+
+  it('FR-5 / AC-4: fail-closes turbopack:// .next traversal absolute paths in location.file and preserves relative turbopack:// paths', () => {
+    const turbopackBypassPaths = [
+      'turbopack:///Users/v/proj/.next/../../.ssh/config',
+      'turbopack://file:///Users/v/proj/.next/../../.ssh/config',
+      'turbopack://C:/Users/v/.next/../../.ssh/config',
+    ];
+
+    for (const bypassPath of turbopackBypassPaths) {
+      const input = draftInput();
+      const confirmedItem = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: bypassPath,
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: projRoot,
+          rootResolutionSource: 'port-process-cwd',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 1,
+        },
+      });
+
+      const unresolvedItem = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: bypassPath,
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'ambiguous',
+          rootResolutionSource: 'unresolved',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 0,
+          reason: 'file-not-found',
+        },
+      });
+
+      for (const item of [confirmedItem, unresolvedItem]) {
+        for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+          expect(result.included).toEqual([]);
+          expect(JSON.stringify(result)).not.toContain(bypassPath);
+          expect(JSON.stringify(result)).not.toContain('.ssh/config');
+        }
+      }
+    }
+
+    // 정상 상대경로 turbopack://src/App.tsx 는 오탐 차단되지 않는다
+    const relInput = draftInput();
+    const relativeItem = pendingChange({
+      reactTarget: {
+        ...relInput.reactTarget,
+        location: {
+          file: 'turbopack://src/App.tsx',
+          rawFile: 'turbopack://src/App.tsx',
+          line: 1,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: projRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 1,
+      },
+    });
+
+    for (const result of [filter.apply([relativeItem], projRoot), filter.apply([relativeItem])]) {
+      expect(result.included).toHaveLength(1);
+      expect(result.included[0]?.reactTarget.location.file).toBe('turbopack://src/App.tsx');
+      expect(result.included[0]?.reactTarget.location.rawFile).toBe('turbopack://src/App.tsx');
+    }
+  });
+
+  it('FR-5 / AC-4: strips turbopack:// .next traversal paths from auxiliary fields and strips absolute candidateFiles when workspaceRoot is omitted', () => {
+    const turbopackBypassPaths = [
+      'turbopack:///Users/v/proj/.next/../../.ssh/config',
+      'turbopack://file:///Users/v/proj/.next/../../.ssh/config',
+      'turbopack://C:/Users/v/.next/../../.ssh/config',
+    ];
+
+    for (const bypassPath of turbopackBypassPaths) {
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            rawFile: bypassPath,
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+          },
+          componentChain: [
+            {
+              name: 'Button',
+              isUserCode: true,
+              location: {
+                file: bypassPath,
+                line: 1,
+                column: 1,
+                source: 'debugSource',
+              },
+            },
+          ],
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: projRoot,
+          rootResolutionSource: 'port-process-cwd',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+        },
+      });
+
+      for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+        expect(result.included).toHaveLength(1);
+        const sanitized = result.included[0];
+        expect(sanitized?.reactTarget.location.rawFile).toBeUndefined();
+        expect(sanitized?.reactTarget.componentChain[0]?.location).toBeUndefined();
+        expect(JSON.stringify(result)).not.toContain(bypassPath);
+        expect(JSON.stringify(result)).not.toContain('.ssh/config');
+      }
+
+      // 스토어 원본 객체 불변 확인
+      expect(item.reactTarget.location.rawFile).toBe(bypassPath);
+      expect(item.reactTarget.componentChain[0]?.location?.file).toBe(bypassPath);
+    }
+
+    // workspaceRoot 미지정 + 미확정 항목(baseRoot === undefined)에서도 절대경로 candidateFiles 를 일관되게 strip 한다
+    const unresolvedInput = draftInput();
+    const unresolvedWithCandidates = pendingChange({
+      reactTarget: {
+        ...unresolvedInput.reactTarget,
+        location: {
+          file: 'src/components/Button.tsx',
+          line: 4,
+          column: 7,
+          source: 'debugSource',
+        },
+      },
+      verification: {
+        confidence: 'ambiguous',
+        rootResolutionSource: 'unresolved',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 0,
+        candidateFiles: [
+          'src/components/Button.tsx',
+          sshConfig,
+          'turbopack:///Users/v/proj/.next/../../.ssh/config',
+        ],
+      },
+    });
+
+    const omittedResult = filter.apply([unresolvedWithCandidates]);
+    expect(omittedResult.included).toHaveLength(1);
+    expect(omittedResult.included[0]?.verification?.candidateFiles).toEqual([
+      'src/components/Button.tsx',
+    ]);
+    expect(JSON.stringify(omittedResult)).not.toContain(sshConfig);
+    expect(JSON.stringify(omittedResult)).not.toContain('.ssh/config');
+    expect(unresolvedWithCandidates.verification?.candidateFiles).toEqual([
+      'src/components/Button.tsx',
+      sshConfig,
+      'turbopack:///Users/v/proj/.next/../../.ssh/config',
+    ]);
+  });
+
+  it('FR-5 / AC-4: excludes items with empty or whitespace projectRoot and outside absolute location.file', () => {
+    const outsideFile = '/Users/v/.ssh/config';
+    for (const emptyProjectRoot of ['', '   ']) {
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: outsideFile,
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: emptyProjectRoot,
+          rootResolutionSource: 'port-process-cwd',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 1,
+        },
+      });
+
+      for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+        expect(result.included).toEqual([]);
+        expect(JSON.stringify(result)).not.toContain(outsideFile);
+      }
+    }
   });
 });

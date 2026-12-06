@@ -45,6 +45,7 @@ export function QueueItemRow({
     item.warnings?.some((warning) => warning.code === 'definition-location-unresolved') ?? false;
   const protectedArea =
     item.warnings?.some((warning) => warning.code === 'protected-area') ?? false;
+  const outsideProjectRoot = item.verification?.reason === 'path-outside-project-root';
 
   return (
     <li
@@ -82,6 +83,16 @@ export function QueueItemRow({
         <p className="text-[11px] text-fuchsia-700">
           에이전트가 위치 검증 실패로 skipped 처리할 수 있습니다 — instance로 다시 보내는 것을
           권장합니다.
+        </p>
+      ) : null}
+
+      {outsideProjectRoot ? (
+        <p
+          className="text-[11px] text-rose-700"
+          data-warning="path-outside-project-root"
+          role="status"
+        >
+          루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)
         </p>
       ) : null}
 

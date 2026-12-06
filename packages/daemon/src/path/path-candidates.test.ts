@@ -138,7 +138,67 @@ describe('isWithinRoot', () => {
     expect(isWithinRoot('/a/b/c.ts', '/a/b')).toBe(true);
     expect(isWithinRoot('/a/b', '/a/b/')).toBe(true);
     expect(isWithinRoot('/a/bc/c.ts', '/a/b')).toBe(false);
+    expect(isWithinRoot('/proj-evil/a.ts', '/proj')).toBe(false);
     expect(isWithinRoot('c:\\Work\\app\\a.ts', 'C:/Work/app')).toBe(true);
+  });
+
+  it('normalizes Windows drive case, root boundaries, and prefix look-alikes (NFR-7 · E-9)', () => {
+    expect(isWithinRoot('c:\\repo\\src\\App.tsx', 'C:\\Repo')).toBe(true);
+    expect(isWithinRoot('c:\\repo-evil\\a.ts', 'C:\\Repo')).toBe(false);
+    expect(isWithinRoot('c:/', 'C:\\')).toBe(true);
+    expect(isWithinRoot('c:/foo/bar.ts', 'C:\\')).toBe(true);
+    expect(isWithinRoot('C:\\Repo\\\\src///App.tsx', 'c:/repo/')).toBe(true);
+  });
+
+  it('supports explicit caseInsensitive option for macOS vs Linux semantics (NFR-7)', () => {
+    expect(
+      isWithinRoot('/Users/Dev/Proj/src/App.tsx', '/users/dev/proj', { caseInsensitive: true }),
+    ).toBe(true);
+    expect(
+      isWithinRoot('/Users/Dev/Proj/src/App.tsx', '/users/dev/proj', { caseInsensitive: false }),
+    ).toBe(false);
+    expect(
+      isWithinRoot('/Users/Dev/Proj/src/App.tsx', '/Users/Dev/Proj', { caseInsensitive: false }),
+    ).toBe(true);
+  });
+
+  it('normalizes Windows SMB UNC, WSL UNC distro case, and WSL /mnt/<drive> paths (NFR-7)', () => {
+    // 비-WSL SMB UNC: 전체 대소문자 무시
+    expect(isWithinRoot('\\\\server\\share\\proj\\src\\a.ts', '\\\\SERVER\\Share\\Proj')).toBe(
+      true,
+    );
+    expect(isWithinRoot('\\\\server\\share\\proj-evil\\a.ts', '\\\\SERVER\\Share\\Proj')).toBe(
+      false,
+    );
+
+    // WSL UNC: 호스트·distro 세그먼트는 대소문자 무시, 내부 Linux 경로는 대소문자 보존
+    expect(
+      isWithinRoot(
+        '\\\\wsl.localhost\\UBUNTU\\home\\dev\\App\\src\\index.ts',
+        '\\\\wsl$\\ubuntu\\home\\dev\\App',
+      ),
+    ).toBe(true);
+    expect(
+      isWithinRoot(
+        '\\\\wsl.localhost\\UBUNTU\\home\\dev\\app\\src\\index.ts',
+        '\\\\wsl$\\ubuntu\\home\\dev\\App',
+      ),
+    ).toBe(false);
+
+    // WSL /mnt/<drive>: Windows 파일시스템이므로 대소문자 무시 + 접두사 경계 보호
+    expect(isWithinRoot('/mnt/c/Repo/src/App.tsx', '/mnt/C/repo')).toBe(true);
+    expect(isWithinRoot('/mnt/c/repo-evil/a.ts', '/mnt/C/repo')).toBe(false);
+  });
+
+  it('returns false for empty, whitespace-only, or degenerate UNC target/root boundaries', () => {
+    expect(isWithinRoot('/Users/v/.ssh/config', '')).toBe(false);
+    expect(isWithinRoot('', '/Users/v/proj')).toBe(false);
+    expect(isWithinRoot('', '')).toBe(false);
+    expect(isWithinRoot('/Users/v/.ssh/config', '   ')).toBe(false);
+    expect(isWithinRoot('   ', '   ')).toBe(false);
+    expect(isWithinRoot('   /secret', '   ')).toBe(false);
+    expect(isWithinRoot('/Users/v/.ssh/config', '//')).toBe(false);
+    expect(isWithinRoot('/Users/v/.ssh/config', '\\\\')).toBe(false);
   });
 });
 

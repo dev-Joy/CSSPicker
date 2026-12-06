@@ -6,13 +6,13 @@ import {
   type VerificationReason,
 } from '@csspicker/shared';
 import type { FsDeps } from '../fs-deps.js';
-import { resolveCandidates } from '../path/path-candidates.js';
+import { isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
 import type { ManualBindingStore } from './manual-bindings.js';
 import type { CwdQuery } from './os-adapters/types.js';
 import { findWorkspaceRoot } from './workspace-root.js';
 
 // spec §6.6.1 · FR-11 — Origin ↔ projectRoot 확정.
-// 우선순위: 수동 바인딩 > ① 절대경로 walkup > ② 포트 리스닝 프로세스 cwd(루프백만) > ③ workspaceRoot 교차 확인 > unresolved.
+// 우선순위: 수동 바인딩 > ① 포트 리스닝 프로세스 cwd(루프백만; 확정 루트 내부 힌트로 정밀화 가능) > ② workspaceRoot 교차 확인 > unresolved.
 // 데몬 작업 디렉터리(cwd)는 어떤 단계에서도 사용하지 않는다(NFR-03).
 
 export type ResolverFs = Pick<
@@ -111,7 +111,10 @@ export const createProjectRootResolver = (
     return root === null ? null : { projectRoot: root, source: 'manual-binding' };
   };
 
-  const fromAbsoluteHints = (hints: readonly string[]): ProjectRootResolution | null => {
+  const fromAbsoluteHints = (
+    hints: readonly string[],
+    baseRoot: string,
+  ): ProjectRootResolution | null => {
     for (const hint of hints) {
       if (!isAbsolute(hint)) {
         continue;
@@ -120,8 +123,12 @@ export const createProjectRootResolver = (
         if (!fs.existsSync(hint)) {
           continue;
         }
-        const root = findWorkspaceRoot(fs.realpathSync(hint), fs);
-        if (root !== null) {
+        const real = fs.realpathSync(hint);
+        if (!isWithinRoot(real, baseRoot)) {
+          continue;
+        }
+        const root = findWorkspaceRoot(real, fs);
+        if (root !== null && isWithinRoot(root, baseRoot)) {
           return { projectRoot: root, source: 'absolute-path-walkup' };
         }
       } catch {
@@ -191,12 +198,11 @@ export const createProjectRootResolver = (
         // E-07: 비로컬 Origin 은 수동 바인딩만 확인
         return { ...UNRESOLVED, reason: 'non-local-origin' };
       }
-      return (
-        fromAbsoluteHints(input.absolutePathHints ?? []) ??
-        (await fromPortQuery(originKey, port)) ??
-        fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath) ??
-        UNRESOLVED
-      );
+      const portRoot = await fromPortQuery(originKey, port);
+      if (portRoot !== null && portRoot.projectRoot !== undefined) {
+        return fromAbsoluteHints(input.absolutePathHints ?? [], portRoot.projectRoot) ?? portRoot;
+      }
+      return fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath) ?? UNRESOLVED;
     },
   };
 };

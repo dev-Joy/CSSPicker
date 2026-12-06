@@ -605,4 +605,58 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     ]);
     expect(all.warnings?.map((w) => w.code)).toEqual(['workspace-root-not-provided']);
   });
+
+  it('FR-5: POST /changes/claim excludes outside-root items and returns sanitized copies while preserving store originals', async () => {
+    daemon = await setup();
+    const outsideSecret = join(base, 'secret.txt');
+    writeFileSync(outsideSecret, 'TOP_SECRET\n');
+
+    const outsideDraft = item('http://localhost:3000', `file://${outsideSecret}`);
+    const insideBase = item('http://localhost:3000', 'src/components/Button.tsx');
+    const insideWithOutsideAux: PendingChangeDraftInput = {
+      ...insideBase,
+      reactTarget: {
+        ...insideBase.reactTarget,
+        location: {
+          ...insideBase.reactTarget.location,
+          rawFile: `file://${outsideSecret}`,
+        },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: outsideSecret,
+              rawFile: outsideSecret,
+              line: 1,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+    };
+
+    const [postedOutside, postedInside] = await post(daemon, [outsideDraft, insideWithOutsideAux]);
+    expect(postedOutside?.verification?.reason).toBe('path-outside-project-root');
+    expect(postedInside?.verification?.projectRoot).toBe(projectA);
+
+    const claimed = await claim(daemon, { workspaceRoot: projectA });
+    expect(claimed.changes.map((x) => [x.id, x.status])).toEqual([[postedInside?.id, 'claimed']]);
+    expect(JSON.stringify(claimed)).not.toContain(outsideSecret);
+    expect(claimed.changes[0]?.reactTarget.location.rawFile).toBeUndefined();
+    expect(claimed.changes[0]?.reactTarget.componentChain[0]?.location).toBeUndefined();
+
+    // 스토어 원본은 변경되지 않고 verification.reason·rawFile 이 보존된다
+    const stored = GetChangesResponseSchema.parse(
+      (
+        await daemon.request({ path: `/changes?ids=${postedOutside?.id},${postedInside?.id}` })
+      ).json(),
+    ).changes;
+    expect(stored[0]?.status).toBe('pending');
+    expect(stored[0]?.verification?.reason).toBe('path-outside-project-root');
+    expect(stored[1]?.status).toBe('claimed');
+    expect(stored[1]?.reactTarget.location.rawFile).toBe(`file://${outsideSecret}`);
+    expect(stored[1]?.reactTarget.componentChain[0]?.location?.file).toBe(outsideSecret);
+  });
 });

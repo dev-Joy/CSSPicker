@@ -64,6 +64,36 @@ describe('editReducer — queue transitions (FR-07·FR-08)', () => {
     ]);
   });
 
+  it('preserves verification from send/success onto the EditItem (FR-8 · AC-10)', () => {
+    const verification = {
+      confidence: 'ambiguous' as const,
+      projectRoot: '/home/proj',
+      rootResolutionSource: 'port-process-cwd' as const,
+      originalLine: 1,
+      originalColumn: 1,
+      matchCount: 0,
+      reason: 'path-outside-project-root',
+    };
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [createEditItem({ changeId: UUID_A })],
+    };
+
+    const next = editReducer(state, {
+      type: 'send/success',
+      pairs: [
+        {
+          fromId: UUID_A,
+          toId: 'server-a',
+          serverId: 'server-a',
+          verification,
+        },
+      ],
+    });
+
+    expect(next.items[0]?.verification).toEqual(verification);
+  });
+
   it('allows pending → applied directly (A-14) and ignores terminal re-transitions', () => {
     const state: EditState = {
       ...INITIAL_EDIT_STATE,

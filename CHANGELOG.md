@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.32] - 2026-12-06
+
+### Added
+
+- Extension 사이드패널 `QueueItemRow`에 `verification.reason === 'path-outside-project-root'` 차단 항목 안내(`"루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)"`) 표시 및 `edit-store` `verification` 전달 배선을 추가했습니다.
+
+### Fixed
+
+- 페이지 유래 절대경로 힌트로 데몬 `projectRoot`를 상위 루트로 조작할 수 있는 경로 위조 취약점을 방어하고, 포트 리스닝 프로세스 `cwd` 기준 루트 내부 힌트만 이중 검증 후 채택하도록 우선순위를 재정렬했습니다.
+- 격리 필터의 상위 루트 포함 규칙을 제거하고 루트 밖 경로 항목의 MCP 응답·선점 노출을 차단했으며, 정상 항목의 보조 필드(`rawFile`·`componentChain[].location`·`definitionLocation`·`candidateFiles`)에 섞인 루트 밖 절대경로는 원본 스토어를 유지한 채 사본에서 제거(strip/redact)하도록 보강했습니다.
+- Windows/macOS 대소문자 비구분 파일시스템, SMB/WSL UNC, `/mnt/<drive>`, 빈 문자열·공백·퇴화 UNC 경계에서 `isWithinRoot` 오판을 방지하도록 정규화를 강화했습니다.
+
 ## [0.1.31] - 2026-12-06
 
 ### Changed

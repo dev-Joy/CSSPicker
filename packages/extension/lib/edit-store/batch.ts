@@ -89,6 +89,7 @@ export const sendDrafts = async (
       serverId: change.id,
       ...(definitionLocationText === undefined ? {} : { definitionLocationText }),
       ...(warnings.length === 0 ? {} : { warnings }),
+      ...(change.verification === undefined ? {} : { verification: change.verification }),
     });
   }
   if (missingIds.length > 0) {

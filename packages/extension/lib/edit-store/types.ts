@@ -8,6 +8,7 @@ import type {
   PendingChangeDraftInput,
   PseudoState,
   ReactTarget,
+  SourceAnchorVerification,
   StyleContext,
   WsServerEvent,
 } from '@csspicker/shared';
@@ -47,6 +48,7 @@ export type EditItem = {
   readonly definitionLocationText?: string;
   readonly skipReason?: string;
   readonly warnings?: readonly ChangeWarning[];
+  readonly verification?: SourceAnchorVerification;
   readonly unknownAfterSync?: boolean;
   readonly detachedTarget?: boolean;
   /** E-02 — CORS 로 복제하지 못한 `:hover` 시트 수(비차단 경고 배지). */
@@ -76,6 +78,7 @@ export type SendPair = {
   readonly definitionLocationText?: string;
   /** 데몬이 부착한 경고(protected-area·definition-location-unresolved 등)를 항목 배지로 전달. */
   readonly warnings?: readonly ChangeWarning[];
+  readonly verification?: SourceAnchorVerification;
 };
 
 /** 편집 패널 입력 변경 patch. edits/units 가 있으면 changes 를 기준선과 대조해 재계산한다. */

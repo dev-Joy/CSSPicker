@@ -96,12 +96,17 @@ export const createChangesRoutes = ({ store, pipeline, isolation }: ChangesRoute
           ...(change.verification === undefined ? {} : { verification: change.verification }),
         });
       }
-      const includedIds = new Set(isolated.included.map((change) => change.id));
-      const claimed = store.claim({
-        ...(ids === undefined ? {} : { ids }),
-        ...(limit === undefined ? {} : { limit }),
-        predicate: (change) => includedIds.has(change.id),
-      });
+      const includedById = new Map(isolated.included.map((change) => [change.id, change]));
+      const claimed = store
+        .claim({
+          ...(ids === undefined ? {} : { ids }),
+          ...(limit === undefined ? {} : { limit }),
+          predicate: (change) => includedById.has(change.id),
+        })
+        .map((change) => {
+          const sanitized = includedById.get(change.id);
+          return sanitized === undefined ? change : { ...sanitized, status: change.status };
+        });
       const body: ClaimResponse = {
         claimed,
         claimedAt: new Date().toISOString(),

@@ -174,6 +174,32 @@ describe('sendDrafts — B-01 clientChangeId pairing', () => {
     }
   });
 
+  it('carries daemon verification onto the send pair (FR-8 · AC-10)', async () => {
+    const verification = {
+      confidence: 'ambiguous' as const,
+      projectRoot: '/home/proj',
+      rootResolutionSource: 'port-process-cwd' as const,
+      originalLine: 1,
+      originalColumn: 1,
+      matchCount: 0,
+      reason: 'path-outside-project-root',
+    };
+    const blocked = createPendingChange({
+      clientChangeId: UUID_A,
+      id: 'server-a',
+      verification,
+    });
+    const deps = createDeps({
+      postChanges: async () => ({ kind: 'ok', response: { changes: [blocked] } }),
+    });
+
+    const result = await sendDrafts(deps, [createEditItem({ changeId: UUID_A })]);
+    expect(result.kind).toBe('ok');
+    if (result.kind === 'ok') {
+      expect(result.pairs[0]?.verification).toEqual(verification);
+    }
+  });
+
   it('does not call the daemon when there are no drafts', async () => {
     const postChanges = vi.fn(
       async (_items: readonly PendingChangeDraftInput[]): Promise<PostOutcome> => ({

@@ -104,9 +104,9 @@ describe('QueueItemRow', () => {
       warnings: [{ code: 'protected-area', message: '보호 영역' }],
     });
     const { container } = render(<QueueItemRow {...baseProps} item={item} />);
-    expect(
-      container.querySelector('[data-badge="protected-area"]')?.textContent,
-    ).toContain('보호 영역');
+    expect(container.querySelector('[data-badge="protected-area"]')?.textContent).toContain(
+      '보호 영역',
+    );
   });
 
   it('forwards preview toggles and shows the skipped reason', () => {
@@ -147,5 +147,36 @@ describe('QueueItemRow', () => {
     expect(code.classList.contains('[overflow-wrap:anywhere]')).toBe(true);
     expect(code.classList.contains('truncate')).toBe(false);
     expect(container.textContent).toContain(longPath);
+  });
+
+  it('shows blocked notice when verification.reason is path-outside-project-root and hides it for normal items (FR-8 · AC-10)', () => {
+    const blocked = createEditItem({
+      changeId: 'out-1',
+      serverId: 'out-1',
+      status: 'pending',
+      verification: {
+        confidence: 'ambiguous',
+        projectRoot: '/home/proj',
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'path-outside-project-root',
+      },
+    });
+    const { container, rerender } = render(<QueueItemRow {...baseProps} item={blocked} />);
+    const notice = container.querySelector('[data-warning="path-outside-project-root"]');
+    expect(notice).not.toBeNull();
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(notice?.textContent).toContain('루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)');
+
+    const normal = createEditItem({
+      changeId: 'ok-1',
+      serverId: 'ok-1',
+      status: 'pending',
+    });
+    rerender(<QueueItemRow {...baseProps} item={normal} />);
+    expect(container.querySelector('[data-warning="path-outside-project-root"]')).toBeNull();
+    expect(container.textContent).not.toContain('루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)');
   });
 });
