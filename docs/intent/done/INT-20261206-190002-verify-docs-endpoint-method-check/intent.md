@@ -1,11 +1,11 @@
 ---
 id: INT-20261206-190002
 title: verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-06
-updated_at: 2026-12-06T19:00:02+09:00
+updated_at: 2026-12-06T23:59:50+09:00
 ---
 
 # Intent: verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강
@@ -38,4 +38,11 @@ updated_at: 2026-12-06T19:00:02+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] scripts/verify-docs.mjs 규칙 5 METHOD /path 비교 보강 및 순수 헬퍼 export·진입 가드 적용 (2026-12-06)
+- [x] T-02 [P2] scripts/verify-docs.test.mjs 메서드 불일치 회귀 테스트 작성 (2026-12-06)
+- [x] T-03 [P2] node --test·pnpm lint·pnpm format:check 검증 및 정합성 리뷰 통과 (2026-12-06)
+
+## 결과 (Outcome)
+- `scripts/verify-docs.mjs` 규칙 5(`endpoint-registry`)를 `METHOD /path` 단위 등록·대조로 보강하고 순수 헬퍼 4종(`normalizePath`, `normalizeEndpoint`, `extractRegisteredEndpoints`, `findEndpointViolations`) named export 및 `main()`·CLI 진입 가드를 적용했다(완료일: 2026-12-06, T-01~T-03 완료).
+- `scripts/verify-docs.test.mjs`에 `node:test` 기반 회귀 테스트 5건을 신설해 `node --test`(5/5 Pass)·`verify-docs`(`r5=0`)·`oxlint`(0 errors)·`verify-invariants`(OK)·대상 2파일 `oxfmt --check`(Exit 0) 및 정합성 게이트 `필수(하드)` `2-pass` `PASS_WITH_NOTES`를 통과했다.
+- 상세: [result.md](result.md)

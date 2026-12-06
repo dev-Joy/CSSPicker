@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.37] - 2026-12-07
+
+### Added
+
+- `scripts/verify-docs.mjs` 규칙 5 순수 헬퍼(`normalizePath`, `normalizeEndpoint`, `extractRegisteredEndpoints`, `findEndpointViolations`) named export 및 CLI 직접 실행 진입 가드 적용
+- `scripts/verify-docs.test.mjs` Node 내장 `node:test` 기반 메서드 불일치 회귀 테스트 5건 추가
+
+### Fixed
+
+- `scripts/verify-docs.mjs` 규칙 5(`endpoint-registry`)가 `/path`가 아닌 `METHOD /path` 단위로 비교하도록 보강해 동일 경로의 HTTP 메서드 불일치를 검출
+
 ## [0.1.36] - 2026-12-06
 
 ### Changed

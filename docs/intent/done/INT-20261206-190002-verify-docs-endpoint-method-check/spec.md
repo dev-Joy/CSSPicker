@@ -1,6 +1,6 @@
 # Spec: verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강
-- Intent: [INT-20261206-190002](intent.md) | Status: planned | 작성일: 2026-12-06
-- Intent updated_at: 2026-12-06T19:00:02+09:00
+- Intent: [INT-20261206-190002](intent.md) | Status: done | 작성일: 2026-12-06
+- Intent updated_at: 2026-12-06T23:59:50+09:00
 
 ## 1. 개요
 - **배경 및 원 요구**: `[IDEA-20261206-184009]`(`docs/intent/_ideas/INBOX.md` 승격, 2026-12-06)에서 제기된 `scripts/verify-docs.mjs` 규칙 5(`endpoint-registry`)의 결함을 보강한다. 현재 규칙 5는 기준 레지스트리 등록(`scripts/verify-docs.mjs:256-259`)과 대조(`scripts/verify-docs.mjs:276-286`) 모두 `/path`만 비교하고 HTTP 메서드(`match[1]`)를 무시해, 동일 경로에 대한 메서드 불일치(예: `DELETE /changes`, `PUT /changes`, `PATCH /project-roots`, `POST /health`)를 검출하지 못한다.

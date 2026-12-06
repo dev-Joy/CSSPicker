@@ -1,6 +1,6 @@
 # Plan: verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강
-- Intent: [INT-20261206-190002](intent.md) | Tier: 2 | 작성일: 2026-12-06
-- Intent updated_at: 2026-12-06T19:00:02+09:00
+- Intent: [INT-20261206-190002](intent.md) | Status: done | Tier: 2 | 작성일: 2026-12-06
+- Intent updated_at: 2026-12-06T23:59:50+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
