@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.34] - 2026-12-06
+
+### Changed
+
+- `docs/intent/` 계획 문서 정합성 일괄 갱신: `INT-20261206-130548` G1 확정(현행 유지 + TTL, D-04), 스테일 `spec.md`·`plan.md` 7건 동기화, 문서 내 줄번호 참조(`파일.md:NN`) 21건 섹션·결정 번호로 정리, 신규 intent 11건(`INT-20261206-185955`~`190005`) 승격 및 `INDEX.md` 재작성 (`verify-docs.mjs` 전 규칙 통과)
+
 ## [0.1.33] - 2026-12-06
 
 ### Changed

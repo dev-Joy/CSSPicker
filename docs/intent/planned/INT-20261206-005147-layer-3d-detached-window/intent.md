@@ -5,7 +5,7 @@ status: planned
 priority: P3
 created: 2026-12-06
 updated: 2026-12-06
-updated_at: 2026-12-06T14:55:00+09:00
+updated_at: 2026-12-06T19:48:28+09:00
 ---
 
 # Intent: 3D 레이어 뷰 별도 데스크탑 창 모드
@@ -29,6 +29,7 @@ updated_at: 2026-12-06T14:55:00+09:00
 - 인코딩 UTF-8 No BOM·LF.
 - 대상 탭 고정: 현재 Pick 가드·캡처는 활성 탭 기준(커밋 `90663a3`, `captureVisibleTab(WINDOW_ID_CURRENT)` entrypoints/background.ts:28-30) → popup 창이 열리면 현재 창/활성 탭이 3D 창 자신이 되므로, 창 생성 시 대상 `tabId`·`windowId`를 고정 전달하고 사용자가 대상 탭을 다른 브라우저 창으로 드래그 이동(`tabs.onAttached`/`tabs.onDetached`)할 때 고정 `windowId`가 스테일해져 타 창 오캡처·캡처 실패가 나지 않도록 `tabs.onAttached` 이벤트로 `windowId`를 동적 갱신한다. 캡처는 최신 대상 `windowId`로 호출하되 **`captureVisibleTab(targetWindowId)` 호출 전 대상 `tabId`가 해당 창의 현재 활성 탭인지 확인**(타 탭 오캡처 방지), Pick 가드도 고정 tabId 기준으로 판정.
 - 창 수명주기: 대상 탭 닫힘·네비게이션(origin 변경) 시 창에 안내 후 스냅샷 무효화(`tabs` 권한 없이 비로컬 origin 이동 시 `tabs.onUpdated` `changeInfo.url` 미노출 가능 → URL 부재·권한 이탈 감지 시 스냅샷 무효화 및 재연결 안내), 대상 탭당 창 1개(중복 열기 시 기존 창 포커스), 창 위치·크기는 `storage`에 기억(기존 권한 wxt.config.ts:11 `storage` 사용, 신규 권한 최소화)하되 **저장된 창 위치(`left`/`top`) 복원 시 외장 모니터 분리 등으로 화면 밖 좌표가 되지 않도록 경계 클램핑/유효성 검사** 적용.
+- `activeTab` 권한 소멸: `activeTab` 권한은 대상 탭 네비게이션 시 소멸하므로 이후 `captureVisibleTab` 실패 경로(창 안내·폴백)를 정의한다(D-05).
 - 메모리 전용·메시지 검증: 복제 DOM·스크린샷은 메모리 전용(`storage` 저장 금지, `storage`는 창 위치·크기만), 탭·창 종료 시 폐기, 데몬·MCP 큐 페이로드에서 제외, 창 발신 메시지의 `sender.id`·대상 `tabId` 검증(2026-12-06 사용자 지시(보안·최적화 보강)).
 - 스냅샷 구독·전송 최적화: SidePanel·Overlay·별도 창 중 표시 중인 뷰만 스냅샷을 구독하고(2026-12-06 사용자 지시(보안·최적화 보강)), `INT-20261206-005146`과 정합해 Background SW 중계(`MAIN → ISOLATED → Background → UI`) 대신 별도 창에서 `chrome.tabs.sendMessage` 또는 `chrome.tabs.connect` Port로 콘텐츠 스크립트와 직접 통신하는 경로를 spec에서 우선 검토한다.
 
@@ -38,6 +39,7 @@ updated_at: 2026-12-06T14:55:00+09:00
 - D-02: 참고 레퍼런스는 https://github.com/charpeni/react-anatomy (MIT, 최신 커밋 6738e2c 2026-11-25, 데모 GIF https://raw.githubusercontent.com/charpeni/react-anatomy/main/packages/extension/assets/extension.gif)이며 기존 done intent INT-20261204-014557의 CSS 3D 독립 스테이지·Subtree Focus·maxNodes 250·maxDepth 40 계약 위에 개선으로 적층 — 근거: 사용자 지정 참고 이미지 / 폐기 대안: Three.js WebGL 재작성 (공통 — INT-20261206-005146)
 - D-03: 기본안은 Chrome 확장 `chrome.windows.create({type:'popup'})` 확장 페이지 창 — 근거: 기존 Extension 스테이지·메시지 경로 재사용, react-anatomy 선례 / 폐기 대안: Electron·Tauri 네이티브 앱(배포·보안 부담) (2026-12-06 사용자 확정)
 - D-04: 우선순위 P3 하향 — 근거: 큰 화면은 편의 기능, 선택 정확도와 직접 무관(2026-12-06 사용자 지시) / 폐기 대안: P2 유지
+- D-05: `activeTab` 권한 소멸 후 `captureVisibleTab` 실패 경로(창 안내·폴백)를 창 수명주기 제약에 포함 — 근거: 2026-12-06 planned 교차 검토 반영(사용자 승인), `activeTab`은 대상 탭 네비게이션 시 소멸 / 폐기 대안: `tabs` 권한 추가로 상시 캡처
 - 참조: 별도 창 코드 없음(windows.create·electron·tauri 0건)
 - 참조: `wxt.config.ts:11` `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`, `tabs`·`windows` 권한 없음
 - 참조: `view-state.ts:9-18` DEFAULT_3D_VIEW_STATE explodeGap 24, containerMode 'sidepanel'

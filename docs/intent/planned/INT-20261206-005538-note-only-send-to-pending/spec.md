@@ -1,6 +1,6 @@
 # Spec: 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용
 - Intent: [INT-20261206-005538](intent.md) | Status: planned | 작성일: 2026-12-06
-- Intent updated_at: 2026-12-06T14:55:00+09:00
+- Intent updated_at: 2026-12-06T19:48:28+09:00
 
 ## 1. 개요
 - 원 요구(intent 원문 요지): 메모에 "배경색 토마토로" 같은 자연어만 입력해도 전달되어 pending 전송 버튼이 활성화되어야 한다(출처: 대화 요청, 2026-12-06).
@@ -22,7 +22,7 @@
   - 014558 spec/plan·`z_skill_csspicker` SKILL.md 직접 수정(이 intent 폴더 밖) — 수정 파일 범위 검사·diff 보고·자동 커밋 금지·`url(…)`/`@import`/`image-set()` 검사 등 스킬 측 집행은 014558 갱신으로 인계(§9 R-3).
   - workspaceRoot 밖 경로 처리·데몬 인증(token·Origin·Host) — 별도 검증 중(§9 R-6, 요구 아님).
   - claimed("반영 중") 잠금·강제 해제 동작, applied 이후 롤백(Undo는 pending까지 현행 유지).
-  - 긴 경로 줄바꿈(INT-20261206-005537), skip 라벨 "실패:" 문구(IDEA-20261206-010025).
+  - 긴 경로 줄바꿈(INT-20261206-005537), skip 라벨 "실패:" 문구(INT-20261206-185955).
   - styleRequest 단독 항목의 전송 전 프리뷰(D-02 수용).
 
 ## 3. 영향 시스템 · 모듈 · 데이터

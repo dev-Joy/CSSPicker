@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 7 | 0 | 0 | 5 | 1 | **13** |
+| 건수 | 18 | 0 | 0 | 5 | 1 | **24** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -16,6 +16,17 @@
 | [INT-20261206-005538](planned/INT-20261206-005538-note-only-send-to-pending/intent.md) | 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-130548](planned/INT-20261206-130548-daemon-request-path-load-guard/intent.md) | 데몬 요청 경로 부하 방어 — 동기 파일 I/O 비동기화·캐시 및 입력 상한 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-145500](planned/INT-20261206-145500-automated-security-fuzzing-and-perf-guardrails/intent.md) | 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입 | P2 | 0/3 | 2026-12-06 |
+| [INT-20261206-185955](planned/INT-20261206-185955-scope-label-plain-language/intent.md) | scope 선택·영향 인스턴스 확인·skip 사유 라벨 문구 쉬운 말 개편 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-185956](planned/INT-20261206-185956-note-first-edit-panel-ux/intent.md) | 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-185957](planned/INT-20261206-185957-pairing-token-storage-hardening/intent.md) | 페어링 토큰 chrome.storage.local 저장·setAccessLevel 미호출 보강 | P2 | 0/2 | 2026-12-06 |
+| [INT-20261206-185958](planned/INT-20261206-185958-overlay-hover-pointermove-throttle/intent.md) | 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-185959](planned/INT-20261206-185959-claim-heartbeat-extension-api/intent.md) | claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지) | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-190000](planned/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-190001](planned/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-190002](planned/INT-20261206-190002-verify-docs-endpoint-method-check/intent.md) | verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-190004](planned/INT-20261206-190004-effects-tabid-filter-parity/intent.md) | edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화 | P2 | 0/1 | 2026-12-06 |
+| [INT-20261206-190005](planned/INT-20261206-190005-next-webpack-eval-rsc-sourcemap-remap/intent.md) | Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 
 ## Active (작업 중)
@@ -29,7 +40,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
-| [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | `project-root-resolver` 우선순위 재정렬(포트 cwd 내부 힌트만 이중 검증)·`workspace-isolation-filter` 상위 루트 포함 제거 및 루트 밖 MCP 차단/보조 필드 strip·`path-candidates` OS/UNC/WSL 정규화·`QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `shared` 변경 0건) |
+| [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |
 | [INT-20261204-120552](done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | 2026-12-05 | ①②③ 문서 동기화·가드레일(`verify-invariants`/`verify-docs`)·6매트릭스 역매핑 스파이크(mapped 6/6, Playwright 1.65.2)·① §6.6.2 확정(`3e5138b`, 621 tests, PASS_WITH_NOTES) |

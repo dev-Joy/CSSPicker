@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-06
 updated: 2026-12-06
-updated_at: 2026-12-06T14:55:00+09:00
+updated_at: 2026-12-06T19:48:28+09:00
 ---
 
 # Intent: 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용
@@ -61,12 +61,12 @@ updated_at: 2026-12-06T14:55:00+09:00
 - 참조: `packages/extension/lib/edit-store/types.ts:136` note는 trim 후 비어있지 않을 때만 포함
 - 참조: `packages/shared/src/schemas/pending-change.ts:35-38` hasAtLeastOneChange(note 미포함), `:40-51` PendingChangeSchema superRefine, `:54-64` PendingChangeDraftInputSchema refine → 데몬도 400 거부
 - 참조: `packages/daemon/src/routes/changes.ts:35-50` 검증, `packages/mcp-server/src/tools.ts:44` list pending
-- 참조: `packages/extension/components/StatusBadge.tsx:45-47` "실패: {skipReason}" 표시, `QueueItemRow.tsx:63` skipReason 전달 — skip 사유 UI 기구현("실패:" 라벨 적절성은 IDEA-20261206-010025 범위)
+- 참조: `packages/extension/components/StatusBadge.tsx:45-47` "실패: {skipReason}" 표시, `QueueItemRow.tsx:63` skipReason 전달 — skip 사유 UI 기구현("실패:" 라벨 적절성은 INT-20261206-185955 범위)
 - 참조: 현행 차단을 단언하는 테스트(변경 필요) — `EditPanel.test.tsx:62` "blocks sending when only a note is present (E-09)", `selectors.test.ts:48-61`, `draft.test.ts:48-52`
 - 범위 밖·전제: claimed("반영 중") 잠금·강제 해제 동작 변경 없음. 긴 경로 줄바꿈은 관련 intent(INT-20261206-005537) 소관.
 - 범위 밖·전제: applied 이후 롤백은 범위 밖(Undo는 현행 pending까지 유지).
 - 범위 밖·전제: workspaceRoot 밖 경로 처리와 데몬 인증(token·Origin·Host)은 별도 researcher가 검증 중 — 이 intent의 요구로 정의하지 않음(spec §9 리스크 1줄로만 기록).
-- 범위 밖·전제: 014558 spec/plan의 styleRequest 해석 규칙 추가는 이 intent 폴더 밖 — 014558 별도 갱신으로 인계. skip 라벨 문구 개선은 IDEA-20261206-010025 범위.
+- 범위 밖·전제: 014558 spec/plan의 styleRequest 해석 규칙 추가는 이 intent 폴더 밖 — 014558 별도 갱신으로 인계. skip 라벨 문구 개선은 INT-20261206-185955 범위.
 - 환경·재현: 대상 앱 teraplan(http://localhost:5173), 선택 요소 `http://localhost:5173/src/components/ZBCButton.tsx:125:25`, 정의 위치 `/Users/dev-juhee/dev-Joy/teraplan/src/components/ZBCButton.tsx:160:8`, scope: component, 영향 인스턴스: 2개, 큐 행 상태 "반영 중"(claimed) 화면에서 관찰. (공통 — INT-20261206-005537)
 - 인계 지시: 착수 시 확인 2건 해소 완료(2026-12-06 — skip 사유 UI 기구현, 014558 E-09 단언 0건).
 - 인계 지시: core-contract spec §6.1.6 선갱신(styleRequest·불변식) → packages/shared → daemon·mcp-server·extension → 014558 spec/plan에 styleRequest 규칙 추가 인계 → 구현(Tier 산정은 `zAgent-code-planner`, shared 계약 변경 포함).

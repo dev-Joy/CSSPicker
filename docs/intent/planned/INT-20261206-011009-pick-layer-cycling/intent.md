@@ -5,7 +5,7 @@ status: planned
 priority: P1
 created: 2026-12-06
 updated: 2026-12-06
-updated_at: 2026-12-06T14:55:00+09:00
+updated_at: 2026-12-06T19:48:28+09:00
 ---
 
 # Intent: Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록)
@@ -51,6 +51,8 @@ updated_at: 2026-12-06T14:55:00+09:00
 - 합성 이벤트 차단: 오버레이가 `attachShadow({mode:'open'})`(host.ts:21-36)라 페이지 스크립트가 합성 이벤트로 선택 조작 가능 — `Alt+휠`·`↑↓`·우클릭·목록 클릭 모두 `event.isTrusted` 확인(2026-12-06 사용자 지시(보안·최적화 보강)).
 - 층 식별자 검증: T-01 층 식별자(layerIndex·후보 인덱스)는 범위 검사 + `pickId` 바인딩, 이전 Pick 식별자 재사용 거부(2026-12-06 사용자 지시(보안·최적화 보강)).
 - 후보 캐시: `elementsFromPoint` 후보 목록은 포인터가 일정 px 이상 이동하거나 페이지 `scroll`·`resize` 발생 전까지 캐시하고, 계산은 `requestAnimationFrame` 단위로 합치며 후보 `rect`도 rAF 1회로 함께 캐싱해 레이아웃 스래싱을 방지(2026-12-06 사용자 지시(보안·최적화 보강)).
+- 착수 순서·rAF 통합: INT-20261206-185958(일반 hover pointermove rAF)을 먼저 구현하고, T-02 후보 계산 rAF는 그 rAF 루프 위에 통합한다(중복 rAF 루프 금지), `event.isTrusted` 확인 유지(D-05).
+- 층 식별 리스크(T-01): ISOLATED↔MAIN 전달 시 요소 참조 전달 불가, `parentElement` 순환(D-03)으로 고른 층이 `elementsFromPoint` 인덱스와 불일치 가능(`pointer-events:none`·overflow), data 속성 마킹은 NFR-04 위반 → 식별 방식(예: 확정 좌표 + 조상 깊이 오프셋 등)을 spec에서 확정·검증한다(D-06).
 - 휠 리스너 수명: `wheel` 리스너 `{passive:false}`는 Pick 모드 중에만 부착하고 종료 시 즉시 해제(2026-12-06 사용자 지시(보안·최적화 보강)).
 - MAIN·ISOLATED 캐시 상한: MAIN `pickFiberByPickId` 캐시와 ISOLATED `picks` Map(`lib/messages/install-content.ts:130`) 모두 LRU 상한(20건)을 적용해 SPA 장기 세션의 Detached DOM 메모리 누수를 방지한다(2026-12-06 보강).
 - 초기 성능 예산: 층 순환 반응 ≤ 16ms(1프레임)(spec에서 실측으로 확정, 2026-12-06 사용자 지시(보안·최적화 보강)).
@@ -62,6 +64,8 @@ updated_at: 2026-12-06T14:55:00+09:00
 - D-02: 선택 결과 식별자 전달 공통 메커니즘(좌표 재 hit-test 대신 층 식별자)은 C(본 intent)가 소유하고 INT-20261206-005146(3D 층 선택→편집 대상)이 재사용 — 3D 노드는 뷰포트 밖/가려짐으로 `(x, y)` `elementsFromPoint` 불가하므로 `LAYER_SELECTION_SOURCES` 유니언을 추후 `'snapshot-node'` 등 비좌표 식별자로 확장 가능하게 설계하고 해석 함수 인터페이스를 좌표 비의존 분기 가능하게 정의 — 근거: 3D `handle3DEdit`(`App.tsx:960-1007`)도 node.rect 중심 좌표 재 hit-test로 자식이 적중할 수 있음 / 폐기 대안: 경로별 개별 수정
 - D-03: 층 순환은 content script DOM 체인(`parentElement`)으로 처리하고 컴포넌트명은 팝업 열기·확정 시에만 MAIN에서 1회 조회 — 근거: 휠·키 입력마다 world 간 왕복 지연(2026-12-06 사용자 지시(보안·최적화 보강)) / 폐기 대안: 입력마다 MAIN 조회
 - D-04: spec HITL 확정 — Q1 T-04 rect는 MAIN이 EditContextResult.rect?로 반환 / Q2 MAIN 데이터 검증은 extension 내부 파서(shared 변경 0, Tier 2 유지) / Q3 순환 라벨은 DOM 라벨+크기+캐시 이름 병기(D-03 유지) — 근거: 2026-12-06 사용자 답변 / 폐기 대안: ISOLATED 재탐색, shared zod 신규 스키마(Tier 3), 순환마다 MAIN 조회
+- D-05: rAF 루프 단일화 — INT-20261206-185958 선행 구현, T-02 후보 계산 rAF는 185958 rAF 루프 위에 통합(중복 rAF 루프 금지)·`event.isTrusted` 확인 유지 — 근거: 2026-12-06 planned 교차 검토 반영(사용자 승인), 동일 `controller.ts` pointermove 경로 중복·충돌 방지 / 폐기 대안: 본 intent 독자 rAF 루프
+- D-06: 층 식별 방식(T-01)은 요소 참조·data 속성 마킹 없이 MAIN에서 재현 가능한 식별자(예: 확정 좌표 + 조상 깊이 오프셋 등)로 spec에서 확정·검증 — 근거: 2026-12-06 planned 교차 검토 반영(사용자 승인), ISOLATED↔MAIN 요소 참조 전달 불가·`parentElement` 순환 층과 `elementsFromPoint` 인덱스 불일치 가능(`pointer-events:none`·overflow)·data 속성 마킹은 NFR-04 위반 / 폐기 대안: `elementsFromPoint` 후보 인덱스 단독 전달, data 속성 마킹
 - 참조: `lib/overlay/controller.ts:47-80` elementFromPoint 단일 요소 hover/확정, `:101-108` Escape 외 키·휠 처리 없음, `:110-120` capture 리스너, `:130-137` 확정 후 disable()이 하이라이트 숨김
 - 참조: `lib/pick/run-pick.ts:78-95`·`lib/main-world/install.ts:118` 확정 좌표로 MAIN 재 hit-test
 - 참조: `components/Breadcrumb.tsx:50` → `App.tsx:890-907` handleChainSelect 편집 대상만 변경, `install-content.ts:390-404` highlight.show 미호출
@@ -70,7 +74,7 @@ updated_at: 2026-12-06T14:55:00+09:00
 - 범위 밖·전제: 3D 렌더 개선은 INT-20261206-005146(A), 별도 창은 INT-20261206-005147(B) 소관. open Shadow DOM / Web Component 경계 관통은 범위 밖(light DOM 한정).
 - 환경·재현: macOS(zsh), 저장소 /Users/dev-juhee/dev-Joy/CSSPicker, Chrome MV3(WXT), 재현 — Pick 모드에서 중첩 컴포넌트 위 hover 시 최상단 요소만 하이라이트되고 부모 선택 수단 없음.
 - 인계 지시: `z_skill_intent_to_specplan`으로 spec.md·plan.md 산출 후 T-01(식별자 메커니즘)부터 구현, Tier 산정은 `zAgent-code-planner`.
-- 관련 intent: INT-20261206-005146, INT-20261206-005147, INT-20261204-014557, INT-20261204-014558
+- 관련 intent: INT-20261206-005146, INT-20261206-005147, INT-20261204-014557, INT-20261204-014558, INT-20261206-185958
 
 ## 미해결 질문 (Open questions)
 - 없음
