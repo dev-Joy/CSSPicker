@@ -1,5 +1,5 @@
 # Spec: edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화
-- Intent: [INT-20261206-190004](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-190004](intent.md) | Status: done | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:00:04+09:00
 
 ## 1. 개요

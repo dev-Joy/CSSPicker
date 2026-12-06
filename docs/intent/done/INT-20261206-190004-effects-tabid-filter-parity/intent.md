@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-190004
 title: edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:00:04+09:00
 ---
 
@@ -39,4 +39,12 @@ updated_at: 2026-12-06T19:00:04+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] `effects.ts`에 `matches`·`findMatching` 헬퍼 추가 및 `change:applied`·`change:skipped` `tabId` 필터 대조 적용 (2026-12-07)
+- [x] T-02 [P2] `effects.test.ts`에 다중 탭 `tabId` 필터 단위 테스트 추가 (depends: T-01) (2026-12-07)
+- [x] T-03 [P2] `@csspicker/extension` test·typecheck 및 `pnpm lint`·`pnpm format:check`·diff 범위 검증 (depends: T-02) (2026-12-07)
+- [x] T-04 [P2] `zAgent-conformance-reviewer` 1-pass 정합성 검증 통과 (depends: T-03) (2026-12-07)
+
+## 결과 (Outcome)
+- `packages/extension/lib/edit-store/effects.ts`에 `matches`·`findMatching`을 추가해 `change:applied`·`change:skipped` 프리뷰 제거에 `reducer.ts`와 동일한 전수 `tabId` 필터 대조를 적용하고(`reducer.ts` diff 0줄), `effects.test.ts`에 다중 탭 단위 테스트 5건을 추가했다(완료일: 2026-12-07, T-01~T-04 완료).
+- `@csspicker/extension` test(88 files / 563 tests, `effects.test.ts` 15/15)·typecheck·`oxlint`(0 warnings / 0 errors)·`verify-invariants`(0건)·수정 2파일 `oxfmt --check` 전수 Exit 0 및 정합성 게이트 `조건부-실행` `1-pass` `PASS_WITH_NOTES`를 통과했다.
+- 상세: [result.md](result.md)

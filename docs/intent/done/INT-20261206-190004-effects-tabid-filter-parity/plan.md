@@ -1,5 +1,5 @@
 # Plan: edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화
-- Intent: [INT-20261206-190004](intent.md) | Tier: 2 | 작성일: 2026-12-06
+- Intent: [INT-20261206-190004](intent.md) | Status: done | Tier: 2 | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:00:04+09:00
 - Spec: [spec.md](spec.md)
 
@@ -52,7 +52,10 @@
 ## 3. Intent 태스크 매핑
 | Intent 태스크 | 상태 | 대응 Step | 대응 FR / AC | 비고 |
 | :--- | :---: | :--- | :--- | :--- |
-| `T-01 [P2] (착수 시 분해 예정)` | `[ ]` | Step 1 ~ Step 4 | FR-1~5 / AC-1~5 | 착수 시 `active` 전환과 함께 Step 1~3 기준 원자적 태스크로 분해 |
+| `T-01 [P2] effects.ts에 matches·findMatching 헬퍼 추가 및 change:applied·change:skipped tabId 필터 대조 적용` | `[x]` | Step 1 | FR-1~4 / AC-1~4 | `findById`·`sync/resolved` 무변경 유지 |
+| `T-02 [P2] effects.test.ts에 다중 탭 tabId 필터 단위 테스트 추가` | `[x]` | Step 2 | FR-5 / AC-1~4 | 타 탭 무시·일치 탭·동일 ID 다중 탭·`tabId: undefined` |
+| `T-03 [P2] @csspicker/extension test·typecheck 및 pnpm lint·pnpm format:check·diff 범위 검증` | `[x]` | Step 3 | FR-4 / AC-4~5 | `reducer.ts` diff 0줄 확인 포함 |
+| `T-04 [P2] zAgent-conformance-reviewer 1-pass 정합성 검증 통과` | `[x]` | Step 4 | FR-1~5 / AC-1~5 | §A `조건부-실행` 1-pass |
 
 ## 4. 검증 계획 (DoD)
 - **단위 테스트**: `pnpm --filter @csspicker/extension test` (`vitest run`, `packages/extension/package.json:10`) — 종료 코드 `0`, 신규 다중 탭 케이스 포함 전수 통과.

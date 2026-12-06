@@ -28,6 +28,9 @@ export type EditEffects = {
 
 const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
 
+const matches = (item: EditItem, id: string, tabId: number | undefined): boolean =>
+  idOf(item) === id && (tabId === undefined || item.tabId === tabId);
+
 export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   const removePreview = (changeId: string, tabId: number): void => {
     deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM, { tabId, changeId });
@@ -75,6 +78,12 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
 
   const findById = (state: EditState, id: string): EditItem | undefined =>
     state.items.find((item) => idOf(item) === id);
+
+  const findMatching = (
+    state: EditState,
+    id: string,
+    tabId: number | undefined,
+  ): readonly EditItem[] => state.items.filter((item) => matches(item, id, tabId));
 
   const sendRekeys = (state: EditState, pairs: readonly SendPair[]): void => {
     for (const pair of pairs) {
@@ -164,15 +173,13 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
           const event = action.event;
           if (event.type === 'change:applied') {
             for (const id of event.payload.ids) {
-              const item = findById(state, id);
-              if (item !== undefined) {
+              for (const item of findMatching(state, id, event.payload.tabId)) {
                 removePreview(item.changeId, item.tabId);
               }
             }
           } else if (event.type === 'change:skipped') {
             for (const skipped of event.payload.items) {
-              const item = findById(state, skipped.id);
-              if (item !== undefined) {
+              for (const item of findMatching(state, skipped.id, skipped.tabId)) {
                 removePreview(item.changeId, item.tabId);
               }
             }

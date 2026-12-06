@@ -90,9 +90,7 @@ describe('createEditEffects', () => {
     });
     harness.effects.handle({ type: 'draft/add', item: invalid });
 
-    expect(harness.sent).not.toContainEqual(
-      expect.objectContaining({ type: 'PREVIEW_SET' }),
-    );
+    expect(harness.sent).not.toContainEqual(expect.objectContaining({ type: 'PREVIEW_SET' }));
     expect(harness.sent).toContainEqual({
       type: 'PREVIEW_REMOVE_ITEM',
       payload: { tabId: 101, changeId: UUID_A },
@@ -197,6 +195,193 @@ describe('createEditEffects', () => {
       type: 'PREVIEW_REMOVE_ITEM',
       payload: { tabId: 101, changeId: 'server-1' },
     });
+  });
+
+  it('ignores other tabs and removes only matching tab on change:applied (AC-1·E-1)', () => {
+    const itemA = createEditItem({
+      changeId: 'server-1',
+      serverId: 'server-1',
+      status: 'pending',
+      tabId: 101,
+    });
+    const itemB = createEditItem({
+      changeId: 'server-2',
+      serverId: 'server-2',
+      status: 'pending',
+      tabId: 102,
+    });
+    const harness = createHarness([itemA, itemB]);
+
+    harness.effects.handle(
+      ws({ type: 'change:applied', payload: { ids: ['server-1'], tabId: 102 } }),
+    );
+    expect(harness.sent).toHaveLength(0);
+
+    harness.effects.handle(
+      ws({ type: 'change:applied', payload: { ids: ['server-1'], tabId: 101 } }),
+    );
+    expect(harness.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 101, changeId: 'server-1' },
+      },
+    ]);
+  });
+
+  it('filters per-item tabId on change:skipped including mixed batches (AC-2·E-1·E-4)', () => {
+    const itemA = createEditItem({
+      changeId: 'server-1',
+      serverId: 'server-1',
+      status: 'pending',
+      tabId: 101,
+    });
+    const itemB = createEditItem({
+      changeId: 'server-2',
+      serverId: 'server-2',
+      status: 'pending',
+      tabId: 102,
+    });
+    const harness = createHarness([itemA, itemB]);
+
+    harness.effects.handle(
+      ws({
+        type: 'change:skipped',
+        payload: { items: [{ id: 'server-1', reason: 'protected-area', tabId: 102 }] },
+      }),
+    );
+    expect(harness.sent).toHaveLength(0);
+
+    harness.effects.handle(
+      ws({
+        type: 'change:skipped',
+        payload: {
+          items: [
+            { id: 'server-1', reason: 'protected-area', tabId: 101 },
+            { id: 'server-2', reason: 'protected-area', tabId: 101 },
+            { id: 'missing', reason: 'not-found', tabId: 101 },
+          ],
+        },
+      }),
+    );
+    expect(harness.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 101, changeId: 'server-1' },
+      },
+    ]);
+  });
+
+  it('isolates matching tab when identical serverId exists across multiple tabs (AC-3·E-2)', () => {
+    const tabA = createEditItem({
+      changeId: 'local-101',
+      serverId: 'shared',
+      status: 'pending',
+      tabId: 101,
+    });
+    const tabB = createEditItem({
+      changeId: 'local-102',
+      serverId: 'shared',
+      status: 'pending',
+      tabId: 102,
+    });
+
+    const applied = createHarness([tabA, tabB]);
+    applied.effects.handle(
+      ws({ type: 'change:applied', payload: { ids: ['shared'], tabId: 102 } }),
+    );
+    expect(applied.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 102, changeId: 'local-102' },
+      },
+    ]);
+
+    const skipped = createHarness([tabA, tabB]);
+    skipped.effects.handle(
+      ws({
+        type: 'change:skipped',
+        payload: { items: [{ id: 'shared', reason: 'protected-area', tabId: 102 }] },
+      }),
+    );
+    expect(skipped.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 102, changeId: 'local-102' },
+      },
+    ]);
+  });
+
+  it('removes previews across all tabs when tabId is undefined (AC-3·E-3)', () => {
+    const tabA = createEditItem({
+      changeId: 'local-101',
+      serverId: 'shared',
+      status: 'pending',
+      tabId: 101,
+    });
+    const tabB = createEditItem({
+      changeId: 'local-102',
+      serverId: 'shared',
+      status: 'pending',
+      tabId: 102,
+    });
+
+    const applied = createHarness([tabA, tabB]);
+    applied.effects.handle(ws({ type: 'change:applied', payload: { ids: ['shared'] } }));
+    expect(applied.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 101, changeId: 'local-101' },
+      },
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 102, changeId: 'local-102' },
+      },
+    ]);
+
+    const skipped = createHarness([tabA, tabB]);
+    skipped.effects.handle(
+      ws({
+        type: 'change:skipped',
+        payload: { items: [{ id: 'shared', reason: 'protected-area' }] },
+      }),
+    );
+    expect(skipped.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 101, changeId: 'local-101' },
+      },
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 102, changeId: 'local-102' },
+      },
+    ]);
+  });
+
+  it('matches by changeId when serverId is absent and ignores empty or unknown payloads (E-5·E-6)', () => {
+    const localOnly = createEditItem({ changeId: UUID_A, tabId: 101 });
+    const harness = createHarness([localOnly]);
+
+    harness.effects.handle(ws({ type: 'change:applied', payload: { ids: [], tabId: 101 } }));
+    harness.effects.handle(
+      ws({ type: 'change:applied', payload: { ids: ['unknown'], tabId: 101 } }),
+    );
+    harness.effects.handle(ws({ type: 'change:skipped', payload: { items: [] } }));
+    harness.effects.handle(
+      ws({
+        type: 'change:skipped',
+        payload: { items: [{ id: 'unknown', reason: 'not-found', tabId: 101 }] },
+      }),
+    );
+    harness.effects.handle(ws({ type: 'change:applied', payload: { ids: [UUID_A], tabId: 102 } }));
+    expect(harness.sent).toHaveLength(0);
+
+    harness.effects.handle(ws({ type: 'change:applied', payload: { ids: [UUID_A], tabId: 101 } }));
+    expect(harness.sent).toEqual([
+      {
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 101, changeId: UUID_A },
+      },
+    ]);
   });
 
   it('disables preview for unknownIds after sync (E-04)', () => {

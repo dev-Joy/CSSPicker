@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.38] - 2026-12-07
+
+### Fixed
+
+- `packages/extension/lib/edit-store/effects.ts`: `change:applied`·`change:skipped` WebSocket 이벤트 수신 시 `reducer.ts`와 동일한 `tabId` 필터 대조(`matches` + `findMatching` 전체 순회)를 적용해 다중 탭 환경에서 타 탭 이벤트로 프리뷰가 오제거되거나 동일 ID 다중 탭 프리뷰가 누락되는 불일치 해소 (`INT-20261206-190004`)
+- `packages/extension/lib/edit-store/effects.test.ts`: `change:applied`·`change:skipped` 다중 탭 격리, 동일 ID 공존, `tabId: undefined` 전 탭 제거, `changeId` 폴백 및 빈/미존재 페이로드 단위 테스트 5건 추가
+
 ## [0.1.37] - 2026-12-07
 
 ### Added
