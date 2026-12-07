@@ -6,6 +6,7 @@ import type {
   HoverPinMode,
   Layer3DNode,
   Layer3DSnapshot,
+  LayerRect,
   ReactTarget,
   StyleContext,
 } from '@csspicker/shared';
@@ -21,6 +22,7 @@ import type { HoverPinFallbackReason } from '../../lib/hover-pin/chrome-debugger
 import { isPickResultPayload } from '../../lib/pick/run-pick';
 import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
 import {
+  parseEditContextErrorResult,
   parseEditContextResult,
   parseLayer3DOverlayClosed,
   parseLayer3DOverlaySelected,
@@ -237,6 +239,18 @@ const draftFromContext = (
     ...(selection.warnings.length === 0 ? {} : { warnings: selection.warnings }),
   };
 };
+
+const isVisibleInViewport = (
+  rect: LayerRect,
+  viewportWidth: number,
+  viewportHeight?: number,
+): boolean =>
+  rect.width > 0 &&
+  rect.height > 0 &&
+  rect.x + rect.width > 0 &&
+  rect.y + rect.height > 0 &&
+  rect.x < viewportWidth &&
+  (viewportHeight === undefined || rect.y < viewportHeight);
 
 const sidePanelAvailable = (): boolean => {
   try {
@@ -499,7 +513,9 @@ function SidePanel() {
     });
   }, []);
 
-  const sendHighlight2D = (node: Layer3DNode | null): void => {
+  const sendHighlight2D = (
+    node: { readonly nodeId: string; readonly rect: LayerRect } | null,
+  ): void => {
     const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
     if (tabId === null) {
       return;
@@ -604,6 +620,14 @@ function SidePanel() {
       }
 
       if (record.type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
+        const parsedError = parseEditContextErrorResult(record.payload);
+        if (parsedError.ok) {
+          if (selectionRef.current?.pickId === parsedError.value.pickId) {
+            layerRequestRef.current = null;
+            setNotice('선택한 요소 정보가 만료되었습니다. 다시 Pick하세요.');
+          }
+          return false;
+        }
         const parsed = parseEditContextResult(record.payload);
         if (!parsed.ok) {
           return false;
@@ -624,7 +648,9 @@ function SidePanel() {
               : { styleContext: pending3D.styleContext }),
           });
           if (item === null) {
-            setNotice('이 층에는 편집할 React 타깃이 없습니다 — 인스펙터의 상위 폴백 안내를 확인하세요.');
+            setNotice(
+              '이 층에는 편집할 React 타깃이 없습니다 — 인스펙터의 상위 폴백 안내를 확인하세요.',
+            );
             return false;
           }
           storeRef.current.dispatch({ type: 'draft/add', item });
@@ -657,6 +683,19 @@ function SidePanel() {
           }
           selectionRef.current = nextSelection;
           setSelection(nextSelection);
+          // FR-11·E-14 — Breadcrumb 층 재선택 시 가시 영역 내 유효 rect 면 2D 하이라이트를 이동한다.
+          if (
+            parsed.value.rect !== undefined &&
+            isVisibleInViewport(
+              parsed.value.rect,
+              parsed.value.viewportWidth,
+              parsed.value.viewportHeight,
+            )
+          ) {
+            const highlightLabel =
+              clicked?.name ?? nextSelection.reactTarget.componentChain[0]?.name ?? 'layer';
+            sendHighlight2D({ nodeId: highlightLabel, rect: parsed.value.rect });
+          }
           // 기존 draft 가 있으면 새 changeId 로 교체한다(편집 이력은 새 층 기준으로 초기화).
           const previousId = selectedIdRef.current;
           const previous =
@@ -770,9 +809,7 @@ function SidePanel() {
         // content 결과에는 fallbackReason 이 없으므로 SW 폴백 배지를 유지한다(E-05).
         const fallback = requestedActive
           ? (parsed.value.fallbackReason ??
-            (parsed.value.appliedMode === 'stylesheet-clone'
-              ? current.fallbackReason
-              : undefined))
+            (parsed.value.appliedMode === 'stylesheet-clone' ? current.fallbackReason : undefined))
           : undefined;
         applyHoverPin(
           requestedActive

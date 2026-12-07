@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   parseCapture3DSnapshot,
   parseEditContextBridgeRequest,
+  parseEditContextErrorResult,
   parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
+  parseLayerStackRequest,
+  parseLayerStackResult,
   parseOverlayPickMode,
   parsePickState,
   parsePreviewClear,
@@ -89,6 +92,8 @@ describe('feature payload guards', () => {
     expect(parseEditContextRequest({ pickId: 'p1' }).ok).toBe(true);
     const withLayer = parseEditContextRequest({ pickId: 'p1', layerIndex: 2 });
     expect(withLayer.ok ? withLayer.value.layerIndex : null).toBe(2);
+    expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 63 }).ok).toBe(true);
+    expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 64 }).ok).toBe(false);
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: -1 }).ok).toBe(false);
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 1.5 }).ok).toBe(false);
     const withPoint = parseEditContextRequest({ pickId: '3d-1', point: { x: 4, y: 6 } });
@@ -98,11 +103,60 @@ describe('feature payload guards', () => {
       pickId: 'p1',
       point: { x: 1, y: 2 },
       layerIndex: 3,
+      fromLayerSelection: true,
     });
     expect(bridge.ok ? bridge.value.layerIndex : null).toBe(3);
+    expect(bridge.ok ? bridge.value.fromLayerSelection : null).toBe(true);
+    expect(
+      parseEditContextBridgeRequest({
+        pickId: 'p1',
+        point: { x: 1, y: 2 },
+        fromLayerSelection: 'yes',
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseEditContextBridgeRequest({ pickId: 'p1', point: { x: 1, y: 2 }, layerIndex: 64 }).ok,
+    ).toBe(false);
     expect(
       parseEditContextBridgeRequest({ pickId: 'p1', point: { x: 1, y: 2 }, layerIndex: '3' }).ok,
     ).toBe(false);
+  });
+
+  it('validates optional rect, viewportHeight and PICK_EXPIRED error results (AC-4·AC-7)', () => {
+    const withRect = parseEditContextResult({
+      ...validEditContext,
+      viewportHeight: 800,
+      rect: { x: 10, y: 20, width: 100, height: 50 },
+    });
+    expect(withRect.ok).toBe(true);
+    expect(withRect.ok ? withRect.value.rect : null).toEqual({
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 50,
+    });
+    expect(withRect.ok ? withRect.value.viewportHeight : null).toBe(800);
+
+    expect(parseEditContextResult({ ...validEditContext, rect: { x: 10, y: 20 } }).ok).toBe(false);
+    expect(
+      parseEditContextResult({
+        ...validEditContext,
+        rect: { x: '10', y: 20, width: 100, height: 50 },
+      }).ok,
+    ).toBe(false);
+    expect(parseEditContextResult({ ...validEditContext, viewportHeight: 0 }).ok).toBe(false);
+    expect(parseEditContextResult({ ...validEditContext, viewportHeight: 12.5 }).ok).toBe(false);
+
+    expect(parseEditContextErrorResult({ pickId: 'p1', ok: false, error: 'PICK_EXPIRED' })).toEqual(
+      {
+        ok: true,
+        value: { pickId: 'p1', ok: false, error: 'PICK_EXPIRED' },
+      },
+    );
+    expect(parseEditContextErrorResult({ pickId: 'p1', ok: false, error: 'OTHER' }).ok).toBe(false);
+    expect(parseEditContextErrorResult({ pickId: '', ok: false, error: 'PICK_EXPIRED' }).ok).toBe(
+      false,
+    );
   });
 
   it('validates overlay pick mode', () => {
@@ -234,5 +288,52 @@ describe('feature payload guards', () => {
         snapshot: {},
       }).ok,
     ).toBe(false);
+  });
+
+  it('validates and truncates LAYER_STACK_REQUEST/RESULT payloads (AC-8)', () => {
+    expect(parseLayerStackRequest({ requestId: 'req-1', x: 10, y: 20 })).toEqual({
+      ok: true,
+      value: { requestId: 'req-1', x: 10, y: 20 },
+    });
+    expect(parseLayerStackRequest({ requestId: '', x: 10, y: 20 }).ok).toBe(false);
+    expect(parseLayerStackRequest({ requestId: 'req-1', x: Number.NaN, y: 20 }).ok).toBe(false);
+
+    // 65개 이상 항목은 앞에서 64개로 절단된다.
+    const oversizedItems = Array.from({ length: 70 }, (_, index) => ({
+      index,
+      componentName: `Comp${index}`,
+    }));
+    const truncated = parseLayerStackResult({ requestId: 'req-1', items: oversizedItems });
+    expect(truncated.ok).toBe(true);
+    if (truncated.ok) {
+      expect(truncated.value.items).toHaveLength(64);
+      expect(truncated.value.items[0]).toEqual({ index: 0, componentName: 'Comp0' });
+      expect(truncated.value.items[63]).toEqual({ index: 63, componentName: 'Comp63' });
+    }
+
+    // 129자 이상 componentName은 128자로 절단되고, 잘못된 index/비문자열은 필터링된다.
+    const longName = 'A'.repeat(150);
+    const filtered = parseLayerStackResult({
+      requestId: 'req-2',
+      items: [
+        { index: 0, componentName: longName },
+        { index: 1, componentName: '' },
+        { index: 2, componentName: 12345 },
+        { index: -1, componentName: 'Neg' },
+        { index: 64, componentName: 'OutOfBounds' },
+        { index: 1.5, componentName: 'Float' },
+        null,
+      ],
+    });
+    expect(filtered.ok).toBe(true);
+    if (filtered.ok) {
+      expect(filtered.value.items).toEqual([
+        { index: 0, componentName: 'A'.repeat(128) },
+        { index: 1 },
+        { index: 2 },
+      ]);
+    }
+    expect(parseLayerStackResult({ requestId: '', items: [] }).ok).toBe(false);
+    expect(parseLayerStackResult({ requestId: 'req-3', items: 'bad' }).ok).toBe(false);
   });
 });

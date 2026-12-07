@@ -2,6 +2,24 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.40] - 2026-12-07
+
+### Added
+
+- Pick 모드 중 `Alt+휠` 및 `↑`/`↓` 키로 겹친 DOM 층을 순환 선택하는 기능과 DOM 라벨(`tag#id.cls W×H`)·캐시된 컴포넌트명 병기 표시 추가 (`INT-20261206-011009`)
+- Pick 중 우클릭(contextmenu)으로 오버레이 Shadow DOM 내부에 "이 지점의 층 목록" 팝업을 열고 hover 미리보기 및 클릭 확정(`source: 'stack'`)하는 기능 추가
+- 확정 전달 층 식별자(`LayerSelection`: `'chain'`/`'stack'`, 향후 `'snapshot-node'` 확장 가능)·`pickId` 바인딩 및 MAIN·ISOLATED 양측 LRU 20 상한 도입
+- Breadcrumb 층 클릭 시 MAIN이 반환한 `EditContextResult.rect`로 2D 하이라이트를 이동하는 기능 추가(뷰포트 밖·0크기 시 생략)
+- 6단 중첩 fixture 섹션 및 Playwright E2E(`e2e/tests/ui/layer-cycling.spec.ts`) 추가
+
+### Changed
+
+- 오버레이 hover `pointermove` 처리를 단일 `requestAnimationFrame` 코얼레싱 루프로 통합하고 4px 이동 임계·`scroll`/`resize` 캐시 무효화 및 `wheel {passive:false}` Pick 모드 한정 부착 적용 (`INT-20261206-185958`, `INT-20261206-011009`)
+
+### Fixed
+
+- `event.isTrusted` 일괄 검증, MAIN 층 목록 파서 크기 상한(64항목·128자)·`textContent` 전용 삽입, 만료/미보유 `pickId` `PICK_EXPIRED` 거부로 보안 및 층 보존 정확성 강화
+
 ## [0.1.39] - 2026-12-07
 
 ### Changed

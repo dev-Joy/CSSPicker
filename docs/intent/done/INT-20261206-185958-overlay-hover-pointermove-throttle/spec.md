@@ -1,5 +1,5 @@
 # Spec: 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle
-- Intent: [INT-20261206-185958](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-185958](intent.md) | Status: done | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:48:28+09:00
 
 ## 1. 개요

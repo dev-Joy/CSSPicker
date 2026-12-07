@@ -1,13 +1,13 @@
-import { useEffect } from 'react'
-import { AmbiguousPair } from './components/AmbiguousPair'
-import { TokenButton } from './components/TokenButton'
-import { Popover } from './components/ui/Popover'
-import { UpgradeButton } from './components/UpgradeButton'
+import { useEffect } from 'react';
+import { AmbiguousPair } from './components/AmbiguousPair';
+import { TokenButton } from './components/TokenButton';
+import { Popover } from './components/ui/Popover';
+import { UpgradeButton } from './components/UpgradeButton';
 
 export function App() {
   useEffect(() => {
-    document.documentElement.dataset.fixtureHydrated = 'true'
-  }, [])
+    document.documentElement.dataset.fixtureHydrated = 'true';
+  }, []);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-8 p-8">
@@ -37,6 +37,39 @@ export function App() {
           </ul>
         </Popover>
       </section>
+      <section
+        aria-label="중첩 레이어 테스트"
+        data-testid="nested-layer-1"
+        className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div
+          data-testid="nested-layer-2"
+          className="rounded-lg border border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50"
+        >
+          <div
+            data-testid="nested-layer-3"
+            className="pointer-events-none rounded-md border border-dashed border-sky-400 p-4"
+          >
+            <div
+              data-testid="nested-layer-4"
+              className="overflow-hidden rounded-md bg-sky-50/70 p-4 dark:bg-sky-950/30"
+            >
+              <div
+                data-testid="nested-layer-5"
+                className="flex items-center justify-between gap-3 rounded bg-white/90 p-3 dark:bg-slate-900/90"
+              >
+                <button
+                  type="button"
+                  data-testid="nested-layer-6"
+                  className="pointer-events-auto rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+                >
+                  중첩 타깃 버튼
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
-  )
+  );
 }

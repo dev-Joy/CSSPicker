@@ -81,10 +81,7 @@ const createFakeBrowser = (
   };
 };
 
-const dispatch = async (
-  fake: FakeBrowser,
-  message: Record<string, unknown>,
-): Promise<void> => {
+const dispatch = async (fake: FakeBrowser, message: Record<string, unknown>): Promise<void> => {
   await act(async () => {
     for (const listener of fake.listeners) {
       listener(message, {}, () => undefined);
@@ -291,9 +288,7 @@ describe('App — AC-01 integration', () => {
     });
     await act(async () => {
       (
-        result.container.querySelector(
-          'button[aria-label="hover 고정 토글"]',
-        ) as HTMLButtonElement
+        result.container.querySelector('button[aria-label="hover 고정 토글"]') as HTMLButtonElement
       ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -320,9 +315,9 @@ describe('App — AC-01 integration', () => {
     // 배경 탭 네비게이션은 활성 탭 selection/hover 를 유지한다.
     expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
     expect(
-      (result.container.querySelector(
-        'button[aria-label="hover 고정 토글"]',
-      ) as HTMLButtonElement).getAttribute('aria-pressed'),
+      (
+        result.container.querySelector('button[aria-label="hover 고정 토글"]') as HTMLButtonElement
+      ).getAttribute('aria-pressed'),
     ).toBe('true');
     expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
 
@@ -470,5 +465,113 @@ describe('App — AC-01 integration', () => {
       payload: { tabId: 102 },
     });
     expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+  });
+
+  it('moves 2D highlight on Breadcrumb layer click when rect is visible and skips invalid/offscreen/zero rects (AC-4·FR-11·E-14)', async () => {
+    const { fake, result } = await renderApp();
+    await dispatch(fake, pickMessage([]));
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: editContext('pick-1'),
+    });
+
+    const clickBreadcrumbLayer = async (name: string): Promise<void> => {
+      const button = Array.from(
+        result.container.querySelectorAll<HTMLButtonElement>(
+          'nav[aria-label="컴포넌트 체인"] button',
+        ),
+      ).find((candidate) => candidate.textContent === name) as HTMLButtonElement;
+      await act(async () => {
+        button.click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+
+    const highlightMessages = () =>
+      fake.sent.filter((message) => (message as { type?: string }).type === 'HIGHLIGHT_2D_NODE');
+
+    const layerReactTarget = (name: string): ReactTarget => ({
+      ...reactTarget,
+      componentChain: [
+        {
+          name,
+          isUserCode: true,
+          location: { file: `/repo/src/${name}.tsx`, line: 1, column: 1, source: 'debugSource' },
+        },
+      ],
+    });
+
+    // 1. Visible rect → sends HIGHLIGHT_2D_NODE and updates edit target.
+    await clickBreadcrumbLayer('Layer2');
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        ...editContext('pick-1'),
+        viewportHeight: 800,
+        rect: { x: 20, y: 30, width: 200, height: 60 },
+        reactTarget: layerReactTarget('Layer2'),
+      },
+    });
+    expect(highlightMessages()).toHaveLength(1);
+    expect(highlightMessages()[0]).toEqual({
+      type: 'HIGHLIGHT_2D_NODE',
+      tabId: 7,
+      payload: {
+        tabId: 7,
+        nodeId: 'Layer2',
+        rect: { x: 20, y: 30, width: 200, height: 60 },
+      },
+    });
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
+
+    // 2. Missing rect → skips highlight, keeps edit target switch.
+    await clickBreadcrumbLayer('Layer2');
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        ...editContext('pick-1'),
+        reactTarget: layerReactTarget('Layer2'),
+      },
+    });
+    expect(highlightMessages()).toHaveLength(1);
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
+
+    // 3. Offscreen rect → skips highlight, keeps edit target switch.
+    await clickBreadcrumbLayer('Layer2');
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        ...editContext('pick-1'),
+        viewportHeight: 800,
+        rect: { x: 0, y: 900, width: 100, height: 40 },
+        reactTarget: layerReactTarget('Layer2'),
+      },
+    });
+    expect(highlightMessages()).toHaveLength(1);
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
+
+    // 4. Zero-size rect → skips highlight, keeps edit target switch.
+    await clickBreadcrumbLayer('Layer2');
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        ...editContext('pick-1'),
+        viewportHeight: 800,
+        rect: { x: 10, y: 10, width: 0, height: 40 },
+        reactTarget: layerReactTarget('Layer2'),
+      },
+    });
+    expect(highlightMessages()).toHaveLength(1);
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
   });
 });

@@ -39,6 +39,8 @@ export const FEATURE_MESSAGE_TYPES = {
   TOGGLE_OVERLAY_MODE: 'TOGGLE_OVERLAY_MODE',
   LAYER3D_OVERLAY_CLOSED: 'LAYER3D_OVERLAY_CLOSED',
   LAYER3D_OVERLAY_SELECTED: 'LAYER3D_OVERLAY_SELECTED',
+  LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
+  LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
 } as const;
 
@@ -61,6 +63,8 @@ export type EditContextBridgeRequest = {
   readonly layerIndex?: number;
   /** FR-15 — point 기반 3D 재수집 시 결과에 reactTarget 을 포함하도록 지시한다. */
   readonly includeTarget?: boolean;
+  /** FR-2·FR-3 — 층 식별자 기반 Pick 요청 여부(바인딩 미보유 시 좌표 폴백 금지). */
+  readonly fromLayerSelection?: boolean;
 };
 
 /** authored `before` 한 건(B-02 — ② MAIN 수집기 산출). beforeComputed 는 같은 속성의 computed 값. */
@@ -76,6 +80,7 @@ export type AuthoredDeclaration = {
 export type EditContextResult = {
   readonly pickId: string;
   readonly viewportWidth: number;
+  readonly viewportHeight?: number;
   readonly colorScheme: ColorScheme;
   /** E-12 — px↔rem 환산 기준 root font-size(px). */
   readonly rootFontSizePx: number;
@@ -87,6 +92,15 @@ export type EditContextResult = {
   readonly targetKeySet: string[];
   /** FR-03 — Breadcrumb 층 재선택(layerIndex) 결과에만 포함된다. */
   readonly reactTarget?: ReactTarget;
+  /** FR-11 — 선택된 층 요소의 뷰포트 기준 bounding rect(T-04 2D 하이라이트 이동용). */
+  readonly rect?: LayerRect;
+};
+
+/** FR-3 — pickId 바인딩 만료/미보유 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). */
+export type EditContextErrorResult = {
+  readonly pickId: string;
+  readonly ok: false;
+  readonly error: 'PICK_EXPIRED';
 };
 
 export type OverlayPickModePayload = {
@@ -222,6 +236,25 @@ export type Layer3DOverlayClosedPayload = {
 export type Layer3DOverlaySelectedPayload = {
   readonly tabId?: number;
   readonly nodeId: string;
+};
+
+/** ISOLATED → MAIN — 우클릭 층 목록 팝업용 좌표 스택 컴포넌트 이름 조회 요청(1회 왕복). */
+export type LayerStackRequestPayload = {
+  readonly requestId: string;
+  readonly x: number;
+  readonly y: number;
+};
+
+/** MAIN → ISOLATED — 좌표 스택 각 인덱스의 컴포넌트 이름 항목. */
+export type LayerStackItem = {
+  readonly index: number;
+  readonly componentName?: string;
+};
+
+/** MAIN → ISOLATED — 우클릭 층 목록 팝업용 컴포넌트 이름 조회 결과. */
+export type LayerStackResultPayload = {
+  readonly requestId: string;
+  readonly items: readonly LayerStackItem[];
 };
 
 /** SW 가 content 발신 메시지에 tabId/frameId 를 덧붙여 SidePanel 로 중계하는 envelope. */

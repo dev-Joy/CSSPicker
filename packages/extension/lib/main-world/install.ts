@@ -1,13 +1,23 @@
 import { findFiber } from '../fiber/find-fiber';
-import { resolveReactTarget } from '../fiber/resolve-react-target';
+import { componentNameOf, resolveReactTarget } from '../fiber/resolve-react-target';
 import { postEnvelope } from '../bridge/envelope';
 import type { StyleSheetLike } from '../style/detect-style-system';
 import type { FiberLike } from '../fiber/find-fiber';
-import { PREVIEW_STYLE_ID } from '@csspicker/shared';
+import { PREVIEW_STYLE_ID, type LayerRect } from '@csspicker/shared';
 import { createBridgeChannel, type BridgeWindowWithEvents } from '../messages/bridge';
-import { FEATURE_MESSAGE_TYPES } from '../messages/types';
-import { parseCapture3DSnapshot, parseEditContextBridgeRequest } from '../messages/schemas';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type EditContextResult,
+  type LayerStackItem,
+} from '../messages/types';
+import {
+  MAX_LAYER_STACK_ITEMS,
+  parseCapture3DSnapshot,
+  parseEditContextBridgeRequest,
+  parseLayerStackRequest,
+} from '../messages/schemas';
 import { OVERLAY_HOST_ID } from '../overlay/host';
+import { DEFAULT_PICK_LRU_LIMIT, createLruMap, type LruMap } from '../pick/lru-map';
 import { collectEditContext, type ColorSchemeWindow } from './edit-context';
 import { layerElementOf } from './layer-target';
 import { collectLayer3DSnapshot } from './snapshot-3d';
@@ -15,6 +25,11 @@ import { collectLayer3DSnapshot } from './snapshot-3d';
 // spec §6.4 — MAIN world 수집기 창구.
 // 편집 컨텍스트 요청은 ① nonce 브리지로 수신하고, ① resolveReactTarget 을 그대로 재사용해
 // Fiber 탐지 결과를 일관되게 유지한다. 결과는 같은 envelope 로 ISOLATED 에만 전달한다(데몬 직접 통신 금지).
+
+export type PickBinding = {
+  readonly fiber: FiberLike | null;
+  readonly element: Element;
+};
 
 export type MainWorldCollectorWindow = BridgeWindowWithEvents &
   ColorSchemeWindow & {
@@ -30,6 +45,8 @@ export type MainWorldCollectorDeps = {
   /** FR-15 테스트 주입용. 미지정 시 doc.elementsFromPoint 를 쓴다. */
   readonly elementsAt?: (x: number, y: number) => readonly Element[];
   readonly sheets?: Iterable<StyleSheetLike>;
+  /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 바인딩 저장소. */
+  readonly pickBindings?: LruMap<string, PickBinding>;
 };
 
 const elementAtPoint = (doc: Document, x: number, y: number): Element | null => {
@@ -48,6 +65,31 @@ const elementsAtPoint = (doc: Document, x: number, y: number): readonly Element[
   }
 };
 
+const finiteRectOf = (element: Element): LayerRect | undefined => {
+  try {
+    const rect = element.getBoundingClientRect();
+    if (
+      Number.isFinite(rect.left) &&
+      Number.isFinite(rect.top) &&
+      Number.isFinite(rect.width) &&
+      Number.isFinite(rect.height)
+    ) {
+      return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const finiteViewportHeightOf = (win: MainWorldCollectorWindow): number | undefined => {
+  if (typeof win.innerHeight !== 'number' || !Number.isFinite(win.innerHeight)) {
+    return undefined;
+  }
+  const truncated = Math.trunc(win.innerHeight);
+  return truncated >= 1 ? truncated : undefined;
+};
+
 /** Overlay host·프리뷰 style 등 자기 요소인지 판정한다(FR-15 — Overlay 열림 중 자기 적중 방지). */
 export const isOwnCollectorElement = (element: Element): boolean =>
   element.id === OVERLAY_HOST_ID ||
@@ -55,9 +97,26 @@ export const isOwnCollectorElement = (element: Element): boolean =>
   element.id === PREVIEW_STYLE_ID;
 
 /** hit-test 후보 중 자기 요소를 제외한 첫 페이지 요소. */
-export const firstPageElementOf = (
-  candidates: readonly Element[],
-): Element | null => candidates.find((element) => !isOwnCollectorElement(element)) ?? null;
+export const firstPageElementOf = (candidates: readonly Element[]): Element | null =>
+  candidates.find((element) => !isOwnCollectorElement(element)) ?? null;
+
+const MAX_OWNER_LOOKUP_DEPTH = 32;
+
+const nearestComponentNameOf = (element: Element): string | undefined => {
+  const found = findFiber(element);
+  if (found === null) {
+    return undefined;
+  }
+  let current: FiberLike | null = found.fiber;
+  for (let depth = 0; current !== null && depth < MAX_OWNER_LOOKUP_DEPTH; depth += 1) {
+    const name = componentNameOf(current);
+    if (name !== null) {
+      return name;
+    }
+    current = current._debugOwner ?? current.return ?? null;
+  }
+  return undefined;
+};
 
 export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => void) => {
   const resolveElement =
@@ -69,12 +128,12 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       : deps.elementAt !== undefined
         ? deps.elementAt
         : (x: number, y: number): Element | null =>
-            firstPageElementOf(elementsAtPoint(deps.doc, x, y)) ??
-            elementAtPoint(deps.doc, x, y);
+            firstPageElementOf(elementsAtPoint(deps.doc, x, y)) ?? elementAtPoint(deps.doc, x, y);
   /** FR-12 — 3D 스냅샷은 마지막 Pick 좌표의 요소를 기준으로 삼는다. */
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
-  /** FR-03 — pickId 별 최초 Pick Fiber. 3D point 요청이 다른 selection 의 체인을 오염시키지 않는다. */
-  const pickFiberByPickId = new Map<string, FiberLike | null>();
+  /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 저장소. */
+  const pickBindings =
+    deps.pickBindings ?? createLruMap<string, PickBinding>(DEFAULT_PICK_LRU_LIMIT);
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -82,6 +141,35 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
     onMessage(type, payload) {
       const nonce = deps.nonce();
       if (nonce === null) {
+        return;
+      }
+
+      if (type === FEATURE_MESSAGE_TYPES.LAYER_STACK_REQUEST) {
+        const request = parseLayerStackRequest(payload);
+        if (!request.ok) {
+          return;
+        }
+        const raw =
+          deps.elementsAt !== undefined
+            ? deps.elementsAt(request.value.x, request.value.y)
+            : elementsAtPoint(deps.doc, request.value.x, request.value.y);
+        const items: LayerStackItem[] = [];
+        let index = 0;
+        for (const candidate of raw) {
+          if (isOwnCollectorElement(candidate)) {
+            continue;
+          }
+          if (index >= MAX_LAYER_STACK_ITEMS) {
+            break;
+          }
+          const componentName = nearestComponentNameOf(candidate);
+          items.push(componentName === undefined ? { index } : { index, componentName });
+          index += 1;
+        }
+        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.LAYER_STACK_RESULT, nonce, {
+          requestId: request.value.requestId,
+          items,
+        });
         return;
       }
 
@@ -115,24 +203,59 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       }
       const { layerIndex } = request.value;
       const includeTarget = request.value.includeTarget === true;
-      const pickElement = resolveElement(request.value.point.x, request.value.point.y);
-      if (pickElement === null) {
-        return;
-      }
-      if (layerIndex === undefined) {
+      const fromLayerSelection = request.value.fromLayerSelection === true;
+
+      let element: Element;
+      if (includeTarget) {
+        // FR-15 — 3D point 재수집은 요청 좌표로 직접 재탐색한다.
+        const pickElement = resolveElement(request.value.point.x, request.value.point.y);
+        if (pickElement === null) {
+          return;
+        }
         lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
-        pickFiberByPickId.set(
-          request.value.pickId,
-          findFiber(pickElement)?.fiber ?? null,
-        );
+        pickBindings.set(request.value.pickId, {
+          element: pickElement,
+          fiber: findFiber(pickElement)?.fiber ?? null,
+        });
+        element = pickElement;
+      } else if (layerIndex !== undefined || fromLayerSelection) {
+        // FR-2·FR-3 — 바인딩 미보유(축출·이전 pickId) 시 좌표 폴백 금지, PICK_EXPIRED 반환.
+        const bound = pickBindings.get(request.value.pickId);
+        if (bound === undefined) {
+          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, {
+            pickId: request.value.pickId,
+            ok: false,
+            error: 'PICK_EXPIRED',
+          });
+          return;
+        }
+        if (layerIndex !== undefined) {
+          const layerElement =
+            bound.fiber === null ? null : layerElementOf(bound.fiber, layerIndex);
+          element = layerElement ?? bound.element;
+        } else {
+          lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
+          element = bound.element;
+        }
+      } else {
+        // 하위 호환 경로 — 바인딩이 있으면 좌표 재 hit-test 0회로 보존, 없으면 기존 좌표 해석 후 바인딩.
+        lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
+        const bound = pickBindings.get(request.value.pickId);
+        if (bound !== undefined) {
+          element = bound.element;
+        } else {
+          const pickElement = resolveElement(request.value.point.x, request.value.point.y);
+          if (pickElement === null) {
+            return;
+          }
+          pickBindings.set(request.value.pickId, {
+            element: pickElement,
+            fiber: findFiber(pickElement)?.fiber ?? null,
+          });
+          element = pickElement;
+        }
       }
-      // FR-03 — layerIndex 가 있으면 같은 pickId 의 Pick Fiber owner 체인에서 그 층을 재선택한다.
-      const pickFiber = pickFiberByPickId.get(request.value.pickId) ?? null;
-      const layerElement =
-        layerIndex === undefined || pickFiber === null
-          ? null
-          : layerElementOf(pickFiber, layerIndex);
-      const element = layerElement ?? pickElement;
+
       // ① Fiber 탐지 로직과 동일한 판정을 쓰기 위해 resolveReactTarget 결과의 경고를 확인한다.
       const { reactTarget, warnings } = resolveReactTarget(element);
       const fiberFound = !warnings.some((warning) => warning.code === 'react-fiber-not-found');
@@ -145,8 +268,14 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         pickId: request.value.pickId,
         ...(deps.sheets === undefined ? {} : { sheets: deps.sheets }),
       });
-      const result =
-        layerIndex === undefined && !includeTarget ? context : { ...context, reactTarget: reactTarget };
+      const rect = finiteRectOf(element);
+      const viewportHeight = finiteViewportHeightOf(deps.win);
+      const result: EditContextResult = {
+        ...context,
+        ...(viewportHeight === undefined ? {} : { viewportHeight }),
+        ...(rect === undefined ? {} : { rect }),
+        ...(layerIndex === undefined && !includeTarget ? {} : { reactTarget }),
+      };
       postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, result);
     },
   });

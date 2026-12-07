@@ -11,6 +11,7 @@ import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { PREVIEW_ATTR, buildPreviewRule } from '../preview/rule';
 import { UUID_A } from '../testing/edit-item';
+import { asTrusted } from '../testing/trusted-event';
 import type { BridgeWindowWithEvents } from './bridge';
 import { installContentFeatures } from './install-content';
 import type { EditContextResult } from './types';
@@ -136,12 +137,14 @@ describe('installContentFeatures', () => {
       }),
     ).toBe(true);
 
-    const click = new MouseEvent('click', {
-      clientX: 4,
-      clientY: 6,
-      bubbles: true,
-      cancelable: true,
-    });
+    const click = asTrusted(
+      new MouseEvent('click', {
+        clientX: 4,
+        clientY: 6,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     document.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     expect(requestPick).toHaveBeenCalledTimes(1);
@@ -187,7 +190,9 @@ describe('installContentFeatures', () => {
       type: 'OVERLAY_PICK_MODE',
       payload: { tabId: 1, enabled: true },
     });
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.dispatchEvent(
+      asTrusted(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    );
     const pickStates = sendRuntime.mock.calls.filter(
       (call) => (call[0] as { type?: string }).type === 'PICK_STATE',
     );
@@ -363,7 +368,10 @@ describe('installContentFeatures', () => {
       payload: {
         tabId: 1,
         changeId: 'c1',
-        cssRule: buildPreviewRule({ changeId: 'c1', changes: [{ property: 'color', after: 'red' }] }),
+        cssRule: buildPreviewRule({
+          changeId: 'c1',
+          changes: [{ property: 'color', after: 'red' }],
+        }),
         targets: { scope: 'instance' },
       },
     });
@@ -471,7 +479,7 @@ describe('installContentFeatures', () => {
     features.destroy();
   });
 
-  it('drops invalid edit context results and requests without a cached pick point', () => {
+  it('reports PICK_EXPIRED for uncached pick requests and drops invalid edit context results', () => {
     const win = createBridgeWindow();
     const requestPick = vi.fn();
     const sendRuntime = vi.fn();
@@ -487,7 +495,12 @@ describe('installContentFeatures', () => {
     expect(document.getElementById('__csspicker_overlay_host__')).toBeNull();
     features.handleMessage({ type: 'EDIT_CONTEXT_REQUEST', payload: { pickId: 'unknown' } });
     expect(win.posted).toHaveLength(0);
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: 'unknown', ok: false, error: 'PICK_EXPIRED' },
+    });
 
+    sendRuntime.mockClear();
     win.emit({
       ns: BRIDGE_NS,
       nonce: NONCE,
@@ -966,7 +979,9 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
       'block',
     );
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.dispatchEvent(
+      asTrusted(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    );
     const closed = sendRuntime.mock.calls.find(
       ([message]) => (message as { type?: string }).type === 'LAYER3D_OVERLAY_CLOSED',
     );
@@ -997,7 +1012,9 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
       payload: { tabId: 1, enabled: true },
     });
     document.dispatchEvent(
-      new MouseEvent('click', { clientX: 12, clientY: 34, bubbles: true, cancelable: true }),
+      asTrusted(
+        new MouseEvent('click', { clientX: 12, clientY: 34, bubbles: true, cancelable: true }),
+      ),
     );
 
     features.handleMessage({
@@ -1012,5 +1029,143 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
 
     features.destroy();
     document.elementFromPoint = previousElementFromPoint;
+  });
+
+  it('caps the ISOLATED picks cache at LRU 20 and evicts the oldest pick on the 21st (AC-9)', () => {
+    const win = createBridgeWindow();
+    const button = document.createElement('button');
+    document.body.append(button);
+    const previousElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => button;
+
+    const requestPick = vi.fn();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick,
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    const requestIds: string[] = [];
+    for (let i = 0; i < 21; i += 1) {
+      features.handleMessage({
+        type: 'OVERLAY_PICK_MODE',
+        payload: { tabId: 1, enabled: true },
+      });
+      document.dispatchEvent(
+        asTrusted(
+          new MouseEvent('click', {
+            clientX: i + 1,
+            clientY: 10,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      );
+      const call = requestPick.mock.calls.at(-1)?.[0] as { requestId: string };
+      requestIds.push(call.requestId);
+    }
+
+    // Oldest pick (index 0) was evicted so EDIT_CONTEXT_REQUEST without point is not forwarded
+    // and immediately replies with PICK_EXPIRED (FR-3·AC-7).
+    sendRuntime.mockClear();
+    const postedBefore = win.posted.length;
+    features.handleMessage({
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: requestIds[0] },
+    });
+    expect(win.posted).toHaveLength(postedBefore);
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: requestIds[0], ok: false, error: 'PICK_EXPIRED' },
+    });
+
+    // 2nd and 21st picks remain in the LRU 20 cache and are forwarded.
+    features.handleMessage({
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: requestIds[1] },
+    });
+    features.handleMessage({
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: requestIds[20] },
+    });
+    expect(win.posted).toHaveLength(postedBefore + 2);
+
+    // PICK_EXPIRED error results from MAIN are forwarded to runtime without failing validation.
+    sendRuntime.mockClear();
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: requestIds[0], ok: false, error: 'PICK_EXPIRED' },
+    });
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: requestIds[0], ok: false, error: 'PICK_EXPIRED' },
+    });
+
+    features.destroy();
+    document.elementFromPoint = previousElementFromPoint;
+  });
+
+  it('bridges LAYER_STACK_REQUEST/RESULT between controller and MAIN (AC-2)', () => {
+    const win = createBridgeWindow();
+    const button = document.createElement('button');
+    button.id = 'cta';
+    document.body.append(button);
+    const previousElementsFromPoint = document.elementsFromPoint;
+    document.elementsFromPoint = () => [button, document.body];
+
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    features.handleMessage({
+      type: 'OVERLAY_PICK_MODE',
+      payload: { tabId: 1, enabled: true },
+    });
+
+    document.dispatchEvent(
+      asTrusted(
+        new MouseEvent('contextmenu', {
+          clientX: 15,
+          clientY: 25,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+
+    const requestMsg = win.posted.find(
+      (message) => (message as { type?: string }).type === 'LAYER_STACK_REQUEST',
+    ) as { payload?: { requestId?: string; x?: number; y?: number } } | undefined;
+    expect(requestMsg?.payload?.x).toBe(15);
+    expect(requestMsg?.payload?.y).toBe(25);
+    expect(typeof requestMsg?.payload?.requestId).toBe('string');
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'LAYER_STACK_RESULT',
+      payload: {
+        requestId: requestMsg?.payload?.requestId,
+        items: [{ index: 0, componentName: 'UpgradeButton' }],
+      },
+    });
+
+    const shadow = document.getElementById(OVERLAY_HOST_ID)?.shadowRoot;
+    const firstItem = shadow?.querySelector('[data-cp-layer-item][data-layer-index="0"]');
+    expect(firstItem?.textContent).toBe('UpgradeButton · button#cta 0×0');
+
+    features.destroy();
+    document.elementsFromPoint = previousElementsFromPoint;
   });
 });

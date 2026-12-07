@@ -6,7 +6,8 @@ import {
   type PendingChangeDraftInput,
   type ReactTarget,
 } from '@csspicker/shared';
-import type { PickRequestPayload, PickResultPayload } from '../pick/run-pick';
+import type { LayerSelection, PickRequestPayload, PickResultPayload } from '../pick/run-pick';
+import { DEFAULT_PICK_LRU_LIMIT, createLruMap } from '../pick/lru-map';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { applyForceHover, clearForceHovers, cloneHoverRules } from '../hover-pin/stylesheet-clone';
 import {
@@ -30,9 +31,11 @@ import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
 import {
   parseCapture3DSnapshot,
+  parseEditContextErrorResult,
   parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
+  parseLayerStackResult,
   parseOverlayPickMode,
   parsePrepareCapture,
   parsePreviewRemoveItem,
@@ -77,6 +80,7 @@ export type ContentFeatures = {
 
 type PickCacheEntry = {
   readonly point: { readonly x: number; readonly y: number };
+  readonly layerSelection?: LayerSelection;
   reactTarget?: ReactTarget;
 };
 
@@ -127,7 +131,7 @@ const SELECTOR_QUERY_LIMIT = 64;
 export const installContentFeatures = (deps: InstallContentDeps): ContentFeatures => {
   const router = createContentRouter();
   const unregister: Array<() => void> = [];
-  const picks = new Map<string, PickCacheEntry>();
+  const picks = createLruMap<string, PickCacheEntry>(DEFAULT_PICK_LRU_LIMIT);
 
   let controller: PickController | null = null;
   let preview: PreviewController | null = null;
@@ -139,6 +143,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let overlayViewState: Layer3DViewState | null = null;
   let overlayEditDraft: PendingChangeDraftInput | null = null;
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
+  let postLayerStackRequest:
+    | ((requestId: string, point: { readonly x: number; readonly y: number }) => void)
+    | null = null;
   const lastContext: PreviewContext = {};
   if (deps.isTopFrame) {
     const host = createOverlayHost(deps.doc);
@@ -149,12 +156,23 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       doc: deps.doc,
       overlay: host,
       highlight: activeHighlight,
-      onPick(point) {
+      onRequestLayerStack(requestId, point) {
+        postLayerStackRequest?.(requestId, point);
+      },
+      onPick(point, selection) {
         const requestId = newRequestId();
         lastPickPoint = { x: point.x, y: point.y };
-        picks.set(requestId, { point });
+        picks.set(requestId, {
+          point,
+          ...(selection === undefined ? {} : { layerSelection: selection }),
+        });
         sendPickState(deps, false);
-        deps.requestPick({ requestId, x: point.x, y: point.y });
+        deps.requestPick({
+          requestId,
+          x: point.x,
+          y: point.y,
+          ...(selection === undefined ? {} : { layerSelection: selection }),
+        });
       },
       onCancel() {
         sendPickState(deps, false);
@@ -376,6 +394,19 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     win: deps.win,
     nonce: () => deps.nonce,
     onMessage(type, payload) {
+      if (type === FEATURE_MESSAGE_TYPES.LAYER_STACK_RESULT) {
+        const parsed = parseLayerStackResult(payload);
+        if (parsed.ok && controller !== null) {
+          const namesByIndex = new Map<number, string>();
+          for (const item of parsed.value.items) {
+            if (item.componentName !== undefined) {
+              namesByIndex.set(item.index, item.componentName);
+            }
+          }
+          controller.applyLayerStackNames(parsed.value.requestId, namesByIndex);
+        }
+        return;
+      }
       if (type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
         const parsed = parseSnapshot3DResult(payload);
         if (parsed.ok) {
@@ -388,6 +419,20 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       if (type !== FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
+        return;
+      }
+      const parsedError = parseEditContextErrorResult(payload);
+      if (parsedError.ok) {
+        try {
+          void Promise.resolve(
+            deps.sendRuntime({
+              type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+              payload: parsedError.value,
+            }),
+          ).catch(() => undefined);
+        } catch {
+          // 확장 컨텍스트 종료 등 — 무시한다.
+        }
         return;
       }
       const parsed = parseEditContextResult(payload);
@@ -407,6 +452,13 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
     },
   });
+  postLayerStackRequest = (requestId, point) => {
+    channel.post(FEATURE_MESSAGE_TYPES.LAYER_STACK_REQUEST, {
+      requestId,
+      x: point.x,
+      y: point.y,
+    });
+  };
   unregister.push(channel.install());
 
   unregister.push(
@@ -432,6 +484,16 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       const cached = picks.get(parsed.value.pickId);
       const point = parsed.value.point ?? cached?.point;
       if (point === undefined) {
+        try {
+          void Promise.resolve(
+            deps.sendRuntime({
+              type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+              payload: { pickId: parsed.value.pickId, ok: false, error: 'PICK_EXPIRED' },
+            }),
+          ).catch(() => undefined);
+        } catch {
+          // 확장 컨텍스트 종료 등 — 무시한다.
+        }
         return;
       }
       const includeTarget = parsed.value.point !== undefined;
@@ -441,6 +503,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         ...(cached?.reactTarget === undefined ? {} : { reactTarget: cached.reactTarget }),
         ...(parsed.value.layerIndex === undefined ? {} : { layerIndex: parsed.value.layerIndex }),
         ...(includeTarget ? { includeTarget: true } : {}),
+        ...(cached?.layerSelection === undefined ? {} : { fromLayerSelection: true }),
       });
     }),
   );

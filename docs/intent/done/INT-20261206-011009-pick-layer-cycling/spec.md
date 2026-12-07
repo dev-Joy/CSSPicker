@@ -1,5 +1,5 @@
 # Spec: Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록)
-- Intent: [INT-20261206-011009](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-011009](intent.md) | Status: done | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:48:28+09:00
 
 > 경로 접두: `E/` = `packages/extension/`, `S/` = `packages/shared/`. intent.md의 `lib/...`·`components/...`·`entrypoints/...` 인용은 모두 `E/` 기준이다.

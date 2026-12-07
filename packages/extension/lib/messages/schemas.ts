@@ -12,11 +12,15 @@ import {
 import type {
   Capture3DSnapshotPayload,
   EditContextBridgeRequest,
+  EditContextErrorResult,
   EditContextRequestPayload,
   EditContextResult,
   Highlight2DNodePayload,
   Layer3DOverlayClosedPayload,
   Layer3DOverlaySelectedPayload,
+  LayerStackItem,
+  LayerStackRequestPayload,
+  LayerStackResultPayload,
   OverlayPickModePayload,
   PickStatePayload,
   PrepareCapturePayload,
@@ -35,6 +39,7 @@ import type {
   TabNavigatedPayload,
   ToggleOverlayModePayload,
 } from './types';
+import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
 
 // spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
 // @csspicker/shared 의 zod 스키마를 재사용하고, 나머지 필드는 수기 타입가드로 검사한다.
@@ -85,7 +90,7 @@ const layerIndexOf = (value: unknown): number | undefined | null => {
   if (value === undefined) {
     return undefined;
   }
-  return isInteger(value) && value >= 0 ? value : null;
+  return isInteger(value) && value >= 0 && value < MAX_LAYER_SELECTION_INDEX ? value : null;
 };
 
 export const parseEditContextRequest = (value: unknown): ParseResult<EditContextRequestPayload> => {
@@ -120,11 +125,18 @@ export const parseEditContextBridgeRequest = (
   if (value['includeTarget'] !== undefined && typeof value['includeTarget'] !== 'boolean') {
     return fail();
   }
+  if (
+    value['fromLayerSelection'] !== undefined &&
+    typeof value['fromLayerSelection'] !== 'boolean'
+  ) {
+    return fail();
+  }
   const request: EditContextBridgeRequest = {
     pickId: value['pickId'],
     point: { x: value['point'].x, y: value['point'].y },
     ...(layerIndex === undefined ? {} : { layerIndex }),
     ...(value['includeTarget'] === true ? { includeTarget: true } : {}),
+    ...(value['fromLayerSelection'] === true ? { fromLayerSelection: true } : {}),
   };
   const reactTarget = value['reactTarget'];
   if (reactTarget !== undefined) {
@@ -196,9 +208,23 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
     }
     parsedTarget = target.data;
   }
+  const rect = value['rect'];
+  let parsedRect: EditContextResult['rect'];
+  if (rect !== undefined) {
+    const validatedRect = LayerRectSchema.safeParse(rect);
+    if (!validatedRect.success) {
+      return fail();
+    }
+    parsedRect = validatedRect.data;
+  }
+  const viewportHeight = value['viewportHeight'];
+  if (viewportHeight !== undefined && (!isInteger(viewportHeight) || viewportHeight < 1)) {
+    return fail();
+  }
   return ok({
     pickId: value['pickId'],
     viewportWidth: value['viewportWidth'],
+    ...(viewportHeight === undefined ? {} : { viewportHeight }),
     colorScheme: colorScheme.data,
     rootFontSizePx: value['rootFontSizePx'],
     cssVariables: value['cssVariables'] as EditContextResult['cssVariables'],
@@ -208,6 +234,25 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
     portalBoundaryIndexes: value['portalBoundaryIndexes'] as number[],
     targetKeySet: value['targetKeySet'] as string[],
     ...(parsedTarget === undefined ? {} : { reactTarget: parsedTarget }),
+    ...(parsedRect === undefined ? {} : { rect: parsedRect }),
+  });
+};
+
+export const parseEditContextErrorResult = (
+  value: unknown,
+): ParseResult<EditContextErrorResult> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['pickId']) ||
+    value['ok'] !== false ||
+    value['error'] !== 'PICK_EXPIRED'
+  ) {
+    return fail();
+  }
+  return ok({
+    pickId: value['pickId'],
+    ok: false,
+    error: 'PICK_EXPIRED',
   });
 };
 
@@ -514,5 +559,55 @@ export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverla
     open: value['open'],
     syncedState: syncedState.data,
     snapshot: snapshot.data,
+  });
+};
+
+export const MAX_LAYER_STACK_ITEMS = 64;
+export const MAX_COMPONENT_NAME_LENGTH = 128;
+
+export const parseLayerStackRequest = (value: unknown): ParseResult<LayerStackRequestPayload> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['requestId']) ||
+    !isFiniteNumber(value['x']) ||
+    !isFiniteNumber(value['y'])
+  ) {
+    return fail();
+  }
+  return ok({
+    requestId: value['requestId'],
+    x: value['x'],
+    y: value['y'],
+  });
+};
+
+export const parseLayerStackResult = (value: unknown): ParseResult<LayerStackResultPayload> => {
+  if (!isRecord(value) || !isNonEmptyString(value['requestId']) || !Array.isArray(value['items'])) {
+    return fail();
+  }
+  const rawItems = value['items'].slice(0, MAX_LAYER_STACK_ITEMS);
+  const items: LayerStackItem[] = [];
+  for (const entry of rawItems) {
+    if (!isRecord(entry)) {
+      continue;
+    }
+    const index = entry['index'];
+    if (!isInteger(index) || index < 0 || index >= MAX_LAYER_STACK_ITEMS) {
+      continue;
+    }
+    const rawName = entry['componentName'];
+    if (typeof rawName === 'string' && rawName.length > 0) {
+      const componentName =
+        rawName.length > MAX_COMPONENT_NAME_LENGTH
+          ? rawName.slice(0, MAX_COMPONENT_NAME_LENGTH)
+          : rawName;
+      items.push({ index, componentName });
+    } else {
+      items.push({ index });
+    }
+  }
+  return ok({
+    requestId: value['requestId'],
+    items,
   });
 };

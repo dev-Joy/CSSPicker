@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-185958
 title: 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -42,4 +42,11 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] `controller.ts` 일반 hover `pointermove` 단일 rAF 루프 코얼레싱·취소·폴백 구현 (2026-12-07)
+- [x] T-02 [P2] `controller.test.ts` rAF 단위 테스트 보강 및 기존 테스트 정합 (depends: T-01) (2026-12-07)
+- [x] T-03 [P2] `@csspicker/extension` test·typecheck·build 및 루트 lint·format:check 검증 (depends: T-02) (2026-12-07)
+
+## 결과 (Outcome)
+- `packages/extension/lib/overlay/controller.ts`에 일반 hover `pointermove` 단일 rAF 루프 코얼레싱(`pendingPoint`, `frameScheduled`, `cancelPendingFrame`, `updateHover`, `flushHover`, `scheduleHoverFrame`, `setTimeout(0)` 폴백, `disable()` 취소·`active` 이중 가드, `PickControllerDeps.requestFrame?`/`cancelFrame?` 주입)을 구현하고 `controller.test.ts` 단위 테스트 14건(기존 4건 정합 + AC-1~AC-4 신규 10건)을 통과했다(완료일: 2026-12-07, T-01~T-03 완료).
+- `@csspicker/extension` test(89 files / 577 tests)·typecheck·build(`[verify-manifest] ok`)·`oxlint`·`verify-invariants`·대상 2파일 `oxfmt --check` 전수 Exit 0 및 정합성 게이트 `조건부-실행` `1-pass` `PASS_WITH_NOTES`(요구 ID 19/19, SSOT 13/13)를 통과했다.
+- 상세: [result.md](result.md)

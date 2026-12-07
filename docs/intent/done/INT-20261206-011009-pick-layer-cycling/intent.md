@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-011009
 title: Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록)
-status: planned
+status: done
 priority: P1
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -80,7 +80,13 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] 확정 전달 층 식별자 메커니즘(좌표 재 hit-test 대체)
-- [ ] T-02 [P1] Alt+휠·↑↓ 층 순환 + 라벨 (depends: T-01)
-- [ ] T-03 [P1] 우클릭 층 목록 팝업 (depends: T-01)
-- [ ] T-04 [P1] Breadcrumb 클릭 시 2D 하이라이트 이동
+- [x] T-01 [P1] 확정 전달 층 식별자 메커니즘(좌표 재 hit-test 대체) (2026-12-07)
+- [x] T-02 [P1] Alt+휠·↑↓ 층 순환 + 라벨 (depends: T-01) (2026-12-07)
+- [x] T-03 [P1] 우클릭 층 목록 팝업 (depends: T-01) (2026-12-07)
+- [x] T-04 [P1] Breadcrumb 클릭 시 2D 하이라이트 이동 (2026-12-07)
+
+## 결과 (Outcome)
+- 완료일: 2026-12-07
+- `LayerSelection` 판별 유니언(`'chain'|'stack'`, 향후 `'snapshot-node'` 확장 가능) + `pickId` 바인딩·양 world LRU 20(T-01), `INT-20261206-185958` 단일 rAF 루프 통합 `Alt+휠`·`↑`/`↓` 층 순환 및 `isTrusted` 보안 검사(T-02), Shadow DOM 우클릭 층 목록 팝업·`LAYER_STACK_REQUEST/RESULT`(T-03), Breadcrumb 클릭 시 `EditContextResult.rect?` 기반 2D 하이라이트 이동(T-04)을 `packages/shared` 변경 0건으로 구현했다.
+- `@csspicker/extension` 단위 테스트 92 files / 605 tests·`typecheck`·`build`·`oxlint`·`verify-invariants`·대상 23파일 `oxfmt --check`·Playwright E2E `layer-cycling.spec.ts` 2 passed·NFR-1 성능 실측(`p95Ms=0.0375` ≤ 16ms) 및 정합성 게이트 `필수(하드)` 2-pass 재판정 `PASS`를 통과했다.
+- 상세: [result.md](result.md)
