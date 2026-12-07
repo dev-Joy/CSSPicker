@@ -66,7 +66,11 @@ export const createFakeChrome = (options: FakeChromeOptions = {}): FakeChrome =>
           return true;
         }),
       sendMessage: async (tabId, message, sendOptions) => {
-        sent.push({ tabId, message, ...(sendOptions === undefined ? {} : { options: sendOptions }) });
+        sent.push({
+          tabId,
+          message,
+          ...(sendOptions === undefined ? {} : { options: sendOptions }),
+        });
         return { ok: true };
       },
       onActivated: {

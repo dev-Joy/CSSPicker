@@ -20,13 +20,16 @@ export type CaptureSequenceDeps = {
 };
 
 const classifyFailure = (cause: unknown): CaptureErrorKind => {
-  const message =
-    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+  const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
   const lower = message.toLowerCase();
   if (lower.includes('quota') || lower.includes('max_capture_visible_tab')) {
     return 'quota';
   }
-  if (lower.includes('unsupported') || lower.includes('chrome://') || lower.includes('chrome-extension://')) {
+  if (
+    lower.includes('unsupported') ||
+    lower.includes('chrome://') ||
+    lower.includes('chrome-extension://')
+  ) {
     return 'unsupported';
   }
   return 'capture-failed';

@@ -18,12 +18,12 @@
   - Extension `pickUserFrame`에서 클라이언트 사용자 프레임이 없을 때 RSC 서버 사용자 프레임으로 폴백하고, `fromDebugInfo`·`fromStack`이 서버 프레임의 원시 URL(`rawFile`)과 좌표를 보존하도록 보완한다.
   - 데몬에서 Webpack RSC(`about://React/Server/webpack-internal:///(rsc)/./...`)와 Turbopack RSC(`about://React/Server/file:///.../.next/.../server/...js`)의 유효 변환 좌표가 존재할 때 `.next` 서버 청크의 인라인/외부 소스맵으로 원본 좌표를 역매핑한다.
   - 유효 변환 좌표가 없거나(예: `?4`/`?5`/`?6` 불명 토큰만 존재) 맵 조회에 실패한 경우 좌표를 추측·조작하지 않고 기존 경로 폴백 + `sourcemap-unresolved` 경고를 유지한다(`mapped` 표기 금지).
-- **계약 문서 동기화**: `packages/shared` 스키마 변경 없이 내부 구현으로 수용하며, `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:504-509`(§6.6.2 좌표 획득 전략 표)의 Next Webpack·RSC 행을 실제 구현 계약에 맞게 갱신한다.
+- **계약 문서 동기화**: `packages/shared` 스키마 변경 없이 내부 구현으로 수용하며, `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md`(§6.6.2 좌표 획득 전략 표)의 Next Webpack·RSC 행을 실제 구현 계약에 맞게 갱신한다.
 - **단위·통합 테스트**: `packages/daemon` 및 `packages/extension` 단위 테스트에 Next 15(`.next/`)/Next 16(`.next/dev/`) eval 블록, Webpack RSC, Turbopack RSC, 보안 경계(루프백·경로 탈출·symlink·크기/스캔 상한) 케이스를 추가한다.
 
 ### Out-of-scope
 - **`INT-20261204-014558` 소유 E2E 수정(D-02)**: `e2e/tests/core/driver.resolution.spec.ts:18-26`의 `next-webpack` X-14 `test.fail` 및 annotation 제거와 최종 E2E 실행 확인은 `INT-20261204-014558` 소유이며 본 intent에서는 수정하지 않고 구현 완료 후 인계한다.
-- **프로덕션 빌드(`next start`) 역매핑**: React가 프로덕션 빌드에서 `_debugStack`·`_debugInfo`를 제거하므로 역매핑 불가(`unmapped`) 전제를 유지한다(`INT-20261204-120552/result.md:33-34`, `014556/spec.md:499`).
+- **프로덕션 빌드(`next start`) 역매핑**: React가 프로덕션 빌드에서 `_debugStack`·`_debugInfo`를 제거하므로 역매핑 불가(`unmapped`) 전제를 유지한다(`INT-20261204-120552/result.md:33-34`, `014556/spec.md` §6.6.2 적용 범위).
 - **`packages/shared` 공개 스키마 브레이킹/추가 변경**: 기존 `SourceLocationSchema`·`SourceResolutionSchema`·`WarningCodeSchema`를 그대로 사용한다.
 - **신규 외부 npm 의존성 도입**: 이미 설치된 `@jridgewell/trace-mapping: ^0.3.31`을 재사용한다(`THIRD_PARTY_NOTICES.md` 변경 0건).
 
@@ -38,7 +38,7 @@
 | `packages/daemon` | `packages/daemon/src/server.ts:196-207` | `createChangePipeline`에 `sourceMap`·`rootResolver`·`fs`·`runtime`·`anchor` 주입 | 로컬 `.next` 소스맵 리졸버 의존성 연결 |
 | `packages/extension` | `packages/extension/lib/fiber/debug-stack-parser.ts:32-58, 61, 64-65` | `pickUserFrame`이 `!SERVER_FRAME_URL.test(frame.url)`로 서버 프레임 전면 제외 | 클라이언트 사용자 프레임 우선 탐색 → 없을 때 `SERVER_FRAME_URL` 래퍼 제거 후 `!isLibraryPath`인 RSC 서버 사용자 프레임 폴백 |
 | `packages/extension` | `packages/extension/lib/fiber/resolve-react-target.ts:62-73, 75-93, 96-97` | `fromDebugInfo`가 `source: 'debugInfo'`로 반환, `isUserLocation`(:99-100)이 원시 URL 검사 | RSC 서버 프레임(`about://React/Server/...`)의 라이브러리 판정 시 래퍼 제거 후 검사, `rawFile` 원문 보존 |
-| `docs/intent/done` | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:497-514` | §6.6.2 표(:507, :509)에 Next Webpack 자동 역매핑 보류·RSC 미지원 명시 | §6.6.2 표 2개 행을 본 spec의 자동 역매핑 및 미매핑 시 폴백 규약으로 동기화 |
+| `docs/intent/done` | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6.6.2 | §6.6.2 좌표 획득 전략 표(Next Webpack·RSC 서버 행)에 Next Webpack 자동 역매핑 보류·RSC 미지원 명시 | §6.6.2 표 2개 행을 본 spec의 자동 역매핑 및 미매핑 시 폴백 규약으로 동기화 |
 
 ### 3.2 테스트 및 참조 자산
 - 데몬 테스트: `packages/daemon/src/sourcemap/sourcemap-resolver.test.ts`, `packages/daemon/src/pipeline/change-pipeline.test.ts:184-232`, `packages/daemon/src/path/bundler-path-normalizer.test.ts:14-48, 82-90`, `packages/daemon/src/testing/sourcemap-server.ts:1-89`
@@ -63,11 +63,11 @@
   - `location.source === 'debugInfo'`이더라도 `rawFile`이 `SCHEME_FRAME`이면 동일하게 역매핑 대상에 포함해야 한다.
 - **FR-05 (Turbopack RSC 서버 청크 소스맵 역매핑)**:
   - `about://React/Server/file:///.../.next/.../server/...js` 프레임이 유효한 변환 좌표를 포함하는 경우, 데몬은 해당 서버 청크 파일이 `projectRoot` 내부 `.next/` 하위에 실존하는지 검증한 뒤 청크 내 `//# sourceMappingURL=`(인라인 `data:` 또는 동일 `.next/` 내부 외부 `.js.map`)을 로드해 `FlattenMap`/`TraceMap`으로 원본 소스 좌표를 역매핑해야 한다.
-  - 역매핑 결과가 `.next/` 외부의 프로젝트 원본 소스일 때만 `source: 'debugStack+sourcemap'`으로 채택하고, 여전히 `.next/` 내부이거나 맵 부재/미매핑이면 `014556/spec.md:513` 규칙에 따라 번들 산출물을 원본 후보에서 제외(`null`)하고 `sourcemap-unresolved` 경고를 유지해야 한다.
+  - 역매핑 결과가 `.next/` 외부의 프로젝트 원본 소스일 때만 `source: 'debugStack+sourcemap'`으로 채택하고, 여전히 `.next/` 내부이거나 맵 부재/미매핑이면 `014556/spec.md` §6.6.2 8단계 번들 산출물 차단 규칙에 따라 번들 산출물을 원본 후보에서 제외(`null`)하고 `sourcemap-unresolved` 경고를 유지해야 한다.
 - **FR-06 (좌표 미확보 RSC 프레임의 안전한 폴백 — `mapped` 표기 금지)**:
   - RSC 서버 프레임에 변환 라인/컬럼 없이 불명 토큰(`?4`/`?5`/`?6`)만 있거나 소스맵 역매핑이 실패한 경우, 데몬은 임의 라인을 추측하거나 `source: 'debugStack+sourcemap'`으로 표기하지 않고 `sourcemap-unresolved` 경고를 유지한 채 기존 경로 정규화 폴백(Webpack RSC는 `project-relative` 경로, Turbopack RSC `.next/`는 `null`)으로 안전하게 종결해야 한다.
 - **FR-07 (계약 문서 §6.6.2 동기화)**:
-  - `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:504-509`의 좌표 획득 전략 표에서 Next Webpack과 RSC 서버 행을 본 명세의 자동 역매핑 및 미매핑 시 폴백 규약과 일치하도록 갱신한다.
+  - `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6.6.2의 좌표 획득 전략 표에서 Next Webpack과 RSC 서버 행을 본 명세의 자동 역매핑 및 미매핑 시 폴백 규약과 일치하도록 갱신한다.
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-01 (보안 — 루프백 전용 및 경로 탈출·symlink 차단)**:
@@ -83,7 +83,7 @@
   - 신규 외부 의존성을 도입하지 않는다(`@jridgewell/trace-mapping: ^0.3.31` 재사용).
   - 모든 수정·신규 파일은 UTF-8 (No BOM)·순수 LF·2-space 들여쓰기(`AGENTS.md §2`) 및 TS 제약(`erasableSyntaxOnly`, `verbatimModuleSyntax`, NodeNext `.js` 확장자, named export — `AGENTS.md §4.3~4.4`)을 준수한다.
 - **NFR-04 (환경·재현 전제)**:
-  - `intent.md:36` 기준 원본 intent에는 재현 명령이 미기록이나, 코드 근거 실측 환경은 Next 16.5.0 + React 19.3.1(`examples/next16-react19-antd5`) 및 검증 명령 `pnpm --filter @csspicker/daemon test`, `pnpm --filter @csspicker/extension test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`를 사용한다.
+  - `intent.md` `- 환경·재현:` 기준 원본 intent에는 재현 명령이 미기록이나, 코드 근거 실측 환경은 Next 16.5.0 + React 19.3.1(`examples/next16-react19-antd5`) 및 검증 명령 `pnpm --filter @csspicker/daemon test`, `pnpm --filter @csspicker/extension test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`를 사용한다.
 
 ## 6. 인터페이스 · 데이터 스키마
 ### 6.1 공유 스키마 (`packages/shared`) — [확정: 변경 없음]
@@ -130,7 +130,7 @@ export const createNextLocalSourceMapResolver = (
 ## 7. 예외 · 엣지 케이스
 - **E-01 (Webpack eval 이스케이프 후행 문자)**: base64 페이로드 뒤에 `\n`, `\\n`, `")` 등 webpack eval 이스케이프가 붙어도 `decodeDataUrl`(`sourcemap-resolver.ts:86`)의 `^[A-Za-z0-9+/]+={0,2}` 절단으로 정상 디코드한다. 손상된 base64/JSON은 `null` 반환(예외 전파 금지).
 - **E-02 (다중 eval 블록 청크)**: 단일 청크에 190~211개 eval 블록이 공존할 때(`spike-report.md:56, 60`) 타 모듈의 `sourceMappingURL`을 잘못 매칭하지 않도록 반드시 대상 `//# sourceURL=<target>`과 같은 `eval` 블록 직전의 `sourceMappingURL`만 추출한다.
-- **E-03 (RSC `?4`·`?5`·`?6` 쿼리 토큰)**: 쿼리 토큰은 라인 번호가 아니므로 절대 라인으로 파싱하지 않는다(`014556/spec.md:500`). 프레임에 유효한 `:line:column`이 없으면 역매핑을 건너뛰고 `sourcemap-unresolved` + 경로 폴백만 유지한다.
+- **E-03 (RSC `?4`·`?5`·`?6` 쿼리 토큰)**: 쿼리 토큰은 라인 번호가 아니므로 절대 라인으로 파싱하지 않는다(`014556/spec.md` §6.6.2 1단계 Query/Hash 제거). 프레임에 유효한 `:line:column`이 없으면 역매핑을 건너뛰고 `sourcemap-unresolved` + 경로 폴백만 유지한다.
 - **E-04 (Next 15 `.next/` vs Next 16 `.next/dev/` 공존/단독)**: `.next/dev/`가 존재하면 우선 탐색하고, 없거나 해당 모듈을 찾지 못하면 `.next/`로 폴백한다. `.next` 자체가 없으면 즉시 `null` 반환(에러 없음).
 - **E-05 (Turbopack RSC `.next` 서버 청크 경로 탈출 / symlink)**: `about://React/Server/file:///etc/passwd` 또는 `.next/server/../../outside.js` 또는 `projectRoot` 밖을 가리키는 symlink는 `realpathSync` + `isWithinRoot`에서 차단해 `null` 반환한다. 외부 `.js.map` 참조 역시 동일 `.next/` 내부 실존 파일만 허용한다(`http://` 비루프백·`../` 차단).
 - **E-06 (비루프백 Origin)**: `local === false`이면 로컬 `.next` 스캔을 전혀 실행하지 않고 `sourcemap-unresolved` 유지.
@@ -159,22 +159,22 @@ export const createNextLocalSourceMapResolver = (
 - **D-02 반영**: Next Webpack 인라인 eval 소스맵 자동 역매핑 수정 소유를 본 intent로 확정하고 RSC 서버 원본 라인 역매핑과 함께 범위로 포함, `INT-20261204-014558`은 해소 후 `test.fail` 제거·E2E 확인만 소유(폐기 대안: `014558`에서 처리 중으로 간주해 중복 착수 금지).
 - **리스크 1 (`.next` 청크 스캔 지연)**: 대형 Next 프로젝트에서 `.next/dev/static/chunks` 파일 수가 많을 수 있음 → 완화: 네임스페이스별 디렉터리 우선순위, `mtimeMs` 기반 캐시, 스캔 파일 수(200)·바이트(100MB) 상한 적용.
 - **리스크 2 (React 19 Flight RSC 스택 좌표 부재 변형)**: 일부 RSC 프레임이 `:line:col` 없이 `?4` 토큰만 전달할 수 있음 → 완화: FR-06·E-03에 따라 좌표를 추측하지 않고 `sourcemap-unresolved` + 경로 폴백으로 안전 종결.
-- **리스크 3 (Turbopack RSC `projectRoot` 미확정 시점)**: `normalizeBundlerPath`가 `.next/`에 대해 `null`을 반환하므로 `origin` 기반 `rootResolver`가 실패할 수 있음 → 완화: `file:///.../.next/...` 경로에서 `/.next/` 이전 접두를 `absolutePathHints`로만 전달해 `rootResolver`가 `projectRoot`를 식별하도록 하되, `normalizeBundlerPath` 자체의 `.next/` → `null` 불변 규칙(`014556/spec.md:513`)은 유지.
+- **리스크 3 (Turbopack RSC `projectRoot` 미확정 시점)**: `normalizeBundlerPath`가 `.next/`에 대해 `null`을 반환하므로 `origin` 기반 `rootResolver`가 실패할 수 있음 → 완화: `file:///.../.next/...` 경로에서 `/.next/` 이전 접두를 `absolutePathHints`로만 전달해 `rootResolver`가 `projectRoot`를 식별하도록 하되, `normalizeBundlerPath` 자체의 `.next/` → `null` 불변 규칙(`014556/spec.md` §6.6.2 8단계 번들 산출물 차단)은 유지.
 
 ### 인계 충실성 대조표 (11범주 — `z_skill_intent_create` 맥락 인벤토리)
 | 범주 | intent.md 기록 위치 | spec.md 반영 | plan.md 반영 | 판정 |
 | :--- | :--- | :--- | :--- | :--- |
-| ① 원 요구·출처 | `- 원 요구:` (`intent.md:30`) | §1 | §2 | 통과 |
-| ② 문제·영향 | `## 문제` (`intent.md:13-15`) | §1·§2 | §5 | 통과 |
-| ③ 제안 결과 | `## 제안 결과` (`intent.md:17-18`) | §4·§8 | §3 | 통과 |
-| ④ 영향 시스템·`경로:라인` | `## 영향` (`intent.md:20-22`) + `- 참조:` (`intent.md:33-34`) | §3 | §2 | 통과 |
-| ⑤ 제약·금지·불변 계약 | `## 제약` (`intent.md:24-27`) | §5·§7 | §5 | 통과 |
-| ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:`·`- D-02:` (`intent.md:31-32`) | §9 | §5 | 통과 |
-| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` (`intent.md:35`) | §2 | §5 | 통과 |
-| ⑧ 용어·표기·선호·기각 접근 | `- D-02: … 폐기 대안` (`intent.md:32`) | §6·§7 | §5 | 통과 |
-| ⑨ 환경·재현 | `- 환경·재현:` (`intent.md:36`, 해당 사항 없음 — 코드 근거 실측 환경 보강) | §5·§9 | §2·§4 | 통과 |
-| ⑩ 미확정·가정 | `## 미해결 질문` (`intent.md:39-40`, 없음) · `## 제약` (`intent.md:24-27`) | §9·§10 | §5 | 통과 |
-| ⑪ 다음 단계·인계 지시 | `- 인계 지시:` (`intent.md:37`) | §1·§9(모의 독해) | §3·§6 | 통과 |
+| ① 원 요구·출처 | `- 원 요구:` (`intent.md`) | §1 | §2 | 통과 |
+| ② 문제·영향 | `## 문제` (`intent.md`) | §1·§2 | §5 | 통과 |
+| ③ 제안 결과 | `## 제안 결과` (`intent.md`) | §4·§8 | §3 | 통과 |
+| ④ 영향 시스템·`경로:라인` | `## 영향` (`intent.md`) + `- 참조:` (`intent.md`) | §3 | §2 | 통과 |
+| ⑤ 제약·금지·불변 계약 | `## 제약` (`intent.md`) | §5·§7 | §5 | 통과 |
+| ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:`·`- D-02:` (`intent.md`) | §9 | §5 | 통과 |
+| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` (`intent.md`) | §2 | §5 | 통과 |
+| ⑧ 용어·표기·선호·기각 접근 | `- D-02: … 폐기 대안` (`intent.md`) | §6·§7 | §5 | 통과 |
+| ⑨ 환경·재현 | `- 환경·재현:` (`intent.md`, 해당 사항 없음 — 코드 근거 실측 환경 보강) | §5·§9 | §2·§4 | 통과 |
+| ⑩ 미확정·가정 | `## 미해결 질문` (`intent.md`, 없음) · `## 제약` (`intent.md`) | §9·§10 | §5 | 통과 |
+| ⑪ 다음 단계·인계 지시 | `- 인계 지시:` (`intent.md`) | §1·§9(모의 독해) | §3·§6 | 통과 |
 
 - **새 세션 모의 독해 판정**: 통과 — `spec.md`와 `plan.md`만으로 대상 모듈(`경로:라인`), `next-eval-sourcemap-resolver` 인터페이스, 파이프라인 실행 순서, 보안 경계(루프백·`projectRoot`/`.next` containment), 수용 기준(AC-01~08), 검증 명령 및 `INT-20261204-014558` 인계 경계가 모두 자족적으로 복원되어 추가 대화 없이 구현 착수 가능.
 

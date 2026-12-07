@@ -71,7 +71,10 @@ export const createMountTree = (
     button.textContent = `Row ${index + 1}`;
     doc.body.append(button);
 
-    const row = firstRowType === null ? createComponentFiber('Row', { source }) : makeRow(firstRowType, source);
+    const row =
+      firstRowType === null
+        ? createComponentFiber('Row', { source })
+        : makeRow(firstRowType, source);
     firstRowType = row.type;
     row._debugOwner = list;
     row.return = list;

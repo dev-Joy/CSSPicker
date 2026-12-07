@@ -13,7 +13,10 @@ describe('NoteInput', () => {
     const { container } = render(<NoteInput value="" onChange={onChange} />);
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
     expect(textarea.getAttribute('aria-label')).toBe('메모');
-    expect(textarea.getAttribute('placeholder')).toContain('모바일에서만 세로 배치');
+    expect(textarea.getAttribute('placeholder')).toContain('디자인 시안 v2 기준');
+    expect(container.querySelector('[data-note-hint="true"]')?.textContent).toContain(
+      '지시로 해석되지 않아요',
+    );
 
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;

@@ -1,7 +1,12 @@
 import { PREVIEW_STYLE_ID } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { crossOriginSheet, ownerNode, sheet, styleRule } from '../testing/synthetic-style-sheets';
-import { authoredTokenOf, collectCssVariables, matchDesignToken, tokenHintOf } from './css-variables';
+import {
+  authoredTokenOf,
+  collectCssVariables,
+  matchDesignToken,
+  tokenHintOf,
+} from './css-variables';
 
 afterEach(() => {
   document.body.innerHTML = '';

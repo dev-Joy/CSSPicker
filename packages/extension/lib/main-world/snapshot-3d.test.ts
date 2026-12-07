@@ -47,7 +47,9 @@ type AncestorChain = {
 const createAncestorChain = (count: number): AncestorChain => {
   const fibers: MutableFiber[] = [];
   for (let index = 0; index < count; index += 1) {
-    const fiber = createComponentFiber(`Ancestor${index}`, { source: USER_SOURCE(`Ancestor${index}`) });
+    const fiber = createComponentFiber(`Ancestor${index}`, {
+      source: USER_SOURCE(`Ancestor${index}`),
+    });
     fibers.push(fiber);
   }
   for (let index = 1; index < fibers.length; index += 1) {

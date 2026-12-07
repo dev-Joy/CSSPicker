@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 10 | 1 | 0 | 12 | 1 | **24** |
+| 건수 | 9 | 1 | 0 | 13 | 1 | **24** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -14,7 +14,6 @@
 | [INT-20261206-130548](planned/INT-20261206-130548-daemon-request-path-load-guard/intent.md) | 데몬 요청 경로 부하 방어 — 동기 파일 I/O 비동기화·캐시 및 입력 상한 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-145500](planned/INT-20261206-145500-automated-security-fuzzing-and-perf-guardrails/intent.md) | 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입 | P2 | 0/3 | 2026-12-06 |
 | [INT-20261206-185955](planned/INT-20261206-185955-scope-label-plain-language/intent.md) | scope 선택·영향 인스턴스 확인·skip 사유 라벨 문구 쉬운 말 개편 | P2 | 0/1 | 2026-12-06 |
-| [INT-20261206-185956](planned/INT-20261206-185956-note-first-edit-panel-ux/intent.md) | 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-185959](planned/INT-20261206-185959-claim-heartbeat-extension-api/intent.md) | claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지) | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190000](planned/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
@@ -24,7 +23,7 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261206-005538](active/INT-20261206-005538-note-only-send-to-pending/intent.md) | 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용 | P2 | 0/8 | 2026-12-07 |
+| [INT-20261206-185956](active/INT-20261206-185956-note-first-edit-panel-ux/intent.md) | 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화 | P2 | 0/5 | 2026-12-07 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -40,6 +39,7 @@
 | [INT-20261204-120552](done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | 2026-12-05 | ①②③ 문서 동기화·가드레일(`verify-invariants`/`verify-docs`)·6매트릭스 역매핑 스파이크(mapped 6/6, Playwright 1.65.2)·① §6.6.2 확정(`3e5138b`, 621 tests, PASS_WITH_NOTES) |
 | [INT-20261206-005146](done/INT-20261206-005146-layer-3d-real-component-planes/intent.md) | 3D 레이어 뷰 실제 컴포넌트 렌더 층(react-anatomy 스타일) | 2026-12-07 | SidePanel·Overlay 배경 `z=0` 회전 동기화(T-01), 자기 박스 전용 computed-style diff 복제·allowlist 정제/민감정보 마스킹·단일 `sandbox=""` iframe `srcdoc`+동적 `<meta CSP>`·직접 통신/Port 청킹·LOD/단축키·Overlay CSP 폴백(T-02), `'snapshot-node'` 바인딩·LRU 20 재수집 폴백(T-03) 및 `THIRD_PARTY_NOTICES.md`·`145500/spec.md` 정합화 완료(`pnpm test` 156/1,160+·Playwright `layer-3d-planes.spec.ts` 2 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 | [INT-20261206-005537](done/INT-20261206-005537-sidepanel-long-path-wrap/intent.md) | 사이드패널 긴 소스 경로 줄바꿈 미적용으로 가로 넘침 | 2026-12-06 | `QueueItemRow`·`EditPanel`·`ScopeSelector` `[overflow-wrap:anywhere]`/`min-w-0` 적용 및 200자+ 회귀 테스트 3건 추가(테스트 87/542·`ego-browser` 360px `scrollWidth <= clientWidth`·게이트 PASS_WITH_NOTES) |
+| [INT-20261206-005538](done/INT-20261206-005538-note-only-send-to-pending/intent.md) | 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용 | 2026-12-07 | `styleRequest` 전용 필드·`StyleRequestInput` 입력란 신설 및 전송 불변식 확장(메모 단독 금지 유지), shared 상한·정제·데몬 저장 전 정제·MCP `userDesiredVisualResult` 단일 노출·큐 요약 반영(커밋 `1e006da`, extension 97/660·daemon 40/376·shared 14/125·mcp-server 8/39·`typecheck` Exit 0; 잔여: AC-9 브라우저·2-pass 정합성 증거·lint/format 무관 실패) |
 | [INT-20261206-185957](done/INT-20261206-185957-pairing-token-storage-hardening/intent.md) | 페어링 토큰 chrome.storage.local 저장·setAccessLevel 미호출 보강 | 2026-12-07 | 페어링 토큰 저장소 `browser.storage.session` 전환·`hardenPairingStorage`(`setAccessLevel('TRUSTED_CONTEXTS')`·레거시 `storage.local` 1회 정리)·코어 E2E 하네스(D-09) 및 주석/테스트 정합화(`@csspicker/extension` test 89/567·`typecheck`·`build`·`oxlint` 0 errors·Playwright `pairing.spec.ts` 1 passed·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-185958](done/INT-20261206-185958-overlay-hover-pointermove-throttle/intent.md) | 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle | 2026-12-07 | `controller.ts` 단일 rAF 루프 코얼레싱(`pendingPoint`·`frameScheduled`·`cancelPendingFrame`·`updateHover`·`flushHover`·`scheduleHoverFrame`·`setTimeout(0)` 폴백·`disable()` 취소/`active` 이중 가드·`requestFrame?`/`cancelFrame?` 주입) 및 `controller.test.ts` 14건 통과(`@csspicker/extension` test 89/577·`typecheck`·`build`·`oxlint`·`verify-invariants`·대상 2파일 `oxfmt --check` Exit 0·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190001](done/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | 2026-12-06 | 구버전 `output/chrome-mv3/` 8개 삭제(`oxlint` 2,494건 경고 0건 해소)·clean build Tailwind v4 유틸리티 생성 확인·`verify-manifest.mjs` 회귀 가드 및 13개 단위 테스트 추가(테스트 88/558·typecheck·build·게이트 PASS_WITH_NOTES) |

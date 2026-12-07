@@ -87,10 +87,7 @@ export const rekeyPreviewRule = (cssRule: string, fromId: string, toId: string):
   if (fromId === toId || cssRule.length === 0) {
     return cssRule;
   }
-  const pattern = new RegExp(
-    `\\[${PREVIEW_ATTR}~="${escapeRegExp(fromId)}"\\]`,
-    'g',
-  );
+  const pattern = new RegExp(`\\[${PREVIEW_ATTR}~="${escapeRegExp(fromId)}"\\]`, 'g');
   const replacement = `[${PREVIEW_ATTR}~="${escapeCssAttributeValue(toId)}"]`;
   // 함수 치환으로 `$&`·`$1` 같은 replacement 패턴 해석을 막는다.
   return cssRule.replace(pattern, () => replacement);

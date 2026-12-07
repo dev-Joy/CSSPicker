@@ -2,6 +2,14 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.43] - 2026-12-07
+
+### Changed
+
+- 편집 패널을 자연어 스타일 요청 중심으로 재배치하고 CSS 속성 편집을 기본 접힘 고급 옵션(AdvancedOptions)으로 분리
+- 메모 입력을 참고 메모(지시 비해석 안내) 보조 입력으로 정리
+- 저장소 포맷·문서 줄번호 참조 일괄 정리, core-contract §6.5 반환 타입 문구 정정
+
 ## [0.1.42] - 2026-12-07
 
 ### Added

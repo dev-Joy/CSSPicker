@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-005538
 title: 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-07
@@ -79,11 +79,16 @@ updated_at: 2026-12-06T19:48:28+09:00
   - → 번복(D-04, 2026-12-06): 전용 필드 styleRequest 신설, 전송 조건은 `changes`·`rawCss`·`styleRequest` 중 ≥1, note는 순수 데이터 유지.
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 계약 문서 선갱신 — core-contract spec §6.1.6 `styleRequest`·불변식·D-05/D-06 요약, 014557 spec §7 E-09 문구 확장 (plan Step 1)
-- [ ] T-02 [P2] shared — `pending-change.ts` `styleRequest`·불변식·`STYLE_REQUEST_MAX_LENGTH`·`sanitizeStyleRequest` 및 테스트 (plan Step 2, depends: T-01)
-- [ ] T-03 [P2] daemon — `change-pipeline.ts` 정제 적용·`changes.test.ts` 케이스 추가 (plan Step 3, depends: T-02)
-- [ ] T-04 [P2] mcp-server — `tools.ts` description 문구·`userDesiredVisualResult` 단일 노출 및 테스트 (plan Step 4, depends: T-02)
-- [ ] T-05 [P2] extension 상태·로직 — `types.ts`·`reducer.ts`·`provider.tsx`·`draft.ts`·`selectors.ts`·`effects.ts` 및 테스트 (plan Step 5, depends: T-02)
-- [ ] T-06 [P2] extension UI — `StyleRequestInput.tsx` 신설·`EditPanel.tsx` 배치·`QueueItemRow.tsx` `summaryOf` 갱신 및 테스트 (plan Step 6, depends: T-05)
-- [ ] T-07 [P2] 전체·브라우저 검증 — `pnpm test`·`typecheck`·`lint`·`format:check`·AC-9 브라우저 시나리오 (plan Step 7, depends: T-03, T-04, T-06)
-- [ ] T-08 [P2] 014558 인계 — styleRequest 해석 규칙·D-05/D-06 가드 집행 갱신 요청 (plan Step 8, depends: T-07)
+- [x] T-01 [P2] 계약 문서 선갱신 — core-contract spec §6.1.6 `styleRequest`·불변식·D-05/D-06 요약, 014557 spec §7 E-09 문구 확장 (plan Step 1)
+- [x] T-02 [P2] shared — `pending-change.ts` `styleRequest`·불변식·`STYLE_REQUEST_MAX_LENGTH`·`sanitizeStyleRequest` 및 테스트 (plan Step 2, depends: T-01)
+- [x] T-03 [P2] daemon — `change-pipeline.ts` 정제 적용·`changes.test.ts` 케이스 추가 (plan Step 3, depends: T-02)
+- [x] T-04 [P2] mcp-server — `tools.ts` description 문구·`userDesiredVisualResult` 단일 노출 및 테스트 (plan Step 4, depends: T-02)
+- [x] T-05 [P2] extension 상태·로직 — `types.ts`·`reducer.ts`·`provider.tsx`·`draft.ts`·`selectors.ts`·`effects.ts` 및 테스트 (plan Step 5, depends: T-02)
+- [x] T-06 [P2] extension UI — `StyleRequestInput.tsx` 신설·`EditPanel.tsx` 배치·`QueueItemRow.tsx` `summaryOf` 갱신 및 테스트 (plan Step 6, depends: T-05)
+- [x] T-07 [P2] 전체·브라우저 검증 — `pnpm test`·`typecheck`·`lint`·`format:check`·AC-9 브라우저 시나리오 (plan Step 7, depends: T-03, T-04, T-06) (2026-12-07, `pnpm lint`·`format:check`·`typecheck`·`typecheck:e2e`·`test`·`build` Exit 0; AC-9는 대체 환경 — Playwright headed Chromium+빌드 확장 `output/chrome-mv3`+실제 데몬, teraplan 단독 전송 + 인스턴스 2개 조건은 임시 Vite React 앱(Chip×2)으로 pending→MCP `userDesiredVisualResult` 수신 확인; 2-pass 재판정 PASS_WITH_NOTES — result.md 참조)
+- [x] T-08 [P2] 014558 인계 — styleRequest 해석 규칙·D-05/D-06 가드 집행 갱신 요청 (plan Step 8, depends: T-07) (2026-12-07, 014558 spec §6.3 `styleRequest` 단독·병행 규칙·NFR-09 D-05 확장 반영 확인)
+
+## 결과
+- 완료일: 2026-12-07 — 커밋 `1e006da`로 `styleRequest` 전용 필드·정제·MCP `userDesiredVisualResult` 단일 노출·EditPanel 입력란·큐 요약 반영(T-01~T-08). 전체 검증 Exit 0(`test:e2e` 4건은 styleRequest 무관 기존 결함)·AC-9 대체 환경 확인·`필수(하드)` 2-pass 재판정 PASS_WITH_NOTES.
+- 잔여: 소비자 반영 구간 UNVERIFIED(014558 미구현)·비가시 문자 정제 범위·190001 AC 개정 등 후속 — result.md 참조.
+- 상세: [result.md](result.md)

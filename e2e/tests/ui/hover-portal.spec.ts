@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures/stack';
 import { waitForSnapshot } from '../../support/extension';
 import {
   domClickSelector,
+  openAdvancedOptions,
   openSidePanel,
   pickFromSidePanel,
   setSelectValue,
@@ -18,6 +19,7 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
     stack.page.getByRole('button', { name: '구독하기' }),
   );
 
+  await openAdvancedOptions(sidePanel);
   await setSelectValue(sidePanel, 'select[aria-label="상태(pseudoState)"]', 'hover');
   await stack.page.mouse.move(5, 5);
   const backgroundBefore = await stack.page.evaluate(() => {
@@ -26,6 +28,7 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
     );
     return button === undefined ? '' : getComputedStyle(button).backgroundColor;
   });
+  await openAdvancedOptions(sidePanel);
   await sidePanel.locator('button[aria-label="hover 고정 토글"]').waitFor();
   await sidePanel.evaluate(() => {
     const button = document.querySelector('button[aria-label="hover 고정 토글"]');

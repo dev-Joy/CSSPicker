@@ -39,7 +39,11 @@ describe('normalizeDraftRects', () => {
       rect: null,
       displayContents: true,
     });
-    const left = draft({ nodeId: 'left', parentId: 'parent', rect: { x: 0, y: 0, width: 10, height: 10 } });
+    const left = draft({
+      nodeId: 'left',
+      parentId: 'parent',
+      rect: { x: 0, y: 0, width: 10, height: 10 },
+    });
     const right = draft({
       nodeId: 'right',
       parentId: 'parent',
@@ -54,8 +58,16 @@ describe('normalizeDraftRects', () => {
 
   it('unions descendants through an intermediate zero-size node', () => {
     const root = draft({ nodeId: 'root', rect: null });
-    const middle = draft({ nodeId: 'middle', parentId: 'root', rect: { x: 0, y: 0, width: 0, height: 0 } });
-    const leaf = draft({ nodeId: 'leaf', parentId: 'middle', rect: { x: 4, y: 6, width: 2, height: 3 } });
+    const middle = draft({
+      nodeId: 'middle',
+      parentId: 'root',
+      rect: { x: 0, y: 0, width: 0, height: 0 },
+    });
+    const leaf = draft({
+      nodeId: 'leaf',
+      parentId: 'middle',
+      rect: { x: 4, y: 6, width: 2, height: 3 },
+    });
 
     const result = normalizeDraftRects([root, middle, leaf]);
     expect(result.drafts.map((item) => item.nodeId)).toEqual(['root', 'middle', 'leaf']);
@@ -107,7 +119,12 @@ describe('buildLayer3DSnapshot', () => {
       viewport: { width: 1280, height: 720, devicePixelRatio: 2 },
       portalGroupIds: ['portal-1', 'portal-1'],
       wrapperClusters: [
-        { clusterId: 'c1', nodeIds: ['root', 'child'], rect: { x: 0, y: 0, width: 10, height: 10 }, expanded: false },
+        {
+          clusterId: 'c1',
+          nodeIds: ['root', 'child'],
+          rect: { x: 0, y: 0, width: 10, height: 10 },
+          expanded: false,
+        },
       ],
     });
 
@@ -130,7 +147,12 @@ describe('buildLayer3DSnapshot', () => {
       drafts: [root],
       viewport: { width: 800, height: 600, devicePixelRatio: 1 },
       wrapperClusters: [
-        { clusterId: 'missing', nodeIds: ['ghost', 'root'], rect: { x: 0, y: 0, width: 1, height: 1 }, expanded: true },
+        {
+          clusterId: 'missing',
+          nodeIds: ['ghost', 'root'],
+          rect: { x: 0, y: 0, width: 1, height: 1 },
+          expanded: true,
+        },
       ],
       truncated: true,
     });

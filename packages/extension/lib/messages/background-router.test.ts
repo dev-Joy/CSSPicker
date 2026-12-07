@@ -486,7 +486,8 @@ describe('feature background router', () => {
     });
   });
 
-  it('relays LAYER3D_OVERLAY_CLOSED with the sender tabId injected', () => {    const deps = createDeps();
+  it('relays LAYER3D_OVERLAY_CLOSED with the sender tabId injected', () => {
+    const deps = createDeps();
     const router = createFeatureRouter(deps);
 
     expect(

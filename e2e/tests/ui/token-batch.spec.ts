@@ -3,6 +3,7 @@ import type { PendingResponse } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
 import {
   domClickButton,
+  openAdvancedOptions,
   openSidePanel,
   pickFromSidePanel,
   sendPending,
@@ -21,6 +22,7 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
     sidePanel,
     stack.page.getByRole('button', { name: '토큰 버튼' }),
   );
+  await openAdvancedOptions(sidePanel);
   await expect(sidePanel.locator('[data-authored-token-hint]')).toBeVisible();
   await expect(sidePanel.locator('[data-authored-token-hint]')).toContainText('var(--primary)');
 
@@ -28,6 +30,7 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
     getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),
   );
   expect(primary.length).toBeGreaterThan(0);
+  await openAdvancedOptions(sidePanel);
   await setTextValue(sidePanel, '[aria-label="background-color 값"]', primary);
   await expect(sidePanel.locator('[data-token-match-hint]')).toContainText('var(--primary)');
 
@@ -40,6 +43,7 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
     sidePanel,
     stack.page.getByRole('button', { name: '구독하기' }),
   );
+  await openAdvancedOptions(sidePanel);
   await setTextValue(sidePanel, '#raw-css', 'letter-spacing: 0.02em;');
   await expect(queueRows(sidePanel)).toHaveCount(1);
   await expect
@@ -59,6 +63,7 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
   );
   await expect(queueRows(sidePanel)).toHaveCount(2);
   await expect(sidePanel.locator('[data-selection-summary]')).toContainText('TokenButton');
+  await openAdvancedOptions(sidePanel);
   await setTextValue(sidePanel, '#raw-css', 'letter-spacing: 0.03em;');
   await expect
     .poll(

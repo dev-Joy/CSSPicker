@@ -41,7 +41,7 @@
 - **롤백**: `debug-stack-parser.ts`·`resolve-react-target.ts` 변경 `git checkout`.
 
 ### Step 4: 코어 계약 문서 §6.6.2 동기화 (`docs/intent/done`)
-- **대상 파일**: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:504-509`
+- **대상 파일**: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6.6.2 좌표 획득 전략 표
 - **작업 내용**:
   - §6.6.2 좌표 획득 전략 표의 Next Webpack 행과 RSC 서버 행을 본 spec(FR-01~FR-06)의 로컬 `.next` 자동 역매핑 및 미매핑 시 폴백(`sourcemap-unresolved`, `mapped` 표기 금지) 규약으로 갱신한다.
 - **검증**: `git diff`로 §6.6.2 표 외 무관 섹션 무변경 확인.
@@ -56,7 +56,7 @@
 - **롤백**: 실패 단계로 회귀(최대 3회 루프).
 
 ## 3. Intent 태스크 매핑
-- 현재 `intent.md:43`은 `- [ ] T-01 [P2] (착수 시 분해 예정)` 상태다. 착수(`active` 전이) 시 아래 원자적 태스크로 분해 매핑한다:
+- 현재 `intent.md` `## 작업`의 T-01은 `- [ ] T-01 [P2] (착수 시 분해 예정)` 상태다. 착수(`active` 전이) 시 아래 원자적 태스크로 분해 매핑한다:
   - `T-01` → Step 1 (`next-eval-sourcemap-resolver` 구현 및 단위 테스트) — FR-01, FR-04, FR-05, NFR-01, NFR-02
   - `T-02` (분해 예정) → Step 2 (`change-pipeline` 2차 역매핑 연계·`componentChain`·`server.ts` DI 및 통합 테스트) — FR-02, FR-06, NFR-01
   - `T-03` (분해 예정) → Step 3 (`packages/extension` `pickUserFrame`·`isUserLocation` RSC 폴백 및 단위 테스트) — FR-03

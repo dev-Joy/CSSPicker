@@ -31,8 +31,8 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 계층 / 패키지 | 실존 파일 경로 및 라인 (재실존 ±0행 확인) | 현재 동작 및 변경 영향 |
 | :--- | :--- | :--- |
-| 공유 계약 SSOT | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:356-385`, `:392-413`, `:446-464`, `:477-483` | `§6.1.10`(`CLAIM_TIMEOUT_MS_DEFAULT = 7200000`), `§6.3`(상태 전이), `§6.4.4`(HTTP 표), `§6.5`(MCP 4종) → 신규 `POST /changes/renew`, MCP 도구 5종, `claimToken` 계약 선 갱신 |
-| 연관 Intent | `docs/intent/planned/INT-20261206-130548-daemon-request-path-load-guard/spec.md:10`, `:19`, `:63-64`, `:103`, `:212` | `MAX_PENDING_QUEUE_SIZE = 1_000`에 활성(`pending` + `claimed`) 합산 포함 기확정(`130548` D-03 ↔ 본 건 D-02 상호 확정) |
+| 공유 계약 SSOT | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` | `§6.1.10`(`CLAIM_TIMEOUT_MS_DEFAULT = 7200000`), `§6.3`(상태 전이), `§6.4.4`(HTTP 표), `§6.5`(MCP 4종) → 신규 `POST /changes/renew`, MCP 도구 5종, `claimToken` 계약 선 갱신 |
+| 연관 Intent | `docs/intent/planned/INT-20261206-130548-daemon-request-path-load-guard/spec.md` | `MAX_PENDING_QUEUE_SIZE = 1_000`에 활성(`pending` + `claimed`) 합산 포함 기확정(`130548` D-03 ↔ 본 건 D-02 상호 확정) |
 | `packages/shared` | `packages/shared/src/constants.ts:13`, `:15` | `CLAIM_TIMEOUT_MS_DEFAULT = 7_200_000 as const`, `PAIRING_TOKEN_BYTES = 32` 참조; `CLAIM_TOKEN_BYTES = 32` 추가 검토 |
 | `packages/shared` | `packages/shared/src/queue/transitions.ts:8-24` | `ALLOWED_TRANSITIONS` (`claimed` 자기 전이 `false`) 불변 유지 — renew는 상태 전이 없이 `claimedAt`만 갱신 |
 | `packages/shared` | `packages/shared/src/schemas/http.ts:53-63`, `:71-86` | `ClaimResponseSchema`, `AppliedRequestSchema`, `ReleaseRequestSchema` 확장 + `RenewRequestSchema`·`RenewResponseSchema` 추가 |

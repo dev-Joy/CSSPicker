@@ -15,9 +15,7 @@ export type BackgroundFeatureRouterDeps = {
   readonly hover?: ForceHoverSession;
 };
 
-export const createBackgroundFeatureRouter = (
-  deps: BackgroundFeatureRouterDeps,
-): FeatureRouter =>
+export const createBackgroundFeatureRouter = (deps: BackgroundFeatureRouterDeps): FeatureRouter =>
   createFeatureRouter({
     tabs: deps.tabs,
     broadcast: deps.broadcast,

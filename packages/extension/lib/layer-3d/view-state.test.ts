@@ -34,7 +34,10 @@ describe('mergeViewState', () => {
   });
 
   it('keeps the base value when a patch omits explodeGap', () => {
-    const merged = mergeViewState({ ...DEFAULT_3D_VIEW_STATE, explodeGap: 40 }, { wrapperFilter: 'expanded' });
+    const merged = mergeViewState(
+      { ...DEFAULT_3D_VIEW_STATE, explodeGap: 40 },
+      { wrapperFilter: 'expanded' },
+    );
     expect(merged.explodeGap).toBe(40);
     expect(merged.wrapperFilter).toBe('expanded');
   });

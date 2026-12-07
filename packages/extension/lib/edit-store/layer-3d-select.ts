@@ -81,7 +81,8 @@ export const draftFrom3DNode = (input: Draft3DNodeInput): EditItem | null => {
     context?.targetKeySet.filter((token) => token.length > 0) ??
     [];
   const baseline =
-    input.baseline ?? (context === undefined ? createBaseline([], []) : createBaseline(context.authored, []));
+    input.baseline ??
+    (context === undefined ? createBaseline([], []) : createBaseline(context.authored, []));
   const rootFontSizePx = input.rootFontSizePx ?? context?.rootFontSizePx;
   const instanceCount = input.instanceCount ?? context?.instanceCount ?? null;
   const instanceCountTruncated = input.instanceCountTruncated ?? context?.instanceCountTruncated;

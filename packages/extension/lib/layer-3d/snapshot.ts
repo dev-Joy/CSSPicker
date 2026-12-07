@@ -204,7 +204,11 @@ export type Layer3DSnapshotInput = {
   readonly mode: Layer3DMode;
   /** normalizeDraftRects 를 거친(rect 보유) draft. */
   readonly drafts: readonly NodeDraft[];
-  readonly viewport: { readonly width: number; readonly height: number; readonly devicePixelRatio: number };
+  readonly viewport: {
+    readonly width: number;
+    readonly height: number;
+    readonly devicePixelRatio: number;
+  };
   readonly wrapperClusters?: readonly WrapperCluster[];
   readonly portalGroupIds?: readonly string[];
   readonly truncated?: boolean;

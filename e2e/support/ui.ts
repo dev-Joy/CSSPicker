@@ -223,6 +223,26 @@ export const setSelectValue = async (
   }
 };
 
+/**
+ * INT-20261206-185956 — 편집 패널 "고급 옵션"(기본 접힘)을 펼친다. 이미 펼쳐져 있으면 아무것도 하지 않는다.
+ * 포커스 탈취를 피하려고 locator.click 대신 DOM click 을 쓴다(domClickButton 과 같은 이유).
+ */
+export const openAdvancedOptions = async (sidePanel: Page): Promise<void> => {
+  const found = await sidePanel.evaluate(() => {
+    const toggle = document.querySelector('[data-advanced-toggle="true"]');
+    if (!(toggle instanceof HTMLButtonElement)) {
+      return false;
+    }
+    if (toggle.getAttribute('aria-expanded') !== 'true') {
+      toggle.click();
+    }
+    return true;
+  });
+  if (!found) {
+    throw new Error('advanced options toggle not found');
+  }
+};
+
 export const pickFromSidePanel = async (
   stack: Stack,
   sidePanel: Page,

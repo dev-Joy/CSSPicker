@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
 import { createBaseline } from '../lib/diff/baseline';
-import { createEditItem, testStyleContext } from '../lib/testing/edit-item';
+import { createEditItem, testStyleContext, UUID_B } from '../lib/testing/edit-item';
 import { EditPanel } from './EditPanel';
 
 afterEach(() => {
@@ -40,6 +40,30 @@ const fireInput = (element: HTMLInputElement, value: string): void => {
   element.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
+const advancedToggleOf = (container: HTMLElement): HTMLButtonElement =>
+  container.querySelector('[data-advanced-toggle="true"]') as HTMLButtonElement;
+
+const advancedContentOf = (container: HTMLElement): HTMLElement =>
+  container.querySelector('#advanced-css-options') as HTMLElement;
+
+// INT-20261206-185956 — 고급 옵션은 기본 접힘이므로 CSS 편집 요소 조작 전에 펼친다.
+const openAdvanced = (container: HTMLElement): void => {
+  const toggle = advancedToggleOf(container);
+  if (toggle.getAttribute('aria-expanded') === 'false') {
+    act(() => toggle.click());
+  }
+};
+
+const sendButtonOf = (container: HTMLElement): HTMLButtonElement =>
+  Array.from(container.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes('Pending 일괄 전송'),
+  ) as HTMLButtonElement;
+
+const badgesOf = (container: HTMLElement): string[] =>
+  Array.from(container.querySelectorAll('[data-advanced-badge="true"]')).map(
+    (badge) => badge.textContent ?? '',
+  );
+
 describe('EditPanel', () => {
   it('shows selection summary, token hints and declaration rows', () => {
     const { container } = render(
@@ -51,6 +75,7 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
+    openAdvanced(container);
     expect(container.textContent).toContain('선택:');
     // FR-11 — 매칭이 없으면 cssVariables 상위 N개를 나열하지 않는다(fallback 제거).
     expect(container.querySelector('[data-token-hint="true"]')).toBeNull();
@@ -120,6 +145,7 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
+    openAdvanced(container);
 
     const input = container.querySelector('input[aria-label="width 값"]') as HTMLInputElement;
     act(() => fireInput(input, '24px'));
@@ -176,6 +202,7 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
+    openAdvanced(container);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       '조건부 스타일은 pseudoState·viewportWidth·colorScheme 컨텍스트로 지정하세요',
     );
@@ -222,6 +249,7 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
+    openAdvanced(container);
 
     expect(container.querySelector('[data-authored-token-hint="true"]')?.textContent).toContain(
       '기존 토큰 유지 권장: var(--primary) (#2563eb)',
@@ -238,6 +266,7 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
+    openAdvanced(matching.container);
     expect(
       matching.container.querySelector('[data-token-match-hint="true"]')?.textContent,
     ).toContain('기존 토큰 유지 권장: var(--primary)');
@@ -283,6 +312,7 @@ describe('EditPanel', () => {
         onHoverPinToggle={() => undefined}
       />,
     );
+    openAdvanced(container);
     expect(container.querySelector('[data-hover-blocked="true"]')?.textContent).toContain('(3개)');
   });
 
@@ -301,6 +331,7 @@ describe('EditPanel', () => {
         onHoverPinToggle={onHoverPinToggle}
       />,
     );
+    openAdvanced(container);
 
     expect(container.querySelector('[aria-label="hover 고정"]')).not.toBeNull();
     expect(container.textContent).toContain('JS hover 미재현 시 debugger 옵션 사용');
@@ -343,5 +374,150 @@ describe('EditPanel', () => {
     expect(location.classList.contains('[overflow-wrap:anywhere]')).toBe(true);
     expect(location.classList.contains('truncate')).toBe(false);
     expect(container.textContent).toContain(expected);
+  });
+
+  describe('advanced options disclosure (INT-20261206-185956)', () => {
+    const renderPanel = (
+      item: ReturnType<typeof createItem>,
+      onChange: (patch: unknown) => void = () => undefined,
+    ) => (
+      <EditPanel
+        item={item}
+        onChange={onChange}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+        onHoverPinToggle={() => undefined}
+      />
+    );
+
+    it('collapses CSS editing controls by default (T1)', () => {
+      const { container } = render(renderPanel(createItem()));
+      const toggle = advancedToggleOf(container);
+      const content = advancedContentOf(container);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(content.hidden).toBe(true);
+      expect(content.querySelector('[data-property="width"]')).not.toBeNull();
+      expect(content.querySelector('#raw-css')).not.toBeNull();
+      expect(content.querySelector('select[aria-label="상태(pseudoState)"]')).not.toBeNull();
+      expect(content.querySelector('[data-authored-token-hint="true"]')).not.toBeNull();
+      expect(content.querySelector('[aria-label="hover 고정"]')).not.toBeNull();
+    });
+
+    it('orders header, style request, note, toggle and send button (T2)', () => {
+      const { container } = render(renderPanel(createItem()));
+      const ordered = [
+        container.querySelector('header'),
+        container.querySelector('#edit-style-request'),
+        container.querySelector('#edit-note'),
+        advancedToggleOf(container),
+        sendButtonOf(container),
+      ] as HTMLElement[];
+      ordered.forEach((element) => expect(element).not.toBeNull());
+      for (let index = 1; index < ordered.length; index += 1) {
+        const previous = ordered[index - 1] as HTMLElement;
+        const current = ordered[index] as HTMLElement;
+        expect(
+          previous.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      }
+      const content = advancedContentOf(container);
+      expect(content.querySelector('#edit-style-request')).toBeNull();
+      expect(content.querySelector('#edit-note')).toBeNull();
+    });
+
+    it('toggles open and closed without emitting draft changes (T3)', () => {
+      const onChange = vi.fn();
+      const { container } = render(renderPanel(createItem(), onChange));
+      const toggle = advancedToggleOf(container);
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(advancedContentOf(container).hidden).toBe(false);
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(advancedContentOf(container).hidden).toBe(true);
+      expect(onChange).toHaveBeenCalledTimes(0);
+    });
+
+    it('uses a native button wired to the content region (T4)', () => {
+      const { container } = render(renderPanel(createItem()));
+      const toggle = advancedToggleOf(container);
+      expect(toggle.tagName).toBe('BUTTON');
+      expect(toggle.getAttribute('type')).toBe('button');
+      expect(toggle.getAttribute('aria-controls')).toBe(advancedContentOf(container).id);
+    });
+
+    it('summarizes collapsed edits as badges (T5)', () => {
+      const changed = render(renderPanel(createItem({ changes: [sampleChange] })));
+      expect(badgesOf(changed.container)).toEqual(['변경 1건']);
+      changed.unmount();
+
+      const raw = render(renderPanel(createItem({ rawCss: 'color: red;' })));
+      expect(badgesOf(raw.container)).toEqual(['Raw CSS']);
+      raw.unmount();
+
+      const hover = render(
+        renderPanel(createItem({ styleContext: { ...testStyleContext, pseudoState: 'hover' } })),
+      );
+      expect(badgesOf(hover.container)).toEqual(['상태: hover']);
+      hover.unmount();
+
+      const empty = render(renderPanel(createItem()));
+      expect(badgesOf(empty.container)).toEqual([]);
+    });
+
+    it('keeps expansion for the same item and collapses on item switch (T6)', () => {
+      const view = render(renderPanel(createItem({ rawCss: 'color: red;' })));
+      openAdvanced(view.container);
+
+      view.rerender(renderPanel(createItem({ rawCss: 'color: blue;' })));
+      expect(advancedToggleOf(view.container).getAttribute('aria-expanded')).toBe('true');
+      expect(advancedContentOf(view.container).hidden).toBe(false);
+      expect((view.container.querySelector('#raw-css') as HTMLTextAreaElement).value).toBe(
+        'color: blue;',
+      );
+
+      view.rerender(renderPanel(createItem({ changeId: UUID_B, changes: [sampleChange] })));
+      expect(advancedToggleOf(view.container).getAttribute('aria-expanded')).toBe('false');
+      expect(advancedContentOf(view.container).hidden).toBe(true);
+      expect(badgesOf(view.container)).toContain('변경 1건');
+
+      // A 재선택(B → A) 시에도 이전 펼침이 복원되지 않고 기본 접힘이어야 한다.
+      view.rerender(renderPanel(createItem({ rawCss: 'color: blue;' })));
+      expect(advancedToggleOf(view.container).getAttribute('aria-expanded')).toBe('false');
+      expect(advancedContentOf(view.container).hidden).toBe(true);
+    });
+
+    it('keeps send gating outside the collapsed area (T7)', () => {
+      const styleOnly = render(renderPanel(createItem({ styleRequest: '버튼을 더 크게' })));
+      expect(advancedToggleOf(styleOnly.container).getAttribute('aria-expanded')).toBe('false');
+      expect(sendButtonOf(styleOnly.container).disabled).toBe(false);
+      styleOnly.unmount();
+
+      const noteOnly = render(renderPanel(createItem({ note: '메모만' })));
+      expect(sendButtonOf(noteOnly.container).disabled).toBe(true);
+      expect(noteOnly.container.querySelector('[data-send-block="true"]')).not.toBeNull();
+      noteOnly.unmount();
+
+      const impact = render(
+        renderPanel(
+          createItem({ changes: [sampleChange], instanceCount: 20, instanceConfirmed: false }),
+        ),
+      );
+      const content = advancedContentOf(impact.container);
+      const checkbox = impact.container.querySelector(
+        'input[type="checkbox"]:not([aria-label="프리뷰"])',
+      ) as HTMLInputElement;
+      expect(checkbox).not.toBeNull();
+      expect(content.contains(checkbox)).toBe(false);
+      expect(sendButtonOf(impact.container).disabled).toBe(true);
+    });
+
+    it('explains that the note is not interpreted as an instruction (T8)', () => {
+      const { container } = render(renderPanel(createItem()));
+      expect(container.querySelector('[data-note-hint="true"]')?.textContent).toContain(
+        '지시로 해석되지 않아요',
+      );
+    });
   });
 });

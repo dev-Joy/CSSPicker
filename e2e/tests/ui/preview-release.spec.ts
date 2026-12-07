@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { AppliedResponse, PendingResponse } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
 import {
+  openAdvancedOptions,
   openSidePanel,
   pickFromSidePanel,
   sendPending,
@@ -28,6 +29,7 @@ test('UI 프리뷰가 claim 중 유지되고 applied WS 후 제거된다', async
     stack.page.getByRole('button', { name: '구독하기' }),
   );
 
+  await openAdvancedOptions(sidePanel);
   await setTextValue(sidePanel, '#raw-css', 'letter-spacing: 0.02em;');
   await expect.poll(() => previewText(stack.page), { timeout: 10_000 }).toContain(
     'letter-spacing',

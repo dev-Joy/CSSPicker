@@ -3,6 +3,7 @@ import type { PendingResponse } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
 import {
   domClickButton,
+  openAdvancedOptions,
   openSidePanel,
   pickFromSidePanel,
   sendPending,
@@ -17,6 +18,7 @@ test('강제 해제는 확인 1회 후 released 를 받고 재선점 가능해�
     sidePanel,
     stack.page.getByRole('button', { name: '구독하기' }),
   );
+  await openAdvancedOptions(sidePanel);
   await setTextValue(sidePanel, '#raw-css', 'border-radius: 4px;');
   await sendPending(sidePanel);
   await expect

@@ -6,7 +6,7 @@
 - 원 요구(intent 원문): `"[IDEA-20261206-010026] 편집 패널을 메모(자연어) 중심 입력 UX로 개편, CSS 속성 편집은 고급 옵션으로 — 목표: CSS 모르는 사용자도 사용 가능 / 관련: INT-20261206-005538"` (출처: `docs/intent/_ideas/INBOX.md` `IDEA-20261206-010026`, 승격 2026-12-06).
 - 문제: 현행 `EditPanel.tsx`는 `상태(pseudoState)` → 토큰 힌트 → `HoverPinToggle` → `DeclarationRow` CSS 선언 목록(상시 펼침) → `RawCssInput`(상시 펼침) → `NoteInput` 순으로 CSS 전문가 중심 입력이 상단·전면을 차지하고 있어 CSS를 모르는 사용자가 사용하기 어렵다.
 - 해법(D-02): 선행 의존 `INT-20261206-005538`에서 신설되는 자연어 스타일 요청 전용 입력란(`StyleRequestInput`, 필드 `styleRequest`)을 편집 패널의 중심(최상단 주 입력)으로 승격하고, `메모(note)`는 순수 데이터 보조 입력으로 유지하며, CSS 속성 편집(`DeclarationRow` 목록·`RawCssInput` 등)은 기본 접힘 상태의 **고급 옵션**으로 개편한다.
-- 선행 게이트 상태: 선행 의존 `INT-20261206-005538`(`docs/intent/planned/INT-20261206-005538-note-only-send-to-pending/intent.md:4`)은 현재 `status: planned`(미구현, 코드베이스 `packages/`·`e2e/` 전체에서 `styleRequest` 심볼 0건) 상태이다. 본 intent의 코드 구현은 `INT-20261206-005538` 완료(`done`) 확인 후 착수한다(D-02, intent `- 인계 지시:`).
+- 선행 게이트 상태: 선행 의존 `INT-20261206-005538`(`docs/intent/done/INT-20261206-005538-note-only-send-to-pending/intent.md` frontmatter `status`)은 `done`으로 완료되었으며, `StyleRequestInput.tsx`·`EditItem.styleRequest`가 코드베이스에 실존한다. 본 intent의 코드 구현은 `INT-20261206-005538` 완료(`done`) 확인 후 착수한다(D-02, intent `- 인계 지시:`).
 
 ## 2. 범위 (In-scope / Out-of-scope)
 - In-scope
@@ -42,8 +42,8 @@
 | e2e | `e2e/tests/ui/preview-release.spec.ts:31` | `#raw-css` 직접 조작 | 고급 옵션 펼침 단계 선행 추가 |
 | e2e | `e2e/tests/ui/force-release.spec.ts:20` | `#raw-css` 직접 조작 | 고급 옵션 펼침 단계 선행 추가 |
 | e2e | `e2e/tests/ui/hover-portal.spec.ts:21`, `:29-35` | `select[aria-label="상태(pseudoState)"]`, `button[aria-label="hover 고정 토글"]` 직접 조작 | Q-1에서 `pseudoState`·`HoverPinToggle`을 고급 옵션에 포함할 경우 펼침 단계 선행 추가 |
-| 선행 intent | `docs/intent/planned/INT-20261206-005538-note-only-send-to-pending/intent.md:4`, `spec.md:8,66-67,124`, `plan.md:18` | `status: planned`, `StyleRequestInput.tsx` 신설 및 `<NoteInput>` 위 단순 배치 예정 | 본 intent 구현 전 완료(`done`) 선행 필수 |
-| 참조 문서 | `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/spec.md:105,152,176-177,277,326` | NFR-09·§6.3.1·§6.3.4·X-15·R-11(`note` 순수 데이터 원칙) | 원칙 준수(무변경) |
+| 선행 intent | `docs/intent/done/INT-20261206-005538-note-only-send-to-pending/intent.md`(frontmatter `status`), 같은 폴더 `spec.md`·`plan.md`(`StyleRequestInput` 신설 항목) | `status: done`, `StyleRequestInput.tsx` 신설 및 `<NoteInput>` 위 단순 배치 완료 | 본 intent 구현 전 완료(`done`) 선행 필수 |
+| 참조 문서 | `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/spec.md` | NFR-09·§6.3.1·§6.3.4·X-15·R-11(`note` 순수 데이터 원칙) | 원칙 준수(무변경) |
 | 자산 인덱스 | `docs/code-asset-index/COMPONENTS.md:13-19` | UI Components·Custom Hooks 미스캔, 아코디언/접기 공통 컴포넌트 없음 | 공통 접기 컴포넌트 부재 확인 — `packages/extension/components/` 내 경량 구현 |
 
 - 데이터: 신규 영속 데이터·공유 스키마 필드 없음. 고급 옵션 펼침/접힘 상태는 `EditPanel` 내부 UI 상태로만 관리한다.
@@ -105,7 +105,7 @@
 - **D-02 (intent)**: 편집 패널 중심 입력을 메모가 아닌 자연어 스타일 요청(`styleRequest`) 입력란으로 재정의하고 메모는 순수 데이터 보조 입력·CSS 속성 편집은 고급 옵션으로 둔다(`INT-20261206-005538` 완료 후 착수, 폴더명 유지) / 근거: 2026-12-06 planned 교차 검토 반영(사용자 승인), 메모 중심 해석 시 프롬프트 인젝션 경계 붕괴(`005538` D-04·D-05, `014558` R-11) / 폐기 대안: 메모를 자연어 지시로 사용.
 - **A-1 (가정)**: `INT-20261206-005538` 구현 완료 시 `packages/extension/components/StyleRequestInput.tsx`가 `EditPanel.tsx`에 통합되어 있으며, 본 intent는 해당 컴포넌트를 재사용해 배치·시각적 위계만 개편한다.
 - **A-2 (가정)**: `packages/extension/lib/edit-store/provider.tsx:28-55`는 인메모리 상태만 유지하므로, 고급 옵션 접힘 상태 역시 별도 영속 저장 없이 컴포넌트 로컬 상태로 충분하다.
-- **R-1 (리스크, 선행 의존 차단)**: `INT-20261206-005538`이 현재 `planned`(미구현, `styleRequest` 심볼 0건) 상태이므로 선행 완료 전 착수하면 `StyleRequestInput` 및 전송 경로가 부재해 구현 불가 → `plan.md` Step 0에서 선행 완료 게이트를 강제 검증한다.
+- **R-1 (리스크, 선행 의존 차단)**: `INT-20261206-005538`은 `done`으로 해소되었으나(`StyleRequestInput` 실존), 선행 완료 전 착수하면 `StyleRequestInput` 및 전송 경로가 부재해 구현 불가 → `plan.md` Step 0에서 선행 완료 게이트를 강제 검증한다.
 - **R-2 (리스크, 기존 테스트 회귀)**: 고급 옵션 기본 접힘 적용 시 `EditPanel.test.tsx`와 기존 UI E2E 4종(`token-batch.spec.ts:24-32,43,62`, `preview-release.spec.ts:31`, `force-release.spec.ts:20`, `hover-portal.spec.ts:21,29-35`)이 접힌 영역의 입력란에 직접 접근해 실패할 위험 → `e2e/support/ui.ts`에 공용 펼침 헬퍼를 추가하고 영향 테스트를 일괄 갱신한다.
 - **R-3 (리스크, 숨겨진 변경분 인지 누락)**: CSS 편집값이 있는 항목에서 고급 옵션이 접혀 있으면 사용자가 기존 CSS 수정을 놓칠 위험 → 접힌 헤더에 변경 건수/Raw CSS 요약 배지를 표시하고 Q-2로 자동 펼침 정책을 확정한다.
 - **R-4 (리스크, UX 혼동)**: `StyleRequestInput`과 `NoteInput`이 공존할 때 사용자가 메모에 스타일 지시를 적을 위험 → 중심 입력(`StyleRequestInput`)을 최상단에 강조하고 `NoteInput`은 보조 스타일·순수 데이터 안내를 유지한다(Q-3 확정 반영).

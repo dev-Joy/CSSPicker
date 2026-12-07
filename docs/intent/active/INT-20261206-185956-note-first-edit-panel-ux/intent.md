@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-185956
 title: 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화
-status: planned
+status: active
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -43,4 +43,8 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P1] 선행 의존 INT-20261206-005538 완료 및 spec §10 Q-1~Q-3 확정 확인 (plan Step 0)
+- [ ] T-02 [P1] `EditPanel.tsx` styleRequest 중심 입력·고급 옵션 접힘 개편 및 `NoteInput` 보조 정리 (plan Step 1~2, depends: T-01)
+- [ ] T-03 [P1] `EditPanel.test.tsx` 단위 테스트 갱신·확충 (plan Step 3, depends: T-02)
+- [ ] T-04 [P2] E2E 헬퍼·영향 UI E2E 4종 갱신 (plan Step 4, depends: T-02)
+- [ ] T-05 [P1] 확장 빌드·린트·포맷·테스트 종합 검증 (plan Step 5, depends: T-03, T-04)

@@ -98,9 +98,7 @@ describe('createPreviewController', () => {
     // 규칙 문자열의 실제 셀렉터도 새 changeId 로 치환되어야 DOM 마크와 일치한다(FR-06).
     const serialized = harness.engine.serialize();
     expect(serialized).toContain(`[${PREVIEW_ATTR}~="server-1"]:hover`);
-    expect(serialized).toContain(
-      `[${PREVIEW_ATTR}~="server-1"][${FORCE_HOVER_ATTR}="true"]`,
-    );
+    expect(serialized).toContain(`[${PREVIEW_ATTR}~="server-1"][${FORCE_HOVER_ATTR}="true"]`);
     expect(serialized).not.toContain(`[${PREVIEW_ATTR}~="c1"]`);
     expect(serialized).toContain(`[${PREVIEW_ATTR}~="c2"]`);
 
@@ -126,7 +124,11 @@ describe('createPreviewController', () => {
     });
 
     expect(
-      harness.controller.set({ changeId: 'first', cssRule: firstRule, targets: { scope: 'instance' } }),
+      harness.controller.set({
+        changeId: 'first',
+        cssRule: firstRule,
+        targets: { scope: 'instance' },
+      }),
     ).toEqual({ marked: 1, detached: false });
     expect(
       harness.controller.set({
@@ -138,7 +140,11 @@ describe('createPreviewController', () => {
 
     // 두 번째 Pick 이후 첫 초안을 다시 PREVIEW_SET 해도 첫 요소에 그대로 매칭된다.
     expect(
-      harness.controller.set({ changeId: 'first', cssRule: firstRule, targets: { scope: 'instance' } }),
+      harness.controller.set({
+        changeId: 'first',
+        cssRule: firstRule,
+        targets: { scope: 'instance' },
+      }),
     ).toEqual({ marked: 1, detached: false });
 
     expect(first.getAttribute('data-cp-preview')).toContain('first');
