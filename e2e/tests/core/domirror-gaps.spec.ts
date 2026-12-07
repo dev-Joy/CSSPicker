@@ -240,9 +240,10 @@ test('E-9: Fixture 루트 밖 파일·비루프백 origin은 skip/미격리 대�
       verdict.reason,
     );
 
-    // 루트 미지정 조회에서 항목 자체와 경고를 확인한다(격리는 workspaceRoot 필터가 담당).
+    // §6.6.5-1/-3(INT-20261204-014556) · AC-4(INT-20261206-011544) — 루트 밖 경로 항목은 workspaceRoot 유무와 무관하게 MCP 응답에서 제외된다.
+    // 다른 루트 격리 증명은 isolation.spec 이 소유한다.
     const all = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {});
-    expect(all.changes.map((change) => change.id)).toContain(item.id);
+    expect(all.changes.map((change) => change.id)).not.toContain(item.id);
     expect((all.warnings ?? []).map((warning) => warning.code)).toContain(
       'workspace-root-not-provided',
     );
@@ -252,7 +253,7 @@ test('E-9: Fixture 루트 밖 파일·비루프백 origin은 skip/미격리 대�
       claim: true,
     });
     expect(scoped.changes.map((change) => change.id)).not.toContain(otherOriginItem.id);
-    // 데몬 격리는 projectRoot 기준이므로 항목이 반환될 수 있다 — 소비 정책이 skip 한다(§6.3.3 #2).
+    // §6.6.5-1/-3(INT-20261204-014556) · AC-4(INT-20261206-011544) — 스코프 조회에서도 제외된다(아래 분기는 방어적 잔여 확인일 뿐이다).
     if (scoped.changes.some((change) => change.id === item.id)) {
       const returned = scoped.changes.find((change) => change.id === item.id);
       assert.ok(returned !== undefined);

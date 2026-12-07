@@ -1,5 +1,5 @@
 # Spec: E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃
-- Intent: [INT-20261207-165904](intent.md) | Status: planned | 작성일: 2026-12-07
+- Intent: [INT-20261207-165904](intent.md) | Status: done | 작성일: 2026-12-07
 - Intent updated_at: 2026-12-07T16:59:04+09:00
 
 ## 1. 개요
@@ -24,7 +24,7 @@
 - 실행 진입점은 `package.json:19-23,28`의 E2E 명령과 `e2e/playwright.config.ts:14-26,27-74`의 기본/UI 설정이다. 기본 설정의 workers는 1, test timeout은 120_000ms, expect는 10_000ms, trace는 off이며, 8 projects가 있다. ui-shadcn은 vite-react19-shadcn-tw4, pairingMode code, timeout 180_000ms이고, config 검색에서는 `retries`가 없다.
 - 스냅샷 전달 경로는 `e2e/support/extension.ts:53-91,112-137`이다. 서비스 워커 메시지 리스너는 `SNAPSHOT_3D_RESULT`와 배열형 `payload.snapshot.nodes`를 포착하고 snapshot 및 sender tab/frame ID를 저장한다. `waitForSnapshot`의 기본 deadline은 20s, polling은 50ms이며 일치 결과가 없으면 `timed out waiting for a matching SNAPSHOT_3D_RESULT`를 throw한다.
 - UI 대상은 `e2e/tests/ui/hover-portal.spec.ts:23-70,72-86` 및 `e2e/tests/ui/token-batch.spec.ts:16-35,37-83,85-95`다. hover-portal은 fixtureTabId와 UpgradeButton snapshot을 기다린 뒤 user node/inspector를 확인하며, 같은 spec은 hover·forced selector·`@layer` utilities·computed background도 테스트한다. token-batch는 token hint와 2-item batch send 이후 queue 두 항목과 `change:claimed`를 확인하며 현재 `waitForSnapshot`/`SNAPSHOT_3D_RESULT` 대기는 없다.
-- Core 대상은 `e2e/tests/core/domirror-gaps.spec.ts:188-218,220-260` 및 `e2e/tests/core/driver.resolution.spec.ts:15-26,28-61`다. E-9는 fixture 루트 밖 임시 파일·draft와 `path-outside-project-root`, `protected-area`, `https://example.com` origin의 `non-local-origin`을 확인한다. 별도 isolation spec이 격리 증명을 소유하며 root-filtered query는 외부 파일 항목을 반환할 수 있고 consumer가 skip할 수 있다. next-webpack의 X-14는 `test.fail(...)`로 기대 실패 처리하며 draft 위치·verification·user component를 이후 확인한다.
+- Core 대상은 `e2e/tests/core/domirror-gaps.spec.ts:188-218,220-260` 및 `e2e/tests/core/driver.resolution.spec.ts:15-26,28-61`다. E-9는 fixture 루트 밖 임시 파일·draft와 `path-outside-project-root`, `protected-area`, `https://example.com` origin의 `non-local-origin`을 확인한다. 별도 isolation spec이 격리 증명을 소유하며, root-filtered query는 `workspaceRoot` 지정·미지정 두 분기 모두에서 루트 밖 항목을 응답에서 제외하므로 consumer의 skip에 의존하지 않는다(`packages/daemon/src/isolation/workspace-isolation-filter.ts:168-185,365-399`: `path-outside-project-root`·확정 항목의 루트 밖 `location.file`·미지정 분기의 절대경로 미확정 항목을 `shouldExclude`가 제외). next-webpack의 X-14는 `test.fail(...)`로 기대 실패 처리하며 draft 위치·verification·user component를 이후 확인한다.
 - 설정·환경 사실: `e2e/playwright.core.config.ts:4-17`은 shadcn, next-turbopack, next-webpack, isolation, path-normalization core projects를 선언한다. `e2e/README.md:6-21,32-38`은 X-14의 Webpack transformed coords/inline eval sourcemap unresolved 증상과 expected failure·제거 기준을 설명하고, UI harness가 실제 side panel이 아닌 regular tab과 SW relay를 사용한다고 기록한다. 이는 관찰된 문서/코드 사실이지 이번 네 건의 원인 확정이 아니다.
 - 실행 환경 구성은 `e2e/fixtures/browser.ts:27-36,38-61`의 headed Chromium·persistent context 1280x900·extension 및 `e2e/fixtures/stack.ts:145-179,195-227,275-287`의 temp HOME, Chromium/SW capture, daemon, fixture dev server, hydration, MCP/WS와 cleanup 경로다. 실제 runtime browser binary version은 확인되지 않았다. `e2e/global-setup.ts:5-22,24-49`는 제품 build outputs, 네 fixture package.json/lockfile/node_modules를 점검하고 미준비 시 준비 안내와 함께 중단한다.
 - Fixture 서버의 loopback/readiness 제약은 `e2e/fixtures/fixture-registry.ts:22-39,41-69` 및 `e2e/fixtures/fixture-server.ts:22-28,30-60`에 있다. Vite/Next는 127.0.0.1에 bind하며, shadcn Vite·MUI/monorepo Vite readiness는 45s, Next는 120s; Next Webpack은 `--webpack`을 사용한다. Fixture URL은 loopback이고 기본 daemon port를 거부하며 등록 timeout 내 HTTP readiness를 기다린다.
@@ -85,17 +85,17 @@
 ### 인계 충실성 대조표 — 11범주
 | 범주 | intent 기록 위치 | spec 반영 | plan 반영 | 판정 |
 | :--- | :--- | :--- | :--- | :--- |
-| ① 원 요구·출처 | `intent.md:32` | §1·§4 | §2 | 기록 |
-| ② 문제·영향 | `intent.md:13-15,21-23` | §1·§2·§3 | §1·§5 | 기록 |
-| ③ 제안 결과 | `intent.md:17-19` | §4·§8 | §3 | 기록 |
-| ④ 영향 시스템·경로:라인 | `intent.md:21-23,34-39` | §3 | §2 | 기록 |
-| ⑤ 제약·금지·불변 계약 | `intent.md:25-29` | §2·§5·§7 | §1·§4·§5 | 기록 |
-| ⑥ 결정 D-01·근거·폐기 대안 | `intent.md:33` | §2·§9 | §1·§5 | 기록 |
-| ⑦ 범위 밖·전제 | `intent.md:40` | §2·§7·§9 | §1·§5 | 기록 |
-| ⑧ 용어·표기·기각 접근 | `intent.md:28,33` | §2·§5·§6 | §1·§5 | 기록 |
-| ⑨ 환경·재현 | `intent.md:41` | §1·§3·§5·§9 | §2·§4 | 기록 |
-| ⑩ 미확정·가정 | `intent.md:44-45` 및 `intent.md:40-41` | §1·§3·§7·§9·§10 | §2·§5 | 기록 |
-| ⑪ 다음 단계·인계 지시 | `intent.md:42` | §1·§2·§9 | §2·§3·§6 | 기록 |
+| ① 원 요구·출처 | 인계 `원 요구`(출처 포함) | §1·§4 | §2 | 기록 |
+| ② 문제·영향 | `§문제`·`§영향 사용자 및 시스템` | §1·§2·§3 | §1·§5 | 기록 |
+| ③ 제안 결과 | `§제안 결과` | §4·§8 | §3 | 기록 |
+| ④ 영향 시스템·경로:라인 | `§영향 사용자 및 시스템`·인계 `참조` | §3 | §2 | 기록 |
+| ⑤ 제약·금지·불변 계약 | `§제약` | §2·§5·§7 | §1·§4·§5 | 기록 |
+| ⑥ 결정 D-01·근거·폐기 대안 | `D-01` | §2·§9 | §1·§5 | 기록 |
+| ⑦ 범위 밖·전제 | 인계 `범위 밖·전제` | §2·§7·§9 | §1·§5 | 기록 |
+| ⑧ 용어·표기·기각 접근 | `§제약`·`D-01` | §2·§5·§6 | §1·§5 | 기록 |
+| ⑨ 환경·재현 | 인계 `환경·재현` | §1·§3·§5·§9 | §2·§4 | 기록 |
+| ⑩ 미확정·가정 | `§미해결 질문`(없음)·인계 `범위 밖·전제`·`환경·재현` | §1·§3·§7·§9·§10 | §2·§5 | 기록 |
+| ⑪ 다음 단계·인계 지시 | 인계 `인계 지시` | §1·§2·§9 | §2·§3·§6 | 기록 |
 
 **원문 보존 대조:** `pnpm test:e2e`, `git worktree add`, `d46f39f`, `macOS(darwin)`, `31 pass/4 fail`, `2회 연속`, `30 passed + 1 expected failure`, `2026-12-05`, `2026-12-06` 및 아래 인용된 경로·라인 표기를 연구/intent 보고 문자열 그대로 유지했다. 확정되지 않은 원인은 추정 사실로 쓰지 않았다.
 

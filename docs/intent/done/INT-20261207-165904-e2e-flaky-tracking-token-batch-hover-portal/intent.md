@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-165904
 title: E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃
-status: planned
+status: done
 priority: P2
 created: 2026-12-07
 updated: 2026-12-07
@@ -45,6 +45,11 @@ updated_at: 2026-12-07T16:59:04+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] E2E 기준선 대조 절차 고정(분리 worktree·실행 명령·비교 기준·기록 형식)
-- [ ] T-02 [P1] token-batch·hover-portal `SNAPSHOT_3D_RESULT`·domirror-gaps E-9·`driver.resolution[next-webpack]` 4건 원인 분류
-- [ ] T-03 [P2] 건별 수정 또는 quarantine 근거 기록(제품 코드 수정 필요 시 별도 승인 요청)
+- [x] T-01 [P1] E2E 기준선 대조 절차 고정(분리 worktree·실행 명령·비교 기준·기록 형식) (2026-12-07)
+- [x] T-02 [P1] token-batch·hover-portal `SNAPSHOT_3D_RESULT`·domirror-gaps E-9·`driver.resolution[next-webpack]` 4건 원인 분류 (2026-12-07)
+- [x] T-03 [P2] 건별 수정 또는 quarantine 근거 기록(제품 코드 수정 필요 시 별도 승인 요청) (2026-12-07)
+
+## 결과
+- 기준선 `d46f39f` 분리 worktree 대조 절차를 고정하고 4건을 분류했다 — E-9·hover-portal 3D는 계약 변경 미반영 테스트 노후화로 테스트만 수정, token-batch는 4회 전부 통과(flaky/미재현), next-webpack은 설계된 예상 실패. 제품 코드 변경 0건.
+- spec §3 root-filtered query 서술을 실제 계약(workspaceRoot 유무 무관 루트 밖 항목 제외)으로 정정하고 `verify-docs` r4 11건을 0건으로 해소했다.
+- 상세: [result.md](result.md)

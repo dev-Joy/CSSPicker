@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.55] - 2026-12-07
+
+### Changed
+
+- INT-20261207-165904 결과 문서(`result.md`) 작성 및 `done` 전이, spec 줄번호 참조(r4)·계약 서술 정정
+
+### Fixed
+
+- E2E `domirror-gaps` E-9: 루트 밖 항목이 `workspaceRoot` 유무와 무관하게 응답·선점에서 제외되는 계약(§6.6.5-1/-3·AC-4)에 맞춰 단언을 반전하고 모순 주석 정정
+- E2E `hover-portal`: SidePanel↔content 직접 통신(D-11) 전환으로 SW 중계가 생략되는 경로에 맞춰 3D 스테이지 DOM 대기 + SW 경유 `CAPTURE_3D_SNAPSHOT` 명시 요청 추가
+
 ## [0.1.54] - 2026-12-07
 
 ### Changed

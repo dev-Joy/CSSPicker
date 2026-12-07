@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 0 | 0 | 18 | 1 | **27** |
+| 건수 | 7 | 0 | 0 | 19 | 1 | **27** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -16,7 +16,6 @@
 | [INT-20261206-190000](planned/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190005](planned/INT-20261206-190005-next-webpack-eval-rsc-sourcemap-remap/intent.md) | Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑 | P2 | 0/1 | 2026-12-06 |
-| [INT-20261207-165904](planned/INT-20261207-165904-e2e-flaky-tracking-token-batch-hover-portal/intent.md) | E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃 | P2 | 0/3 | 2026-12-07 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 
 ## Active (작업 중)
@@ -48,6 +47,7 @@
 | [INT-20261206-190004](done/INT-20261206-190004-effects-tabid-filter-parity/intent.md) | edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화 | 2026-12-07 | `effects.ts`에 `matches`·`findMatching` 추가 및 `change:applied`·`change:skipped` 전수 `tabId` 필터 대조 적용(`reducer.ts` diff 0줄), `effects.test.ts` 다중 탭 단위 테스트 5건 추가(`@csspicker/extension` test 88/563·typecheck·`oxlint` 0 errors·`verify-invariants` 0건·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
 | [INT-20261207-165902](done/INT-20261207-165902-190001-ac-build-output-path/intent.md) | 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정 | 2026-12-07 | `190001`(done) spec §1 목표·§2 In-scope 3항을 현행 파이프라인(`outDir: 'output'`·`output/chrome-mv3` 검증·구버전 `output/` 가드 부재) 기준으로 정정하고 `## 개정 이력` 1줄(`1e006da`) 추가(커밋 `eb19c6c`, 소스·설정·스크립트 변경 0건·`verify-invariants` Exit 0, `verify-docs` 기존 r4=11·draft=18만 잔존 비차단) |
 | [INT-20261207-165903](done/INT-20261207-165903-style-request-invisible-char-sanitize/intent.md) | styleRequest 비가시 문자 정제 범위 확대 | 2026-12-07 | D4 비가시 문자·variation selector 정제 추가 및 `014556` §6.1.6 D-06④·`005538` NFR-5/AC-1 동기화, shared +16·daemon +2·extension draft/provider 회귀 테스트 보강(`pnpm test` shared 141·daemon 378·extension 668·mcp 39, 실패 0·`typecheck`/`build`/`format:check` Exit 0·E2E 신규 회귀 0·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `c7940b1`) |
+| [INT-20261207-165904](done/INT-20261207-165904-e2e-flaky-tracking-token-batch-hover-portal/intent.md) | E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃 | 2026-12-07 | 기준선 `d46f39f` 분리 worktree 대조로 4건 분류(domirror-gaps E-9·hover-portal 3D는 계약 변경 미반영 테스트 노후화로 테스트만 수정, token-batch는 4회 전부 통과 flaky/미재현, `driver.resolution[next-webpack]`은 설계된 예상 실패), 제품 코드 변경 0건·e2e 2파일만 수정, spec §3 계약 서술 정정 및 `verify-docs` r4 11→0, `pnpm lint`/`format:check`/`typecheck:e2e` Exit 0 |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

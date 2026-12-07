@@ -69,6 +69,23 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
     )
     .not.toBe(backgroundBefore);
 
+  // AC-05 3D — Pick 후 자동 subtree 캡처는 직접 통신(D-11)으로 적용되어 SW로 중계되지 않는다.
+  // 1) 자동 캡처가 스냅샷을 적용했는지는 스테이지 DOM 으로 확인한다(App.tsx:1359-1366).
+  await sidePanel.locator('[data-layer3d-stage]').waitFor({ timeout: 20_000 });
+
+  // 2) 노드 단위 계약(isLibrary·isLibrarySource)은 SW 중계 경로로 1회 명시 요청해 검증한다
+  //    (symlink.spec.ts:38-47 과 동일한 저장소 관행).
+  await stack.sw.evaluate(
+    async ({ tabId }) => {
+      await chrome.tabs.sendMessage(
+        tabId,
+        { type: 'CAPTURE_3D_SNAPSHOT', payload: { mode: 'subtree-focus' } },
+        { frameId: 0 },
+      );
+    },
+    { tabId: stack.fixtureTabId },
+  );
+
   // AC-05 3D — Pick 후 자동 subtree 캡처의 실제 스냅샷과 인스펙터.
   const snapshot = await waitForSnapshot(
     stack.sw,
