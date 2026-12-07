@@ -5,6 +5,7 @@ import {
   type SourceLocation,
   type SourceResolution,
 } from '@csspicker/shared';
+import { createFileContentCache, type FileContentCache } from '../cache/file-content-cache.js';
 import { maskCode, type AnchorFs } from './code-anchor-verifier.js';
 
 // spec §6.6.6 · FR-15 · AC-14 · E-30 — ComponentNode.definitionLocation 산출.
@@ -25,6 +26,8 @@ export type DefinitionLocationInput = {
 export type DefinitionLocationResolverOptions = {
   /** 테스트용 상한 재정의(기본 ANCHOR_MAX_FILE_BYTES = 5MB). */
   readonly maxFileBytes?: number;
+  /** 공유 파일 내용·maskCode 캐시. 생략 시 1회용 캐시를 사용한다. */
+  readonly files?: FileContentCache;
 };
 
 export const DEFINITION_LOCATION_UNRESOLVED_WARNING: ChangeWarning = Object.freeze({
@@ -114,26 +117,20 @@ const selectDeclaration = (
   return declarations.length === 1 ? (declarations[0] ?? null) : null;
 };
 
-const scanCandidate = (
-  fs: AnchorFs,
+const scanCandidate = async (
+  files: FileContentCache,
   file: string,
   name: string,
   ownerLine: number | undefined,
-  maxFileBytes: number,
-): ScanOutcome => {
+): Promise<ScanOutcome> => {
   if (!isAbsolute(file)) {
     return { kind: 'unreadable' };
   }
-  let content: string;
-  try {
-    if (fs.statSync(file).size > maxFileBytes) {
-      return { kind: 'unreadable' };
-    }
-    content = fs.readFileSync(file, 'utf8');
-  } catch {
+  const scanned = await files.get(file);
+  if (scanned.kind !== 'ok') {
     return { kind: 'unreadable' };
   }
-  const selected = selectDeclaration(findDeclarations(maskCode(content), name), ownerLine);
+  const selected = selectDeclaration(findDeclarations(scanned.masked, name), ownerLine);
   return selected === null
     ? { kind: 'none' }
     : { kind: 'declaration', line: selected.line, column: selected.column };
@@ -143,19 +140,20 @@ const scanCandidate = (
  * spec §6.6.6-4 판정 — 후보 파일 중 유일하게 선언이 확정되는 파일 1개만 채택한다.
  * 파일 미존재·5MB 초과 후보가 하나라도 있으면 검증 불가로 보고 null(크래시 금지).
  */
-export const resolveDefinitionLocation = (
+export const resolveDefinitionLocation = async (
   input: DefinitionLocationInput,
   fs: AnchorFs,
   options: DefinitionLocationResolverOptions = {},
-): SourceLocation | null => {
+): Promise<SourceLocation | null> => {
   const name = input.name.trim();
   if (name === '' || input.candidateFiles.length === 0) {
     return null;
   }
   const maxFileBytes = options.maxFileBytes ?? ANCHOR_MAX_FILE_BYTES;
+  const files = options.files ?? createFileContentCache({ fs, mask: maskCode, maxFileBytes });
   const matches: { readonly file: string; readonly line: number; readonly column: number }[] = [];
   for (const file of input.candidateFiles) {
-    const outcome = scanCandidate(fs, file, name, input.ownerLine, maxFileBytes);
+    const outcome = await scanCandidate(files, file, name, input.ownerLine);
     if (outcome.kind === 'unreadable') {
       return null;
     }
@@ -175,5 +173,13 @@ export const resolveDefinitionLocation = (
 
 export const createDefinitionLocationResolver =
   (fs: AnchorFs, options: DefinitionLocationResolverOptions = {}) =>
-  (input: DefinitionLocationInput): SourceLocation | null =>
-    resolveDefinitionLocation(input, fs, options);
+  (input: DefinitionLocationInput): Promise<SourceLocation | null> => {
+    const files =
+      options.files ??
+      createFileContentCache({
+        fs,
+        mask: maskCode,
+        maxFileBytes: options.maxFileBytes ?? ANCHOR_MAX_FILE_BYTES,
+      });
+    return resolveDefinitionLocation(input, fs, { ...options, files });
+  };

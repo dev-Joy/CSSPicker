@@ -15,10 +15,7 @@ import { findWorkspaceRoot } from './workspace-root.js';
 // 우선순위: 수동 바인딩 > ① 포트 리스닝 프로세스 cwd(루프백만; 확정 루트 내부 힌트로 정밀화 가능) > ② workspaceRoot 교차 확인 > unresolved.
 // 데몬 작업 디렉터리(cwd)는 어떤 단계에서도 사용하지 않는다(NFR-03).
 
-export type ResolverFs = Pick<
-  FsDeps,
-  'existsSync' | 'realpathSync' | 'readFileSync' | 'readdirSync' | 'statSync'
->;
+export type ResolverFs = Pick<FsDeps, 'exists' | 'realpath' | 'readFile' | 'readdir' | 'stat'>;
 
 export type ProjectRootResolveInput = {
   readonly origin: string;
@@ -67,16 +64,16 @@ export const loopbackPortOf = (originKey: string): number | null => {
   }
 };
 
-const realDirectory = (fs: ResolverFs, path: string): string | null => {
+const realDirectory = async (fs: ResolverFs, path: string): Promise<string | null> => {
   if (!isAbsolute(path)) {
     return null;
   }
   try {
-    if (!fs.existsSync(path)) {
+    if (!(await fs.exists(path))) {
       return null;
     }
-    const real = fs.realpathSync(path);
-    return fs.statSync(real).isDirectory() ? real : null;
+    const real = await fs.realpath(path);
+    return (await fs.stat(real)).isDirectory() ? real : null;
   } catch {
     return null;
   }
@@ -102,32 +99,32 @@ export const createProjectRootResolver = (
   };
   options.manual.onChange((originKey) => invalidate(originKey));
 
-  const fromManual = (originKey: string): ProjectRootResolution | null => {
+  const fromManual = async (originKey: string): Promise<ProjectRootResolution | null> => {
     const binding = options.manual.get(originKey);
     if (binding === undefined) {
       return null;
     }
-    const root = realDirectory(fs, binding.projectRoot);
+    const root = await realDirectory(fs, binding.projectRoot);
     return root === null ? null : { projectRoot: root, source: 'manual-binding' };
   };
 
-  const fromAbsoluteHints = (
+  const fromAbsoluteHints = async (
     hints: readonly string[],
     baseRoot: string,
-  ): ProjectRootResolution | null => {
+  ): Promise<ProjectRootResolution | null> => {
     for (const hint of hints) {
       if (!isAbsolute(hint)) {
         continue;
       }
       try {
-        if (!fs.existsSync(hint)) {
+        if (!(await fs.exists(hint))) {
           continue;
         }
-        const real = fs.realpathSync(hint);
+        const real = await fs.realpath(hint);
         if (!isWithinRoot(real, baseRoot)) {
           continue;
         }
-        const root = findWorkspaceRoot(real, fs);
+        const root = await findWorkspaceRoot(real, fs);
         if (root !== null && isWithinRoot(root, baseRoot)) {
           return { projectRoot: root, source: 'absolute-path-walkup' };
         }
@@ -149,8 +146,8 @@ export const createProjectRootResolver = (
     let value: ProjectRootResolution | null = null;
     try {
       const result = await options.cwdQuery(port);
-      const cwd = result === null ? null : realDirectory(fs, result.cwd);
-      const root = cwd === null ? null : findWorkspaceRoot(cwd, fs);
+      const cwd = result === null ? null : await realDirectory(fs, result.cwd);
+      const root = cwd === null ? null : await findWorkspaceRoot(cwd, fs);
       if (result !== null && root !== null) {
         value = { projectRoot: root, source: result.source };
       }
@@ -161,18 +158,18 @@ export const createProjectRootResolver = (
     return value;
   };
 
-  const fromWorkspaceCrossCheck = (
+  const fromWorkspaceCrossCheck = async (
     workspaceRoot: string | undefined,
     relativePath: string | undefined,
-  ): ProjectRootResolution | null => {
+  ): Promise<ProjectRootResolution | null> => {
     if (workspaceRoot === undefined || relativePath === undefined || relativePath === '') {
       return null;
     }
-    const root = realDirectory(fs, workspaceRoot);
+    const root = await realDirectory(fs, workspaceRoot);
     if (root === null) {
       return null;
     }
-    const candidates = resolveCandidates(
+    const candidates = await resolveCandidates(
       { path: relativePath, kind: 'project-relative' },
       root,
       fs,
@@ -189,7 +186,7 @@ export const createProjectRootResolver = (
       if (originKey === null) {
         return { ...UNRESOLVED, reason: 'non-local-origin' };
       }
-      const manual = fromManual(originKey);
+      const manual = await fromManual(originKey);
       if (manual !== null) {
         return manual;
       }
@@ -200,9 +197,11 @@ export const createProjectRootResolver = (
       }
       const portRoot = await fromPortQuery(originKey, port);
       if (portRoot !== null && portRoot.projectRoot !== undefined) {
-        return fromAbsoluteHints(input.absolutePathHints ?? [], portRoot.projectRoot) ?? portRoot;
+        return (
+          (await fromAbsoluteHints(input.absolutePathHints ?? [], portRoot.projectRoot)) ?? portRoot
+        );
       }
-      return fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath) ?? UNRESOLVED;
+      return (await fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath)) ?? UNRESOLVED;
     },
   };
 };

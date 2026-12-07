@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
@@ -9,13 +11,23 @@ import {
   DeleteChangeResponseSchema,
   GetChangesResponseSchema,
   InvalidRequestErrorSchema,
+  MAX_CHANGES_PER_ITEM,
+  MAX_ITEMS_PER_REQUEST,
+  MAX_NOTE_LENGTH,
+  MAX_PENDING_QUEUE_SIZE,
+  MAX_RAW_CSS_LENGTH,
   PendingResponseSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
   STYLE_REQUEST_MAX_LENGTH,
+  TooManyRequestsErrorSchema,
   type PendingChange,
   type PendingChangeDraftInput,
 } from '@csspicker/shared';
+import type { ChangeStore } from '../change-store.js';
+import { createInFlightLimiter } from '../http/in-flight-limiter.js';
+import type { WorkspaceIsolationFilter } from '../isolation/workspace-isolation-filter.js';
+import type { ChangePipeline } from '../pipeline/change-pipeline.js';
 import {
   EXTENSION_ORIGIN,
   startTestDaemon,
@@ -23,6 +35,7 @@ import {
   type WsClient,
 } from '../testing/daemon-harness.js';
 import { draftInput } from '../testing/fixtures.js';
+import { createChangesRoutes, type ChangesRouteDeps } from './changes.js';
 
 // AC-05 큐·엔드포인트·WS·멀티탭 통합 테스트
 describe('/changes endpoints (AC-05)', () => {
@@ -123,6 +136,36 @@ describe('/changes endpoints (AC-05)', () => {
       body: JSON.stringify({ items: [draftInput({ note: 'x'.repeat(1024 * 1024) })] }),
     });
     expect(res.status).toBe(400);
+  });
+
+  it('POST /changes enforces items/changes/note/rawCss caps with 400 (AC-04)', async () => {
+    daemon = await startTestDaemon();
+    const itemsOver = Array.from({ length: MAX_ITEMS_PER_REQUEST + 1 }, () => draftInput());
+    const changesOver = draftInput({
+      changes: Array.from({ length: MAX_CHANGES_PER_ITEM + 1 }, (_, index) => ({
+        property: `padding-${index}`,
+        before: null,
+        beforeComputed: '0px',
+        after: '1px',
+        unit: 'px' as const,
+      })),
+    });
+    const cases: unknown[] = [
+      { items: itemsOver },
+      { items: [changesOver] },
+      { items: [draftInput({ note: 'a'.repeat(MAX_NOTE_LENGTH + 1) })] },
+      { items: [draftInput({ rawCss: 'a'.repeat(MAX_RAW_CSS_LENGTH + 1) })] },
+    ];
+    for (const body of cases) {
+      const res = await daemon.json('POST', '/changes', body);
+      expect(res.status).toBe(400);
+      expect(InvalidRequestErrorSchema.parse(res.json()).error).toBe('invalid-request');
+    }
+    // 경계값은 허용된다.
+    const atLimit = await daemon.json('POST', '/changes', {
+      items: [draftInput({ note: 'a'.repeat(MAX_NOTE_LENGTH) })],
+    });
+    expect(atLimit.status).toBe(200);
   });
 
   it('POST /changes accepts styleRequest-only items and stores the sanitized value (INT-20261206-005538 AC-2)', async () => {
@@ -735,4 +778,164 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     expect(stored[1]?.reactTarget.location.rawFile).toBe(`file://${outsideSecret}`);
     expect(stored[1]?.reactTarget.componentChain[0]?.location?.file).toBe(outsideSecret);
   });
+});
+
+// AC-05/AC-06 · spec §6.4.4 — 큐 상한(queue-full)·전역 in-flight(concurrency-limit) 429 응답.
+describe('/changes 429 load guard (AC-05 · AC-06)', () => {
+  type Captured = {
+    readonly res: ServerResponse;
+    status(): number;
+    headers(): Record<string, string>;
+    body(): string;
+  };
+
+  const createFakeRes = (): Captured => {
+    let status = 0;
+    let headers: Record<string, string> = {};
+    let body = '';
+    const res = {
+      headersSent: false,
+      writeHead(nextStatus: number, nextHeaders: Record<string, string>) {
+        status = nextStatus;
+        headers = nextHeaders;
+        return res;
+      },
+      end(payload?: string) {
+        body = String(payload ?? '');
+      },
+      destroy() {},
+    } as unknown as ServerResponse;
+    return { res, status: () => status, headers: () => headers, body: () => body };
+  };
+
+  const createReq = (body: unknown): IncomingMessage =>
+    Readable.from([Buffer.from(JSON.stringify(body))]) as unknown as IncomingMessage;
+
+  const createDeps = (overrides: {
+    add?: ChangeStore['add'];
+    process?: ChangePipeline['process'];
+    limit?: number;
+  }): ChangesRouteDeps => {
+    const store = {
+      add: overrides.add ?? (() => ({ added: true })),
+    } as unknown as ChangeStore;
+    const pipeline = {
+      process:
+        overrides.process ??
+        (async (item: PendingChangeDraftInput) => ({
+          ...item,
+          id: randomUUID(),
+          createdAt: new Date().toISOString(),
+          status: 'pending' as const,
+        })),
+    } as ChangePipeline;
+    const isolation = {
+      normalizeWorkspaceRoot: async () => null,
+      apply: async () => ({ included: [], updated: [] }),
+    } as unknown as WorkspaceIsolationFilter;
+    return {
+      store,
+      pipeline,
+      isolation,
+      limiter: createInFlightLimiter(overrides.limit ?? 16),
+    };
+  };
+
+  const runPost = async (
+    deps: ChangesRouteDeps,
+    captured: Captured,
+    req: IncomingMessage,
+  ): Promise<void> => {
+    const route = createChangesRoutes(deps).find(
+      (candidate) => candidate.method === 'POST' && candidate.path === '/changes',
+    );
+    if (route === undefined) {
+      throw new Error('POST /changes route missing');
+    }
+    await route.handler({
+      req,
+      res: captured.res,
+      url: new URL('http://127.0.0.1:19520/changes'),
+      params: {},
+      client: null,
+    });
+  };
+
+  it('returns 429 queue-full + Retry-After when store.add rejects the batch', async () => {
+    const deps = createDeps({
+      add: () => ({ added: false, reason: 'queue-full', retryAfterMs: 5_000 }),
+    });
+    const captured = createFakeRes();
+    await runPost(deps, captured, createReq({ items: [draftInput()] }));
+
+    expect(captured.status()).toBe(429);
+    expect(captured.headers()['Retry-After']).toBe('5');
+    expect(TooManyRequestsErrorSchema.parse(JSON.parse(captured.body()))).toEqual({
+      error: 'too-many-requests',
+      reason: 'queue-full',
+      retryAfterMs: 5_000,
+    });
+  });
+
+  it('returns 429 concurrency-limit without touching the pipeline when all slots are taken', async () => {
+    const deps = createDeps({ limit: 1 });
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = createDeps({
+      limit: 1,
+      process: async (item) => {
+        await gate;
+        return {
+          ...item,
+          id: randomUUID(),
+          createdAt: new Date().toISOString(),
+          status: 'pending' as const,
+        };
+      },
+    });
+
+    const first = createFakeRes();
+    const inFlight = runPost(slow, first, createReq({ items: [draftInput()] }));
+    // 첫 요청이 슬롯을 잡을 때까지 대기
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const second = createFakeRes();
+    await runPost(slow, second, createReq({ items: [draftInput()] }));
+    expect(second.status()).toBe(429);
+    expect(second.headers()['Retry-After']).toBe('1');
+    expect(TooManyRequestsErrorSchema.parse(JSON.parse(second.body())).reason).toBe(
+      'concurrency-limit',
+    );
+
+    release?.();
+    await inFlight;
+    expect(slow.limiter.current()).toBe(0);
+    expect(deps.limiter.current()).toBe(0);
+  });
+});
+
+describe('POST /changes queue-full integration (AC-05)', () => {
+  let daemon: TestDaemon | undefined;
+  afterEach(async () => {
+    await daemon?.stop();
+    daemon = undefined;
+  });
+
+  it('rejects the batch with 429 queue-full + Retry-After once 1000 active items exist', async () => {
+    daemon = await startTestDaemon();
+    for (let round = 0; round < MAX_PENDING_QUEUE_SIZE / MAX_ITEMS_PER_REQUEST; round += 1) {
+      const items = Array.from({ length: MAX_ITEMS_PER_REQUEST }, () => draftInput());
+      expect((await daemon.json('POST', '/changes', { items })).status).toBe(200);
+    }
+    const overflow = await daemon.json('POST', '/changes', { items: [draftInput()] });
+    expect(overflow.status).toBe(429);
+    expect(overflow.headers['retry-after']).toBe('5');
+    expect(TooManyRequestsErrorSchema.parse(overflow.json())).toMatchObject({
+      error: 'too-many-requests',
+      reason: 'queue-full',
+      retryAfterMs: 5_000,
+    });
+  }, 60_000);
 });

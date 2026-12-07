@@ -20,6 +20,8 @@ import {
   DEFINITION_LOCATION_UNRESOLVED_WARNING,
   resolveDefinitionLocation,
 } from '../anchor/definition-location-resolver.js';
+import type { AnchorResultCache } from '../cache/anchor-result-cache.js';
+import type { FileContentCache } from '../cache/file-content-cache.js';
 import type { FsDeps } from '../fs-deps.js';
 import {
   normalizeBundlerPath,
@@ -36,10 +38,7 @@ import type { SourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 // → 확정(exact/anchored) 시 location 을 resolved* 와 동기화 → 7) 사용자 컴포넌트 노드 definitionLocation(§6.6.6).
 // §6.8: before 는 생성·보정하지 않고 입력 그대로 저장·전달한다.
 
-export type PipelineFs = Pick<
-  FsDeps,
-  'existsSync' | 'realpathSync' | 'readFileSync' | 'readdirSync' | 'statSync'
->;
+export type PipelineFs = Pick<FsDeps, 'exists' | 'realpath' | 'readFile' | 'readdir' | 'stat'>;
 
 /** 앵커 검증 입력 — C2 `verifyAnchor` 가 이 계약을 구현해 `anchor` 로 주입한다. */
 export type AnchorVerifierInput = {
@@ -54,10 +53,10 @@ export type AnchorVerifierInput = {
   readonly reason?: VerificationReason;
 };
 
-export type AnchorVerifier = (input: AnchorVerifierInput) => SourceAnchorVerification;
+export type AnchorVerifier = (input: AnchorVerifierInput) => Promise<SourceAnchorVerification>;
 
 /** 앵커 스텁 — 항상 ambiguous(롤백·테스트용. 기본 앵커는 code-anchor-verifier). */
-export const stubAnchorVerifier: AnchorVerifier = (input) => ({
+export const stubAnchorVerifier: AnchorVerifier = async (input) => ({
   confidence: 'ambiguous',
   rootResolutionSource: input.rootResolution.source,
   ...(input.projectRoot === undefined ? {} : { projectRoot: input.projectRoot }),
@@ -80,6 +79,10 @@ export type ChangePipelineDeps = {
     readonly wslDistro?: string;
     /** 생략 시 resolution.fs 기반 code-anchor-verifier. */
     readonly anchor?: AnchorVerifier;
+    /** 요청 경로 공유 파일 내용·maskCode 캐시(definitionLocation·폴백 앵커 재사용). */
+    readonly files?: FileContentCache;
+    /** 요청 경로 공유 앵커 결과 캐시(폴백 앵커 재사용). */
+    readonly anchors?: AnchorResultCache;
   };
 };
 
@@ -175,12 +178,12 @@ const hasParentSegment = (path: string): boolean => path.split('/').includes('..
 type ProtectionVerdict = 'user' | 'protected' | 'unknown';
 
 /** realpath 기준 E-10 판정(§6.2-3). 결정 불가면 unknown(Extension 값 유지). */
-const judgeProtection = (
+const judgeProtection = async (
   deps: Resolution,
   normalized: NormalizedBundlerPath | null,
   candidates: readonly string[],
   projectRoot: string | undefined,
-): ProtectionVerdict => {
+): Promise<ProtectionVerdict> => {
   if (normalized === null || projectRoot === undefined) {
     return 'unknown';
   }
@@ -193,8 +196,8 @@ const judgeProtection = (
   const path =
     normalized.kind === 'project-relative' ? join(projectRoot, normalized.path) : normalized.path;
   try {
-    if (deps.fs.existsSync(path)) {
-      return isProtected(deps.fs.realpathSync(path), projectRoot) ? 'protected' : 'user';
+    if (await deps.fs.exists(path)) {
+      return isProtected(await deps.fs.realpath(path), projectRoot) ? 'protected' : 'user';
     }
   } catch {
     return 'unknown';
@@ -236,7 +239,11 @@ const isLoopbackOriginKey = (originKey: string | null): boolean =>
   originKey !== null && originKey.startsWith('http://127.0.0.1:');
 
 /** 정규화 경로 → realpath 검증 완료 projectRoot 내부 절대경로 후보(§6.6.2-4·5). */
-const toCandidateFiles = (resolution: Resolution, file: string, projectRoot: string): string[] => {
+const toCandidateFiles = async (
+  resolution: Resolution,
+  file: string,
+  projectRoot: string,
+): Promise<string[]> => {
   const normalized = normalizeBundlerPath(file);
   if (normalized === null) {
     return [];
@@ -275,7 +282,7 @@ const sourceMapCandidates = async (
       if (!source.includes(name)) {
         continue;
       }
-      for (const file of toCandidateFiles(resolution, source, projectRoot)) {
+      for (const file of await toCandidateFiles(resolution, source, projectRoot)) {
         files.add(file);
       }
     }
@@ -312,9 +319,9 @@ const attachDefinitionLocation = async (
   }
   let resolved: SourceLocation | null = null;
   try {
-    let candidates = toCandidateFiles(resolution, target.location.file, projectRoot);
+    let candidates = await toCandidateFiles(resolution, target.location.file, projectRoot);
     if (candidates.length === 0 && node.location !== undefined) {
-      candidates = toCandidateFiles(resolution, node.location.file, projectRoot);
+      candidates = await toCandidateFiles(resolution, node.location.file, projectRoot);
     }
     if (candidates.length === 0) {
       const bundles = [
@@ -327,7 +334,7 @@ const attachDefinitionLocation = async (
         ...new Set(bundles),
       ]);
     }
-    resolved = resolveDefinitionLocation(
+    resolved = await resolveDefinitionLocation(
       {
         name: node.name,
         candidateFiles: candidates,
@@ -335,6 +342,7 @@ const attachDefinitionLocation = async (
         source: node.location?.source ?? target.location.source,
       },
       resolution.fs,
+      resolution.files === undefined ? {} : { files: resolution.files },
     );
   } catch {
     resolved = null;
@@ -349,6 +357,15 @@ const attachDefinitionLocation = async (
 export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipeline => {
   const now = deps.now ?? Date.now;
   const uuid = deps.randomUUID ?? randomUUID;
+  // 캐시 인스턴스를 1회만 만들어 요청 간 재사용한다(앵커 미주입 시 폴백).
+  const fallbackAnchor =
+    deps.resolution === undefined
+      ? undefined
+      : (deps.resolution.anchor ??
+        createCodeAnchorVerifier(deps.resolution.fs, {
+          ...(deps.resolution.files === undefined ? {} : { files: deps.resolution.files }),
+          ...(deps.resolution.anchors === undefined ? {} : { anchors: deps.resolution.anchors }),
+        }));
 
   const resolveLocations = async (
     resolution: Resolution,
@@ -378,10 +395,10 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     // 4) 후보
     const candidates =
       normalized !== null && projectRoot !== undefined
-        ? resolveCandidates(normalized, projectRoot, resolution.fs)
+        ? await resolveCandidates(normalized, projectRoot, resolution.fs)
         : [];
     // 5) protected-area · isUserCode 보정(자동 skip 금지)
-    const verdict = judgeProtection(resolution, normalized, candidates, projectRoot);
+    const verdict = await judgeProtection(resolution, normalized, candidates, projectRoot);
     if (verdict === 'protected') {
       appendWarning(warnings, PROTECTED_AREA_WARNING);
     }
@@ -401,8 +418,8 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
             : 'file-not-found';
       }
     }
-    const anchor = resolution.anchor ?? createCodeAnchorVerifier(resolution.fs);
-    const verification = anchor({
+    const anchor = fallbackAnchor ?? resolution.anchor ?? stubAnchorVerifier;
+    const verification = await anchor({
       candidates,
       ...(projectRoot === undefined ? {} : { projectRoot }),
       rootResolution,
@@ -445,9 +462,9 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       const normalized = normalizeLocationPath(resolution, mapped.location, projectRoot);
       const candidates =
         normalized !== null && projectRoot !== undefined
-          ? resolveCandidates(normalized, projectRoot, resolution.fs)
+          ? await resolveCandidates(normalized, projectRoot, resolution.fs)
           : [];
-      const verdict = judgeProtection(resolution, normalized, candidates, projectRoot);
+      const verdict = await judgeProtection(resolution, normalized, candidates, projectRoot);
       return stripDefinitionLocation({
         ...node,
         location: withNormalizedFile(mapped.location, normalized, candidates, projectRoot),

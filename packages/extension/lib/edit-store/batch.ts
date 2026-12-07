@@ -3,6 +3,7 @@ import type {
   PendingChange,
   PendingChangeDraftInput,
   PostChangesResponse,
+  TooManyRequestsReason,
 } from '@csspicker/shared';
 import { draftInputOf, type EditItem, type SendPair } from './types';
 
@@ -13,6 +14,12 @@ export type PostOutcome =
   | { readonly kind: 'ok'; readonly response: PostChangesResponse }
   | { readonly kind: 'pairing-required' }
   | { readonly kind: 'invalid'; readonly issues: readonly string[] }
+  /** spec §6.4 — 데몬 과부하·큐 초과(429). 자동 재시도하지 않고 로컬 draft 를 유지한다. */
+  | {
+      readonly kind: 'rate_limited';
+      readonly reason: TooManyRequestsReason;
+      readonly retryAfterMs: number;
+    }
   | { readonly kind: 'network' };
 
 export type DeleteOutcome =
@@ -41,6 +48,11 @@ export type SendDraftsResult =
   | { readonly kind: 'partial'; readonly pairs: SendPair[]; readonly missingIds: string[] }
   | { readonly kind: 'pairing-required' }
   | { readonly kind: 'invalid'; readonly issues: readonly string[] }
+  | {
+      readonly kind: 'rate_limited';
+      readonly reason: TooManyRequestsReason;
+      readonly retryAfterMs: number;
+    }
   | { readonly kind: 'network' };
 
 export const definitionLocationTextOf = (change: PendingChange): string | undefined => {

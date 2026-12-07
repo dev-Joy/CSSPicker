@@ -1,5 +1,7 @@
 import { createServer, type Server } from 'node:http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WS_PATH, WS_PROTOCOL, WS_TOKEN_PROTOCOL_PREFIX } from '@csspicker/shared';
 import { createLogger } from './logger.js';
 import { generatePairingToken } from './token.js';
 import { EXTENSION_ORIGIN, openWs } from './testing/daemon-harness.js';
@@ -11,23 +13,45 @@ const errorStatus = async (promise: Promise<unknown>): Promise<unknown> =>
     (error: { status?: number }) => error.status,
   );
 
+/** `ws` 클라이언트의 autoPong 을 끄고 서버 측 하트비트만으로 연결을 관찰한다. */
+const openSilentWs = (port: number, headers: Record<string, string>): Promise<WebSocket> =>
+  new Promise((resolve, reject) => {
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${port}${WS_PATH}`,
+      [WS_PROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${token}`],
+      { autoPong: false, headers },
+    );
+    socket.once('open', () => resolve(socket));
+    socket.once('error', reject);
+  });
+
+const closed = (socket: WebSocket): Promise<void> =>
+  new Promise((resolve) => socket.once('close', () => resolve()));
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const token = generatePairingToken();
+
 describe('attachWsHub', () => {
   let server: Server;
   let hub: WsHub;
   let port: number;
-  const token = generatePairingToken();
+
+  const attach = (overrides: Partial<Parameters<typeof attachWsHub>[1]> = {}): WsHub =>
+    attachWsHub(server, {
+      port,
+      token,
+      extensionIds: null,
+      logger: createLogger({ sink: () => {} }),
+      ...overrides,
+    });
 
   beforeEach(async () => {
     server = createServer((_req, res) => res.end());
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     port = typeof address === 'object' && address !== null ? address.port : 0;
-    hub = attachWsHub(server, {
-      port,
-      token,
-      extensionIds: null,
-      logger: createLogger({ sink: () => {} }),
-    });
+    hub = attach();
   });
 
   afterEach(async () => {
@@ -61,5 +85,64 @@ describe('attachWsHub', () => {
       403,
     );
     expect(await errorStatus(openWs(port, protocols, { Host: `localhost:${port}` }))).toBe(403);
+  });
+
+  it('rejects the 33rd concurrent connection with 429 (AC-07 · FR-07)', async () => {
+    const protocols = ['csspicker', `csspicker.token.${token}`];
+    const clients = await Promise.all(
+      Array.from({ length: 32 }, () => openWs(port, protocols, { Origin: EXTENSION_ORIGIN })),
+    );
+    expect(hub.clientCount()).toBe(32);
+    expect(await errorStatus(openWs(port, protocols, { Origin: EXTENSION_ORIGIN }))).toBe(429);
+    for (const client of clients) {
+      client.close();
+    }
+  });
+
+  it('terminates clients whose bufferedAmount exceeds the cap during broadcast (AC-07)', async () => {
+    await hub.close();
+    hub = attach({ maxBufferedBytes: -1 });
+    const client = await openWs(port, ['csspicker', `csspicker.token.${token}`], {
+      Origin: EXTENSION_ORIGIN,
+    });
+    const done = closed(client.socket);
+    hub.broadcast({ type: 'change:released', payload: { ids: ['a'] } });
+    await done;
+    expect(hub.clientCount()).toBe(0);
+  });
+
+  it('terminates a client that misses a pong and keeps responsive ones (AC-07)', async () => {
+    const silent = await openSilentWs(port, { Origin: EXTENSION_ORIGIN });
+    const alive = await openWs(port, ['csspicker', `csspicker.token.${token}`], {
+      Origin: EXTENSION_ORIGIN,
+    });
+    expect(hub.clientCount()).toBe(2);
+
+    hub.sweepHeartbeat();
+    await wait(30); // 정상 클라이언트의 자동 pong 반영
+    expect(hub.clientCount()).toBe(2);
+
+    const done = closed(silent);
+    hub.sweepHeartbeat(); // 무응답 클라이언트 terminate, 정상 클라이언트는 새 ping
+    await done;
+    expect(hub.clientCount()).toBe(1);
+
+    await wait(30);
+    hub.sweepHeartbeat();
+    expect(hub.clientCount()).toBe(1);
+    alive.close();
+  });
+
+  it('clears the heartbeat timer on close', async () => {
+    await hub.close();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      hub = attach();
+      expect(vi.getTimerCount()).toBe(1);
+      await hub.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

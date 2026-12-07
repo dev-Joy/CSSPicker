@@ -107,7 +107,7 @@ export function QueueItemRow({
           data-warning="path-outside-project-root"
           role="status"
         >
-          루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)
+          루트 밖 경로 — MCP 전달 차단됨(Undo로 즉시 정리하거나 10분 후 자동 정리됩니다)
         </p>
       ) : null}
 

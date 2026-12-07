@@ -3,13 +3,14 @@ import type { FsDeps } from '../fs-deps.js';
 import { readPackageJsonWorkspaces } from '../root/workspace-root.js';
 import type { NormalizedBundlerPath } from './bundler-path-normalizer.js';
 
-// spec §6.6.2-4·5 — 후보 수집과 projectRoot 내부 실존 검증(existsSync + realpathSync, `../`·외부 symlink 차단).
+// spec §6.6.2-4·5 — 후보 수집과 projectRoot 내부 실존 검증(exists + realpath, `../`·외부 symlink 차단).
 // 복수 후보는 추측 없이 그대로 반환해 앵커 단계(C2)로 넘긴다.
 
-export type CandidateFs = Pick<
-  FsDeps,
-  'existsSync' | 'realpathSync' | 'readFileSync' | 'readdirSync' | 'statSync'
->;
+export type CandidateFs = Pick<FsDeps, 'exists' | 'realpath' | 'readFile' | 'readdir' | 'stat'>;
+
+/** FR-09 — 대형 디렉터리 폭주 방지 상한(디렉터리당 엔트리 수·워크스페이스 글롭 재귀 깊이). */
+export const MAX_WORKSPACE_DIR_ENTRIES = 256;
+export const MAX_WORKSPACE_SCAN_DEPTH = 1;
 
 const WSL_LOCALHOST_UNC = /^([\\/]{2})wsl\.localhost(?=[\\/])/i;
 
@@ -120,9 +121,9 @@ export const parsePnpmWorkspacePackages = (content: string): string[] => {
   return patterns.filter((pattern) => pattern !== '');
 };
 
-const isDirectory = (fs: CandidateFs, path: string): boolean => {
+const isDirectory = async (fs: CandidateFs, path: string): Promise<boolean> => {
   try {
-    return fs.statSync(path).isDirectory();
+    return (await fs.stat(path)).isDirectory();
   } catch {
     return false;
   }
@@ -131,21 +132,25 @@ const isDirectory = (fs: CandidateFs, path: string): boolean => {
 /**
  * 워크스페이스 패키지 디렉터리(절대경로) 목록 — pnpm-workspace.yaml `packages:` + package.json `workspaces`.
  * 한계: 글롭은 `dir/*`(및 `dir/**`를 1단계로 근사)와 글롭 없는 정확 경로만 지원하며, `!` 제외 패턴·중간 와일드카드는 무시한다.
+ * `readdir` 결과는 디렉터리당 `MAX_WORKSPACE_DIR_ENTRIES`, 글롭 재귀는 `MAX_WORKSPACE_SCAN_DEPTH` 로 제한한다(FR-09).
  */
-export const readWorkspacePackageDirs = (root: string, fs: CandidateFs): string[] => {
+export const readWorkspacePackageDirs = async (
+  root: string,
+  fs: CandidateFs,
+): Promise<string[]> => {
   if (!isAbsolute(root)) {
     return [];
   }
   const patterns: string[] = [];
   try {
     const yamlPath = join(root, 'pnpm-workspace.yaml');
-    if (fs.existsSync(yamlPath)) {
-      patterns.push(...parsePnpmWorkspacePackages(fs.readFileSync(yamlPath, 'utf8')));
+    if (await fs.exists(yamlPath)) {
+      patterns.push(...parsePnpmWorkspacePackages(await fs.readFile(yamlPath, 'utf8')));
     }
   } catch {
     // 손상·권한 거부 → 무시
   }
-  patterns.push(...(readPackageJsonWorkspaces(join(root, 'package.json'), fs) ?? []));
+  patterns.push(...((await readPackageJsonWorkspaces(join(root, 'package.json'), fs)) ?? []));
 
   const dirs = new Set<string>();
   for (const rawPattern of patterns) {
@@ -153,13 +158,18 @@ export const readWorkspacePackageDirs = (root: string, fs: CandidateFs): string[
     if (pattern === '' || pattern.startsWith('!') || pattern.split('/').includes('..')) {
       continue;
     }
-    const glob = pattern.match(/^([^*?[\]{}]+)\/\*{1,2}$/);
+    const glob = pattern.match(/^([^*?[\]{}]+)\/(\*{1,2})$/);
     if (glob !== null) {
       const base = join(root, glob[1] ?? '');
       try {
-        for (const entry of fs.readdirSync(base)) {
+        // 깊이 상한(1): `dir/*` 1단계까지만 스캔한다.
+        if (MAX_WORKSPACE_SCAN_DEPTH < 1) {
+          continue;
+        }
+        const entries = (await fs.readdir(base)).slice(0, MAX_WORKSPACE_DIR_ENTRIES);
+        for (const entry of entries) {
           const dir = join(base, entry);
-          if (isDirectory(fs, dir)) {
+          if (await isDirectory(fs, dir)) {
             dirs.add(dir);
           }
         }
@@ -170,7 +180,7 @@ export const readWorkspacePackageDirs = (root: string, fs: CandidateFs): string[
     }
     if (!/[*?[\]{}]/.test(pattern)) {
       const dir = join(root, pattern);
-      if (isDirectory(fs, dir)) {
+      if (await isDirectory(fs, dir)) {
         dirs.add(dir);
       }
     }
@@ -178,13 +188,17 @@ export const readWorkspacePackageDirs = (root: string, fs: CandidateFs): string[
   return [...dirs];
 };
 
-const existingRealpathWithin = (fs: CandidateFs, path: string, realRoot: string): string | null => {
+const existingRealpathWithin = async (
+  fs: CandidateFs,
+  path: string,
+  realRoot: string,
+): Promise<string | null> => {
   try {
-    if (!fs.existsSync(path)) {
+    if (!(await fs.exists(path))) {
       return null;
     }
-    const real = fs.realpathSync(path);
-    return isWithinRoot(real, realRoot) && !isDirectory(fs, real) ? real : null;
+    const real = await fs.realpath(path);
+    return isWithinRoot(real, realRoot) && !(await isDirectory(fs, real)) ? real : null;
   } catch {
     return null;
   }
@@ -196,31 +210,31 @@ const existingRealpathWithin = (fs: CandidateFs, path: string, realRoot: string)
  * - 상대경로: path.join(projectRoot, p) → 없으면 워크스페이스 패키지 루트별 path.join(pkgDir, p)
  * projectRoot 는 절대경로여야 하며(암묵 cwd 해석 금지) 아니면 빈 배열.
  */
-export const resolveCandidates = (
+export const resolveCandidates = async (
   normalized: NormalizedBundlerPath,
   projectRoot: string,
   fs: CandidateFs,
-): string[] => {
+): Promise<string[]> => {
   if (!isAbsolute(projectRoot)) {
     return [];
   }
   let realRoot: string;
   try {
-    realRoot = fs.realpathSync(projectRoot);
+    realRoot = await fs.realpath(projectRoot);
   } catch {
     return [];
   }
   if (normalized.kind !== 'project-relative') {
-    const real = existingRealpathWithin(fs, normalized.path, realRoot);
+    const real = await existingRealpathWithin(fs, normalized.path, realRoot);
     return real === null ? [] : [real];
   }
-  const direct = existingRealpathWithin(fs, join(realRoot, normalized.path), realRoot);
+  const direct = await existingRealpathWithin(fs, join(realRoot, normalized.path), realRoot);
   if (direct !== null) {
     return [direct];
   }
   const candidates = new Set<string>();
-  for (const packageDir of readWorkspacePackageDirs(realRoot, fs)) {
-    const real = existingRealpathWithin(fs, join(packageDir, normalized.path), realRoot);
+  for (const packageDir of await readWorkspacePackageDirs(realRoot, fs)) {
+    const real = await existingRealpathWithin(fs, join(packageDir, normalized.path), realRoot);
     if (real !== null) {
       candidates.add(real);
     }

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { STYLE_REQUEST_MAX_LENGTH } from '../constants.js';
+import {
+  MAX_CHANGES_PER_ITEM,
+  MAX_NOTE_LENGTH,
+  MAX_RAW_CSS_LENGTH,
+  STYLE_REQUEST_MAX_LENGTH,
+} from '../constants.js';
 import { normalizeStyleRequest, sanitizeStyleRequest } from '../normalize/style-request.js';
-import { CLIENT_CHANGE_ID_A, sampleDraftInput, samplePendingChange } from '../testing/fixtures.js';
+import {
+  CLIENT_CHANGE_ID_A,
+  sampleDiff,
+  sampleDraftInput,
+  samplePendingChange,
+} from '../testing/fixtures.js';
 import {
   ChangeWarningSchema,
   PendingChangeDraftInputSchema,
@@ -59,6 +69,38 @@ describe('PendingChangeSchema', () => {
         }),
       ).success,
     ).toBe(false);
+  });
+
+  it('enforces changes/note/rawCss caps at the 100/65536 boundary (INT-20261206-130548 AC-04)', () => {
+    const diffs = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...sampleDiff(),
+        property: `padding-${index}`,
+      }));
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: diffs(MAX_CHANGES_PER_ITEM) }))
+        .success,
+    ).toBe(true);
+    expect(
+      PendingChangeSchema.safeParse(
+        samplePendingChange({ changes: diffs(MAX_CHANGES_PER_ITEM + 1) }),
+      ).success,
+    ).toBe(false);
+
+    for (const [field, limit] of [
+      ['note', MAX_NOTE_LENGTH],
+      ['rawCss', MAX_RAW_CSS_LENGTH],
+    ] as const) {
+      expect(
+        PendingChangeDraftInputSchema.safeParse(sampleDraftInput({ [field]: 'a'.repeat(limit) }))
+          .success,
+      ).toBe(true);
+      expect(
+        PendingChangeDraftInputSchema.safeParse(
+          sampleDraftInput({ [field]: 'a'.repeat(limit + 1) }),
+        ).success,
+      ).toBe(false);
+    }
   });
 
   it('requires skipReason iff status is skipped', () => {

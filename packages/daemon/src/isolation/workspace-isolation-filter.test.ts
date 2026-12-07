@@ -88,37 +88,39 @@ describe('createWorkspaceIsolationFilter', () => {
 
   const ids = (changes: readonly PendingChange[]): string[] => changes.map((change) => change.id);
 
-  it('returns everything with workspace-root-not-provided only when workspaceRoot is omitted', () => {
+  it('returns everything with workspace-root-not-provided only when workspaceRoot is omitted', async () => {
     const changes = [confirmed(projectA), confirmed(projectB)];
-    const result = filter.apply(changes);
+    const result = await filter.apply(changes);
     expect(ids(result.included)).toEqual(ids(changes));
     expect(result.updated).toEqual([]);
     expect(result.warnings?.map((w) => w.code)).toEqual(['workspace-root-not-provided']);
-    expect(filter.apply(changes, projectA).warnings).toBeUndefined();
+    expect((await filter.apply(changes, projectA)).warnings).toBeUndefined();
   });
 
-  it('includes confirmed items with the same or nested projectRoot and excludes other projects', () => {
+  it('includes confirmed items with the same or nested projectRoot and excludes other projects', async () => {
     const a = confirmed(projectA);
     const b = confirmed(projectB);
     const nested = confirmed(join(projectA, 'apps', 'web'));
     const prefixSibling = confirmed(`${projectA}-other`);
     const changes = [a, b, nested, prefixSibling];
-    expect(ids(filter.apply(changes, projectA).included)).toEqual([a.id, nested.id]);
+    expect(ids((await filter.apply(changes, projectA)).included)).toEqual([a.id, nested.id]);
     // workspaceRoot 가 projectRoot 하위이면 상위 루트 항목(a)은 제외(FR-4 · AC-6)
-    expect(ids(filter.apply(changes, join(projectA, 'apps', 'web')).included)).toEqual([nested.id]);
-    expect(ids(filter.apply(changes, projectB).included)).toEqual([b.id]);
+    expect(ids((await filter.apply(changes, join(projectA, 'apps', 'web'))).included)).toEqual([
+      nested.id,
+    ]);
+    expect(ids((await filter.apply(changes, projectB)).included)).toEqual([b.id]);
   });
 
-  it('realpaths workspaceRoot (symlink · trailing slash) before comparing', () => {
+  it('realpaths workspaceRoot (symlink · trailing slash) before comparing', async () => {
     const link = join(base, 'link-to-a');
     symlinkSync(projectA, link, 'dir');
     const a = confirmed(projectA);
     const b = confirmed(projectB);
-    expect(ids(filter.apply([a, b], link).included)).toEqual([a.id]);
-    expect(ids(filter.apply([a, b], `${projectA}/`).included)).toEqual([a.id]);
+    expect(ids((await filter.apply([a, b], link)).included)).toEqual([a.id]);
+    expect(ids((await filter.apply([a, b], `${projectA}/`)).included)).toEqual([a.id]);
   });
 
-  it('excludes everything for a relative, missing or non-directory workspaceRoot (no cwd fallback)', () => {
+  it('excludes everything for a relative, missing or non-directory workspaceRoot (no cwd fallback)', async () => {
     const a = confirmed(projectA);
     for (const root of [
       'project-a',
@@ -126,14 +128,14 @@ describe('createWorkspaceIsolationFilter', () => {
       join(base, 'missing'),
       join(projectA, 'package.json'),
     ]) {
-      expect(filter.apply([a], root)).toEqual({ included: [], updated: [] });
+      expect(await filter.apply([a], root)).toEqual({ included: [], updated: [] });
     }
-    expect(filter.normalizeWorkspaceRoot('project-a')).toBeNull();
+    expect(await filter.normalizeWorkspaceRoot('project-a')).toBeNull();
   });
 
-  it('cross-confirms unresolved items that exist under workspaceRoot and re-verifies the anchor', () => {
+  it('cross-confirms unresolved items that exist under workspaceRoot and re-verifies the anchor', async () => {
     const item = unresolved('src/components/Button.tsx');
-    const result = filter.apply([item], projectA);
+    const result = await filter.apply([item], projectA);
     expect(ids(result.included)).toEqual([item.id]);
     expect(result.updated).toEqual(result.included);
     const [updated] = result.updated;
@@ -154,7 +156,7 @@ describe('createWorkspaceIsolationFilter', () => {
     expect(item.verification?.rootResolutionSource).toBe('unresolved');
   });
 
-  it('does not cross-confirm when the anchor re-verification is ambiguous (excluded, not updated)', () => {
+  it('does not cross-confirm when the anchor re-verification is ambiguous (excluded, not updated)', async () => {
     const item = unresolved('src/components/Button.tsx');
     const shifted = {
       ...item,
@@ -164,16 +166,16 @@ describe('createWorkspaceIsolationFilter', () => {
         fingerprint: { ...item.reactTarget.fingerprint, staticClassTokens: ['nope'] },
       },
     };
-    expect(filter.apply([shifted], projectA)).toEqual({ included: [], updated: [] });
+    expect(await filter.apply([shifted], projectA)).toEqual({ included: [], updated: [] });
     expect(shifted.verification?.rootResolutionSource).toBe('unresolved');
   });
 
-  it('same relative path in A and B: only the project whose anchor matches cross-confirms', () => {
+  it('same relative path in A and B: only the project whose anchor matches cross-confirms', async () => {
     write(join(projectB, 'src', 'App.tsx'), BUTTON_TSX);
     write(join(projectA, 'src', 'App.tsx'), 'export const App = () => <main className="app" />;\n');
     const item = unresolved('src/App.tsx');
-    expect(filter.apply([item], projectA)).toEqual({ included: [], updated: [] });
-    const result = filter.apply([item], projectB);
+    expect(await filter.apply([item], projectA)).toEqual({ included: [], updated: [] });
+    const result = await filter.apply([item], projectB);
     expect(ids(result.included)).toEqual([item.id]);
     expect(result.updated[0]?.verification).toMatchObject({
       confidence: 'exact',
@@ -182,32 +184,35 @@ describe('createWorkspaceIsolationFilter', () => {
     });
   });
 
-  it('excludes unresolved items that do not exist under workspaceRoot, non-local origins and unresolved locations', () => {
+  it('excludes unresolved items that do not exist under workspaceRoot, non-local origins and unresolved locations', async () => {
     const missing = unresolved('src/components/Missing.tsx');
     const escape = unresolved('../project-b/src/components/Button.tsx');
     const nonLocal = unresolved('src/components/Button.tsx', { reason: 'non-local-origin' });
     const bundle = unresolved('http://localhost:5173/assets/index.js', {}, 'unresolved');
     const noVerification = { ...unresolved('src/components/Button.tsx') };
     delete noVerification.verification;
-    const result = filter.apply([missing, escape, nonLocal, bundle, noVerification], projectA);
+    const result = await filter.apply(
+      [missing, escape, nonLocal, bundle, noVerification],
+      projectA,
+    );
     expect(ids(result.included)).toEqual([noVerification.id]);
     expect(result.updated[0]?.verification?.rootResolutionSource).toBe(
       'workspace-root-cross-check',
     );
   });
 
-  it('normalizes a Windows-form workspaceRoot to the WSL runtime form before realpath (WSL equivalence)', () => {
+  it('normalizes a Windows-form workspaceRoot to the WSL runtime form before realpath (WSL equivalence)', async () => {
     const DRIVE = '/mnt/c/work';
     const toReal = (path: string): string =>
       path.startsWith(DRIVE) ? `${base}${path.slice(DRIVE.length)}` : path;
     const fromReal = (path: string): string =>
       path.startsWith(base) ? `${DRIVE}${path.slice(base.length)}` : path;
     const wslFs: IsolationFs = {
-      existsSync: (path) => nodeFsDeps.existsSync(toReal(path)),
-      realpathSync: (path) => fromReal(nodeFsDeps.realpathSync(toReal(path))),
-      readFileSync: (path, encoding) => nodeFsDeps.readFileSync(toReal(path), encoding),
-      readdirSync: (path) => nodeFsDeps.readdirSync(toReal(path)),
-      statSync: (path) => nodeFsDeps.statSync(toReal(path)),
+      exists: async (path) => nodeFsDeps.exists(toReal(path)),
+      realpath: async (path) => fromReal(await nodeFsDeps.realpath(toReal(path))),
+      readFile: async (path, encoding) => nodeFsDeps.readFile(toReal(path), encoding),
+      readdir: async (path) => nodeFsDeps.readdir(toReal(path)),
+      stat: async (path) => nodeFsDeps.stat(toReal(path)),
     };
     const wslFilter = createWorkspaceIsolationFilter({
       fs: wslFs,
@@ -216,9 +221,11 @@ describe('createWorkspaceIsolationFilter', () => {
     });
     const a = confirmed(`${DRIVE}/project-a`);
     const b = confirmed(`${DRIVE}/project-b`);
-    expect(wslFilter.normalizeWorkspaceRoot('C:\\work\\project-a')).toBe(`${DRIVE}/project-a`);
-    expect(ids(wslFilter.apply([a, b], 'C:\\work\\project-a').included)).toEqual([a.id]);
-    expect(ids(wslFilter.apply([a, b], 'c:/work/project-b/').included)).toEqual([b.id]);
+    expect(await wslFilter.normalizeWorkspaceRoot('C:\\work\\project-a')).toBe(
+      `${DRIVE}/project-a`,
+    );
+    expect(ids((await wslFilter.apply([a, b], 'C:\\work\\project-a')).included)).toEqual([a.id]);
+    expect(ids((await wslFilter.apply([a, b], 'c:/work/project-b/')).included)).toEqual([b.id]);
   });
 });
 
@@ -272,12 +279,12 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-  it('AC-3/AC-6: excludes confirmed item whose projectRoot is an ancestor of workspaceRoot', () => {
+  it('AC-3/AC-6: excludes confirmed item whose projectRoot is an ancestor of workspaceRoot', async () => {
     const item = confirmedAt(homeRoot);
-    expect(filter.apply([item], otherRoot).included).toEqual([]);
+    expect((await filter.apply([item], otherRoot)).included).toEqual([]);
   });
 
-  it('AC-4: blocks path-outside-project-root items from MCP results with and without workspaceRoot', () => {
+  it('AC-4: blocks path-outside-project-root items from MCP results with and without workspaceRoot', async () => {
     const input = draftInput();
     const item = pendingChange({
       reactTarget: {
@@ -301,13 +308,13 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+    for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
       expect(result.included).toEqual([]);
       expect(JSON.stringify(result)).not.toContain(sshConfig);
     }
   });
 
-  it('AC-4: strips/redacts outside paths in auxiliary fields without mutating the source item', () => {
+  it('AC-4: strips/redacts outside paths in auxiliary fields without mutating the source item', async () => {
     const input = draftInput();
     const item = pendingChange({
       reactTarget: {
@@ -343,7 +350,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+    for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
       expect(result.included).toHaveLength(1);
       expect(JSON.stringify(result)).not.toContain(sshConfig);
     }
@@ -354,7 +361,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     expect(item.reactTarget.componentChain[0]?.location?.rawFile).toBe(sshConfig);
   });
 
-  it('FR-5 (b): excludes confirmed items whose location.file is an outside-root absolute path even without reason', () => {
+  it('FR-5 (b): excludes confirmed items whose location.file is an outside-root absolute path even without reason', async () => {
     const input = draftInput();
     const item = pendingChange({
       reactTarget: {
@@ -376,13 +383,13 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+    for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
       expect(result.included).toEqual([]);
       expect(JSON.stringify(result)).not.toContain(sshConfig);
     }
   });
 
-  it('FR-5 (c): excludes unresolved items with absolute location.file when workspaceRoot is omitted', () => {
+  it('FR-5 (c): excludes unresolved items with absolute location.file when workspaceRoot is omitted', async () => {
     const input = draftInput();
     const item = pendingChange({
       reactTarget: {
@@ -404,12 +411,12 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    const result = filter.apply([item]);
+    const result = await filter.apply([item]);
     expect(result.included).toEqual([]);
     expect(JSON.stringify(result)).not.toContain(sshConfig);
   });
 
-  it('FR-5 D-05: strips outside definitionLocation, rawFile on valid chain location, and outside candidateFiles', () => {
+  it('FR-5 D-05: strips outside definitionLocation, rawFile on valid chain location, and outside candidateFiles', async () => {
     const insideButton = join(projRoot, 'src', 'components', 'Button.tsx');
     const input = draftInput();
     const item = pendingChange({
@@ -453,7 +460,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    const result = filter.apply([item], projRoot);
+    const result = await filter.apply([item], projRoot);
     expect(result.included).toHaveLength(1);
     const sanitized = result.included[0];
     expect(JSON.stringify(result)).not.toContain(sshConfig);
@@ -472,7 +479,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     expect(item.verification?.candidateFiles).toEqual([insideButton, sshConfig]);
   });
 
-  it('FR-5 / AC-4: fail-closes unnormalizable absolute paths (.next traversal via file:// and Windows drive) in location.file', () => {
+  it('FR-5 / AC-4: fail-closes unnormalizable absolute paths (.next traversal via file:// and Windows drive) in location.file', async () => {
     const bypassPaths = [
       `file://${projRoot}/.next/../../.ssh/config`,
       'C:/Users/v/.next/../../.ssh/config',
@@ -521,7 +528,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       });
 
       for (const item of [confirmedItem, unresolvedItem]) {
-        for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+        for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
           expect(result.included).toEqual([]);
           expect(JSON.stringify(result)).not.toContain(bypassPath);
           expect(JSON.stringify(result)).not.toContain('.ssh/config');
@@ -530,7 +537,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     }
   });
 
-  it('FR-5 / AC-4: strips unnormalizable absolute paths (.next traversal via file:// and Windows drive) from auxiliary fields without mutating source', () => {
+  it('FR-5 / AC-4: strips unnormalizable absolute paths (.next traversal via file:// and Windows drive) from auxiliary fields without mutating source', async () => {
     const bypassPaths = [
       `file://${projRoot}/.next/../../.ssh/config`,
       'C:/Users/v/.next/../../.ssh/config',
@@ -571,7 +578,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
         },
       });
 
-      for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+      for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
         expect(result.included).toHaveLength(1);
         const sanitized = result.included[0];
         expect(sanitized?.reactTarget.location.rawFile).toBeUndefined();
@@ -586,7 +593,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     }
   });
 
-  it('FR-5 / AC-4: fail-closes turbopack:// .next traversal absolute paths in location.file and preserves relative turbopack:// paths', () => {
+  it('FR-5 / AC-4: fail-closes turbopack:// .next traversal absolute paths in location.file and preserves relative turbopack:// paths', async () => {
     const turbopackBypassPaths = [
       'turbopack:///Users/v/proj/.next/../../.ssh/config',
       'turbopack://file:///Users/v/proj/.next/../../.ssh/config',
@@ -636,7 +643,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       });
 
       for (const item of [confirmedItem, unresolvedItem]) {
-        for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+        for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
           expect(result.included).toEqual([]);
           expect(JSON.stringify(result)).not.toContain(bypassPath);
           expect(JSON.stringify(result)).not.toContain('.ssh/config');
@@ -667,14 +674,17 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    for (const result of [filter.apply([relativeItem], projRoot), filter.apply([relativeItem])]) {
+    for (const result of [
+      await filter.apply([relativeItem], projRoot),
+      await filter.apply([relativeItem]),
+    ]) {
       expect(result.included).toHaveLength(1);
       expect(result.included[0]?.reactTarget.location.file).toBe('turbopack://src/App.tsx');
       expect(result.included[0]?.reactTarget.location.rawFile).toBe('turbopack://src/App.tsx');
     }
   });
 
-  it('FR-5 / AC-4: strips turbopack:// .next traversal paths from auxiliary fields and strips absolute candidateFiles when workspaceRoot is omitted', () => {
+  it('FR-5 / AC-4: strips turbopack:// .next traversal paths from auxiliary fields and strips absolute candidateFiles when workspaceRoot is omitted', async () => {
     const turbopackBypassPaths = [
       'turbopack:///Users/v/proj/.next/../../.ssh/config',
       'turbopack://file:///Users/v/proj/.next/../../.ssh/config',
@@ -716,7 +726,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
         },
       });
 
-      for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+      for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
         expect(result.included).toHaveLength(1);
         const sanitized = result.included[0];
         expect(sanitized?.reactTarget.location.rawFile).toBeUndefined();
@@ -756,7 +766,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
       },
     });
 
-    const omittedResult = filter.apply([unresolvedWithCandidates]);
+    const omittedResult = await filter.apply([unresolvedWithCandidates]);
     expect(omittedResult.included).toHaveLength(1);
     expect(omittedResult.included[0]?.verification?.candidateFiles).toEqual([
       'src/components/Button.tsx',
@@ -770,7 +780,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     ]);
   });
 
-  it('FR-5 / AC-4: excludes items with empty or whitespace projectRoot and outside absolute location.file', () => {
+  it('FR-5 / AC-4: excludes items with empty or whitespace projectRoot and outside absolute location.file', async () => {
     const outsideFile = '/Users/v/.ssh/config';
     for (const emptyProjectRoot of ['', '   ']) {
       const input = draftInput();
@@ -794,7 +804,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
         },
       });
 
-      for (const result of [filter.apply([item], projRoot), filter.apply([item])]) {
+      for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
         expect(result.included).toEqual([]);
         expect(JSON.stringify(result)).not.toContain(outsideFile);
       }

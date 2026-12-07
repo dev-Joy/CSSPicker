@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostChangesResponseSchema, type McpToolError } from '@csspicker/shared';
 import {
   getFreePort,
@@ -196,6 +196,33 @@ describe('createDaemonClient', () => {
     expect(expectError(await client.listPending({}), 'daemon-unreachable').message).toContain(
       'timeout',
     );
+  });
+
+  it('surfaces 429 reason and retryAfterMs without retrying (FR-10 · AC-10)', async () => {
+    writeRuntimeJson(home, { pid: process.pid, port: 45679, version: '0.1.0' });
+    writePairingToken(home, FAKE_TOKEN);
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: 'too-many-requests',
+            reason: 'concurrency-limit',
+            retryAfterMs: 1_000,
+          }),
+          { status: 429, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const client = createDaemonClient({ homeDir: home, fetchFn });
+
+    const error = await client.listPending({}).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(DaemonRequestError);
+    if (error instanceof DaemonRequestError) {
+      expect(error.status).toBe(429);
+      expect(error.message).toContain('concurrency-limit');
+      expect(error.message).toContain('1000');
+      expect(error.message).toContain('not retried automatically');
+    }
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('non-401 HTTP failures and schema mismatches throw DaemonRequestError', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_ITEMS_PER_REQUEST, MAX_NOTE_LENGTH, MAX_RAW_CSS_LENGTH } from '../constants.js';
 import {
   CLIENT_CHANGE_ID_A,
   CLIENT_CHANGE_ID_B,
@@ -22,6 +23,8 @@ import {
   PutProjectRootRequestSchema,
   ReleaseRequestSchema,
   ReleaseResponseSchema,
+  TOO_MANY_REQUESTS_REASONS,
+  TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
 } from './http.js';
 
@@ -52,6 +55,65 @@ describe('POST /changes schemas', () => {
   it('rejects items missing clientChangeId', () => {
     const { clientChangeId: _omitted, ...withoutId } = sampleDraftInput();
     expect(PostChangesRequestSchema.safeParse({ items: [withoutId] }).success).toBe(false);
+  });
+
+  it('enforces the items cap at 100/101 (INT-20261206-130548 AC-04)', () => {
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        sampleDraftInput({
+          clientChangeId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        }),
+      );
+    expect(
+      PostChangesRequestSchema.safeParse({ items: items(MAX_ITEMS_PER_REQUEST) }).success,
+    ).toBe(true);
+    const overflow = PostChangesRequestSchema.safeParse({
+      items: items(MAX_ITEMS_PER_REQUEST + 1),
+    });
+    expect(overflow.success).toBe(false);
+    expect(overflow.error?.issues[0]?.path).toEqual(['items']);
+  });
+
+  it('enforces note/rawCss caps at 65536/65537 (INT-20261206-130548 AC-04)', () => {
+    for (const field of ['note', 'rawCss'] as const) {
+      const limit = field === 'note' ? MAX_NOTE_LENGTH : MAX_RAW_CSS_LENGTH;
+      expect(
+        PostChangesRequestSchema.safeParse({
+          items: [sampleDraftInput({ [field]: 'a'.repeat(limit) })],
+        }).success,
+      ).toBe(true);
+      expect(
+        PostChangesRequestSchema.safeParse({
+          items: [sampleDraftInput({ [field]: 'a'.repeat(limit + 1) })],
+        }).success,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('429 Too Many Requests schema (INT-20261206-130548 §6.4.4)', () => {
+  it('accepts both queue-full and concurrency-limit reasons', () => {
+    for (const reason of TOO_MANY_REQUESTS_REASONS) {
+      expect(
+        TooManyRequestsErrorSchema.safeParse({
+          error: 'too-many-requests',
+          reason,
+          retryAfterMs: 1_000,
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it('rejects unknown reasons, non-positive retryAfterMs and other error codes', () => {
+    const cases = [
+      { error: 'too-many-requests', reason: 'unknown', retryAfterMs: 1_000 },
+      { error: 'too-many-requests', reason: 'queue-full', retryAfterMs: 0 },
+      { error: 'too-many-requests', reason: 'queue-full', retryAfterMs: 1.5 },
+      { error: 'invalid-request', reason: 'queue-full', retryAfterMs: 1_000 },
+    ];
+    for (const body of cases) {
+      expect(TooManyRequestsErrorSchema.safeParse(body).success).toBe(false);
+    }
   });
 });
 

@@ -56,4 +56,39 @@ describe('createPairCodeStore (§6.4.3 · AC-04)', () => {
     const issued = store.issue();
     expect(store.consume(issued.code, 1_700_000_000_000 + 999)).toBe(true);
   });
+
+  it('discards the active code after 5 consecutive failures (AC-08 · FR-08)', () => {
+    const { store } = setup();
+    const issued = store.issue();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      expect(store.consume(`wrong-${attempt}`)).toBe(false);
+    }
+    expect(store.consume('wrong-5')).toBe(false);
+    // 5회 도달로 폐기 — 원래 유효했던 코드도 더 이상 통과하지 않는다.
+    expect(store.consume(issued.code)).toBe(false);
+  });
+
+  it('resets the failure counter on success and on a new issue (AC-08)', () => {
+    const { store } = setup();
+    const first = store.issue();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      expect(store.consume(`wrong-${attempt}`)).toBe(false);
+    }
+    expect(store.consume(first.code)).toBe(true);
+
+    const second = store.issue();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      expect(store.consume(`again-${attempt}`)).toBe(false);
+    }
+    // 성공·재발급으로 카운터가 초기화되어 유효 코드가 살아 있다.
+    expect(store.consume(second.code)).toBe(true);
+  });
+
+  it('safely rejects length-mismatched codes without throwing (AC-08)', () => {
+    const { store } = setup();
+    const issued = store.issue();
+    expect(() => store.consume('x'.repeat(4_096))).not.toThrow();
+    expect(store.consume(`${issued.code}extra`)).toBe(false);
+    expect(store.consume(issued.code)).toBe(true);
+  });
 });

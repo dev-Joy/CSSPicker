@@ -1,8 +1,12 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nodeFsDeps } from '../fs-deps.js';
 import { createProjectTree, type ProjectTree } from '../testing/project-tree.js';
 import {
+  MAX_WORKSPACE_DIR_ENTRIES,
+  MAX_WORKSPACE_SCAN_DEPTH,
   canonicalizeWslUnc,
   isWithinRoot,
   parsePnpmWorkspacePackages,
@@ -17,21 +21,25 @@ describe('resolveCandidates (spec §6.6.2-4·5)', () => {
   });
   afterEach(() => tree.remove());
 
-  it('resolves a project-relative path under projectRoot', () => {
+  it('resolves a project-relative path under projectRoot', async () => {
     expect(
-      resolveCandidates({ path: 'src/App.tsx', kind: 'project-relative' }, tree.root, nodeFsDeps),
+      await resolveCandidates(
+        { path: 'src/App.tsx', kind: 'project-relative' },
+        tree.root,
+        nodeFsDeps,
+      ),
     ).toEqual([tree.files.appTsx]);
   });
 
-  it('falls back to workspace package roots and returns every match (no guessing)', () => {
+  it('falls back to workspace package roots and returns every match (no guessing)', async () => {
     expect(
-      resolveCandidates(
+      await resolveCandidates(
         { path: 'src/app/page.tsx', kind: 'project-relative' },
         tree.root,
         nodeFsDeps,
       ),
     ).toEqual([tree.files.webPage]);
-    const both = resolveCandidates(
+    const both = await resolveCandidates(
       { path: 'src/components/Button.tsx', kind: 'project-relative' },
       tree.root,
       nodeFsDeps,
@@ -39,7 +47,7 @@ describe('resolveCandidates (spec §6.6.2-4·5)', () => {
     expect(both.sort()).toEqual([tree.files.uiButton, tree.files.webButton].sort());
   });
 
-  it('allows a pnpm workspace symlink (realpath inside projectRoot)', () => {
+  it('allows a pnpm workspace symlink (realpath inside projectRoot)', async () => {
     const viaSymlink = join(
       tree.root,
       'node_modules',
@@ -50,27 +58,27 @@ describe('resolveCandidates (spec §6.6.2-4·5)', () => {
       'Button.tsx',
     );
     expect(
-      resolveCandidates({ path: viaSymlink, kind: 'abs-posix' }, tree.root, nodeFsDeps),
+      await resolveCandidates({ path: viaSymlink, kind: 'abs-posix' }, tree.root, nodeFsDeps),
     ).toEqual([tree.files.uiButton]);
   });
 
-  it('blocks ../ escapes and external symlinks', () => {
+  it('blocks ../ escapes and external symlinks', async () => {
     expect(
-      resolveCandidates(
+      await resolveCandidates(
         { path: '../outside/secret.tsx', kind: 'project-relative' },
         tree.root,
         nodeFsDeps,
       ),
     ).toEqual([]);
     expect(
-      resolveCandidates(
+      await resolveCandidates(
         { path: 'linked-outside/secret.tsx', kind: 'project-relative' },
         tree.root,
         nodeFsDeps,
       ),
     ).toEqual([]);
     expect(
-      resolveCandidates(
+      await resolveCandidates(
         { path: tree.files.outsideSecret, kind: 'abs-posix' },
         tree.root,
         nodeFsDeps,
@@ -78,9 +86,9 @@ describe('resolveCandidates (spec §6.6.2-4·5)', () => {
     ).toEqual([]);
   });
 
-  it('keeps real node_modules files as candidates (protected-area is judged later)', () => {
+  it('keeps real node_modules files as candidates (protected-area is judged later)', async () => {
     expect(
-      resolveCandidates(
+      await resolveCandidates(
         { path: 'node_modules/lib/index.js', kind: 'project-relative' },
         tree.root,
         nodeFsDeps,
@@ -88,27 +96,31 @@ describe('resolveCandidates (spec §6.6.2-4·5)', () => {
     ).toEqual([tree.files.nodeModulesLib]);
   });
 
-  it('returns [] for missing files, directories and a relative projectRoot', () => {
+  it('returns [] for missing files, directories and a relative projectRoot', async () => {
     expect(
-      resolveCandidates(
+      await resolveCandidates(
         { path: 'src/Missing.tsx', kind: 'project-relative' },
         tree.root,
         nodeFsDeps,
       ),
     ).toEqual([]);
     expect(
-      resolveCandidates({ path: 'src', kind: 'project-relative' }, tree.root, nodeFsDeps),
+      await resolveCandidates({ path: 'src', kind: 'project-relative' }, tree.root, nodeFsDeps),
     ).toEqual([]);
     expect(
-      resolveCandidates({ path: 'src/App.tsx', kind: 'project-relative' }, 'monorepo', nodeFsDeps),
+      await resolveCandidates(
+        { path: 'src/App.tsx', kind: 'project-relative' },
+        'monorepo',
+        nodeFsDeps,
+      ),
     ).toEqual([]);
   });
 
-  it('reads workspace package dirs from pnpm-workspace.yaml', () => {
-    expect(readWorkspacePackageDirs(tree.root, nodeFsDeps).sort()).toEqual(
+  it('reads workspace package dirs from pnpm-workspace.yaml', async () => {
+    expect((await readWorkspacePackageDirs(tree.root, nodeFsDeps)).sort()).toEqual(
       [join(tree.root, 'apps', 'web'), join(tree.root, 'packages', 'ui')].sort(),
     );
-    expect(readWorkspacePackageDirs('relative', nodeFsDeps)).toEqual([]);
+    expect(await readWorkspacePackageDirs('relative', nodeFsDeps)).toEqual([]);
   });
 });
 
@@ -199,6 +211,33 @@ describe('isWithinRoot', () => {
     expect(isWithinRoot('   /secret', '   ')).toBe(false);
     expect(isWithinRoot('/Users/v/.ssh/config', '//')).toBe(false);
     expect(isWithinRoot('/Users/v/.ssh/config', '\\\\')).toBe(false);
+  });
+});
+
+describe('readWorkspacePackageDirs limits (FR-09 · AC-09)', () => {
+  let root: string;
+  afterEach(() => {
+    if (root !== undefined) {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('stops after MAX_WORKSPACE_DIR_ENTRIES entries and scans only one level', async () => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-dirs-')));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'limit-project' }));
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'pkgs/**'\n");
+    mkdirSync(join(root, 'pkgs'), { recursive: true });
+    for (let index = 0; index < 300; index += 1) {
+      mkdirSync(join(root, 'pkgs', `pkg-${String(index).padStart(3, '0')}`, 'nested'), {
+        recursive: true,
+      });
+    }
+
+    const dirs = await readWorkspacePackageDirs(root, nodeFsDeps);
+    expect(dirs).toHaveLength(MAX_WORKSPACE_DIR_ENTRIES);
+    // 깊이 1 초과(손자 디렉터리)는 수집하지 않는다.
+    expect(dirs.some((dir) => dir.includes('/nested'))).toBe(false);
+    expect(MAX_WORKSPACE_SCAN_DEPTH).toBe(1);
   });
 });
 

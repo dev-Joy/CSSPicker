@@ -1,4 +1,6 @@
 import {
+  MAX_PENDING_QUEUE_SIZE,
+  OUTSIDE_ROOT_TTL_MS,
   TERMINAL_RETENTION_MS,
   canDelete,
   canTransition,
@@ -17,6 +19,10 @@ export type ChangeStoreOptions = {
   readonly emit: (event: WsServerEvent) => void;
   readonly now?: () => number;
   readonly retentionMs?: number;
+  /** `path-outside-project-root` 차단 항목 자동 정리 TTL(기본 10분). */
+  readonly outsideRootTtlMs?: number;
+  /** 활성(pending+claimed) 큐 상한(기본 1000). */
+  readonly maxPendingQueueSize?: number;
 };
 
 export type ListPendingOptions = {
@@ -40,11 +46,18 @@ export type ReleaseResult = ReleaseResponse;
 
 export type RemoveResult = 'deleted' | 'not-found' | 'conflict';
 
+/** `store.add` 결과 — 큐 상한 초과 시 부분 삽입 없이 원자적 거부(FR-05). */
+export type AddResult =
+  | { readonly added: true }
+  | { readonly added: false; readonly reason: 'queue-full'; readonly retryAfterMs: number };
+
+export const QUEUE_FULL_RETRY_AFTER_MS = 5_000;
+
 /** 격리 필터의 교차 확정 결과(§6.6.5-2) 반영 대상 필드 — 상태·식별자는 바꾸지 않는다. */
 export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verification'>;
 
 export type ChangeStore = {
-  add(changes: readonly PendingChange[]): void;
+  add(changes: readonly PendingChange[]): AddResult;
   listPending(options?: ListPendingOptions): PendingChange[];
   /** pending → claimed 전이 후 선점된 항목을 반환한다(원자적, change:claimed 발행). */
   claim(options?: ClaimOptions): PendingChange[];
@@ -62,6 +75,8 @@ export type ChangeStore = {
 
 type Entry = {
   change: PendingChange;
+  /** 적재 시각 — `path-outside-project-root` 차단 항목 TTL·우선 축출(FIFO) 기준. */
+  addedAt: number;
   claimedAt?: number;
   terminalAt?: number;
 };
@@ -87,7 +102,24 @@ const snapshot = (change: PendingChange): PendingChange => structuredClone(chang
 export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
   const now = options.now ?? Date.now;
   const retentionMs = options.retentionMs ?? TERMINAL_RETENTION_MS;
+  const outsideRootTtlMs = options.outsideRootTtlMs ?? OUTSIDE_ROOT_TTL_MS;
+  const maxPendingQueueSize = options.maxPendingQueueSize ?? MAX_PENDING_QUEUE_SIZE;
   const entries = new Map<string, Entry>();
+
+  const isOutsideRootBlocked = (entry: Entry): boolean =>
+    entry.change.status === 'pending' &&
+    entry.change.verification?.reason === 'path-outside-project-root';
+
+  const activeCount = (): number => {
+    let count = 0;
+    for (const entry of entries.values()) {
+      const { status } = entry.change;
+      if (status === 'pending' || status === 'claimed') {
+        count += 1;
+      }
+    }
+    return count;
+  };
 
   const transition = (entry: Entry, to: ChangeStatus): boolean => {
     if (!canTransition(entry.change.status, to)) {
@@ -116,12 +148,36 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
 
   return {
     add(changes) {
+      // 신규(또는 종결 레코드 덮어쓰기) id 만 활성 수를 증가시킨다.
+      const newActiveIds = new Set<string>();
       for (const change of changes) {
-        entries.set(change.id, { change: snapshot(change) });
+        const existing = entries.get(change.id);
+        if (existing === undefined || isTerminal(existing.change.status)) {
+          newActiveIds.add(change.id);
+        }
+      }
+      const active = activeCount();
+      if (active + newActiveIds.size > maxPendingQueueSize) {
+        // 사전 계산: 차단 항목을 오래된 순으로 필요한 만큼만 축출한다(부분 삽입 없음).
+        const need = active + newActiveIds.size - maxPendingQueueSize;
+        const evictable = [...entries.entries()]
+          .filter(([, entry]) => isOutsideRootBlocked(entry))
+          .sort(([, left], [, right]) => left.addedAt - right.addedAt);
+        if (evictable.length < need) {
+          return { added: false, reason: 'queue-full', retryAfterMs: QUEUE_FULL_RETRY_AFTER_MS };
+        }
+        for (const [id] of evictable.slice(0, need)) {
+          entries.delete(id);
+        }
+      }
+      const addedAt = now();
+      for (const change of changes) {
+        entries.set(change.id, { change: snapshot(change), addedAt });
       }
       if (changes.length > 0) {
         emitGrouped('change:pending', changes);
       }
+      return { added: true };
     },
 
     listPending(listOptions = {}) {
@@ -283,6 +339,12 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
 
     sweep() {
       const current = now();
+      // D-04: 루트 밖 차단 항목은 짧은 TTL(10분)로 먼저 자동 정리한다(종결 1시간 보존과 분리).
+      for (const [id, entry] of entries) {
+        if (isOutsideRootBlocked(entry) && current - entry.addedAt >= outsideRootTtlMs) {
+          entries.delete(id);
+        }
+      }
       const released: string[] = [];
       for (const [id, entry] of entries) {
         if (

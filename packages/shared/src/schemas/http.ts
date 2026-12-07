@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_ITEMS_PER_REQUEST } from '../constants.js';
 import {
   ChangeWarningSchema,
   PendingChangeDraftInputSchema,
@@ -22,7 +23,7 @@ export const HealthResponseSchema = z.object({
 });
 
 export const PostChangesRequestSchema = z
-  .object({ items: z.array(PendingChangeDraftInputSchema) })
+  .object({ items: z.array(PendingChangeDraftInputSchema).max(MAX_ITEMS_PER_REQUEST) })
   .superRefine((value, ctx) => {
     // [초안] 한 요청 내 clientChangeId 중복은 400 invalid-request
     const seen = new Set<string>();
@@ -119,6 +120,14 @@ export const UnauthorizedErrorSchema = z.object({
 });
 export const ForbiddenErrorSchema = z.object({ error: z.literal('forbidden') });
 
+/** INT-20261206-130548 §6.4.4 — 과부하·큐 초과 429(400 스키마 오류와 분리). */
+export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit'] as const;
+export const TooManyRequestsErrorSchema = z.object({
+  error: z.literal('too-many-requests'),
+  reason: z.enum(TOO_MANY_REQUESTS_REASONS),
+  retryAfterMs: z.number().int().positive(),
+});
+
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 export type PostChangesRequest = z.infer<typeof PostChangesRequestSchema>;
 export type PostChangesResponse = z.infer<typeof PostChangesResponseSchema>;
@@ -145,3 +154,5 @@ export type ScreenshotUploadResponse = z.infer<typeof ScreenshotUploadResponseSc
 export type InvalidRequestError = z.infer<typeof InvalidRequestErrorSchema>;
 export type UnauthorizedError = z.infer<typeof UnauthorizedErrorSchema>;
 export type ForbiddenError = z.infer<typeof ForbiddenErrorSchema>;
+export type TooManyRequestsReason = (typeof TOO_MANY_REQUESTS_REASONS)[number];
+export type TooManyRequestsError = z.infer<typeof TooManyRequestsErrorSchema>;

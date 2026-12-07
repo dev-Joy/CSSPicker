@@ -94,68 +94,68 @@ describe('resolveDefinitionLocation (AC-14)', () => {
       nodeFsDeps,
     );
 
-  it('resolves a function declaration with its 1-based column and inherited source', () => {
+  it('resolves a function declaration with its 1-based column and inherited source', async () => {
     const file = write('Button.tsx', FUNCTION_DECL);
-    const location = resolve('Button', [file], { source: 'debugStack+sourcemap' });
+    const location = await resolve('Button', [file], { source: 'debugStack+sourcemap' });
     expect(location).toEqual({ file, line: 1, column: 8, source: 'debugStack+sourcemap' });
     expect(SourceLocationSchema.safeParse(location).success).toBe(true);
   });
 
-  it('resolves a const arrow function', () => {
+  it('resolves a const arrow function', async () => {
     const file = write('Button.tsx', CONST_ARROW);
-    expect(resolve('Button', [file])).toMatchObject({ file, line: 3, column: 8 });
+    expect(await resolve('Button', [file])).toMatchObject({ file, line: 3, column: 8 });
   });
 
-  it('resolves an export default function declaration', () => {
+  it('resolves an export default function declaration', async () => {
     const file = write('Button.tsx', DEFAULT_EXPORT);
-    expect(resolve('Button', [file])).toMatchObject({ file, line: 3, column: 16 });
+    expect(await resolve('Button', [file])).toMatchObject({ file, line: 3, column: 16 });
   });
 
-  it('resolves a class component declaration', () => {
+  it('resolves a class component declaration', async () => {
     const file = write('Button.tsx', CLASS_COMPONENT);
-    expect(resolve('Button', [file])).toMatchObject({ file, line: 1, column: 8 });
+    expect(await resolve('Button', [file])).toMatchObject({ file, line: 1, column: 8 });
   });
 
-  it('keeps the nearest unique declaration above ownerLine', () => {
+  it('keeps the nearest unique declaration above ownerLine', async () => {
     const file = write(
       'Button.tsx',
       ['function Button() {}', '', 'function Other() {}', ''].join('\n'),
     );
-    expect(resolve('Button', [file], { ownerLine: 3 })).toMatchObject({ line: 1 });
+    expect(await resolve('Button', [file], { ownerLine: 3 })).toMatchObject({ line: 1 });
   });
 
-  it('returns null for duplicate declarations of the same name (ambiguous)', () => {
+  it('returns null for duplicate declarations of the same name (ambiguous)', async () => {
     const file = write(
       'Button.tsx',
       ['function Button() {}', '', 'function Button() {}', ''].join('\n'),
     );
-    expect(resolve('Button', [file])).toBeNull();
-    expect(resolve('Button', [file], { ownerLine: 4 })).toBeNull();
+    expect(await resolve('Button', [file])).toBeNull();
+    expect(await resolve('Button', [file], { ownerLine: 4 })).toBeNull();
   });
 
-  it('returns null for memo/forwardRef wrappers (declaration name is not the component name)', () => {
+  it('returns null for memo/forwardRef wrappers (declaration name is not the component name)', async () => {
     const memo = write('Memo.tsx', MEMO_WRAPPED);
     const forwardRef = write('ForwardRef.tsx', FORWARD_REF_WRAPPED);
-    expect(resolve('Button', [memo])).toBeNull();
-    expect(resolve('Button', [forwardRef])).toBeNull();
+    expect(await resolve('Button', [memo])).toBeNull();
+    expect(await resolve('Button', [forwardRef])).toBeNull();
   });
 
-  it('returns null when there is no declaration', () => {
+  it('returns null when there is no declaration', async () => {
     const file = write('Card.tsx', ['export function Card() {}', ''].join('\n'));
-    expect(resolve('Button', [file])).toBeNull();
+    expect(await resolve('Button', [file])).toBeNull();
   });
 
-  it('ignores fake declarations inside comments, strings and template literals', () => {
+  it('ignores fake declarations inside comments, strings and template literals', async () => {
     const file = write('Button.tsx', FAKE_DECLARATIONS);
-    expect(resolve('Button', [file])).toBeNull();
+    expect(await resolve('Button', [file])).toBeNull();
   });
 
-  it('returns null for a missing file and for files over the size limit', () => {
+  it('returns null for a missing file and for files over the size limit', async () => {
     const missing = join(base, 'src', 'Missing.tsx');
-    expect(resolve('Button', [missing])).toBeNull();
+    expect(await resolve('Button', [missing])).toBeNull();
     const file = write('Button.tsx', FUNCTION_DECL);
     expect(
-      resolveDefinitionLocation(
+      await resolveDefinitionLocation(
         { name: 'Button', candidateFiles: [file], source: 'debugSource' },
         nodeFsDeps,
         { maxFileBytes: 10 },
@@ -163,38 +163,40 @@ describe('resolveDefinitionLocation (AC-14)', () => {
     ).toBeNull();
   });
 
-  it('returns null for relative candidate paths (projectRoot 내부 절대경로 계약)', () => {
-    expect(resolve('Button', ['src/Button.tsx'])).toBeNull();
+  it('returns null for relative candidate paths (projectRoot 내부 절대경로 계약)', async () => {
+    expect(await resolve('Button', ['src/Button.tsx'])).toBeNull();
   });
 
-  it('adopts the only candidate file that declares the name', () => {
+  it('adopts the only candidate file that declares the name', async () => {
     const noDecl = write('Card.tsx', ['export function Card() {}', ''].join('\n'));
     const button = write('Button.tsx', FUNCTION_DECL);
-    expect(resolve('Button', [noDecl, button])).toMatchObject({ file: button, line: 1 });
+    expect(await resolve('Button', [noDecl, button])).toMatchObject({ file: button, line: 1 });
   });
 
-  it('returns null when more than one candidate file matches (same-name files)', () => {
+  it('returns null when more than one candidate file matches (same-name files)', async () => {
     const first = write('ui/Button.tsx', FUNCTION_DECL);
     const second = write('web/Button.tsx', FUNCTION_DECL);
-    expect(resolve('Button', [first, second])).toBeNull();
+    expect(await resolve('Button', [first, second])).toBeNull();
   });
 
-  it('returns null for an empty name or no candidates', () => {
+  it('returns null for an empty name or no candidates', async () => {
     const file = write('Button.tsx', FUNCTION_DECL);
-    expect(resolve('', [file])).toBeNull();
-    expect(resolve('Button', [])).toBeNull();
+    expect(await resolve('', [file])).toBeNull();
+    expect(await resolve('Button', [])).toBeNull();
   });
 
-  it('createDefinitionLocationResolver applies the same maxFileBytes option', () => {
+  it('createDefinitionLocationResolver applies the same maxFileBytes option', async () => {
     const file = write('Button.tsx', FUNCTION_DECL);
     const resolver = createDefinitionLocationResolver(nodeFsDeps, { maxFileBytes: 100_000 });
     expect(
-      resolver({ name: 'Button', candidateFiles: [file], source: 'debugSource' }),
+      await resolver({ name: 'Button', candidateFiles: [file], source: 'debugSource' }),
     ).toMatchObject({
       file,
       line: 1,
     });
     const tiny = createDefinitionLocationResolver(nodeFsDeps, { maxFileBytes: 10 });
-    expect(tiny({ name: 'Button', candidateFiles: [file], source: 'debugSource' })).toBeNull();
+    expect(
+      await tiny({ name: 'Button', candidateFiles: [file], source: 'debugSource' }),
+    ).toBeNull();
   });
 });

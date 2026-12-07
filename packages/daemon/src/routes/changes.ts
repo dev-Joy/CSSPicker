@@ -13,8 +13,21 @@ import {
   type PostChangesResponse,
   type ReleaseResponse,
 } from '@csspicker/shared';
+import type { ServerResponse } from 'node:http';
 import type { ChangeStore } from '../change-store.js';
-import { CHANGES_BODY_LIMIT_BYTES, readJson, sendJson, sendZodError } from '../http/json.js';
+import {
+  CONCURRENCY_RETRY_AFTER_MS,
+  PIPELINE_ITEM_CONCURRENCY,
+  mapWithConcurrency,
+  type InFlightLimiter,
+} from '../http/in-flight-limiter.js';
+import {
+  CHANGES_BODY_LIMIT_BYTES,
+  readJson,
+  sendJson,
+  sendTooManyRequests,
+  sendZodError,
+} from '../http/json.js';
 import type { Route } from '../http/router.js';
 import type { WorkspaceIsolationFilter } from '../isolation/workspace-isolation-filter.js';
 import type { ChangePipeline } from '../pipeline/change-pipeline.js';
@@ -27,93 +40,129 @@ export type ChangesRouteDeps = {
   readonly pipeline: ChangePipeline;
   /** §6.6.5 workspaceRoot 격리 필터. */
   readonly isolation: WorkspaceIsolationFilter;
+  /** §6.3 · FR-06 전역 in-flight 상한(429 concurrency-limit). */
+  readonly limiter: InFlightLimiter;
 };
 
 const queryObject = (url: URL): Record<string, string> => Object.fromEntries(url.searchParams);
 
-export const createChangesRoutes = ({ store, pipeline, isolation }: ChangesRouteDeps): Route[] => [
+/** 전역 in-flight 슬롯을 잡고 실행한다. 슬롯 소진 시 429 + try/finally 해제. */
+const withSlot = async (
+  res: ServerResponse,
+  limiter: InFlightLimiter,
+  run: () => Promise<void>,
+): Promise<void> => {
+  if (!limiter.tryAcquire()) {
+    sendTooManyRequests(res, 'concurrency-limit', CONCURRENCY_RETRY_AFTER_MS);
+    return;
+  }
+  try {
+    await run();
+  } finally {
+    limiter.release();
+  }
+};
+
+export const createChangesRoutes = ({
+  store,
+  pipeline,
+  isolation,
+  limiter,
+}: ChangesRouteDeps): Route[] => [
   {
     method: 'POST',
     path: '/changes',
-    handler: async ({ req, res }) => {
-      const parsed = PostChangesRequestSchema.safeParse(
-        await readJson(req, CHANGES_BODY_LIMIT_BYTES),
-      );
-      if (!parsed.success) {
-        sendZodError(res, parsed.error);
-        return;
-      }
-      const changes = await Promise.all(parsed.data.items.map((item) => pipeline.process(item)));
-      store.add(changes);
-      const body: PostChangesResponse = { changes };
-      sendJson(res, 200, body);
-    },
+    handler: async ({ req, res }) =>
+      withSlot(res, limiter, async () => {
+        const parsed = PostChangesRequestSchema.safeParse(
+          await readJson(req, CHANGES_BODY_LIMIT_BYTES),
+        );
+        if (!parsed.success) {
+          sendZodError(res, parsed.error);
+          return;
+        }
+        const changes = await mapWithConcurrency(
+          parsed.data.items,
+          PIPELINE_ITEM_CONCURRENCY,
+          (item) => pipeline.process(item),
+        );
+        const added = store.add(changes);
+        if (!added.added) {
+          // 부분 성공 응답 없이 배치 전체를 원자적 거부한다(FR-05).
+          sendTooManyRequests(res, added.reason, added.retryAfterMs);
+          return;
+        }
+        const body: PostChangesResponse = { changes };
+        sendJson(res, 200, body);
+      }),
   },
   {
     method: 'GET',
     path: '/changes/pending',
-    handler: ({ res, url }) => {
-      const parsed = PendingQuerySchema.safeParse(queryObject(url));
-      if (!parsed.success) {
-        sendZodError(res, parsed.error);
-        return;
-      }
-      const { limit, includeClaimed, workspaceRoot } = parsed.data;
-      // §6.6.5: 격리 필터. GET 은 읽기 전용이므로 상태 전이(claim)를 수행하지 않는다.
-      const visible = store.listPending({ includeClaimed: includeClaimed ?? false });
-      const isolated = isolation.apply(visible, workspaceRoot);
-      for (const change of isolated.updated) {
-        store.updateResolution(change.id, {
-          reactTarget: change.reactTarget,
-          ...(change.verification === undefined ? {} : { verification: change.verification }),
-        });
-      }
-      const changes = limit === undefined ? isolated.included : isolated.included.slice(0, limit);
-      const body: PendingResponse =
-        isolated.warnings === undefined ? { changes } : { changes, warnings: isolated.warnings };
-      sendJson(res, 200, body);
-    },
+    handler: async ({ res, url }) =>
+      withSlot(res, limiter, async () => {
+        const parsed = PendingQuerySchema.safeParse(queryObject(url));
+        if (!parsed.success) {
+          sendZodError(res, parsed.error);
+          return;
+        }
+        const { limit, includeClaimed, workspaceRoot } = parsed.data;
+        // §6.6.5: 격리 필터. GET 은 읽기 전용이므로 상태 전이(claim)를 수행하지 않는다.
+        const visible = store.listPending({ includeClaimed: includeClaimed ?? false });
+        const isolated = await isolation.apply(visible, workspaceRoot);
+        for (const change of isolated.updated) {
+          store.updateResolution(change.id, {
+            reactTarget: change.reactTarget,
+            ...(change.verification === undefined ? {} : { verification: change.verification }),
+          });
+        }
+        const changes = limit === undefined ? isolated.included : isolated.included.slice(0, limit);
+        const body: PendingResponse =
+          isolated.warnings === undefined ? { changes } : { changes, warnings: isolated.warnings };
+        sendJson(res, 200, body);
+      }),
   },
   {
     method: 'POST',
     path: '/changes/claim',
-    handler: async ({ req, res }) => {
-      const hasBody =
-        req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0';
-      const parsed = ClaimRequestSchema.safeParse(
-        hasBody ? await readJson(req, CHANGES_BODY_LIMIT_BYTES) : {},
-      );
-      if (!parsed.success) {
-        sendZodError(res, parsed.error);
-        return;
-      }
-      const { ids, limit, workspaceRoot } = parsed.data;
-      // §6.6.5: 격리 필터를 전이 전에 적용해 타 프로젝트 항목은 선점하지 않는다.
-      const isolated = isolation.apply(store.listPending(), workspaceRoot);
-      for (const change of isolated.updated) {
-        store.updateResolution(change.id, {
-          reactTarget: change.reactTarget,
-          ...(change.verification === undefined ? {} : { verification: change.verification }),
-        });
-      }
-      const includedById = new Map(isolated.included.map((change) => [change.id, change]));
-      const claimed = store
-        .claim({
-          ...(ids === undefined ? {} : { ids }),
-          ...(limit === undefined ? {} : { limit }),
-          predicate: (change) => includedById.has(change.id),
-        })
-        .map((change) => {
-          const sanitized = includedById.get(change.id);
-          return sanitized === undefined ? change : { ...sanitized, status: change.status };
-        });
-      const body: ClaimResponse = {
-        claimed,
-        claimedAt: new Date().toISOString(),
-        ...(isolated.warnings === undefined ? {} : { warnings: isolated.warnings }),
-      };
-      sendJson(res, 200, body);
-    },
+    handler: async ({ req, res }) =>
+      withSlot(res, limiter, async () => {
+        const hasBody =
+          req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0';
+        const parsed = ClaimRequestSchema.safeParse(
+          hasBody ? await readJson(req, CHANGES_BODY_LIMIT_BYTES) : {},
+        );
+        if (!parsed.success) {
+          sendZodError(res, parsed.error);
+          return;
+        }
+        const { ids, limit, workspaceRoot } = parsed.data;
+        // §6.6.5: 격리 필터를 전이 전에 적용해 타 프로젝트 항목은 선점하지 않는다.
+        const isolated = await isolation.apply(store.listPending(), workspaceRoot);
+        for (const change of isolated.updated) {
+          store.updateResolution(change.id, {
+            reactTarget: change.reactTarget,
+            ...(change.verification === undefined ? {} : { verification: change.verification }),
+          });
+        }
+        const includedById = new Map(isolated.included.map((change) => [change.id, change]));
+        const claimed = store
+          .claim({
+            ...(ids === undefined ? {} : { ids }),
+            ...(limit === undefined ? {} : { limit }),
+            predicate: (change) => includedById.has(change.id),
+          })
+          .map((change) => {
+            const sanitized = includedById.get(change.id);
+            return sanitized === undefined ? change : { ...sanitized, status: change.status };
+          });
+        const body: ClaimResponse = {
+          claimed,
+          claimedAt: new Date().toISOString(),
+          ...(isolated.warnings === undefined ? {} : { warnings: isolated.warnings }),
+        };
+        sendJson(res, 200, body);
+      }),
   },
   {
     method: 'POST',

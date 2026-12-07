@@ -276,6 +276,10 @@ const noticeOfSend = (result: SendDraftsResult): string => {
       return '재페어링이 필요합니다. csspicker-daemon pair 로 다시 연결하세요.';
     case 'invalid':
       return `전송 형식 오류: ${result.issues.length === 0 ? '요청을 확인하세요' : result.issues.join(' / ')}`;
+    case 'rate_limited':
+      return result.reason === 'queue-full'
+        ? '대기 큐가 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.'
+        : '데몬이 바쁩니다. 잠시 후 다시 시도하세요.';
     default:
       return '데몬에 연결할 수 없어 전송하지 못했습니다. 연결 상태를 확인하세요.';
   }

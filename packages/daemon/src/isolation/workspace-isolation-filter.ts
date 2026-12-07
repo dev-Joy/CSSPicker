@@ -24,10 +24,7 @@ export const WORKSPACE_ROOT_NOT_PROVIDED_WARNING: ChangeWarning = Object.freeze(
   message: 'workspaceRoot was not provided; returning changes from all projects',
 });
 
-export type IsolationFs = Pick<
-  FsDeps,
-  'existsSync' | 'realpathSync' | 'readFileSync' | 'readdirSync' | 'statSync'
->;
+export type IsolationFs = Pick<FsDeps, 'exists' | 'realpath' | 'readFile' | 'readdir' | 'stat'>;
 
 export type WorkspaceIsolationFilterOptions = {
   readonly fs: IsolationFs;
@@ -46,8 +43,11 @@ export type WorkspaceIsolationResult = {
 
 export type WorkspaceIsolationFilter = {
   /** 소비자 workspaceRoot → 데몬 런타임 형식 realpath 디렉터리. 해석 불가면 null. */
-  normalizeWorkspaceRoot(raw: string): string | null;
-  apply(changes: readonly PendingChange[], workspaceRoot?: string): WorkspaceIsolationResult;
+  normalizeWorkspaceRoot(raw: string): Promise<string | null>;
+  apply(
+    changes: readonly PendingChange[],
+    workspaceRoot?: string,
+  ): Promise<WorkspaceIsolationResult>;
 };
 
 const isConfirmed = (
@@ -97,10 +97,10 @@ export const createWorkspaceIsolationFilter = (
 ): WorkspaceIsolationFilter => {
   const { fs } = options;
 
-  const parseAbsoluteRuntimePath = (
+  const parseAbsoluteRuntimePath = async (
     raw: string,
     baseRoot?: string,
-  ): { readonly isAbsolute: boolean; readonly runtimePath: string | null } => {
+  ): Promise<{ readonly isAbsolute: boolean; readonly runtimePath: string | null }> => {
     const normalized = normalizeBundlerPath(raw);
     if (normalized === null) {
       return looksLikeAbsolutePath(raw)
@@ -117,8 +117,8 @@ export const createWorkspaceIsolationFilter = (
       return { isAbsolute: true, runtimePath: null };
     }
     try {
-      if (fs.existsSync(runtime.path)) {
-        return { isAbsolute: true, runtimePath: fs.realpathSync(runtime.path) };
+      if (await fs.exists(runtime.path)) {
+        return { isAbsolute: true, runtimePath: await fs.realpath(runtime.path) };
       }
     } catch {
       // 권한 거부·경합 → posix.normalize 폴백
@@ -126,8 +126,36 @@ export const createWorkspaceIsolationFilter = (
     return { isAbsolute: true, runtimePath: normalizeNonExistent(runtime.path) };
   };
 
-  const isOutsideRootAbsolute = (raw: string, baseRoot: string | undefined): boolean => {
-    const parsed = parseAbsoluteRuntimePath(raw, baseRoot);
+  /**
+   * `apply` 1회 호출 안에서 항목 수(최대 100)·보조 필드가 같은 경로를 반복 stat 하지 않도록
+   * 경로 파싱 결과를 메모이즈한다.
+   */
+  const createParseCache = (): ((
+    raw: string,
+    baseRoot?: string,
+  ) => Promise<{ readonly isAbsolute: boolean; readonly runtimePath: string | null }>) => {
+    const memo = new Map<
+      string,
+      Promise<{ readonly isAbsolute: boolean; readonly runtimePath: string | null }>
+    >();
+    return (raw, baseRoot) => {
+      const key = `${baseRoot ?? ''}\0${raw}`;
+      const cached = memo.get(key);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const pending = parseAbsoluteRuntimePath(raw, baseRoot);
+      memo.set(key, pending);
+      return pending;
+    };
+  };
+
+  type ParsedRuntimePath = { readonly isAbsolute: boolean; readonly runtimePath: string | null };
+
+  const isOutsideRootAbsolute = (
+    parsed: ParsedRuntimePath,
+    baseRoot: string | undefined,
+  ): boolean => {
     if (!parsed.isAbsolute) {
       return false;
     }
@@ -137,51 +165,65 @@ export const createWorkspaceIsolationFilter = (
     return !isWithinRoot(parsed.runtimePath, baseRoot);
   };
 
-  const shouldExclude = (change: PendingChange, hasWorkspaceRoot: boolean): boolean => {
+  const shouldExclude = async (
+    change: PendingChange,
+    hasWorkspaceRoot: boolean,
+    parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
+  ): Promise<boolean> => {
     if (change.verification?.reason === 'path-outside-project-root') {
       return true;
     }
     if (isConfirmed(change)) {
+      const baseRoot = change.verification.projectRoot;
       return isOutsideRootAbsolute(
-        change.reactTarget.location.file,
-        change.verification.projectRoot,
+        await parse(change.reactTarget.location.file, baseRoot),
+        baseRoot,
       );
     }
-    return (
-      !hasWorkspaceRoot && parseAbsoluteRuntimePath(change.reactTarget.location.file).isAbsolute
-    );
+    const parsed = await parse(change.reactTarget.location.file);
+    return !hasWorkspaceRoot && parsed.isAbsolute;
   };
 
-  const sanitizeMainLocation = (
+  const sanitizeMainLocation = async (
     location: SourceLocation,
     baseRoot: string | undefined,
-  ): SourceLocation => {
-    if (location.rawFile === undefined || !isOutsideRootAbsolute(location.rawFile, baseRoot)) {
+    parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
+  ): Promise<SourceLocation> => {
+    if (location.rawFile === undefined) {
+      return location;
+    }
+    if (!isOutsideRootAbsolute(await parse(location.rawFile, baseRoot), baseRoot)) {
       return location;
     }
     const { rawFile: _removed, ...rest } = location;
     return rest;
   };
 
-  const sanitizeChainLocation = (
+  const sanitizeChainLocation = async (
     location: SourceLocation | undefined,
     baseRoot: string | undefined,
-  ): SourceLocation | undefined => {
+    parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
+  ): Promise<SourceLocation | undefined> => {
     if (location === undefined) {
       return undefined;
     }
-    if (isOutsideRootAbsolute(location.file, baseRoot)) {
+    if (isOutsideRootAbsolute(await parse(location.file, baseRoot), baseRoot)) {
       return undefined;
     }
-    return sanitizeMainLocation(location, baseRoot);
+    return sanitizeMainLocation(location, baseRoot, parse);
   };
 
-  const sanitizeComponentNode = (
+  const sanitizeComponentNode = async (
     node: ComponentNode,
     baseRoot: string | undefined,
-  ): ComponentNode => {
-    const nextLocation = sanitizeChainLocation(node.location, baseRoot);
-    const nextDefinitionLocation = sanitizeChainLocation(node.definitionLocation, baseRoot);
+    parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
+  ): Promise<ComponentNode> => {
+    const nextLocation = await sanitizeChainLocation(node.location, baseRoot, parse);
+    const nextDefinitionLocation = await sanitizeChainLocation(
+      node.definitionLocation,
+      baseRoot,
+      parse,
+    );
     if (nextLocation === node.location && nextDefinitionLocation === node.definitionLocation) {
       return node;
     }
@@ -195,22 +237,30 @@ export const createWorkspaceIsolationFilter = (
     };
   };
 
-  const sanitizeForMcp = (change: PendingChange, baseRoot: string | undefined): PendingChange => {
-    const nextLocation = sanitizeMainLocation(change.reactTarget.location, baseRoot);
+  const sanitizeForMcp = async (
+    change: PendingChange,
+    baseRoot: string | undefined,
+    parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
+  ): Promise<PendingChange> => {
+    const nextLocation = await sanitizeMainLocation(change.reactTarget.location, baseRoot, parse);
     let chainChanged = false;
-    const nextChain = change.reactTarget.componentChain.map((node) => {
-      const nextNode = sanitizeComponentNode(node, baseRoot);
+    const nextChain: ComponentNode[] = [];
+    for (const node of change.reactTarget.componentChain) {
+      const nextNode = await sanitizeComponentNode(node, baseRoot, parse);
       if (nextNode !== node) {
         chainChanged = true;
       }
-      return nextNode;
-    });
+      nextChain.push(nextNode);
+    }
 
     let nextVerification = change.verification;
     if (change.verification?.candidateFiles !== undefined) {
-      const filtered = change.verification.candidateFiles.filter(
-        (file) => !isOutsideRootAbsolute(file, baseRoot),
-      );
+      const filtered: string[] = [];
+      for (const file of change.verification.candidateFiles) {
+        if (!isOutsideRootAbsolute(await parse(file, baseRoot), baseRoot)) {
+          filtered.push(file);
+        }
+      }
       if (filtered.length !== change.verification.candidateFiles.length) {
         if (filtered.length === 0) {
           const { candidateFiles: _removed, ...rest } = change.verification;
@@ -240,7 +290,7 @@ export const createWorkspaceIsolationFilter = (
     };
   };
 
-  const normalizeWorkspaceRoot = (raw: string): string | null => {
+  const normalizeWorkspaceRoot = async (raw: string): Promise<string | null> => {
     const normalized = normalizeBundlerPath(raw.trim());
     if (normalized === null || normalized.kind === 'project-relative') {
       // 상대경로는 데몬 작업 디렉터리 기준 해석이 되므로 거부(NFR-03)
@@ -252,18 +302,21 @@ export const createWorkspaceIsolationFilter = (
       return null;
     }
     try {
-      if (!fs.existsSync(runtimePath.path)) {
+      if (!(await fs.exists(runtimePath.path))) {
         return null;
       }
-      const real = fs.realpathSync(runtimePath.path);
-      return fs.statSync(real).isDirectory() ? real : null;
+      const real = await fs.realpath(runtimePath.path);
+      return (await fs.stat(real)).isDirectory() ? real : null;
     } catch {
       return null;
     }
   };
 
   /** §6.6.5-2 미확정 항목 교차 확정 + 앵커 재검증. 하위 실존이 아니면 null(제외). */
-  const crossConfirm = (change: PendingChange, root: string): PendingChange | null => {
+  const crossConfirm = async (
+    change: PendingChange,
+    root: string,
+  ): Promise<PendingChange | null> => {
     // E-07: 비로컬 Origin 은 수동 바인딩만 허용 — 교차 확정 대상 아님
     if (change.verification?.reason === 'non-local-origin') {
       return null;
@@ -280,12 +333,12 @@ export const createWorkspaceIsolationFilter = (
     if (runtimePath === null) {
       return null;
     }
-    const candidates = resolveCandidates(runtimePath, root, fs);
+    const candidates = await resolveCandidates(runtimePath, root, fs);
     if (candidates.length === 0) {
       return null;
     }
     const fingerprint = change.reactTarget.fingerprint;
-    const verification = options.verify({
+    const verification = await options.verify({
       candidates,
       projectRoot: root,
       rootResolution: { projectRoot: root, source: 'workspace-root-cross-check' },
@@ -309,15 +362,16 @@ export const createWorkspaceIsolationFilter = (
 
   return {
     normalizeWorkspaceRoot,
-    apply(changes, workspaceRoot) {
+    async apply(changes, workspaceRoot) {
+      const parse = createParseCache();
       if (workspaceRoot === undefined) {
         const included: PendingChange[] = [];
         for (const change of changes) {
-          if (shouldExclude(change, false)) {
+          if (await shouldExclude(change, false, parse)) {
             continue;
           }
           const baseRoot = isConfirmed(change) ? change.verification.projectRoot : undefined;
-          included.push(sanitizeForMcp(change, baseRoot));
+          included.push(await sanitizeForMcp(change, baseRoot, parse));
         }
         return {
           included,
@@ -325,30 +379,30 @@ export const createWorkspaceIsolationFilter = (
           warnings: [{ ...WORKSPACE_ROOT_NOT_PROVIDED_WARNING }],
         };
       }
-      const root = normalizeWorkspaceRoot(workspaceRoot);
+      const root = await normalizeWorkspaceRoot(workspaceRoot);
       if (root === null) {
         return { included: [], updated: [] };
       }
       const included: PendingChange[] = [];
       const updated: PendingChange[] = [];
       for (const change of changes) {
-        if (shouldExclude(change, true)) {
+        if (await shouldExclude(change, true, parse)) {
           continue;
         }
         if (isConfirmed(change)) {
           const projectRoot = change.verification.projectRoot;
           // 동일 또는 하위 포함 관계만(상위 루트·타 프로젝트 완전 제외)
           if (isWithinRoot(projectRoot, root)) {
-            included.push(sanitizeForMcp(change, projectRoot));
+            included.push(await sanitizeForMcp(change, projectRoot, parse));
           }
           continue;
         }
-        const confirmed = crossConfirm(change, root);
+        const confirmed = await crossConfirm(change, root);
         if (confirmed !== null) {
           updated.push(confirmed);
           const confirmedRoot = confirmed.verification?.projectRoot ?? root;
-          if (!shouldExclude(confirmed, true)) {
-            included.push(sanitizeForMcp(confirmed, confirmedRoot));
+          if (!(await shouldExclude(confirmed, true, parse))) {
+            included.push(await sanitizeForMcp(confirmed, confirmedRoot, parse));
           }
         }
       }

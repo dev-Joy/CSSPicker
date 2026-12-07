@@ -257,9 +257,9 @@ export const PendingChangeSchema = z.object({
   skipReason: z.string().optional(),            // status === 'skipped' 시 필수(refine)
   reactTarget: ReactTargetSchema,
   styleContext: StyleContextSchema,
-  changes: z.array(CssDeclarationDiffSchema),   // 실제 변경 속성만 (구 v1 `declarations` + 구 v1.4 `changes` 병합)
-  rawCss: z.string().optional(),                // 사용자 직접 작성 Raw CSS (② 입력)
-  note: z.string().optional(),                  // 개발자 의도 메모 (② 입력, .map() 특정 행 의도 전달 — §6.1.9)
+  changes: z.array(CssDeclarationDiffSchema).max(MAX_CHANGES_PER_ITEM), // 실제 변경 속성만 (구 v1 `declarations` + 구 v1.4 `changes` 병합)
+  rawCss: z.string().max(MAX_RAW_CSS_LENGTH).optional(),                // 사용자 직접 작성 Raw CSS (② 입력)
+  note: z.string().max(MAX_NOTE_LENGTH).optional(),                  // 개발자 의도 메모 (② 입력, .map() 특정 행 의도 전달 — §6.1.9)
   styleRequest: z.string().max(STYLE_REQUEST_MAX_LENGTH).optional(), // 자연어 스타일 변경 요청(② 입력) — 사용자가 원하는 시각적 결과, 스타일 한정 해석
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(),      // 데몬 부착
@@ -269,6 +269,7 @@ export const PendingChangeSchema = z.object({
 export type PendingChange = z.infer<typeof PendingChangeSchema>;
 ```
 - **입력/저장 구분 [초안]**: `PendingChangeDraftInputSchema = PendingChangeSchema.omit({ id, createdAt, status, skipReason, verification })` — `POST /changes` 요청 본문 항목. 데몬이 `id`(UUID)·`createdAt`·`status: 'pending'`·`verification`·`warnings`·`componentChain[].definitionLocation`을 부여한다. `draft` 상태는 Extension(②) 로컬에만 존재하고 데몬에 저장되지 않는다.
+- **입력 상한 [확정: INT-20261206-130548 §6.1 — 2026-12-07]**: `items ≤ 100`(`MAX_ITEMS_PER_REQUEST`), `changes ≤ 100`(`MAX_CHANGES_PER_ITEM`), `note ≤ 65_536`자(`MAX_NOTE_LENGTH`), `rawCss ≤ 65_536`자(`MAX_RAW_CSS_LENGTH`). 상수는 `@csspicker/shared` 단일 Export이며 초과 시 `400 { error: 'invalid-request', issues }`. 요청 본문 전체 합산은 `CHANGES_BODY_LIMIT_BYTES = 1024 * 1024`(1MiB)가 최종 캡(cap)으로 먼저 적용되고, 1MiB 이내 요청에 대해서만 개별 필드 상한이 검증된다. 큐·동시성 초과는 `400`이 아니라 `429`(§6.4.4)로 분류한다.
 - **`clientChangeId` [확정: 2026-12-04 사용자 승인]**: `PendingChangeDraftInputSchema`는 `clientChangeId`(필수, Extension 로컬 UUID — ② `draft` `changeId`)를 포함하고(위 `omit` 대상 아님), 데몬은 이를 변경 없이 저장해 `POST /changes` 응답 `changes[i]`에 동일 값으로 에코한다. 요청 `items[]`와 응답 `changes[]`의 짝짓기는 `clientChangeId`로만 하며 응답 순서는 요청 순서와 무관하다(**순서 비보장**). **[초안]** 한 요청 내 `clientChangeId` 중복은 `400 invalid-request`.
 - **refine 불변식**: `changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) ≥ 1`(`normalizeStyleRequest` 정제 후 trim 기준); `status === 'skipped'` ⇔ `skipReason` 존재 (`note` 미계수 — 메모 단독 전송 거부 유지).
 - **해석 경계 및 구조적 가드 (`INT-20261206-005538` 갱신)**:
@@ -438,6 +439,7 @@ export const BridgeEnvelopeSchema = z.object({
 - **1회용 페어링 코드 [확정: D-10 변경 · D-21 ③]**: CSPRNG 코드, TTL 60초(`60000`ms), 1회 소비 즉시 무효화, **[초안]** 동시 유효 코드는 1개(새 발급 시 이전 코드 무효화). 발급 경로 2가지:
   1. 데몬 기동 시 stdout이 대화형 TTY이면 코드를 발급해 `http://127.0.0.1:<port>/pair?code=<one-time>`을 1회 출력한다(토큰 원문은 출력하지 않음). stdout이 비TTY이면 stderr에 `http://127.0.0.1:<port>`와 `csspicker-daemon pair` 실행 안내만 출력한다(코드·토큰 미출력).
   2. `csspicker-daemon pair` CLI: `runtime.json`(포트·`pid` 생존)과 `pairing-token`을 읽어 실행 중 데몬의 **[초안]** `POST /pair/code`(`X-CSSPicker-Token` 인증, Origin 없음)를 호출해 코드를 발급받고, stdout이 TTY일 때만 `/pair?code=` URL을 1회 출력한다. **[초안]** stdout 비TTY면 코드 미출력·비0 종료, 데몬 미기동(`runtime.json` 부재·`pid` 미생존·`ECONNREFUSED`)이면 기동 명령 안내 후 비0 종료. (WIP `routes/pair.ts:30-37`은 라우트별 출처 제한이 없어 Extension Origin 요청도 `200` — 아래 §6.4.4 `403` 계약과 불일치, `plan.md` Step 3 보정)
+- **`/pair` 타이밍·브루트포스 방어 [확정: INT-20261206-130548 D-03 — 2026-12-07]**: 코드 비교는 `token.ts`의 `tokensEqual`(`crypto.timingSafeEqual`)을 재사용한다(길이 불일치는 예외 없이 `false`). 활성 코드당 연속 실패 횟수를 추적해 `PAIR_CODE_MAX_FAILURES = 5`회 도달 시 활성 코드를 즉시 폐기(`active = undefined`)하며, 실패 카운트는 **`Origin`/`Host` 검증을 통과한 요청에만** 계상한다(`403`으로 선차단되는 Origin/Host 미통과 요청은 미계상). 실패 응답은 기존 `401 { error: 'invalid-pair-code' }` 계약을 유지하고 잔여 횟수를 노출하지 않으며, 성공 검증 시 카운터를 초기화한다.
 - **1차**: `Host` 헤더가 `127.0.0.1:<port>`와 불일치 → `403`.
 - **2차**: (a) MCP 프록시·`pair` CLI(Node): `runtime.json`에서 `port`, `pairing-token`에서 토큰 로드 → `X-CSSPicker-Token`(Origin 헤더 없음). (b) Extension: 페어링으로 저장한 토큰 → `X-CSSPicker-Token` + `Origin: chrome-extension://<id>`. 비허용 `Origin`(웹 페이지 `http(s)://…` 등) → `403`, 토큰 불일치/누락 → `401`(응답 본문 `{ error: 'unauthorized', repairRequired: true }` — Extension은 "재페어링 필요" 상태로 전환). 인증 헤더는 `X-CSSPicker-Token` **단일**이며 다른 인증 헤더(`Authorization` 기반 Bearer 방식 등)는 인정하지 않는다(intent D-21 ⑤). **[초안]** 허용 Extension ID는 `CSSPICKER_EXTENSION_IDS`(쉼표 구분) 설정 시 해당 ID만, 미설정 시 `chrome-extension://[a-p]{32}` 형식 + 유효 토큰을 허용.
 - 데몬은 어떤 응답에도 `Access-Control-Allow-Origin`을 발행하지 않는다(Extension은 `host_permissions`로 접근).
@@ -453,7 +455,7 @@ export const BridgeEnvelopeSchema = z.object({
 | `GET /health` | — | `{ ok, service: "csspicker-daemon", version, pendingCount, claimedCount }` | `version`=데몬 패키지 버전, `service`=포트 프로브 식별자(§6.4.6). **[초안]** 2차 검증 적용(현행 유지 — `401`은 재페어링 판별에 사용) |
 | `GET /pair?code=<one-time>` | — | HTML / `401` | 1차 검증 + 코드 검증만(§6.4.3) |
 | `POST /pair/code` | — | `{ code, expiresAt }` | **[초안]** `csspicker-daemon pair` 전용, 2차 검증(Origin 없는 Node 클라이언트만 — Extension Origin 요청은 `403`). WIP는 `403` 미구현(`routes/pair.ts:30-37`, plan Step 3 보정) |
-| `POST /changes` | `{ items: PendingChangeDraftInput[] }`(각 `items[i].clientChangeId` 필수) | `{ changes: PendingChange[] }`(각 `changes[i].clientChangeId` 에코) | 역매핑 → `projectRoot` 확정 → 정규화 → 앵커 → `definitionLocation`(§6.6.6) → `pending` 저장 + `change:pending`. 짝짓기는 `clientChangeId`로만, 응답 순서 비보장(§6.1.6) |
+| `POST /changes` | `{ items: PendingChangeDraftInput[] }`(각 `items[i].clientChangeId` 필수, `items ≤ 100`) | `{ changes: PendingChange[] }`(각 `changes[i].clientChangeId` 에코) / `429 TooManyRequestsError` | 역매핑 → `projectRoot` 확정 → 정규화 → 앵커 → `definitionLocation`(§6.6.6) → `pending` 저장 + `change:pending`. 짝짓기는 `clientChangeId`로만, 응답 순서 비보장(§6.1.6). 활성 큐 상한(`pending`+`claimed` 1000) 초과 시 `429 queue-full`, 전역 in-flight 상한(16) 초과 시 `429 concurrency-limit` |
 | `GET /changes/pending` | `?limit&workspaceRoot&includeClaimed` | `{ changes: PendingChange[], warnings? }` | **읽기 전용**(상태 전이 없음). GET query `claim` 파라미터 폐기. `includeClaimed`(`true`/`false`, 기본 `false` — `true`면 `claimed` 포함)는 **[확정: 2026-12-04 — 구현 `schemas/http.ts:42-46`·`routes/changes.ts:61-63`·Extension `connection.ts:72`]** Extension 재동기화용 |
 | `POST /changes/claim` | `ClaimRequest`(§6.1.10 `{ ids?, limit?, workspaceRoot?, consumerId? }`) | `ClaimResponse` `{ claimed: PendingChange[], claimedAt, warnings? }` | `pending → claimed` 전이 + WS `change:claimed`. §6.6.5 격리 필터 적용(타 프로젝트 미선점). `ids` 중 `pending`이 아닌 항목은 선점하지 않고 응답에서 제외(**[초안]**) |
 | `POST /changes/applied` | `{ ids: string[], skipped?: Array<{ id, reason }> }` | `{ appliedIds, skippedIds, notFoundIds }` | 대상이 `pending`/`claimed` 아니면 `notFoundIds`. `ids` 최소 0개 — 빈 배열 허용(§6.5-2) |
@@ -466,8 +468,24 @@ export const BridgeEnvelopeSchema = z.object({
 | `POST /screenshots` · `GET /screenshots/:id` | base64 | `{ screenshotId }` / 이미지 | 선택 |
 | `WS /ws` | §6.4.5 | — | 장수명 |
 - 모든 요청·응답 본문은 §6.1 스키마로 `zod` 검증하며 실패 시 `400 { error: 'invalid-request', issues }`.
+- **과부하·큐 초과 응답 (`429 Too Many Requests`) [확정: INT-20261206-130548 — 2026-12-07]**:
+  ```typescript
+  export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit'] as const;
+  export type TooManyRequestsReason = (typeof TOO_MANY_REQUESTS_REASONS)[number];
+
+  export const TooManyRequestsErrorSchema = z.object({
+    error: z.literal('too-many-requests'),
+    reason: z.enum(TOO_MANY_REQUESTS_REASONS),
+    retryAfterMs: z.number().int().positive(),
+  });
+  export type TooManyRequestsError = z.infer<typeof TooManyRequestsErrorSchema>;
+  ```
+  - 대상: `POST /changes`(큐 상한 1000 = `MAX_PENDING_QUEUE_SIZE`), `POST /changes`·`GET /changes/pending`·`POST /changes/claim`(전역 in-flight 16 = `MAX_GLOBAL_INFLIGHT_REQUESTS`).
+  - HTTP 헤더 `Retry-After: Math.ceil(retryAfterMs / 1000)`를 함께 반환한다. 기본 `retryAfterMs`는 `concurrency-limit` = `1_000`, `queue-full` = `5_000`.
+  - `429`는 스키마 위반(`400`)·인증(`401`/`403`)과 분리된 분류이며 소비자(`extension`·`mcp-server`)는 자동 재시도하지 않고 전용 상태로 안내한다(§6.5).
 #### 6.4.5 WS `/ws` — [확정: 이벤트명·에코 규칙 / 초안: 토큰 서브프로토콜 형식]
 - 인증: 핸드셰이크 시 `Host`·`Origin` 검증 + 서브프로토콜 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>`(`WS_PROTOCOL`·`WS_TOKEN_PROTOCOL_PREFIX` — `constants.ts:7-8`) — 불일치 시 업그레이드 거부(`401`/`403`). 서버 `handleProtocols`는 `'csspicker'`만 에코하고 토큰 서브프로토콜은 검증에만 쓰며 응답 헤더에 에코하지 않는다(구현 기충족 — `ws-hub.ts:43,59-69`, intent D-10).
+- **연결·백프레셔·하트비트 상한 [확정: INT-20261206-130548 — 2026-12-07]**: 동시 WS 클라이언트 연결 수는 `MAX_WS_CONNECTIONS = 32`로 제한하고 초과 시 `rejectUpgrade`가 `429 Too Many Requests`로 업그레이드를 거절한다(`rejectUpgrade` 허용 상태 코드 `401 | 403 | 404 | 429`). `broadcast` 시 각 클라이언트의 `bufferedAmount > WS_MAX_BUFFERED_BYTES`(1MiB)이면 전송을 중단하고 즉시 `terminate()` 후 연결 목록에서 제거한다. `WS_HEARTBEAT_INTERVAL_MS = 30_000` 주기로 `ping()`을 보내고 다음 주기까지 `pong` 미응답 좀비 연결을 `terminate()`하며 `close()` 시 타이머를 해제한다.
 - 서버 → 클라이언트 이벤트(`{ type, payload }`):
   - `change:claimed` `{ ids: string[], tabId?: number }` (`POST /changes/claim` 성공 시)
   - `change:applied` `{ ids: string[], tabId?: number }`
@@ -484,6 +502,7 @@ export const BridgeEnvelopeSchema = z.object({
 3. `get_screenshot(args: { screenshotId: string })` (선택) → 스크린샷 메타/이미지.
 4. `release_changes(args: { ids: string[] })` → `{ releasedIds, notFoundIds }` (**[확정: 2026-12-04 사용자 승인]**) — `POST /changes/release` 프록시로 `claimed → pending` 명시 해제(§6.3, 성공 id마다 WS `change:released`). **멱등**: `claimed`가 아닌 id(이미 `pending`·종결·미존재)는 상태 변경 없이 `notFoundIds`로 반환하므로 재호출이 안전하다. `ids: []`는 no-op 성공 `{ releasedIds: [], notFoundIds: [] }`. 용도: 소비자(③)가 선점 후 반영 포기·중단 시 claim 타임아웃(`7200000`ms)을 기다리지 않고 즉시 해제.
 5. **구조화 오류 [확정: 조건 / 초안: 코드명·hint 문자열]**: `runtime.json` 미존재·`pid` 미생존 또는 `pairing-token` 미존재 → `{ code: 'daemon-not-running', message, hint: '<데몬 실행 명령>' }`, `ECONNREFUSED`·무응답 → `daemon-unreachable`(동일 hint), `401` → `daemon-token-mismatch`(`pairing-token`·`runtime.json` 재로드 1회 재시도 후 반환 — 토큰 회전 `--rotate-token` 대응). 실행 명령은 데몬 패키지 `bin` `csspicker-daemon`(`packages/daemon/package.json:5-7`)으로 확정하며 hint 문자열은 **[초안]** 현행 `pnpm --filter ./packages/daemon start`(`errors.ts:4-5`).
+   - **`429` 전파 [확정: INT-20261206-130548 D-03 — 2026-12-07]**: `daemon-client.ts`는 `429` 응답 본문을 `TooManyRequestsErrorSchema`로 파싱해 `reason`·`retryAfterMs`를 `DaemonRequestError` 메시지에 명시해 전파한다. **자동 재시도·지수 백오프는 수행하지 않으며**, `401` 재로드·재시도 경로(`daemon-token-mismatch`)와 분리 유지한다.
 6. 서버 실행 계약(③의 `mcp-servers.json` 엔트리 근거): `command: "node"`, `args: ["<CSSPicker>/packages/mcp-server/dist/index.js"]`(`bin` `csspicker-mcp`), 비밀값 `env` 기재 금지(포트는 `runtime.json`, 토큰은 `~/.csspicker/pairing-token` 런타임 로드).
 
 ### 6.6 경로 확정 · 앵커 (`packages/daemon`) — [확정]
@@ -528,10 +547,12 @@ export const BridgeEnvelopeSchema = z.object({
 - `exact`: `targetLine`(드리프트 0)에서 일치 + 파일 후보 단일. `anchored`: `±1~5`줄 보정 위치에서 동일 파일 내 단일 유일 일치(`matchCount === 1`, `lineDelta` 기록). 동명 파일 후보가 여럿이고 그중 정확히 1개만 드리프트 0(`targetLine`)에서 일치하면 `anchored`(`lineDelta` 0). `ambiguous`: 일치 0건·`line ± 5` 내 복수 일치·파일 미존재·`line-out-of-range`·`path-outside-project-root`·`non-local-origin`·지문 부족·동명 파일 복수 일치(`candidateFiles`)·`workspaceRoot` 경계 불일치.
 - 확정 시 `SourceLocation.file`·`line`·`column`을 `resolved*`와 동기화하고 원시 경로는 `rawFile`에 보존한다.
 - 후보 파일 오류 처리는 후보 수와 무관하게 적용한다. 5MB 초과(`file-too-large`) 후보가 1개라도 있으면 검증 불가로 보고 `exact`·`anchored`로 확정하지 않으며 `ambiguous` + `file-too-large`(+`candidateFiles`)를 반환한다. `line-out-of-range`·`file-not-found` 후보는 확정 대상에서 제외하고, 검증 가능 후보가 0개일 때 사유 우선순위는 `file-too-large` > `line-out-of-range` > `file-not-found`로 정한다(구현 `code-anchor-verifier.ts:45-51,911-938` — 미커밋, Step 5 정합 확인).
+- **검증 결과 캐시 [확정: INT-20261206-130548 — 2026-12-07]**: 데몬은 앵커 검증 결과 LRU 캐시(최대 `1024` 엔트리)를 운용한다. 키는 `${realpath}\0${mtimeMs}\0${size}\0${ino}\0${locationKey}`(`locationKey`는 line·column·컴포넌트명·지문 등 검증 입력 결정 요소 직렬화)이며, 파일 메타(`mtimeMs`/`size`/`ino`) 변경 시 자연 무효화된다. 파일 내용·`maskCode` 결과는 별도 LRU(최대 `256` 엔트리·총 `50MiB`, 키 `${realpath}\0${mtimeMs}\0${size}\0${ino}`)로 캐시하고 동일 키 동시 요청은 in-flight `Promise`를 공유(Single-flight)한다. `stat.size > ANCHOR_MAX_FILE_BYTES`(5MiB)이면 읽지 않고 `file-too-large`로 처리한다.
 #### 6.6.5 `workspaceRoot` 격리 필터 (`GET /changes/pending` · `POST /changes/claim`)
 1. `workspaceRoot`를 `realpath`(+ WSL 동치 정규화) 후, `projectRoot` 확정 항목은 `projectRoot`가 `workspaceRoot`와 같거나 하위(`isWithinRoot(projectRoot, root)`)일 때만 반환·선점한다(상위 루트 포함 금지, 타 프로젝트 완전 제외 — 응답·선점 모두). 또한 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` 또는 확정 항목 중 `location.file`이 `projectRoot` 밖 절대경로)은 응답·선점에서 제외하며, `location.file`은 정상이나 보조 필드(`rawFile`·`componentChain[].location`)에만 루트 밖 절대경로가 섞인 경우 해당 보조 필드 경로만 strip/redact해 반환한다(스토어 원본 불변).
 2. `projectRoot` 미확정 항목은 `workspaceRoot` 하위 실존 + 앵커 재검증 결과가 `exact`/`anchored`일 때만 교차 확정해 포함하고, 하위 미실존·`ambiguous`·비로컬 Origin(E-07)·경로 정규화 실패는 이 `workspaceRoot` 응답·선점에서 제외하며 스토어는 변경하지 않는다(미확정 유지 — 근거: FR-12 타 프로젝트 제외 우선, 추측 금지). 고아 방지: 제외되어 소비되지 않는 `pending` 항목은 Extension(사용자 Undo, §6.3)에서 `DELETE /changes/:id`로 삭제 정리할 수 있다(`claimed`는 `409`).
 3. `workspaceRoot` 생략 시에도 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` · 확정 항목의 루트 밖 절대경로 `location.file` · 미확정 항목의 절대경로 `location.file`)은 제외하고 보조 필드의 루트 밖 절대경로는 strip/redact한 뒤 반환·선점 대상 + `warning(code: 'workspace-root-not-provided')`.
+4. **차단 항목 TTL·큐 상한 우선 축출 [확정: INT-20261206-130548 D-04 — 2026-12-07]**: `path-outside-project-root` 차단 항목은 일반 종결 보존(1시간)과 별도로 `OUTSIDE_ROOT_TTL_MS`(`600_000`ms = 10분) 경과 시 스토어 `sweep()`에서 자동 정리한다(현행 저장·MCP 차단·사이드패널 Undo 안내 유지 — `INT-20261206-011544`). 활성(`pending`+`claimed`) 항목 총 상한은 `MAX_PENDING_QUEUE_SIZE`(`1_000`)이며, `POST /changes` 적재로 상한을 넘으면 차단 항목을 오래된 순(FIFO)으로 우선 축출한다. 축출 후에도 수용 불가하면 부분 삽입 없이 배치 전체를 `429 { error: 'too-many-requests', reason: 'queue-full', retryAfterMs }`로 원자적 거부한다.
 #### 6.6.6 `definitionLocation` 산출 · 앵커 검증 — [확정: D-21 ① 주체·필드 / 초안: 알고리즘]
 1. **대상**: `projectRoot` 확정 및 보호 영역 판정(§6.2-3) 후 `isUserCode === true`인 `componentChain` 노드.
 2. **후보 파일**: 해당 노드가 소유(owner)한 요소의 역매핑·정규화된 원본 좌표 파일(대상 사용자 컴포넌트 노드는 `reactTarget.location`의 파일), 없으면 Source Map `sources`·`names`에서 노드 `name`을 포함하는 원본 파일(§6.6.2 정규화·`projectRoot` 내부 한정).

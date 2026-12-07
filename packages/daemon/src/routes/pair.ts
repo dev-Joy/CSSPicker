@@ -3,7 +3,7 @@ import { sendJson } from '../http/json.js';
 import type { Route } from '../http/router.js';
 import { renderPairPage } from '../pair-page.js';
 import type { PairCodeStore } from '../pair-code.js';
-import { FORBIDDEN_BODY, headerValue } from '../security.js';
+import { FORBIDDEN_BODY, headerValue, isAllowedOrigin } from '../security.js';
 
 // spec §6.4.3 — GET /pair?code=<one-time> 은 1차(Host) 검증 + 코드 검증만 적용한다.
 // POST /pair/code 는 2차(토큰) 인증이 필요한 `csspicker-daemon pair` 전용 코드 발급 경로다.
@@ -11,12 +11,19 @@ export const createPairRoutes = (deps: {
   readonly getPort: () => number;
   readonly token: string;
   readonly codes: PairCodeStore;
+  readonly extensionIds: readonly string[] | null;
 }): Route[] => [
   {
     method: 'GET',
     path: '/pair',
     auth: 'host-only',
-    handler: ({ res, url }) => {
+    handler: ({ req, res, url }) => {
+      // FR-08 · D-03 — Origin/Host 검증 실패는 403 선차단(페어링 실패 카운트 미계상).
+      const origin = headerValue(req.headers.origin);
+      if (origin !== undefined && !isAllowedOrigin(origin, deps.extensionIds)) {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
       const code = url.searchParams.get('code');
       if (code === null || code.length === 0 || !deps.codes.consume(code)) {
         // E-27: 누락·만료·재사용·불일치는 401 이며 토큰·코드를 응답에 포함하지 않는다.

@@ -10,6 +10,7 @@ import {
   type SourceLocation,
 } from '@csspicker/shared';
 import { nodeFsDeps } from '../fs-deps.js';
+import { createAnchorResultCache } from '../cache/anchor-result-cache.js';
 import type { ProjectRootResolution } from '../root/project-root-resolver.js';
 import {
   createCodeAnchorVerifier,
@@ -101,13 +102,13 @@ describe('verifyAnchor (AC-08)', () => {
     source: 'debugSource',
   });
 
-  const verify = (
+  const verify = async (
     candidates: readonly string[],
     line: number,
     fingerprint: CodeFingerprint | null = FINGERPRINT,
     fs: AnchorFs = nodeFsDeps,
-  ): SourceAnchorVerification => {
-    const result = verifyAnchor({
+  ): Promise<SourceAnchorVerification> => {
+    const result = await verifyAnchor({
       candidates,
       projectRoot: root,
       rootResolution: ROOT_MANUAL(root),
@@ -119,8 +120,8 @@ describe('verifyAnchor (AC-08)', () => {
     return result;
   };
 
-  it('exact: match on the target line (drift 0) with a single file candidate', () => {
-    expect(verify([files.button], 6)).toEqual({
+  it('exact: match on the target line (drift 0) with a single file candidate', async () => {
+    expect(await verify([files.button], 6)).toEqual({
       confidence: 'exact',
       projectRoot: root,
       rootResolutionSource: 'manual-binding',
@@ -135,15 +136,15 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('anchored: unique match 1~5 lines away records lineDelta (both directions)', () => {
-    expect(verify([files.button], 3)).toMatchObject({
+  it('anchored: unique match 1~5 lines away records lineDelta (both directions)', async () => {
+    expect(await verify([files.button], 3)).toMatchObject({
       confidence: 'anchored',
       resolvedLine: 6,
       resolvedColumn: 7,
       lineDelta: 3,
       matchCount: 1,
     });
-    expect(verify([files.button], 11)).toMatchObject({
+    expect(await verify([files.button], 11)).toMatchObject({
       confidence: 'anchored',
       resolvedLine: 6,
       lineDelta: -5,
@@ -151,47 +152,53 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('clamps the slice to [1, totalLines] at the file start', () => {
+  it('clamps the slice to [1, totalLines] at the file start', async () => {
     // line 1 → slice [1, 6] — line 6 is +5
-    expect(verify([files.button], 1)).toMatchObject({ confidence: 'anchored', lineDelta: 5 });
+    expect(await verify([files.button], 1)).toMatchObject({ confidence: 'anchored', lineDelta: 5 });
   });
 
-  it('ambiguous: drift of 6 lines falls outside line ± 5 (no-fingerprint-match)', () => {
-    expect(verify([files.button], 12)).toMatchObject({
+  it('ambiguous: drift of 6 lines falls outside line ± 5 (no-fingerprint-match)', async () => {
+    expect(await verify([files.button], 12)).toMatchObject({
       confidence: 'ambiguous',
       matchCount: 0,
       reason: 'no-fingerprint-match',
     });
-    expect(verify([files.button], 12).resolvedFile).toBeUndefined();
+    expect((await verify([files.button], 12)).resolvedFile).toBeUndefined();
   });
 
-  it('ambiguous: line-out-of-range when originalLine > totalLines (E-13)', () => {
-    expect(verify([files.button], 15)).toMatchObject({
+  it('ambiguous: line-out-of-range when originalLine > totalLines (E-13)', async () => {
+    expect(await verify([files.button], 15)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'line-out-of-range',
       matchCount: 0,
     });
-    expect(verify([files.button], 14)).toMatchObject({ reason: 'no-fingerprint-match' });
+    expect(await verify([files.button], 14)).toMatchObject({ reason: 'no-fingerprint-match' });
   });
 
-  it('ambiguous: zero matches (no-fingerprint-match)', () => {
-    expect(verify([files.button], 6, { ...FINGERPRINT, textSnippet: 'Cancel' })).toMatchObject({
+  it('ambiguous: zero matches (no-fingerprint-match)', async () => {
+    expect(
+      await verify([files.button], 6, { ...FINGERPRINT, textSnippet: 'Cancel' }),
+    ).toMatchObject({
       confidence: 'ambiguous',
       reason: 'no-fingerprint-match',
       matchCount: 0,
     });
-    expect(verify([files.button], 6, { ...FINGERPRINT, staticClassTokens: ['bt'] })).toMatchObject({
+    expect(
+      await verify([files.button], 6, { ...FINGERPRINT, staticClassTokens: ['bt'] }),
+    ).toMatchObject({
       confidence: 'ambiguous',
       reason: 'no-fingerprint-match',
     });
     // ownerComponentName 선언 컨텍스트 불일치
-    expect(verify([files.button], 6, { ...FINGERPRINT, ownerComponentName: 'Card' })).toMatchObject(
-      { confidence: 'ambiguous', reason: 'no-fingerprint-match' },
-    );
+    expect(
+      await verify([files.button], 6, { ...FINGERPRINT, ownerComponentName: 'Card' }),
+    ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match' });
   });
 
-  it('ambiguous: multiple matches within line ± 5 are never promoted to anchored (E-11)', () => {
-    expect(verify([files.toolbar], 5, { ...FINGERPRINT, ownerComponentName: 'Toolbar' })).toEqual({
+  it('ambiguous: multiple matches within line ± 5 are never promoted to anchored (E-11)', async () => {
+    expect(
+      await verify([files.toolbar], 5, { ...FINGERPRINT, ownerComponentName: 'Toolbar' }),
+    ).toEqual({
       confidence: 'ambiguous',
       projectRoot: root,
       rootResolutionSource: 'manual-binding',
@@ -202,8 +209,10 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('ambiguous: a target-line match is not exact when another match exists within line ± 5 (E-11)', () => {
-    expect(verify([files.toolbar], 4, { ...FINGERPRINT, ownerComponentName: 'Toolbar' })).toEqual({
+  it('ambiguous: a target-line match is not exact when another match exists within line ± 5 (E-11)', async () => {
+    expect(
+      await verify([files.toolbar], 4, { ...FINGERPRINT, ownerComponentName: 'Toolbar' }),
+    ).toEqual({
       confidence: 'ambiguous',
       projectRoot: root,
       rootResolutionSource: 'manual-binding',
@@ -214,17 +223,20 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('ambiguous: file-not-found for no candidates or an unreadable candidate', () => {
-    expect(verify([], 6)).toMatchObject({ confidence: 'ambiguous', reason: 'file-not-found' });
-    expect(verify([join(root, 'src/Missing.tsx')], 6)).toMatchObject({
+  it('ambiguous: file-not-found for no candidates or an unreadable candidate', async () => {
+    expect(await verify([], 6)).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'file-not-found',
+    });
+    expect(await verify([join(root, 'src/Missing.tsx')], 6)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'file-not-found',
     });
   });
 
-  it('passes upstream reasons through (path-outside-project-root · non-local-origin)', () => {
+  it('passes upstream reasons through (path-outside-project-root · non-local-origin)', async () => {
     for (const reason of ['path-outside-project-root', 'non-local-origin'] as const) {
-      const result = verifyAnchor({
+      const result = await verifyAnchor({
         candidates: [],
         rootResolution: { source: 'unresolved', reason },
         location: location(6),
@@ -243,8 +255,8 @@ describe('verifyAnchor (AC-08)', () => {
     }
   });
 
-  it('same-name Button.tsx candidates: exactly one matching file is confirmed (E-10)', () => {
-    const result = verify([files.uiButton, files.webButton], 6);
+  it('same-name Button.tsx candidates: exactly one matching file is confirmed (E-10)', async () => {
+    const result = await verify([files.uiButton, files.webButton], 6);
     expect(result).toMatchObject({
       confidence: 'anchored',
       resolvedFile: files.uiButton,
@@ -256,8 +268,8 @@ describe('verifyAnchor (AC-08)', () => {
     expect(result.candidateFiles).toBeUndefined();
   });
 
-  it('same-name Button.tsx candidates: 0 or ≥2 matching files → duplicate-file-candidates', () => {
-    expect(verify([files.uiButton, files.button], 6)).toEqual({
+  it('same-name Button.tsx candidates: 0 or ≥2 matching files → duplicate-file-candidates', async () => {
+    expect(await verify([files.uiButton, files.button], 6)).toEqual({
       confidence: 'ambiguous',
       projectRoot: root,
       rootResolutionSource: 'manual-binding',
@@ -268,7 +280,7 @@ describe('verifyAnchor (AC-08)', () => {
       reason: 'duplicate-file-candidates',
     });
     expect(
-      verify([files.uiButton, files.webButton], 6, { ...FINGERPRINT, textSnippet: 'Nope' }),
+      await verify([files.uiButton, files.webButton], 6, { ...FINGERPRINT, textSnippet: 'Nope' }),
     ).toMatchObject({
       confidence: 'ambiguous',
       matchCount: 0,
@@ -277,25 +289,25 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('insufficient fingerprint: no classes/text and the tag alone never confirms (E-12)', () => {
-    expect(verify([files.button], 6, null)).toMatchObject({
+  it('insufficient fingerprint: no classes/text and the tag alone never confirms (E-12)', async () => {
+    expect(await verify([files.button], 6, null)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'insufficient-fingerprint',
     });
-    expect(verify([files.button], 6, { staticClassTokens: [] })).toMatchObject({
+    expect(await verify([files.button], 6, { staticClassTokens: [] })).toMatchObject({
       confidence: 'ambiguous',
       reason: 'insufficient-fingerprint',
     });
     expect(
-      verify([files.toolbar], 4, { jsxTagHint: 'button', staticClassTokens: [] }),
+      await verify([files.toolbar], 4, { jsxTagHint: 'button', staticClassTokens: [] }),
     ).toMatchObject({ confidence: 'ambiguous', matchCount: 2, reason: 'insufficient-fingerprint' });
     // E-12: 태그 단독 지문은 유일 일치(matchCount === 1)여도 확정 금지
     expect(
-      verify([files.button], 6, { jsxTagHint: 'button', staticClassTokens: [] }),
+      await verify([files.button], 6, { jsxTagHint: 'button', staticClassTokens: [] }),
     ).toMatchObject({ confidence: 'ambiguous', matchCount: 1, reason: 'insufficient-fingerprint' });
   });
 
-  it('E-12: a tag-only fingerprint is not rescued by an owner in comments/strings (§6.6.4)', () => {
+  it('E-12: a tag-only fingerprint is not rescued by an owner in comments/strings (§6.6.4)', async () => {
     const card = write(
       'src/components/Card.tsx',
       [
@@ -308,7 +320,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([card], 4, {
+      await verify([card], 4, {
         jsxTagHint: 'button',
         staticClassTokens: [],
         ownerComponentName: 'Button',
@@ -316,7 +328,7 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'ambiguous', reason: 'insufficient-fingerprint' });
     // owner 가 선언 컨텍스트에 있어도 태그 단독 지문은 유일 일치로 확정되지 않는다.
     expect(
-      verify([files.button], 6, {
+      await verify([files.button], 6, {
         jsxTagHint: 'button',
         staticClassTokens: [],
         ownerComponentName: 'Button',
@@ -324,7 +336,7 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'ambiguous', matchCount: 1, reason: 'insufficient-fingerprint' });
   });
 
-  it('owner declaration context + strong fingerprint still resolves exact (§6.6.4)', () => {
+  it('owner declaration context + strong fingerprint still resolves exact (§6.6.4)', async () => {
     const panel = write(
       'src/components/Panel.tsx',
       [
@@ -335,7 +347,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([panel], 2, {
+      await verify([panel], 2, {
         ownerComponentName: 'Panel',
         jsxTagHint: 'section',
         staticClassTokens: ['panel'],
@@ -344,22 +356,24 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'exact', lineDelta: 0, matchCount: 1 });
   });
 
-  it('textSnippet is compared after whitespace normalization across JSX lines', () => {
-    expect(verify([files.button], 6, { ...FINGERPRINT, textSnippet: '  Save   ' })).toMatchObject({
+  it('textSnippet is compared after whitespace normalization across JSX lines', async () => {
+    expect(
+      await verify([files.button], 6, { ...FINGERPRINT, textSnippet: '  Save   ' }),
+    ).toMatchObject({
       confidence: 'exact',
     });
     expect(
-      verify([files.button], 6, { jsxTagHint: 'button', staticClassTokens: ['primary'] }),
+      await verify([files.button], 6, { jsxTagHint: 'button', staticClassTokens: ['primary'] }),
     ).toMatchObject({ confidence: 'exact' });
   });
 
-  it('A: arrow-returned JSX is recognized as an opening tag', () => {
+  it('A: arrow-returned JSX is recognized as an opening tag', async () => {
     const inline = write(
       'src/components/Inline.tsx',
       ['export const Inline = () => <button className="btn">Save</button>;', ''].join('\n'),
     );
     expect(
-      verify([inline], 1, {
+      await verify([inline], 1, {
         ownerComponentName: 'Inline',
         jsxTagHint: 'button',
         staticClassTokens: ['btn'],
@@ -377,7 +391,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([mapped], 2, {
+      await verify([mapped], 2, {
         ownerComponentName: 'Mapped',
         jsxTagHint: 'button',
         staticClassTokens: ['btn'],
@@ -390,7 +404,7 @@ describe('verifyAnchor (AC-08)', () => {
       ['export const Memoized = memo(() => <button className="btn">Save</button>);', ''].join('\n'),
     );
     expect(
-      verify([memoized], 1, {
+      await verify([memoized], 1, {
         ownerComponentName: 'Memoized',
         jsxTagHint: 'button',
         staticClassTokens: ['btn'],
@@ -399,7 +413,7 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'exact', resolvedLine: 1, lineDelta: 0, matchCount: 1 });
   });
 
-  it('A: JSX text in an arrow return is not a declaration context', () => {
+  it('A: JSX text in an arrow return is not a declaration context', async () => {
     const file = write(
       'src/components/ArrowText.tsx',
       [
@@ -409,7 +423,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([file], 2, {
+      await verify([file], 2, {
         ownerComponentName: 'Button',
         jsxTagHint: 'p',
         staticClassTokens: [],
@@ -418,7 +432,7 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
   });
 
-  it('B: an owner name inside a regex literal is not a declaration', () => {
+  it('B: an owner name inside a regex literal is not a declaration', async () => {
     const file = write(
       'src/components/Regex.tsx',
       [
@@ -429,14 +443,14 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([file], 3)).toMatchObject({
+    expect(await verify([file], 3)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'no-fingerprint-match',
       matchCount: 0,
     });
   });
 
-  it('C: plain code and comment lines are not JSX text nodes (line-level path)', () => {
+  it('C: plain code and comment lines are not JSX text nodes (line-level path)', async () => {
     const file = write(
       'src/components/Note.tsx',
       [
@@ -450,7 +464,7 @@ describe('verifyAnchor (AC-08)', () => {
     );
     for (const line of [2, 3]) {
       expect(
-        verify([file], line, {
+        await verify([file], line, {
           ownerComponentName: 'Note',
           staticClassTokens: [],
           textSnippet: 'Save',
@@ -458,7 +472,7 @@ describe('verifyAnchor (AC-08)', () => {
       ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
     }
     expect(
-      verify([file], 4, {
+      await verify([file], 4, {
         ownerComponentName: 'Note',
         staticClassTokens: [],
         textSnippet: 'Body',
@@ -471,7 +485,7 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('D: a className line inside a multi-line opening tag is matched via the tag span', () => {
+  it('D: a className line inside a multi-line opening tag is matched via the tag span', async () => {
     const file = write(
       'src/components/MultiLine.tsx',
       [
@@ -489,11 +503,11 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([file], 4, { ownerComponentName: 'MultiLine', staticClassTokens: ['card'] }),
+      await verify([file], 4, { ownerComponentName: 'MultiLine', staticClassTokens: ['card'] }),
     ).toMatchObject({ confidence: 'exact', resolvedLine: 4, lineDelta: 0, matchCount: 1 });
   });
 
-  it('E: element context stops at anchor + 10 lines', () => {
+  it('E: element context stops at anchor + 10 lines', async () => {
     const file = write(
       'src/components/Deep.tsx',
       [
@@ -523,20 +537,20 @@ describe('verifyAnchor (AC-08)', () => {
       staticClassTokens: ['deep'],
       textSnippet: text,
     });
-    expect(verify([file], 3, fingerprint('Target'))).toMatchObject({
+    expect(await verify([file], 3, fingerprint('Target'))).toMatchObject({
       confidence: 'exact',
       resolvedLine: 3,
       lineDelta: 0,
       matchCount: 1,
     });
-    expect(verify([file], 3, fingerprint('Extra'))).toMatchObject({
+    expect(await verify([file], 3, fingerprint('Extra'))).toMatchObject({
       confidence: 'ambiguous',
       reason: 'no-fingerprint-match',
       matchCount: 0,
     });
   });
 
-  it('F: an opening tag right after "}" on the same line is a candidate', () => {
+  it('F: an opening tag right after "}" on the same line is a candidate', async () => {
     const file = write(
       'src/components/Conditional.tsx',
       [
@@ -547,7 +561,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([file], 2, {
+      await verify([file], 2, {
         ownerComponentName: 'Conditional',
         jsxTagHint: 'button',
         staticClassTokens: ['btn'],
@@ -556,33 +570,38 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'exact', resolvedLine: 2, lineDelta: 0, matchCount: 1 });
   });
 
-  it('ambiguous: file-too-large above 5MB without reading the file', () => {
+  it('ambiguous: file-too-large above 5MB without reading the file', async () => {
     let reads = 0;
     const sizedFs = (size: number): AnchorFs => ({
-      statSync: (path) => {
-        const stats = nodeFsDeps.statSync(path);
+      realpath: async (path) => path,
+      stat: async (path) => {
+        const stats = await nodeFsDeps.stat(path);
         return {
           size,
           mode: stats.mode,
+          mtimeMs: stats.mtimeMs,
+          ino: stats.ino,
           isFile: () => stats.isFile(),
           isDirectory: () => stats.isDirectory(),
         };
       },
-      readFileSync: (path, encoding) => {
+      readFile: async (path, encoding) => {
         reads += 1;
-        return nodeFsDeps.readFileSync(path, encoding);
+        return nodeFsDeps.readFile(path, encoding);
       },
     });
     expect(
-      verify([files.button], 6, FINGERPRINT, sizedFs(ANCHOR_MAX_FILE_BYTES + 1)),
+      await verify([files.button], 6, FINGERPRINT, sizedFs(ANCHOR_MAX_FILE_BYTES + 1)),
     ).toMatchObject({ confidence: 'ambiguous', reason: 'file-too-large', matchCount: 0 });
     expect(reads).toBe(0);
-    expect(verify([files.button], 6, FINGERPRINT, sizedFs(ANCHOR_MAX_FILE_BYTES))).toMatchObject({
+    expect(
+      await verify([files.button], 6, FINGERPRINT, sizedFs(ANCHOR_MAX_FILE_BYTES)),
+    ).toMatchObject({
       confidence: 'exact',
     });
   });
 
-  it('D1: a glob string containing "/*" does not mask the real declaration (T1)', () => {
+  it('D1: a glob string containing "/*" does not mask the real declaration (T1)', async () => {
     const file = write(
       'src/components/Pattern.tsx',
       [
@@ -594,7 +613,7 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([file], 3)).toMatchObject({
+    expect(await verify([file], 3)).toMatchObject({
       confidence: 'exact',
       resolvedLine: 3,
       lineDelta: 0,
@@ -602,7 +621,7 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('D2: JSX child text is not a declaration context (T2)', () => {
+  it('D2: JSX child text is not a declaration context (T2)', async () => {
     const file = write(
       'src/components/Toolbar.tsx',
       [
@@ -618,14 +637,14 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([file], 4)).toMatchObject({
+    expect(await verify([file], 4)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'no-fingerprint-match',
       matchCount: 0,
     });
   });
 
-  it('D3: element context follows same-tag depth and ignores nested self-closing tags (T3)', () => {
+  it('D3: element context follows same-tag depth and ignores nested self-closing tags (T3)', async () => {
     const file = write(
       'src/components/Card.tsx',
       [
@@ -637,39 +656,46 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([file], 1, { jsxTagHint: 'div', staticClassTokens: ['card'], textSnippet: 'Save' }),
+      await verify([file], 1, {
+        jsxTagHint: 'div',
+        staticClassTokens: ['card'],
+        textSnippet: 'Save',
+      }),
     ).toMatchObject({ confidence: 'exact', resolvedLine: 1, lineDelta: 0, matchCount: 1 });
   });
 
-  it('E-13: every candidate out of range → line-out-of-range regardless of candidate count (T4)', () => {
+  it('E-13: every candidate out of range → line-out-of-range regardless of candidate count (T4)', async () => {
     const first = write('src/components/Old.tsx', 'const old = 1;\n');
     const second = write('src/components/New.tsx', 'const next = 2;\n');
-    expect(verify([first, second], 40)).toMatchObject({
+    expect(await verify([first, second], 40)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'line-out-of-range',
       matchCount: 0,
     });
   });
 
-  it('5MB: a too-large candidate keeps ambiguity even when another candidate matches (T5)', () => {
+  it('5MB: a too-large candidate keeps ambiguity even when another candidate matches (T5)', async () => {
     let reads = 0;
     const sizedFs: AnchorFs = {
-      statSync: (path) => {
-        const stats = nodeFsDeps.statSync(path);
+      realpath: async (path) => path,
+      stat: async (path) => {
+        const stats = await nodeFsDeps.stat(path);
         const size = path === files.uiButton ? ANCHOR_MAX_FILE_BYTES + 1 : stats.size;
         return {
           size,
           mode: stats.mode,
+          mtimeMs: stats.mtimeMs,
+          ino: stats.ino,
           isFile: () => stats.isFile(),
           isDirectory: () => stats.isDirectory(),
         };
       },
-      readFileSync: (path, encoding) => {
+      readFile: async (path, encoding) => {
         reads += 1;
-        return nodeFsDeps.readFileSync(path, encoding);
+        return nodeFsDeps.readFile(path, encoding);
       },
     };
-    expect(verify([files.uiButton, files.button], 6, FINGERPRINT, sizedFs)).toMatchObject({
+    expect(await verify([files.uiButton, files.button], 6, FINGERPRINT, sizedFs)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'file-too-large',
       matchCount: 1,
@@ -678,26 +704,29 @@ describe('verifyAnchor (AC-08)', () => {
     expect(reads).toBe(1);
   });
 
-  it('5MB: a too-large candidate outranks duplicate-file-candidates (B1)', () => {
+  it('5MB: a too-large candidate outranks duplicate-file-candidates (B1)', async () => {
     let reads = 0;
     const sizedFs: AnchorFs = {
-      statSync: (path) => {
-        const stats = nodeFsDeps.statSync(path);
+      realpath: async (path) => path,
+      stat: async (path) => {
+        const stats = await nodeFsDeps.stat(path);
         const size = path === files.webButton ? ANCHOR_MAX_FILE_BYTES + 1 : stats.size;
         return {
           size,
           mode: stats.mode,
+          mtimeMs: stats.mtimeMs,
+          ino: stats.ino,
           isFile: () => stats.isFile(),
           isDirectory: () => stats.isDirectory(),
         };
       },
-      readFileSync: (path, encoding) => {
+      readFile: async (path, encoding) => {
         reads += 1;
-        return nodeFsDeps.readFileSync(path, encoding);
+        return nodeFsDeps.readFile(path, encoding);
       },
     };
     expect(
-      verify([files.button, files.uiButton, files.webButton], 6, FINGERPRINT, sizedFs),
+      await verify([files.button, files.uiButton, files.webButton], 6, FINGERPRINT, sizedFs),
     ).toMatchObject({
       confidence: 'ambiguous',
       reason: 'file-too-large',
@@ -707,7 +736,7 @@ describe('verifyAnchor (AC-08)', () => {
     expect(reads).toBe(2);
   });
 
-  it('D2: comments, templates, plain strings and non-class attributes never match (T7)', () => {
+  it('D2: comments, templates, plain strings and non-class attributes never match (T7)', async () => {
     const commented = write(
       'src/components/Commented.tsx',
       [
@@ -721,9 +750,9 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([commented], 4, { ...FINGERPRINT, ownerComponentName: 'Toolbar' })).toMatchObject(
-      { confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 },
-    );
+    expect(
+      await verify([commented], 4, { ...FINGERPRINT, ownerComponentName: 'Toolbar' }),
+    ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
 
     const templated = write(
       'src/components/Templated.tsx',
@@ -737,9 +766,9 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([templated], 3, { ...FINGERPRINT, ownerComponentName: 'Toolbar' })).toMatchObject(
-      { confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 },
-    );
+    expect(
+      await verify([templated], 3, { ...FINGERPRINT, ownerComponentName: 'Toolbar' }),
+    ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
 
     const stringOnly = write(
       'src/components/StringOnly.tsx',
@@ -752,7 +781,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([stringOnly], 1, { ownerComponentName: 'Panel', staticClassTokens: ['btn'] }),
+      await verify([stringOnly], 1, { ownerComponentName: 'Panel', staticClassTokens: ['btn'] }),
     ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
 
     const attrsOnly = write(
@@ -765,7 +794,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([attrsOnly], 2, {
+      await verify([attrsOnly], 2, {
         ownerComponentName: 'Icon',
         jsxTagHint: 'i',
         staticClassTokens: ['btn'],
@@ -774,7 +803,7 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'ambiguous', reason: 'no-fingerprint-match', matchCount: 0 });
   });
 
-  it('D1: line-start declarations without a preceding terminator still resolve (T8)', () => {
+  it('D1: line-start declarations without a preceding terminator still resolve (T8)', async () => {
     const asi = write(
       'src/components/Asi.tsx',
       [
@@ -785,7 +814,7 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([asi], 3)).toMatchObject({
+    expect(await verify([asi], 3)).toMatchObject({
       confidence: 'exact',
       resolvedLine: 3,
       lineDelta: 0,
@@ -804,7 +833,9 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([decorated], 4, { ...FINGERPRINT, ownerComponentName: 'O1' })).toMatchObject({
+    expect(
+      await verify([decorated], 4, { ...FINGERPRINT, ownerComponentName: 'O1' }),
+    ).toMatchObject({
       confidence: 'exact',
       resolvedLine: 4,
       lineDelta: 0,
@@ -821,15 +852,17 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([asiConst], 3, { ...FINGERPRINT, ownerComponentName: 'O1' })).toMatchObject({
-      confidence: 'exact',
-      resolvedLine: 3,
-      lineDelta: 0,
-      matchCount: 1,
-    });
+    expect(await verify([asiConst], 3, { ...FINGERPRINT, ownerComponentName: 'O1' })).toMatchObject(
+      {
+        confidence: 'exact',
+        resolvedLine: 3,
+        lineDelta: 0,
+        matchCount: 1,
+      },
+    );
   });
 
-  it('FR-12: textSnippet is compared against raw JSX text nodes (quotes, //, <)', () => {
+  it('FR-12: textSnippet is compared against raw JSX text nodes (quotes, //, <)', async () => {
     const file = write(
       'src/components/Text.tsx',
       [
@@ -844,26 +877,36 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    const snippet = (line: number, token: string, text: string): SourceAnchorVerification =>
+    const snippet = async (
+      line: number,
+      token: string,
+      text: string,
+    ): Promise<SourceAnchorVerification> =>
       verify([file], line, {
         ownerComponentName: 'Text',
         jsxTagHint: 'p',
         staticClassTokens: [token],
         textSnippet: text,
       });
-    expect(snippet(3, 'apostrophe', "Don't Save")).toMatchObject({
+    expect(await snippet(3, 'apostrophe', "Don't Save")).toMatchObject({
       confidence: 'exact',
       matchCount: 1,
     });
-    expect(snippet(4, 'quote', 'Say "hi"')).toMatchObject({ confidence: 'exact', matchCount: 1 });
-    expect(snippet(5, 'slash', 'see // here')).toMatchObject({
+    expect(await snippet(4, 'quote', 'Say "hi"')).toMatchObject({
       confidence: 'exact',
       matchCount: 1,
     });
-    expect(snippet(6, 'angle', 'a < b')).toMatchObject({ confidence: 'exact', matchCount: 1 });
+    expect(await snippet(5, 'slash', 'see // here')).toMatchObject({
+      confidence: 'exact',
+      matchCount: 1,
+    });
+    expect(await snippet(6, 'angle', 'a < b')).toMatchObject({
+      confidence: 'exact',
+      matchCount: 1,
+    });
   });
 
-  it('E-11: two same-line elements are counted as two matches (ambiguous)', () => {
+  it('E-11: two same-line elements are counted as two matches (ambiguous)', async () => {
     const file = write(
       'src/components/Pair.tsx',
       [
@@ -873,14 +916,14 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([file], 2, { ...FINGERPRINT, ownerComponentName: 'Pair' })).toMatchObject({
+    expect(await verify([file], 2, { ...FINGERPRINT, ownerComponentName: 'Pair' })).toMatchObject({
       confidence: 'ambiguous',
       reason: 'multiple-matches',
       matchCount: 2,
     });
   });
 
-  it('E-11: the second same-line element is judged with its own context', () => {
+  it('E-11: the second same-line element is judged with its own context', async () => {
     const file = write(
       'src/components/Mixed.tsx',
       [
@@ -891,7 +934,7 @@ describe('verifyAnchor (AC-08)', () => {
       ].join('\n'),
     );
     expect(
-      verify([file], 2, {
+      await verify([file], 2, {
         ownerComponentName: 'Mixed',
         jsxTagHint: 'button',
         staticClassTokens: ['icon'],
@@ -899,7 +942,7 @@ describe('verifyAnchor (AC-08)', () => {
       }),
     ).toMatchObject({ confidence: 'exact', matchCount: 1 });
     expect(
-      verify([file], 2, {
+      await verify([file], 2, {
         ownerComponentName: 'Mixed',
         jsxTagHint: 'button',
         staticClassTokens: ['btn'],
@@ -908,7 +951,7 @@ describe('verifyAnchor (AC-08)', () => {
     ).toMatchObject({ confidence: 'exact', matchCount: 1 });
   });
 
-  it('D2: className outside an opening tag is not a class fingerprint', () => {
+  it('D2: className outside an opening tag is not a class fingerprint', async () => {
     const file = write(
       'src/components/Chip.tsx',
       [
@@ -926,7 +969,7 @@ describe('verifyAnchor (AC-08)', () => {
       staticClassTokens: ['btn'],
     };
     for (const line of [1, 2, 4]) {
-      expect(verify([file], line, fingerprint)).toMatchObject({
+      expect(await verify([file], line, fingerprint)).toMatchObject({
         confidence: 'ambiguous',
         reason: 'no-fingerprint-match',
         matchCount: 0,
@@ -934,7 +977,7 @@ describe('verifyAnchor (AC-08)', () => {
     }
   });
 
-  it('D1: wrapped function declarations (memo/forwardRef) declare the owner', () => {
+  it('D1: wrapped function declarations (memo/forwardRef) declare the owner', async () => {
     const memoFile = write(
       'src/components/Memo.tsx',
       [
@@ -944,7 +987,7 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([memoFile], 2)).toMatchObject({
+    expect(await verify([memoFile], 2)).toMatchObject({
       confidence: 'exact',
       resolvedLine: 2,
       lineDelta: 0,
@@ -960,10 +1003,10 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([refFile], 2)).toMatchObject({ confidence: 'exact', matchCount: 1 });
+    expect(await verify([refFile], 2)).toMatchObject({ confidence: 'exact', matchCount: 1 });
   });
 
-  it('§6.6.4: a JSX-looking regex literal is never an exact anchor candidate', () => {
+  it('§6.6.4: a JSX-looking regex literal is never an exact anchor candidate', async () => {
     const file = write(
       'src/components/Save.tsx',
       [
@@ -983,14 +1026,14 @@ describe('verifyAnchor (AC-08)', () => {
     );
     const fingerprint: CodeFingerprint = { ...FINGERPRINT, ownerComponentName: 'Save' };
     // 정규식 리터럴 내부 `<Tag` 는 후보가 아니다(실제 요소는 창 밖 9행).
-    expect(verify([file], 2, fingerprint)).toMatchObject({
+    expect(await verify([file], 2, fingerprint)).toMatchObject({
       confidence: 'ambiguous',
       reason: 'no-fingerprint-match',
       matchCount: 0,
     });
     // §6.1.9: 정규식 라인에서는 자동 반영(exact) 경로에 도달하지 않는다.
-    expect(verify([file], 2, fingerprint).confidence).not.toBe('exact');
-    expect(verify([file], 9, fingerprint)).toMatchObject({
+    expect((await verify([file], 2, fingerprint)).confidence).not.toBe('exact');
+    expect(await verify([file], 9, fingerprint)).toMatchObject({
       confidence: 'exact',
       resolvedLine: 9,
       lineDelta: 0,
@@ -998,7 +1041,7 @@ describe('verifyAnchor (AC-08)', () => {
     });
   });
 
-  it('§6.6.4: an opening tag immediately after JSX text is still a candidate', () => {
+  it('§6.6.4: an opening tag immediately after JSX text is still a candidate', async () => {
     const file = write(
       'src/components/Labeled.tsx',
       [
@@ -1008,7 +1051,9 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([file], 2, { ...FINGERPRINT, ownerComponentName: 'Labeled' })).toMatchObject({
+    expect(
+      await verify([file], 2, { ...FINGERPRINT, ownerComponentName: 'Labeled' }),
+    ).toMatchObject({
       confidence: 'exact',
       resolvedLine: 2,
       lineDelta: 0,
@@ -1025,27 +1070,26 @@ describe('verifyAnchor (AC-08)', () => {
         '',
       ].join('\n'),
     );
-    expect(verify([control], 2, { ...FINGERPRINT, ownerComponentName: 'Unlabeled' })).toMatchObject(
-      { confidence: 'exact', matchCount: 1 },
-    );
+    expect(
+      await verify([control], 2, { ...FINGERPRINT, ownerComponentName: 'Unlabeled' }),
+    ).toMatchObject({ confidence: 'exact', matchCount: 1 });
   });
 
-  it('createCodeAnchorVerifier binds fs for pipeline injection', () => {
+  it('createCodeAnchorVerifier binds fs for pipeline injection', async () => {
     const anchor = createCodeAnchorVerifier(nodeFsDeps);
-    expect(
-      anchor({
-        candidates: [files.button],
-        projectRoot: root,
-        rootResolution: ROOT_MANUAL(root),
-        location: location(6),
-        fingerprint: FINGERPRINT,
-      }).confidence,
-    ).toBe('exact');
+    const verification = await anchor({
+      candidates: [files.button],
+      projectRoot: root,
+      rootResolution: ROOT_MANUAL(root),
+      location: location(6),
+      fingerprint: FINGERPRINT,
+    });
+    expect(verification.confidence).toBe('exact');
   });
 });
 
 describe('maskCode (T6)', () => {
-  it('single-pass scanning preserves length and newline positions across mixed literals', () => {
+  it('single-pass scanning preserves length and newline positions across mixed literals', async () => {
     const source = [
       "const GLOB = './src/**'; // trailing comment", // 1
       '/* block', // 2
@@ -1067,7 +1111,7 @@ describe('maskCode (T6)', () => {
     expect(masked).toContain('const quoted =');
   });
 
-  it('keeps the declaration intact when a string contains "/*" (D1 root cause)', () => {
+  it('keeps the declaration intact when a string contains "/*" (D1 root cause)', async () => {
     const masked = maskCode('const GLOB = "./src/**";\nexport function Button() {}\n/* note */');
     expect(masked).toContain('export function Button()');
     expect(masked).not.toContain('note');
@@ -1092,7 +1136,7 @@ describe('syncLocationWithVerification (file:line:column 동기화)', () => {
     ...overrides,
   });
 
-  it('syncs file/line/column to resolved values and keeps the existing rawFile', () => {
+  it('syncs file/line/column to resolved values and keeps the existing rawFile', async () => {
     const location: SourceLocation = {
       file: 'src/components/Button.tsx',
       line: 3,
@@ -1109,7 +1153,7 @@ describe('syncLocationWithVerification (file:line:column 동기화)', () => {
     });
   });
 
-  it('preserves the original file in rawFile when none was recorded', () => {
+  it('preserves the original file in rawFile when none was recorded', async () => {
     const location: SourceLocation = {
       file: 'src/components/Button.tsx',
       line: 3,
@@ -1128,7 +1172,7 @@ describe('syncLocationWithVerification (file:line:column 동기화)', () => {
     });
   });
 
-  it('leaves the location untouched for ambiguous or missing verification', () => {
+  it('leaves the location untouched for ambiguous or missing verification', async () => {
     const location: SourceLocation = { file: 'a.tsx', line: 2, column: 1, source: 'debugSource' };
     expect(
       syncLocationWithVerification(
@@ -1137,5 +1181,49 @@ describe('syncLocationWithVerification (file:line:column 동기화)', () => {
       ),
     ).toBe(location);
     expect(syncLocationWithVerification(location, undefined)).toBe(location);
+  });
+});
+
+describe('anchor result cache integration (AC-03)', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-anchor-cache-')));
+    mkdirSync(join(root, 'src', 'components'), { recursive: true });
+    writeFileSync(join(root, 'src', 'components', 'Button.tsx'), BUTTON_TSX);
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('skips re-verification on the second identical call and re-verifies after a file change', async () => {
+    const file = join(root, 'src', 'components', 'Button.tsx');
+    const anchors = createAnchorResultCache();
+    const verifier = createCodeAnchorVerifier(nodeFsDeps, { anchors });
+    const input = {
+      candidates: [file],
+      projectRoot: root,
+      rootResolution: ROOT_MANUAL(root),
+      location: {
+        file: 'src/components/Button.tsx',
+        line: 6,
+        column: 3,
+        source: 'debugSource' as const,
+      },
+      fingerprint: FINGERPRINT,
+    };
+    const first = await verifier(input);
+    expect(first.confidence).toBe('exact');
+    expect(anchors.stats()).toMatchObject({ entries: 1, misses: 1, hits: 0 });
+
+    const second = await verifier(input);
+    expect(second).toEqual(first);
+    expect(anchors.stats()).toMatchObject({ entries: 1, hits: 1 });
+
+    // 파일 변경(mtime/inode/size) → 새 키로 재검증
+    writeFileSync(file, `${BUTTON_TSX}\n// moved\n`);
+    const third = await verifier(input);
+    expect(third.confidence).toBe('exact');
+    expect(anchors.stats()).toMatchObject({ entries: 2, misses: 2 });
   });
 });

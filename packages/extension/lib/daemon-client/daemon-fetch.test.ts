@@ -7,6 +7,16 @@ const PAIRING = { port: 19521, token: 'tok' };
 const respond = (status: number, body: unknown): FetchLike =>
   vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }));
 
+const respondWithContentType = (status: number, contentType: string, body: unknown): FetchLike =>
+  vi.fn(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get: (name: string) => (name.toLowerCase() === 'content-type' ? contentType : null),
+    },
+    json: async () => body,
+  }));
+
 describe('daemonFetch', () => {
   it('sends the token header to 127.0.0.1:<port> and returns parsed data', async () => {
     const fetchFn = respond(200, {
@@ -111,6 +121,40 @@ describe('daemonFetch', () => {
       kind: 'error',
       status: 0,
     });
+  });
+
+  it('passes a JSON error body through as data and ignores non-JSON bodies (FR-10 · AC-10)', async () => {
+    const tooMany = { error: 'too-many-requests', reason: 'queue-full', retryAfterMs: 5_000 };
+    expect(
+      await daemonFetch(
+        '/changes',
+        { method: 'POST' },
+        {
+          pairing: PAIRING,
+          fetchFn: respondWithContentType(429, 'application/json; charset=utf-8', tooMany),
+        },
+      ),
+    ).toEqual({ kind: 'error', status: 429, data: tooMany });
+    expect(
+      await daemonFetch(
+        '/changes',
+        { method: 'POST' },
+        {
+          pairing: PAIRING,
+          fetchFn: respondWithContentType(400, 'application/json', {
+            error: 'invalid-request',
+            issues: [],
+          }),
+        },
+      ),
+    ).toEqual({ kind: 'error', status: 400, data: { error: 'invalid-request', issues: [] } });
+    expect(
+      await daemonFetch(
+        '/changes',
+        {},
+        { pairing: PAIRING, fetchFn: respondWithContentType(502, 'text/html', '<html></html>') },
+      ),
+    ).toEqual({ kind: 'error', status: 502 });
   });
 
   it('rejects unsafe paths without fetching', async () => {

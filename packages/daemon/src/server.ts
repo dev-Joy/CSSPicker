@@ -11,10 +11,13 @@ import {
   TOKEN_HEADER,
   type WsServerEvent,
 } from '@csspicker/shared';
-import { createCodeAnchorVerifier } from './anchor/code-anchor-verifier.js';
+import { createCodeAnchorVerifier, maskCode } from './anchor/code-anchor-verifier.js';
+import { createAnchorResultCache } from './cache/anchor-result-cache.js';
+import { createFileContentCache } from './cache/file-content-cache.js';
 import { createChangeStore } from './change-store.js';
 import { applyOwnerOnlyAcl } from './file-permissions.js';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
+import { createInFlightLimiter } from './http/in-flight-limiter.js';
 import { HttpError, sendJson } from './http/json.js';
 import { createRouter, type RouteContext } from './http/router.js';
 import { createWorkspaceIsolationFilter } from './isolation/workspace-isolation-filter.js';
@@ -184,6 +187,9 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     now: deps.now,
     retentionMs: TERMINAL_RETENTION_MS,
   });
+  // 요청 경로 공유 캐시 — verifier·pipeline(definitionLocation)·isolation 이 동일 인스턴스를 재사용한다.
+  const files = createFileContentCache({ fs: deps.fs, mask: maskCode });
+  const anchors = createAnchorResultCache();
   const screenshots = createScreenshotStore({ now: deps.now, randomUUID: deps.randomUUID });
   const projectRoots = createManualBindingStore({ homeDir, fs: deps.fs, logger, now: deps.now });
   const rootResolver = createProjectRootResolver({
@@ -192,7 +198,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     fs: deps.fs,
     now: deps.now,
   });
-  const anchor = createCodeAnchorVerifier(deps.fs);
+  const anchor = createCodeAnchorVerifier(deps.fs, { files, anchors });
   const pipeline = createChangePipeline({
     now: deps.now,
     randomUUID: deps.randomUUID,
@@ -203,6 +209,8 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
       runtime: deps.runtime,
       ...(deps.wslDistro === undefined ? {} : { wslDistro: deps.wslDistro }),
       anchor,
+      files,
+      anchors,
     },
   });
   const isolation = createWorkspaceIsolationFilter({
@@ -211,12 +219,13 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     runtime: deps.runtime,
     ...(deps.wslDistro === undefined ? {} : { wslDistro: deps.wslDistro }),
   });
+  const limiter = createInFlightLimiter();
 
   let port = 0;
   const router = createRouter([
     ...createHealthRoutes({ store, version: readDaemonVersion() }),
-    ...createPairRoutes({ getPort: () => port, token, codes: pairCodes }),
-    ...createChangesRoutes({ store, pipeline, isolation }),
+    ...createPairRoutes({ getPort: () => port, token, codes: pairCodes, extensionIds }),
+    ...createChangesRoutes({ store, pipeline, isolation, limiter }),
     ...createProjectRootsRoutes({ projectRoots }),
     ...createScreenshotRoutes({ screenshots }),
   ]);

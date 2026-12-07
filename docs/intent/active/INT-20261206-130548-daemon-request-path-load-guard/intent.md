@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-130548
 title: 데몬 요청 경로 부하 방어 — 동기 파일 I/O 비동기화·캐시 및 입력 상한
-status: planned
+status: active
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T20:25:18+09:00
 ---
 
@@ -76,4 +76,11 @@ updated_at: 2026-12-06T20:25:18+09:00
 - [x] 상한 수치(items 개수·note·rawCss 길이·전체 pending 큐 개수) — 권장 초안을 spec에서 제시할지, 실사용 데이터 측정 후 정할지. → 답변: spec에서 권장 초안 확정 — 넉넉한 기본값(예: 요청당 items 100개, note·rawCss 각 64KB, pending 큐 1000개)을 상수로 두고 실사용 후 조정, 최종 수치는 spec §6에서 확정 (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] `INT-20261206-011544` 완료 확인 및 부하 재현 기준(baseline) 지연 실측 (2026-12-07)
+- [x] T-02 [P2] `core-contract` spec §6 선행 갱신 및 `packages/shared` 상수·Zod 상한·`429` 스키마 반영 (2026-12-07)
+- [x] T-03 [P2] 데몬 `FsDeps` 비동기화 및 파일 내용(50MiB LRU·Single-flight)·앵커 결과 캐시 구현 (2026-12-07)
+- [x] T-04 [P2] 경로·루트·앵커·파이프라인·격리 필터 비동기화 및 `readdir` 상한 적용 (2026-12-07)
+- [x] T-05 [P2] pending 큐 상한(`1000`)·`path-outside-project-root` TTL/우선 축출 및 전역 in-flight 제한(`429`) (2026-12-07)
+- [x] T-06 [P2] `ws-hub` 연결 상한·`bufferedAmount` 백프레셔·`ping/pong` 하트비트 및 `pair-code.ts` `timingSafeEqual`·연속 실패 폐기 (2026-12-07)
+- [x] T-07 [P2] `packages/extension`·`packages/mcp-server` 400/429 에러 처리 및 `QueueItemRow` TTL 안내 문구 정합 (2026-12-07)
+- [x] T-08 [P2] 부하 재현 재측정(전후 수치 비교) 및 전체 DoD 검증 (2026-12-07)

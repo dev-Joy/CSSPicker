@@ -388,15 +388,15 @@ describe('createChangePipeline on a Windows daemon with a WSL dev server (§6.6.
   const fromReal = (path: string, host: string): string =>
     path.startsWith(tree.base) ? `//${host}/Ubuntu${path.slice(tree.base.length)}` : path;
   const wslFs = (): PipelineFs => ({
-    existsSync: (path) => nodeFsDeps.existsSync(toReal(path)),
-    realpathSync: (path) => {
-      const real = nodeFsDeps.realpathSync(toReal(path));
+    exists: async (path) => nodeFsDeps.exists(toReal(path)),
+    realpath: async (path) => {
+      const real = await nodeFsDeps.realpath(toReal(path));
       const host = path.replace(/\\/g, '/').match(UNC_PREFIX)?.[1];
       return host === undefined ? real : fromReal(real, host);
     },
-    readFileSync: (path, encoding) => nodeFsDeps.readFileSync(toReal(path), encoding),
-    readdirSync: (path) => nodeFsDeps.readdirSync(toReal(path)),
-    statSync: (path) => nodeFsDeps.statSync(toReal(path)),
+    readFile: async (path, encoding) => nodeFsDeps.readFile(toReal(path), encoding),
+    readdir: async (path) => nodeFsDeps.readdir(toReal(path)),
+    stat: async (path) => nodeFsDeps.stat(toReal(path)),
   });
 
   const createWin32Pipeline = (cwd: CwdQueryResult | null): ChangePipeline => {
@@ -698,10 +698,10 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
     const file = write('src/components/Button.tsx', BUTTON_TSX);
     const bigFs: PipelineFs = {
       ...nodeFsDeps,
-      statSync: (path) =>
+      stat: async (path) =>
         path === file
-          ? { ...nodeFsDeps.statSync(path), size: ANCHOR_MAX_FILE_BYTES + 1 }
-          : nodeFsDeps.statSync(path),
+          ? { ...(await nodeFsDeps.stat(path)), size: ANCHOR_MAX_FILE_BYTES + 1 }
+          : nodeFsDeps.stat(path),
     };
     const change = await createPipeline({ fs: bigFs }).process(
       inputAt('src/components/Button.tsx', 6),
@@ -837,11 +837,12 @@ describe('createChangePipeline FR-6 E2E attack reproduction (AC-1~AC-4)', () => 
     expect(change.verification?.projectRoot).toBe(projRoot);
     expect(change.verification?.reason).toBe('path-outside-project-root');
 
-    for (const result of [
+    const results = await Promise.all([
       isolation.apply([change], projRoot),
       isolation.apply([change], otherRoot),
       isolation.apply([change]),
-    ]) {
+    ]);
+    for (const result of results) {
       expect(result.included).toEqual([]);
       expect(JSON.stringify(result)).not.toContain(sshConfig);
     }

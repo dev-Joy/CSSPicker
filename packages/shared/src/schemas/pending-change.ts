@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { STYLE_REQUEST_MAX_LENGTH } from '../constants.js';
+import {
+  MAX_CHANGES_PER_ITEM,
+  MAX_NOTE_LENGTH,
+  MAX_RAW_CSS_LENGTH,
+  STYLE_REQUEST_MAX_LENGTH,
+} from '../constants.js';
 import { normalizeStyleRequest } from '../normalize/style-request.js';
 import { CssDeclarationDiffSchema } from './css-declaration-diff.js';
 import { ReactTargetSchema } from './react-target.js';
@@ -25,9 +30,9 @@ export const PendingChangeBaseSchema = z.object({
   skipReason: z.string().optional(), // status === 'skipped' 시 필수(refine)
   reactTarget: ReactTargetSchema,
   styleContext: StyleContextSchema,
-  changes: z.array(CssDeclarationDiffSchema), // 실제 변경 속성만
-  rawCss: z.string().optional(), // 사용자 직접 작성 Raw CSS (② 입력)
-  note: z.string().optional(), // 개발자 의도 메모 (② 입력)
+  changes: z.array(CssDeclarationDiffSchema).max(MAX_CHANGES_PER_ITEM), // 실제 변경 속성만
+  rawCss: z.string().max(MAX_RAW_CSS_LENGTH).optional(), // 사용자 직접 작성 Raw CSS (② 입력)
+  note: z.string().max(MAX_NOTE_LENGTH).optional(), // 개발자 의도 메모 (② 입력)
   styleRequest: z.string().max(STYLE_REQUEST_MAX_LENGTH).optional(), // 자연어 스타일 변경 요청(② 입력) — 사용자가 원하는 시각적 결과, 스타일 한정 해석
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(), // 데몬 부착

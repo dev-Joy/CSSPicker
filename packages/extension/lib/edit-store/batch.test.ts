@@ -200,6 +200,20 @@ describe('sendDrafts — B-01 clientChangeId pairing', () => {
     }
   });
 
+  it('propagates a 429 rate_limited outcome without pairing or retrying (FR-10 · AC-10)', async () => {
+    const rateLimited: PostOutcome = {
+      kind: 'rate_limited',
+      reason: 'concurrency-limit',
+      retryAfterMs: 1_000,
+    };
+    const postChanges = vi.fn(async (): Promise<PostOutcome> => rateLimited);
+    const result = await sendDrafts(createDeps({ postChanges }), [
+      createEditItem({ changeId: UUID_A }),
+    ]);
+    expect(result).toEqual(rateLimited);
+    expect(postChanges).toHaveBeenCalledTimes(1);
+  });
+
   it('does not call the daemon when there are no drafts', async () => {
     const postChanges = vi.fn(
       async (_items: readonly PendingChangeDraftInput[]): Promise<PostOutcome> => ({

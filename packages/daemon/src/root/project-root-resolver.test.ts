@@ -305,7 +305,7 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
     });
   });
 
-  it('E-8: falls back to portRoot without crashing when realpathSync throws on a hint', async () => {
+  it('E-8: falls back to portRoot without crashing when realpath throws on a hint', async () => {
     const blockedHint = join(projRoot, 'unreadable.ts');
     writeFileSync(blockedHint, 'export {};\n');
 
@@ -314,11 +314,11 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
       cwdQuery: async () => ({ cwd: projRoot, source: 'port-process-cwd' }),
       fs: {
         ...nodeFsDeps,
-        realpathSync: (path) => {
+        realpath: async (path) => {
           if (path === blockedHint) {
             throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
           }
-          return nodeFsDeps.realpathSync(path);
+          return nodeFsDeps.realpath(path);
         },
       },
     });

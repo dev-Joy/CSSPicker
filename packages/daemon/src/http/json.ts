@@ -1,7 +1,11 @@
 import type { ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 import type { z } from 'zod';
-import type { InvalidRequestError } from '@csspicker/shared';
+import type {
+  InvalidRequestError,
+  TooManyRequestsError,
+  TooManyRequestsReason,
+} from '@csspicker/shared';
 
 // spec §6.4.4 — 본문 zod 검증 실패 시 400 { error: 'invalid-request', issues }. CORS 헤더는 발행하지 않는다.
 export const CHANGES_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -94,4 +98,14 @@ export const sendJson = (
 export const sendZodError = (res: ServerResponse, error: z.ZodError): void => {
   const body: InvalidRequestError = { error: 'invalid-request', issues: error.issues };
   sendJson(res, 400, body);
+};
+
+/** spec §6.4.4 · FR-05/FR-06 — 과부하·큐 초과 429 + `Retry-After` 헤더. */
+export const sendTooManyRequests = (
+  res: ServerResponse,
+  reason: TooManyRequestsReason,
+  retryAfterMs: number,
+): void => {
+  const body: TooManyRequestsError = { error: 'too-many-requests', reason, retryAfterMs };
+  sendJson(res, 429, body, { 'Retry-After': String(Math.ceil(retryAfterMs / 1000)) });
 };

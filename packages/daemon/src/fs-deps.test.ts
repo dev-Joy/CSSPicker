@@ -30,4 +30,21 @@ describe('nodeFsDeps', () => {
     nodeFsDeps.unlinkSync(join(dir, 'b.txt'));
     expect(nodeFsDeps.existsSync(join(dir, 'b.txt'))).toBe(false);
   });
+
+  it('exposes async fs/promises methods for the request path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'csspicker-fs-async-'));
+    dirs.push(dir);
+    const file = join(dir, 'a.txt');
+    nodeFsDeps.writeFileSync(file, 'async', { encoding: 'utf8', mode: 0o600 });
+    expect(await nodeFsDeps.exists(file)).toBe(true);
+    expect(await nodeFsDeps.exists(join(dir, 'missing.txt'))).toBe(false);
+    expect(await nodeFsDeps.readFile(file, 'utf8')).toBe('async');
+    const stat = await nodeFsDeps.stat(file);
+    expect(stat.isFile()).toBe(true);
+    expect(stat.size).toBe(5);
+    expect(typeof stat.mtimeMs).toBe('number');
+    expect(typeof stat.ino).toBe('number');
+    expect(await nodeFsDeps.realpath(file)).toBe(nodeFsDeps.realpathSync(file));
+    expect(await nodeFsDeps.readdir(dir)).toEqual(['a.txt']);
+  });
 });

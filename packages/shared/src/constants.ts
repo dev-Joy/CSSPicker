@@ -27,3 +27,10 @@ export const BACKOFF = {
 } as const;
 export const PREVIEW_STYLE_ID = '__csspicker_preview__' as const;
 export const STYLE_REQUEST_MAX_LENGTH = 500 as const;
+// INT-20261206-130548 §6.1 — 요청 경로 입력·큐 상한(400 vs 429 분류 공통 기준).
+export const MAX_ITEMS_PER_REQUEST = 100 as const;
+export const MAX_CHANGES_PER_ITEM = 100 as const;
+export const MAX_NOTE_LENGTH = 65_536 as const;
+export const MAX_RAW_CSS_LENGTH = 65_536 as const;
+export const MAX_PENDING_QUEUE_SIZE = 1_000 as const;
+export const OUTSIDE_ROOT_TTL_MS = 600_000 as const;

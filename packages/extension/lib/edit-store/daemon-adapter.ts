@@ -3,6 +3,7 @@ import {
   InvalidRequestErrorSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
+  TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
 } from '@csspicker/shared';
 import type { PendingChangeDraftInput } from '@csspicker/shared';
@@ -98,6 +99,17 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
         }
         if (envelope.status === 400) {
           return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+        }
+        if (envelope.status === 429) {
+          // spec §6.4 — 구조화 429 본문만 rate_limited 로 승격, 그 외는 기존 network 유지.
+          const parsed = TooManyRequestsErrorSchema.safeParse(envelope.data);
+          if (parsed.success) {
+            return {
+              kind: 'rate_limited',
+              reason: parsed.data.reason,
+              retryAfterMs: parsed.data.retryAfterMs,
+            };
+          }
         }
         return { kind: 'network' };
       }

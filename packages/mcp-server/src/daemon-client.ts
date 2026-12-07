@@ -5,6 +5,7 @@ import {
   PendingResponseSchema,
   ReleaseResponseSchema,
   TOKEN_HEADER,
+  TooManyRequestsErrorSchema,
   type AppliedResponse,
   type GetScreenshotArgs,
   type ListPendingChangesArgs,
@@ -200,6 +201,22 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
     path: string,
     response: Extract<HttpOutcome, { kind: 'response' }>,
   ): DaemonRequestError => {
+    if (response.status === 429) {
+      // spec §6.4 — 429 는 reason·retryAfterMs 를 명시하고 자동 재시도하지 않는다(401 재시도 경로와 분리).
+      let body: unknown;
+      try {
+        body = JSON.parse(response.body.toString('utf8'));
+      } catch {
+        body = undefined;
+      }
+      const parsed = TooManyRequestsErrorSchema.safeParse(body);
+      if (parsed.success) {
+        return new DaemonRequestError(
+          `CSSPicker daemon responded 429 to ${method} ${path.split('?')[0]} (reason: ${parsed.data.reason}, retryAfterMs: ${parsed.data.retryAfterMs}) — not retried automatically`,
+          response.status,
+        );
+      }
+    }
     const preview = response.body.toString('utf8').slice(0, ERROR_BODY_PREVIEW_LIMIT);
     return new DaemonRequestError(
       `CSSPicker daemon responded ${response.status} to ${method} ${path.split('?')[0]}: ${preview}`,

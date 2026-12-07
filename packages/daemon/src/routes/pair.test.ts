@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { PairCodeResponseSchema } from '@csspicker/shared';
 import { rawRequest } from '../testing/raw-request.js';
-import { startTestDaemon, type TestDaemon } from '../testing/daemon-harness.js';
+import { EXTENSION_ORIGIN, startTestDaemon, type TestDaemon } from '../testing/daemon-harness.js';
 
 describe('GET /pair (one-time code, AC-04)', () => {
   let daemon: TestDaemon | undefined;
@@ -61,6 +61,51 @@ describe('GET /pair (one-time code, AC-04)', () => {
     });
     expect(res.status).toBe(403);
     expect(res.text).not.toContain(daemon.handle.token);
+  });
+
+  it('does not count forbidden-Origin requests toward the failure limit (AC-08 · D-03)', async () => {
+    daemon = await startTestDaemon();
+    const { port } = daemon.handle;
+    const { code } = daemon.handle.issuePairCode();
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const res = await rawRequest({
+        port,
+        path: `/pair?code=wrong-${attempt}`,
+        headers: { origin: 'http://localhost:5173' },
+      });
+      expect(res.status).toBe(403);
+      expect(res.json()).toEqual({ error: 'forbidden' });
+    }
+    const valid = await rawRequest({
+      port,
+      path: `/pair?code=${encodeURIComponent(code)}`,
+      headers: { origin: EXTENSION_ORIGIN },
+    });
+    expect(valid.status).toBe(200);
+    expect(valid.text).toContain(`value="${daemon.handle.token}"`);
+  });
+
+  it('discards the active code after 5 Origin-passing failures (AC-08)', async () => {
+    daemon = await startTestDaemon();
+    const { port } = daemon.handle;
+    const { code } = daemon.handle.issuePairCode();
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const res = await rawRequest({
+        port,
+        path: `/pair?code=wrong-${attempt}`,
+        headers: { origin: EXTENSION_ORIGIN },
+      });
+      expect(res.status).toBe(401);
+      expect(res.json()).toEqual({ error: 'invalid-pair-code' });
+    }
+    const valid = await rawRequest({
+      port,
+      path: `/pair?code=${encodeURIComponent(code)}`,
+      headers: { origin: EXTENSION_ORIGIN },
+    });
+    expect(valid.status).toBe(401);
+    expect(valid.json()).toEqual({ error: 'invalid-pair-code' });
+    expect(valid.text).not.toContain(daemon.handle.token);
   });
 });
 

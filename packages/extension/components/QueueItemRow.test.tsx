@@ -198,7 +198,9 @@ describe('QueueItemRow', () => {
     const notice = container.querySelector('[data-warning="path-outside-project-root"]');
     expect(notice).not.toBeNull();
     expect(notice?.getAttribute('role')).toBe('status');
-    expect(notice?.textContent).toContain('루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)');
+    expect(notice?.textContent).toContain(
+      '루트 밖 경로 — MCP 전달 차단됨(Undo로 즉시 정리하거나 10분 후 자동 정리됩니다)',
+    );
 
     const normal = createEditItem({
       changeId: 'ok-1',
@@ -207,6 +209,6 @@ describe('QueueItemRow', () => {
     });
     rerender(<QueueItemRow {...baseProps} item={normal} />);
     expect(container.querySelector('[data-warning="path-outside-project-root"]')).toBeNull();
-    expect(container.textContent).not.toContain('루트 밖 경로 — MCP 전달 차단됨(Undo로 정리)');
+    expect(container.textContent).not.toContain('루트 밖 경로 — MCP 전달 차단됨');
   });
 });

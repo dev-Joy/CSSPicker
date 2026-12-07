@@ -13,7 +13,12 @@ export type FetchLike = (
     /** 포트 프로브 타임아웃용(§6.4.6). */
     signal?: AbortSignal;
   },
-) => Promise<{ readonly ok: boolean; readonly status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  readonly ok: boolean;
+  readonly status: number;
+  readonly headers?: { get(name: string): string | null };
+  json(): Promise<unknown>;
+}>;
 
 export type DaemonRequestInit = {
   readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -35,8 +40,8 @@ export type DaemonFetchDeps<T> = {
 export type DaemonFetchResult<T> =
   | { readonly kind: 'ok'; readonly status: number; readonly data: T }
   | { readonly kind: 'pairing-required' }
-  /** status 0 = 네트워크 오류(데몬 미기동 등) 또는 잘못된 path. */
-  | { readonly kind: 'error'; readonly status: number };
+  /** status 0 = 네트워크 오류(데몬 미기동 등) 또는 잘못된 path. JSON 본문이 있으면 data 로 전달. */
+  | { readonly kind: 'error'; readonly status: number; readonly data?: unknown };
 
 /** `/`로 시작하는 절대 경로만 허용(`//host`·`@host` 등 authority 주입 차단). */
 export const isSafeDaemonPath = (path: string): boolean =>
@@ -60,6 +65,21 @@ const readRepairRequired = async (
   }
   const flag = (body as { repairRequired?: unknown }).repairRequired;
   return typeof flag === 'boolean' ? flag : null;
+};
+
+/** `!response.ok` 의 JSON 본문을 안전 파싱한다(파싱 실패·비 JSON 은 undefined — 기존 error 계약 유지). */
+const readErrorBody = async (
+  response: Awaited<ReturnType<FetchLike>>,
+): Promise<{ readonly present: true; readonly data: unknown } | { readonly present: false }> => {
+  const contentType = response.headers?.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('json')) {
+    return { present: false };
+  }
+  try {
+    return { present: true, data: await response.json() };
+  } catch {
+    return { present: false };
+  }
 };
 
 export const daemonFetch = async <T = unknown>(
@@ -98,7 +118,11 @@ export const daemonFetch = async <T = unknown>(
       : { kind: 'pairing-required' };
   }
   if (!response.ok) {
-    return { kind: 'error', status: response.status };
+    // spec §6.4 — 400 `issues`·429 `reason`/`retryAfterMs` 등 구조화 본문을 호출부로 전달한다.
+    const errorBody = await readErrorBody(response);
+    return errorBody.present
+      ? { kind: 'error', status: response.status, data: errorBody.data }
+      : { kind: 'error', status: response.status };
   }
   let data: unknown;
   try {

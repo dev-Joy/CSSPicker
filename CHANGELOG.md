@@ -2,6 +2,25 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.53] - 2026-12-07
+
+### Added
+
+- 데몬 요청 경로 부하 방어: 파일 내용·앵커 결과 LRU 캐시와 Single-flight, 전역 in-flight 제한, `429`(queue-full/concurrency-limit) 응답과 `Retry-After` 헤더
+- `@csspicker/shared` 입력 상한 상수·Zod 스키마(`items 100`, `changes 100`, `note/rawCss 64KB`, pending 큐 1000)와 `TooManyRequestsErrorSchema`
+- `ws-hub` 연결 상한(32)·송신 버퍼 백프레셔·`ping/pong` 하트비트, `pair-code` 타이밍 안전 비교·연속 5회 실패 폐기
+- 사이드패널 429 안내 E2E 회귀 테스트와 부하 재현 테스트(개선 전후 수치 기록)
+
+### Changed
+
+- 요청 경로 fs 연산을 `fs/promises` 기반 비동기로 전환(경로·루트·앵커·파이프라인·격리 필터)
+- `path-candidates` 워크스페이스 스캔 엔트리(256)·깊이(1) 상한, `QueueItemRow` 10분 TTL 안내 문구 정합
+- extension·mcp-server가 `429`를 전용 과부하/큐 초과 상태로 분리 처리(자동 재시도 없이 로컬 draft 유지)
+
+### Fixed
+
+- 대량 전송·잦은 폴링 시 이벤트 루프 차단과 동일 파일 동시 요청 캐시 스탬피드 방지
+
 ## [0.1.52] - 2026-12-07
 
 ### Changed
