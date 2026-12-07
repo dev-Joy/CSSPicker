@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-165902
 title: 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정
-status: planned
+status: active
 priority: P2
 created: 2026-12-07
 updated: 2026-12-07

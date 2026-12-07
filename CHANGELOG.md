@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.47] - 2026-12-07
+
+### Changed
+
+- `INT-20261206-190001` 완료 spec의 빌드 출력 경로·검증 서술을 현행 파이프라인(`outDir: 'output'`, `output/chrome-mv3` 검증, 구버전 `output/` 가드 부재) 기준으로 정정하고 `## 개정 이력` 1줄 추가
+- `INT-20261207-165902` intent를 `planned` → `active`로 전이하고 `docs/intent/INDEX.md` 재작성
+
 ## [0.1.46] - 2026-12-07
 
 ### Added

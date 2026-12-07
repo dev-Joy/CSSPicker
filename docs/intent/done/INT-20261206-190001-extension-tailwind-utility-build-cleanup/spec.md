@@ -11,13 +11,13 @@
   - `packages/extension/components/`·`entrypoints/`의 정적 `className="..."` 토큰 92개 전수 대조 결과 누락은 **0건**이다(동적 `className={...}` 21건).
   - 유틸리티 미생성으로 오인된 실제 원인은 커밋 `af1c0a6`(`2026-12-06 17:44:25`)에 실수로 포함된 구버전 비점(`.`) 디렉터리 `packages/extension/output/chrome-mv3/`(추적 파일 8개, mtime `2026-12-06 00:09:36`)이다. 구버전 `packages/extension/output/chrome-mv3/assets/sidepanel-McudfBn0.css`(16,756 bytes)는 `INT-20261206-005537` 적용 이전 산출물이라 `.min-w-0{min-width:0}`만 포함하고 `.\[overflow-wrap\:anywhere\]{overflow-wrap:anywhere}`가 없으며, `packages/extension/output/chrome-mv3/chunks/sidepanel-DQkWe8oU.js`에도 `overflow-wrap:anywhere`가 0건이다(최신 `.output/chrome-mv3/chunks/sidepanel-DIZ1UghM.js`에는 3건).
   - 또한 `INT-20261206-005537` 완료 검증(`docs/intent/done/INT-20261206-005537-sidepanel-long-path-wrap/result.md:24-26`)에 `pnpm build`가 포함되지 않았고, `packages/extension/scripts/verify-manifest.mjs:1-69`는 `../.output/chrome-mv3/manifest.json`(`:5`)만 검증하고 빌드된 sidepanel CSS 유틸리티나 구버전 `output/` 잔존 여부를 검증하지 않아 회귀 가드 공백이 존재한다.
-- **목표**: 커밋된 구버전 `packages/extension/output/chrome-mv3/` 8개 파일 및 로컬 잔여를 제거해 `.oxlintrc.json` 정합성(2,494 warnings 해소)을 복원하고, `packages/extension/scripts/verify-manifest.mjs`에 빌드 CSS 유틸리티 및 구버전 `output/` 미존재 회귀 가드를 추가해 fresh 빌드에서 Tailwind v4 유틸리티 생성을 상시 보장한다.
+- **목표**: 커밋된 구버전 `packages/extension/output/chrome-mv3/` 8개 파일 및 로컬 잔여를 제거해 `.oxlintrc.json` 정합성(2,494 warnings 해소)을 복원하고, `packages/extension/scripts/verify-manifest.mjs`에 빌드 CSS 유틸리티 검증을 추가해 fresh 빌드에서 Tailwind v4 유틸리티 생성을 상시 보장한다. 현행 빌드·검증 기준은 `outDir: 'output'` 및 `output/chrome-mv3`이며, 구버전 비점 `output/` 미존재 가드는 커밋 `1e006da`에서 제거되어 이 문서의 구현 대상이 아니다.
 
 ## 2. 범위 (In-scope / Out-of-scope)
 - **In-scope**:
   1. `pnpm --filter @csspicker/extension build`(및 `pnpm build`) fresh 빌드 기준 `packages/extension/.output/chrome-mv3/assets/sidepanel-*.css` 내 `.min-w-0` 및 `overflow-wrap:anywhere` 유틸리티 생성 확인.
   2. 커밋된 구버전 `packages/extension/output/chrome-mv3/` 추적 파일 8개 삭제 및 로컬 미추적 잔여(`packages/extension/output/.DS_Store`, `packages/extension/output/chrome-mv3/.DS_Store`, 빈 디렉터리) 정리.
-  3. `packages/extension/scripts/verify-manifest.mjs`에 built sidepanel CSS 유틸리티(`.min-w-0`, `overflow-wrap:anywhere`) 존재 검증 및 구버전 `packages/extension/output` 미존재 검증 추가(및 해당 검증에 대한 단위 테스트 또는 스크립트 실행 검증).
+  3. `packages/extension/scripts/verify-manifest.mjs`에 built sidepanel CSS 유틸리티(`.min-w-0`, `overflow-wrap:anywhere`) 존재 검증을 추가하고 해당 스크립트 실행으로 검증한다(검증 대상 경로는 `output/chrome-mv3`; 구버전 `output/` 미존재 가드는 `1e006da`에서 제거되어 추가하지 않는다).
   4. `.oxlintrc.json:8-19` `ignorePatterns` 정합성 확인(`".output/**"` 유지, 구버전 `output/` 삭제에 따른 `oxlint` 2,494 warnings 해소 검증).
 - **Out-of-scope**:
   - `INT-20261206-005537`(done)에서 완료된 사이드패널 컴포넌트(`QueueItemRow.tsx`, `EditPanel.tsx`, `ScopeSelector.tsx`)의 Tailwind 클래스 적용 재작업.
@@ -124,3 +124,6 @@
 
 ## 10. 미해결 질문 (Open questions)
 - 없음
+
+## 개정 이력
+- 2026-12-07: §1 목표·§2 In-scope 3번째 항목 정정 — 커밋 `1e006da`에서 빌드 출력 경로가 `.output` → `output`으로 바뀌고 `verify-manifest`의 구버전 `output/` 미존재 가드가 제거된 의도된 변경을 반영(근거: `1e006da`).
