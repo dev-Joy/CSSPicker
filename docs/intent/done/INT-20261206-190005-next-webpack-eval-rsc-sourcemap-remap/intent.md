@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-190005
 title: Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-07
@@ -40,8 +40,13 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] `next-eval-sourcemap-resolver` 구현(Next 15/16 eval·Webpack/Turbopack RSC 소스맵 역매핑·보안 경계·캐시) 및 단위 테스트 — plan Step 1, FR-01·FR-04·FR-05·NFR-01·NFR-02
-- [ ] T-02 [P2] `change-pipeline` 2차 로컬 역매핑 연계·`componentChain`(`resolveChainNode`) 적용·`server.ts` DI 및 통합 테스트 — plan Step 2, FR-02·FR-06·NFR-01 (depends: T-01)
-- [ ] T-03 [P2] `packages/extension` `pickUserFrame`·`isUserLocation` RSC 서버 사용자 프레임 폴백 및 단위 테스트 — plan Step 3, FR-03
-- [ ] T-04 [P2] `014556/spec.md` §6.6.2 좌표 획득 전략 표(Next Webpack·RSC 서버 행) 동기화 — plan Step 4, FR-07 (depends: T-01, T-02, T-03)
-- [ ] T-05 [P2] 전체 정적/타입/테스트 검증·2-pass 정합성 리뷰·`INT-20261204-014558` X-14 `test.fail` 제거 인계 — plan Step 5, AC-01~AC-08 (depends: T-01, T-02, T-03, T-04)
+- [x] T-01 [P2] `next-eval-sourcemap-resolver` 구현(Next 15/16 eval·Webpack/Turbopack RSC 소스맵 역매핑·보안 경계·캐시) 및 단위 테스트 — plan Step 1, FR-01·FR-04·FR-05·NFR-01·NFR-02 (2026-12-07)
+- [x] T-02 [P2] `change-pipeline` 2차 로컬 역매핑 연계·`componentChain`(`resolveChainNode`) 적용·`server.ts` DI 및 통합 테스트 — plan Step 2, FR-02·FR-06·NFR-01 (depends: T-01) (2026-12-07)
+- [x] T-03 [P2] `packages/extension` `pickUserFrame`·`isUserLocation` RSC 서버 사용자 프레임 폴백 및 단위 테스트 — plan Step 3, FR-03 (2026-12-07)
+- [x] T-04 [P2] `014556/spec.md` §6.6.2 좌표 획득 전략 표(Next Webpack·RSC 서버 행) 동기화 — plan Step 4, FR-07 (depends: T-01, T-02, T-03) (2026-12-07)
+- [x] T-05 [P2] 전체 정적/타입/테스트 검증·2-pass 정합성 리뷰·`INT-20261204-014558` X-14 `test.fail` 제거 인계 — plan Step 5, AC-01~AC-08 (depends: T-01, T-02, T-03, T-04) (2026-12-07) — 014558 인계는 result.md 후속 인계로 기록 완료
+
+## 결과
+- 완료일: 2026-12-07 — Next Webpack eval·RSC 서버 소스맵 로컬 자동 역매핑 구현(`next-eval-sourcemap-resolver`·`change-pipeline` 2차 로컬 역매핑·extension 서버 프레임 폴백), 커밋 `edb2307`(v0.1.56).
+- 검증: daemon 458·extension 676 pass, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES. X-14 `test.fail` 제거는 INT-20261204-014558로 인계.
+- 상세: [result.md](result.md)

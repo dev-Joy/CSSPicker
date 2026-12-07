@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 6 | 1 | 0 | 19 | 1 | **27** |
+| 건수 | 6 | 0 | 0 | 20 | 1 | **27** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -20,7 +20,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261206-190005](active/INT-20261206-190005-next-webpack-eval-rsc-sourcemap-remap/intent.md) | Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑 | P2 | 0/5 | 2026-12-07 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -45,6 +44,7 @@
 | [INT-20261206-190001](done/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | 2026-12-06 | 구버전 `output/chrome-mv3/` 8개 삭제(`oxlint` 2,494건 경고 0건 해소)·clean build Tailwind v4 유틸리티 생성 확인·`verify-manifest.mjs` 회귀 가드 및 13개 단위 테스트 추가(테스트 88/558·typecheck·build·게이트 PASS_WITH_NOTES) |
 | [INT-20261206-190002](done/INT-20261206-190002-verify-docs-endpoint-method-check/intent.md) | verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강 | 2026-12-06 | `scripts/verify-docs.mjs` 규칙 5 `METHOD /path` 비교 보강·순수 헬퍼 4종 export·`main()` CLI 진입 가드 적용 및 `scripts/verify-docs.test.mjs` 회귀 테스트 5건 추가(`node --test` 5/5·`r5=0`·`oxlint` 0 errors·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190004](done/INT-20261206-190004-effects-tabid-filter-parity/intent.md) | edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화 | 2026-12-07 | `effects.ts`에 `matches`·`findMatching` 추가 및 `change:applied`·`change:skipped` 전수 `tabId` 필터 대조 적용(`reducer.ts` diff 0줄), `effects.test.ts` 다중 탭 단위 테스트 5건 추가(`@csspicker/extension` test 88/563·typecheck·`oxlint` 0 errors·`verify-invariants` 0건·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
+| [INT-20261206-190005](done/INT-20261206-190005-next-webpack-eval-rsc-sourcemap-remap/intent.md) | Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑 | 2026-12-07 | 데몬 `next-eval-sourcemap-resolver` 신설(Next eval·Webpack/Turbopack RSC `.next` 로컬 역매핑·projectRoot 탈출/symlink 차단·공유 스캔 예산)·`change-pipeline` 2차 로컬 역매핑·extension 서버 프레임 폴백·`014556` §6.6.2 표 동기화, 실 fixture 클라이언트·RSC 좌표 일치(커밋 `edb2307`, v0.1.56, daemon 47/458·extension 98/676·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; X-14 `test.fail` 제거는 014558 인계) |
 | [INT-20261207-165902](done/INT-20261207-165902-190001-ac-build-output-path/intent.md) | 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정 | 2026-12-07 | `190001`(done) spec §1 목표·§2 In-scope 3항을 현행 파이프라인(`outDir: 'output'`·`output/chrome-mv3` 검증·구버전 `output/` 가드 부재) 기준으로 정정하고 `## 개정 이력` 1줄(`1e006da`) 추가(커밋 `eb19c6c`, 소스·설정·스크립트 변경 0건·`verify-invariants` Exit 0, `verify-docs` 기존 r4=11·draft=18만 잔존 비차단) |
 | [INT-20261207-165903](done/INT-20261207-165903-style-request-invisible-char-sanitize/intent.md) | styleRequest 비가시 문자 정제 범위 확대 | 2026-12-07 | D4 비가시 문자·variation selector 정제 추가 및 `014556` §6.1.6 D-06④·`005538` NFR-5/AC-1 동기화, shared +16·daemon +2·extension draft/provider 회귀 테스트 보강(`pnpm test` shared 141·daemon 378·extension 668·mcp 39, 실패 0·`typecheck`/`build`/`format:check` Exit 0·E2E 신규 회귀 0·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `c7940b1`) |
 | [INT-20261207-165904](done/INT-20261207-165904-e2e-flaky-tracking-token-batch-hover-portal/intent.md) | E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃 | 2026-12-07 | 기준선 `d46f39f` 분리 worktree 대조로 4건 분류(domirror-gaps E-9·hover-portal 3D는 계약 변경 미반영 테스트 노후화로 테스트만 수정, token-batch는 4회 전부 통과 flaky/미재현, `driver.resolution[next-webpack]`은 설계된 예상 실패), 제품 코드 변경 0건·e2e 2파일만 수정, spec §3 계약 서술 정정 및 `verify-docs` r4 11→0, `pnpm lint`/`format:check`/`typecheck:e2e` Exit 0 |
