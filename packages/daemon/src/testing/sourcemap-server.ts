@@ -87,3 +87,22 @@ export const buildSourceMap = (mappings: readonly MappingSpec[], file = 'bundle.
 
 export const inlineSourceMapComment = (mapJson: string): string =>
   `//# sourceMappingURL=data:application/json;base64,${Buffer.from(mapJson, 'utf8').toString('base64')}`;
+
+export type EvalModuleSpec = {
+  /** `webpack-internal:///(<ns>)/./<path>` */
+  readonly sourceUrl: string;
+  readonly code: string;
+  readonly mapJson: string;
+};
+
+/**
+ * Next dev(Webpack `eval-source-map`) 청크 흉내 — 모듈별
+ * `eval("<code>\n//# sourceMappingURL=data:...\n//# sourceURL=<url>\n");` (문자열 리터럴 안 `\n` 은 이스케이프).
+ */
+export const buildEvalChunk = (modules: readonly EvalModuleSpec[]): string =>
+  modules
+    .map(
+      (module) =>
+        `eval(${JSON.stringify(`${module.code}\n${inlineSourceMapComment(module.mapJson)}\n//# sourceURL=${module.sourceUrl}\n`)});`,
+    )
+    .join('\n');

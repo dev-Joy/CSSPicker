@@ -45,7 +45,8 @@ export type SourceMapResolverOptions = {
 const SOURCE_MAPPING_URL = /\/[/*][#@]\s*sourceMappingURL=([^\s'"*]+)/g;
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const WINDOWS_DRIVE = /^[A-Za-z]:[\\/]/;
-const MAX_TEXT_BYTES = 50 * 1024 * 1024;
+/** 단일 번들·맵 텍스트 크기 상한(50MB). 로컬 `.next` 역매핑도 동일 상한을 쓴다. */
+export const MAX_TEXT_BYTES = 50 * 1024 * 1024;
 
 /** 루프백 http(s) URL 이면 URL, 아니면 null. */
 export const parseLoopbackUrl = (value: string): URL | null => {
@@ -110,6 +111,23 @@ export const resolveMapSource = (source: string, mapUrl: string): string => {
   }
 };
 
+/**
+ * 맵 JSON 텍스트 → TraceMap. 손상 JSON·잘못된 맵은 null.
+ * Turbopack 등은 `sections`(index map)를 쓰므로 FlattenMap 으로 평탄화한다(둘 다 TraceMap 타입).
+ * mapUrl 은 생성자에 넘기지 않는다 — `resolveMapSource(mapUrl)` 가 상대 source 만 해석하고
+ * 절대경로 source 를 URL 로 바꾸지 않도록 기존 동작을 유지한다.
+ */
+export const parseSourceMapJson = (json: string): TraceMap | null => {
+  try {
+    const parsed = JSON.parse(json) as SourceMapInput & { readonly sections?: unknown };
+    return Array.isArray(parsed.sections)
+      ? new FlattenMap(parsed as unknown as SectionedSourceMapInput)
+      : new TraceMap(parsed);
+  } catch {
+    return null;
+  }
+};
+
 type CacheEntry = {
   readonly promise: Promise<LoadedMap | null>;
   expiresAt: number;
@@ -171,14 +189,8 @@ export const createSourceMapResolver = (
       if (json === null) {
         return null;
       }
-      // Turbopack 등은 `sections`(index map)를 쓰므로 FlattenMap 으로 평탄화한다(둘 다 TraceMap 타입).
-      // mapUrl 은 생성자에 넘기지 않는다 — `resolveMapSource(mapUrl)` 가 상대 source 만 해석하고
-      // 절대경로 source 를 URL 로 바꾸지 않도록 기존 동작을 유지한다.
-      const parsed = JSON.parse(json) as SourceMapInput & { readonly sections?: unknown };
-      const map = Array.isArray(parsed.sections)
-        ? new FlattenMap(parsed as unknown as SectionedSourceMapInput)
-        : new TraceMap(parsed);
-      return { map, mapUrl };
+      const map = parseSourceMapJson(json);
+      return map === null ? null : { map, mapUrl };
     } catch {
       return null;
     }

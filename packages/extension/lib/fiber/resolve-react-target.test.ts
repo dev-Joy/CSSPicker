@@ -86,11 +86,20 @@ describe('resolveReactTarget', () => {
     ]);
   });
 
-  it('React 19 RSC: server-only _debugInfo frames are not user frames (unresolved)', () => {
+  it('React 19 RSC: server-only _debugInfo falls back to the RSC server user frame (raw url kept)', () => {
     const { target } = createReact19ServerDebugInfoScenario(document);
     const { reactTarget } = resolveReactTarget(target, NO_HOOK);
-    expect(reactTarget.location).toEqual({ file: '', line: 1, column: 1, source: 'unresolved' });
-    expect(reactTarget.componentChain).toEqual([{ name: 'Page', isUserCode: false }]);
+    const frame = 'about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4';
+    expect(reactTarget.location).toEqual({
+      file: frame,
+      line: 5,
+      column: 3,
+      source: 'debugInfo',
+      rawFile: frame,
+    });
+    expect(reactTarget.componentChain).toEqual([
+      { name: 'Page', isUserCode: true, location: reactTarget.location },
+    ]);
   });
 
   it('snaps through node_modules owners to the first user component (_debugOwner)', () => {

@@ -1,5 +1,5 @@
 import type { FiberLike } from '../fiber/find-fiber';
-import { parseStack, pickUserFrame, stackTextOf } from '../fiber/debug-stack-parser';
+import { parseStack, pickClientUserFrame, stackTextOf } from '../fiber/debug-stack-parser';
 
 // spec §6.5 — instanceCount 소스 키.
 // React 16~18: fiber._debugSource(fileName:lineNumber:columnNumber) / React 19+: _debugStack 최상위 사용자 프레임.
@@ -26,7 +26,7 @@ export const sourceKeyOfFiber = (fiber: FiberLike): string | null => {
   if (text === null) {
     return null;
   }
-  const frame = pickUserFrame(parseStack(text));
+  const frame = pickClientUserFrame(parseStack(text));
   return frame === null ? null : `${frame.url}:${frame.line}:${frame.column}`;
 };
 

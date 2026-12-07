@@ -30,6 +30,11 @@ import {
 import { canonicalizeWslUnc, resolveCandidates } from '../path/path-candidates.js';
 import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
 import type { ProjectRootResolution, ProjectRootResolver } from '../root/project-root-resolver.js';
+import {
+  createNextScanBudget,
+  type NextLocalSourceMapResolver,
+  type NextScanBudget,
+} from '../sourcemap/next-eval-sourcemap-resolver.js';
 import type { SourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 
 // spec §6.4.4 POST /changes 파이프라인 · FR-10 · FR-11 (Step 4)
@@ -83,6 +88,8 @@ export type ChangePipelineDeps = {
     readonly files?: FileContentCache;
     /** 요청 경로 공유 앵커 결과 캐시(폴백 앵커 재사용). */
     readonly anchors?: AnchorResultCache;
+    /** projectRoot `.next` 로컬 소스맵 2차 역매핑(Next Webpack eval·RSC). 생략 시 2차 역매핑 생략. */
+    readonly nextLocalSourceMap?: NextLocalSourceMapResolver;
   };
 };
 
@@ -108,7 +115,10 @@ type Resolution = NonNullable<ChangePipelineDeps['resolution']>;
 
 const HTTP_URL = /^https?:\/\//i;
 /** webpack·Turbopack·RSC 서버 프레임 — http(s) 번들이 아니므로 역매핑 대상이 아니다. */
-const SCHEME_FRAME = /^(?:webpack-internal|webpack|about|turbopack):\/\//i;
+const SCHEME_FRAME = /^(?:webpack-internal|webpack|about|rsc|turbopack):\/\//i;
+/** 로컬 `.next` 2차 역매핑 대상 — webpack-internal·RSC 서버 래퍼·`.next` 내부 file URL. */
+const LOCAL_REMAP_FRAME =
+  /^(?:webpack-internal:\/\/|(?:about|rsc):\/\/React\/Server\/|file:\/\/[^?#]*\/\.next\/)/i;
 
 const bundleUrlOf = (location: SourceLocation): string | null => {
   const candidate = location.rawFile ?? location.file;
@@ -120,7 +130,7 @@ const reverseMap = async (
   deps: Resolution,
   location: SourceLocation,
   allowFetch: boolean,
-): Promise<{ location: SourceLocation; failed: boolean }> => {
+): Promise<ReverseMapResult> => {
   if (location.source !== 'unresolved') {
     return { location, failed: false };
   }
@@ -149,6 +159,60 @@ const reverseMap = async (
     },
     failed: false,
   };
+};
+
+type ReverseMapResult = { location: SourceLocation; failed: boolean };
+
+/**
+ * 1-2) projectRoot 확정 후 로컬 `.next` 소스맵 2차 역매핑(INT-20261206-190005 FR-02·FR-04·FR-05).
+ * 루프백 요청·projectRoot 확정·리졸버 주입 시, 1차가 해석하지 못한 스킴 프레임(debugInfo 포함)만 대상.
+ * 실패 시 `debugStack+sourcemap` 표기 없이 원 좌표 유지. debugInfo 프레임은 역매핑 성공 외 모든 경로
+ * (리졸버 실패·진입 조건 미충족 포함)에서 failed=true(rawFile 보존)로 `sourcemap-unresolved` 경고 대상
+ * (AC-06·E-06), unresolved 는 입력 result 그대로.
+ * `budget` 은 요청 1건 내 모든 호출이 공유하는 스캔 예산(NFR-02).
+ */
+const remapLocal = async (
+  deps: Resolution,
+  result: ReverseMapResult,
+  projectRoot: string | undefined,
+  local: boolean,
+  budget: NextScanBudget,
+): Promise<ReverseMapResult> => {
+  const { location } = result;
+  const resolver = deps.nextLocalSourceMap;
+  const raw = location.rawFile ?? location.file;
+  if (
+    (location.source !== 'unresolved' && location.source !== 'debugInfo') ||
+    !LOCAL_REMAP_FRAME.test(raw)
+  ) {
+    return result;
+  }
+  const unresolved = (): ReverseMapResult =>
+    location.source === 'debugInfo'
+      ? { location: { ...location, rawFile: raw }, failed: true }
+      : result;
+  // 진입 조건 미충족(비루프백·projectRoot 미확정·리졸버 미주입)도 역매핑 실패와 동일 취급(E-06·FR-06). 스캔은 0회.
+  if (!local || projectRoot === undefined || resolver === undefined) {
+    return unresolved();
+  }
+  try {
+    const mapped = await resolver.resolve(raw, location.line, location.column, projectRoot, budget);
+    if (mapped === null) {
+      return unresolved();
+    }
+    return {
+      location: {
+        file: mapped.source,
+        line: mapped.line,
+        column: mapped.column,
+        source: 'debugStack+sourcemap',
+        rawFile: raw,
+      },
+      failed: false,
+    };
+  } catch {
+    return unresolved();
+  }
 };
 
 /**
@@ -375,14 +439,13 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     const warnings: ChangeWarning[] = (input.warnings ?? []).map((warning) => ({ ...warning }));
     const local = isLoopbackOriginKey(originKey);
     const target = input.reactTarget;
+    // 로컬 `.next` 스캔 예산은 요청 1건(target + componentChain) 단위로 공유(NFR-02)
+    const scanBudget = createNextScanBudget();
 
     // 1) 역매핑(비로컬 Origin 은 Source Map 조회 미실행 — E-07)
-    const mapped = await reverseMap(resolution, target.location, local);
-    if (mapped.failed) {
-      appendWarning(warnings, SOURCEMAP_UNRESOLVED_WARNING);
-    }
+    const first = await reverseMap(resolution, target.location, local);
     // 2) 정규화
-    const hinted = normalizeLocationPath(resolution, mapped.location);
+    const hinted = normalizeLocationPath(resolution, first.location);
     // 3) projectRoot 확정
     const rootResolution = await resolution.rootResolver.resolve({
       origin: input.origin,
@@ -390,8 +453,16 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       ...(hinted?.kind === 'project-relative' ? { relativePath: hinted.path } : {}),
     });
     const projectRoot = rootResolution.projectRoot;
+    // 3-1) 로컬 `.next` 2차 역매핑(루프백 한정 — E-07·NFR-01)
+    const mapped = await remapLocal(resolution, first, projectRoot, local, scanBudget);
+    if (mapped.failed) {
+      appendWarning(warnings, SOURCEMAP_UNRESOLVED_WARNING);
+    }
     // distro 미식별로 변환되지 않은 경로는 projectRoot(WSL UNC)에서 distro 를 얻어 재시도
-    const normalized = hinted ?? normalizeLocationPath(resolution, mapped.location, projectRoot);
+    const normalized =
+      mapped !== first
+        ? normalizeLocationPath(resolution, mapped.location, projectRoot)
+        : (hinted ?? normalizeLocationPath(resolution, mapped.location, projectRoot));
     // 4) 후보
     const candidates =
       normalized !== null && projectRoot !== undefined
@@ -406,7 +477,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
 
     const componentChain: ComponentNode[] = [];
     for (const node of target.componentChain) {
-      componentChain.push(await resolveChainNode(resolution, node, projectRoot, local));
+      componentChain.push(await resolveChainNode(resolution, node, projectRoot, local, scanBudget));
     }
     // 6) 앵커(§6.6.4)
     let reason: VerificationReason | undefined = rootResolution.reason;
@@ -453,12 +524,19 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     node: ComponentNode,
     projectRoot: string | undefined,
     local: boolean,
+    scanBudget: NextScanBudget,
   ): Promise<ComponentNode> => {
     if (node.location === undefined) {
       return stripDefinitionLocation(node);
     }
     try {
-      const mapped = await reverseMap(resolution, node.location, local);
+      const mapped = await remapLocal(
+        resolution,
+        await reverseMap(resolution, node.location, local),
+        projectRoot,
+        local,
+        scanBudget,
+      );
       const normalized = normalizeLocationPath(resolution, mapped.location, projectRoot);
       const candidates =
         normalized !== null && projectRoot !== undefined

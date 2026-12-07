@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { parseStack, pickUserFrame, stackTextOf } from './debug-stack-parser';
+import {
+  parseStack,
+  pickClientUserFrame,
+  pickUserFrame,
+  stackTextOf,
+  stripServerFrameWrapper,
+} from './debug-stack-parser';
 
 describe('parseStack', () => {
   it('parses V8 frames with and without function names', () => {
@@ -83,14 +89,58 @@ describe('pickUserFrame', () => {
     });
   });
 
-  it('returns null when only RSC server frames exist', () => {
+  it('falls back to the RSC server user frame (raw url kept) when no client user frame exists', () => {
     expect(
       pickUserFrame(
+        parseStack(
+          [
+            '    at jsxDEV (http://localhost/node_modules/react/jsx-dev-runtime.js:1:1)',
+            '    at ServerShell (about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4:5:3)',
+          ].join('\n'),
+        ),
+      ),
+    ).toEqual({
+      functionName: 'ServerShell',
+      url: 'about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4',
+      line: 5,
+      column: 3,
+    });
+  });
+
+  it('skips node_modules RSC server frames and returns null when no user frame remains', () => {
+    expect(
+      pickUserFrame(
+        parseStack(
+          '    at Layout (about://React/Server/file:///repo/node_modules/next/dist/layout.js:1:1)',
+        ),
+      ),
+    ).toBeNull();
+    const frames = parseStack(
+      [
+        '    at Layout (about://React/Server/file:///repo/node_modules/next/dist/layout.js:1:1)',
+        '    at Page (about://React/Server/webpack-internal:///(rsc)/./src/app/page.tsx:7:9)',
+      ].join('\n'),
+    );
+    expect(pickUserFrame(frames)?.functionName).toBe('Page');
+  });
+
+  it('pickClientUserFrame never returns RSC server frames', () => {
+    expect(
+      pickClientUserFrame(
         parseStack(
           '    at ServerShell (about://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx?4:5:3)',
         ),
       ),
     ).toBeNull();
+  });
+
+  it('stripServerFrameWrapper removes nested about:// / rsc:// wrappers only', () => {
+    expect(
+      stripServerFrameWrapper(
+        'about://React/Server/rsc://React/Server/webpack-internal:///(rsc)/./a.tsx',
+      ),
+    ).toBe('webpack-internal:///(rsc)/./a.tsx');
+    expect(stripServerFrameWrapper('http://localhost/a.js')).toBe('http://localhost/a.js');
   });
 
   it('skips defensive rsc:// server frames and picks the client Widget frame', () => {
@@ -103,14 +153,19 @@ describe('pickUserFrame', () => {
     expect(pickUserFrame(frames)?.functionName).toBe('Widget');
   });
 
-  it('returns null when only rsc:// server frames exist', () => {
+  it('falls back to a defensive rsc:// server user frame when no client user frame exists', () => {
     expect(
       pickUserFrame(
         parseStack(
           '    at ServerShell (rsc://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx:16:3)',
         ),
       ),
-    ).toBeNull();
+    ).toMatchObject({
+      functionName: 'ServerShell',
+      url: 'rsc://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx',
+      line: 16,
+      column: 3,
+    });
   });
 
   it('parses Turbopack chunk URLs (http://127.0.0.1:3003/_next/static/chunks)', () => {

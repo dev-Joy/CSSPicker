@@ -41,6 +41,7 @@ import {
   writeRuntimeFile,
 } from './runtime-file.js';
 import { FORBIDDEN_BODY, authorizeRequest, checkHostOnly, type AuthClient } from './security.js';
+import { createNextLocalSourceMapResolver } from './sourcemap/next-eval-sourcemap-resolver.js';
 import { createSourceMapResolver, type FetchFn } from './sourcemap/sourcemap-resolver.js';
 import { createPairCodeStore } from './pair-code.js';
 import { loadOrCreatePairingToken, pairingTokenFilePath, readPairingToken } from './token.js';
@@ -211,6 +212,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
       anchor,
       files,
       anchors,
+      nextLocalSourceMap: createNextLocalSourceMapResolver({ fs: deps.fs, now: deps.now }),
     },
   });
   const isolation = createWorkspaceIsolationFilter({

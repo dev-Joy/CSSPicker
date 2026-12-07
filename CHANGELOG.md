@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.56] - 2026-12-07
+
+### Added
+
+- Next.js Webpack 개발 빌드의 인라인 eval 소스맵을 로컬 `.next/dev`·`.next` 청크에서 찾아 원본 파일·라인으로 자동 역매핑(루프백 요청 한정)
+- RSC 서버 프레임(`about://React/Server/…`, Webpack `(rsc)`·Turbopack `.next` 서버 청크) 원본 좌표 역매핑
+- 확장: 클라이언트 사용자 프레임이 없을 때 RSC 서버 사용자 프레임으로 폴백
+
+### Changed
+
+- 로컬 `.next` 탐색에 projectRoot 경로 탈출·symlink 차단, 요청 단위 스캔 예산·순환 방지·실패 캐시 적용
+- RSC `debugInfo` 프레임 역매핑 실패 시 `sourcemap-unresolved` 경고 유지
+
 ## [0.1.55] - 2026-12-07
 
 ### Changed

@@ -527,9 +527,9 @@ export const BridgeEnvelopeSchema = z.object({
    | 프레임 | 경로 출처 | 좌표 |
    | :--- | :--- | :--- |
    | Vite `http://…/src/…` | URI pathname | 인라인 `data:` 맵(모듈별) |
-   | Next Webpack `webpack-internal:///…` | 스킴 제거 후 `./path` | 모듈별 인라인 eval 맵 — 청크 URL 미상이므로 **자동 역매핑 보류**, `sourcemap-unresolved` |
+   | Next Webpack `webpack-internal:///…` | 스킴 제거 후 `./path` | projectRoot(및 워크스페이스 패키지) `.next/dev/`→`.next/` 청크에서 `sourceURL`과 쌍인 인라인 eval 맵 **자동 역매핑**(루프백 한정, `INT-20261206-190005`). 실패 시 `sourcemap-unresolved` |
    | Next Turbopack `http://127.0.0.1:<port>/_next/static/chunks/*.js` | 청크 URL | 청크 `sourceMappingURL` 외부 **index map(`sections`) → `FlattenMap`** |
-   | RSC 서버 `about://React/Server/…` | 래퍼 제거(webpack: 원본 경로, Turbopack: `.next` 서버 청크) | 미지원 → `fallback`(경로만), `mapped` 표기 금지 |
+   | RSC 서버 `about://React/Server/…` | 래퍼 제거(webpack: 원본 경로, Turbopack: `.next` 서버 청크) | Webpack `(rsc)` eval 맵 / Turbopack `.next` 내부 서버 청크 인라인·외부 맵 역매핑(루프백 한정, `INT-20261206-190005`). 유효 좌표 없거나 실패 시 경로 폴백 + `sourcemap-unresolved` 유지·`mapped` 표기 금지, `.next`는 후보 `null` |
 5. **인라인 `data:` 맵 디코드** — base64 페이로드 뒤 webpack eval 이스케이프가 붙으므로 `^[A-Za-z0-9+/]+={0,2}` 구간만 잘라 디코드한다.
 6. **WSL 양방향 변환(§6.6.3)** + `\`↔`/`·드라이브 문자 대문자 캐노니컬화(distro 미식별 시 `null`).
 7. **경로 확정** — 절대경로 `realpath` → `projectRoot` 포함 검증; 상대경로 `path.resolve(projectRoot, p)` → 미존재 시 `pnpm-workspace.yaml`/`workspaces` 후보 수집. 최종 후보는 `fs.existsSync()`+`fs.realpathSync()` 기준 `projectRoot` 내부(`../`·외부 symlink 차단), 복수 후보는 추측 없이 앵커 단계 전달.

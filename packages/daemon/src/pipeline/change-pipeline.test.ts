@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ANCHOR_MAX_FILE_BYTES,
   PendingChangeSchema,
@@ -20,11 +20,16 @@ import {
   createProjectRootResolver,
   type ProjectRootResolver,
 } from '../root/project-root-resolver.js';
+import {
+  createNextLocalSourceMapResolver,
+  type NextLocalSourceMapResolver,
+} from '../sourcemap/next-eval-sourcemap-resolver.js';
 import { createSourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 import { startTestDaemon } from '../testing/daemon-harness.js';
 import { draftInput } from '../testing/fixtures.js';
 import { PACKAGE_DIR, createProjectTree, type ProjectTree } from '../testing/project-tree.js';
 import {
+  buildEvalChunk,
   buildSourceMap,
   inlineSourceMapComment,
   startSourceMapServer,
@@ -229,6 +234,19 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
     expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
     expect(change.verification).toBeDefined();
     expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('E-02: defensive rsc:// server frame also warns and normalizes', async () => {
+    const frame = 'rsc://React/Server/webpack-internal:///(rsc)/./app/server-shell.tsx';
+    const change = await pipeline.process(
+      withLocation({ file: frame, line: 7, column: 9, source: 'unresolved', rawFile: frame }),
+    );
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'app/server-shell.tsx',
+      source: 'unresolved',
+      rawFile: frame,
+    });
+    expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
   });
 
   it('E-07: non-local origin skips Source Map fetch and port query', async () => {
@@ -846,5 +864,295 @@ describe('createChangePipeline FR-6 E2E attack reproduction (AC-1~AC-4)', () => 
       expect(result.included).toEqual([]);
       expect(JSON.stringify(result)).not.toContain(sshConfig);
     }
+  });
+});
+
+describe('createChangePipeline local .next source map remap (INT-20261206-190005)', () => {
+  const PLAN_URL = 'webpack-internal:///(app-pages-browser)/./src/app/plan-card.tsx';
+  const PAGE_RSC_URL = 'webpack-internal:///(rsc)/./src/app/page.tsx';
+  const PLAN_TSX = [
+    "'use client';",
+    'export function PlanCard() {',
+    '  return (',
+    '    <button className="btn">Save</button>',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+  const PAGE_TSX = [
+    'export default function Page() {',
+    '  return (',
+    '    <main>',
+    '      <button className="btn">Save</button>',
+    '    </main>',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+
+  let root: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-next-pipeline-')));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const write = (relative: string, content: string): string => {
+    const file = join(root, relative);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+    return file;
+  };
+
+  /** 번들 3:4(0-based) → 원본 4:4(0-based) — 원본 4번째 줄의 `<button`. */
+  const evalModule = (sourceUrl: string, relative: string) => ({
+    sourceUrl,
+    code: 'a();\nb();\n    render();',
+    mapJson: buildSourceMap([
+      {
+        source: join(root, relative),
+        generatedLine: 3,
+        generatedColumn: 4,
+        originalLine: 4,
+        originalColumn: 4,
+      },
+    ]),
+  });
+
+  const writeNextApp = (): void => {
+    write('src/app/plan-card.tsx', PLAN_TSX);
+    write('src/app/page.tsx', PAGE_TSX);
+    write(
+      '.next/dev/static/chunks/app/page.js',
+      buildEvalChunk([
+        evalModule(
+          'webpack-internal:///(app-pages-browser)/./src/app/other.tsx',
+          'src/app/other.tsx',
+        ),
+        evalModule(PLAN_URL, 'src/app/plan-card.tsx'),
+      ]),
+    );
+    write(
+      '.next/dev/server/app/page.js',
+      buildEvalChunk([evalModule(PAGE_RSC_URL, 'src/app/page.tsx')]),
+    );
+  };
+
+  const createPipeline = (nextLocalSourceMap?: NextLocalSourceMapResolver): ChangePipeline =>
+    createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: async () => null },
+        rootResolver: {
+          resolve: async () => ({ projectRoot: root, source: 'manual-binding' }),
+          invalidate: () => {},
+        } satisfies ProjectRootResolver,
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+        ...(nextLocalSourceMap === undefined ? {} : { nextLocalSourceMap }),
+      },
+    });
+
+  const inputAt = (
+    location: SourceLocation,
+    owner: string,
+    componentChain: readonly ComponentNode[],
+    origin = 'http://localhost:3000',
+  ): PendingChangeDraftInput => {
+    const base = draftInput({ origin });
+    return {
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location,
+        componentChain: [...componentChain],
+        fingerprint: {
+          ownerComponentName: owner,
+          jsxTagHint: 'button',
+          staticClassTokens: ['btn'],
+          textSnippet: 'Save',
+        },
+      },
+    };
+  };
+
+  const frameAt = (
+    url: string,
+    source: SourceLocation['source'] = 'unresolved',
+  ): SourceLocation => ({ file: url, line: 3, column: 5, source, rawFile: url });
+
+  it('AC-01/AC-02: Next 16 eval chunk → debugStack+sourcemap original file, chain nodes remapped, no warning', async () => {
+    writeNextApp();
+    const location = frameAt(PLAN_URL);
+    const change = await createPipeline(createNextLocalSourceMapResolver()).process(
+      inputAt(location, 'PlanCard', [
+        { name: 'PlanCard', isUserCode: true, location },
+        {
+          name: 'Page',
+          isUserCode: true,
+          location: frameAt(`about://React/Server/${PAGE_RSC_URL}?4`, 'debugInfo'),
+        },
+      ]),
+    );
+    expect(change.reactTarget.location).toEqual({
+      file: 'src/app/plan-card.tsx',
+      line: 4,
+      column: 5,
+      source: 'debugStack+sourcemap',
+      rawFile: PLAN_URL,
+    });
+    expect(['exact', 'anchored']).toContain(change.verification?.confidence);
+    expect(change.warnings).toBeUndefined();
+    expect(change.reactTarget.componentChain.map((node) => node.location)).toEqual([
+      {
+        file: 'src/app/plan-card.tsx',
+        line: 4,
+        column: 5,
+        source: 'debugStack+sourcemap',
+        rawFile: PLAN_URL,
+      },
+      {
+        file: 'src/app/page.tsx',
+        line: 4,
+        column: 5,
+        source: 'debugStack+sourcemap',
+        rawFile: `about://React/Server/${PAGE_RSC_URL}?4`,
+      },
+    ]);
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('AC-04: debugInfo Webpack RSC frame → server chunk eval map', async () => {
+    writeNextApp();
+    const raw = `about://React/Server/${PAGE_RSC_URL}?4`;
+    const change = await createPipeline(createNextLocalSourceMapResolver()).process(
+      inputAt(frameAt(raw, 'debugInfo'), 'Page', [{ name: 'Page', isUserCode: true }]),
+    );
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'src/app/page.tsx',
+      line: 4,
+      source: 'debugStack+sourcemap',
+      rawFile: raw,
+    });
+    expect(change.warnings?.map((w) => w.code) ?? []).not.toContain('sourcemap-unresolved');
+  });
+
+  it('AC-05/AC-06: RSC frames without a usable map keep sourcemap-unresolved and are never marked mapped', async () => {
+    write('src/app/page.tsx', PAGE_TSX);
+    write('.next/dev/server/chunks/ssr/page_x.js', 'render();\n');
+    const pipeline = createPipeline(createNextLocalSourceMapResolver());
+
+    const webpackRaw = `about://React/Server/${PAGE_RSC_URL}?4`;
+    const webpack = await pipeline.process(
+      inputAt(frameAt(webpackRaw), 'Page', [{ name: 'Page', isUserCode: true }]),
+    );
+    expect(webpack.reactTarget.location).toMatchObject({
+      file: 'src/app/page.tsx',
+      source: 'unresolved',
+      rawFile: webpackRaw,
+    });
+    expect(webpack.warnings?.map((w) => w.code)).toContain('sourcemap-unresolved');
+
+    const turboRaw = `about://React/Server/file://${root}/.next/dev/server/chunks/ssr/page_x.js`;
+    const turbo = await pipeline.process(
+      inputAt(frameAt(turboRaw), 'Page', [{ name: 'Page', isUserCode: true }]),
+    );
+    expect(turbo.reactTarget.location).toMatchObject({ source: 'unresolved', rawFile: turboRaw });
+    expect(turbo.verification?.resolvedFile).toBeUndefined();
+    expect(turbo.warnings?.map((w) => w.code)).toContain('sourcemap-unresolved');
+
+    // debugInfo 프레임 역매핑 실패(리졸버 호출 후 null): 원 좌표 유지 + sourcemap-unresolved(AC-06)
+    const info = await pipeline.process(
+      inputAt(frameAt(webpackRaw, 'debugInfo'), 'Page', [{ name: 'Page', isUserCode: true }]),
+    );
+    expect(info.reactTarget.location).toMatchObject({ source: 'debugInfo', rawFile: webpackRaw });
+    expect(info.warnings?.map((w) => w.code)).toContain('sourcemap-unresolved');
+  });
+
+  it('AC-06/E-06: debugInfo frame warns when the resolver throws or is skipped (non-loopback)', async () => {
+    writeNextApp();
+    const raw = `about://React/Server/${PAGE_RSC_URL}?4`;
+    const throwing = await createPipeline({
+      resolve: async () => {
+        throw new Error('boom');
+      },
+    }).process(inputAt(frameAt(raw, 'debugInfo'), 'Page', []));
+    expect(throwing.reactTarget.location).toMatchObject({ source: 'debugInfo', rawFile: raw });
+    expect(throwing.warnings?.map((w) => w.code)).toContain('sourcemap-unresolved');
+
+    const resolve = vi.fn<NextLocalSourceMapResolver['resolve']>(async () => null);
+    const remote = await createPipeline({ resolve }).process(
+      inputAt(frameAt(raw, 'debugInfo'), 'Page', [], 'https://app.example.com'),
+    );
+    expect(resolve).not.toHaveBeenCalled();
+    expect(remote.reactTarget.location).toMatchObject({ source: 'debugInfo', rawFile: raw });
+    expect(remote.warnings?.map((w) => w.code)).toContain('sourcemap-unresolved');
+  });
+
+  it('FR-06: debugInfo frame warns when projectRoot is unresolved (resolver never called)', async () => {
+    writeNextApp();
+    const raw = `about://React/Server/${PAGE_RSC_URL}?4`;
+    const resolve = vi.fn<NextLocalSourceMapResolver['resolve']>(async () => null);
+    const change = await createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: async () => null },
+        rootResolver: {
+          resolve: async () => ({ source: 'unresolved' }),
+          invalidate: () => {},
+        } satisfies ProjectRootResolver,
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+        nextLocalSourceMap: { resolve },
+      },
+    }).process(inputAt(frameAt(raw, 'debugInfo'), 'Page', []));
+    expect(resolve).not.toHaveBeenCalled();
+    expect(change.reactTarget.location).toMatchObject({ source: 'debugInfo', rawFile: raw });
+    expect(change.reactTarget.location.source).not.toBe('debugStack+sourcemap');
+    expect(change.warnings?.map((w) => w.code)).toContain('sourcemap-unresolved');
+  });
+
+  it('NFR-02: chain nodes share one scan budget per request', async () => {
+    write('src/app/page.tsx', PAGE_TSX);
+    for (let index = 0; index < 20; index += 1) {
+      write(`.next/dev/static/chunks/c${index}.js`, 'unrelated();\n');
+    }
+    const readFile = vi.fn(nodeFsDeps.readFile);
+    const readdir = vi.fn(nodeFsDeps.readdir);
+    const resolver = createNextLocalSourceMapResolver({
+      fs: { ...nodeFsDeps, readFile, readdir },
+      maxScanFiles: 5,
+    });
+    const chain: ComponentNode[] = Array.from({ length: 6 }, (_, index) => ({
+      name: `Missing${index}`,
+      isUserCode: true,
+      location: frameAt(`webpack-internal:///(app-pages-browser)/./src/missing-${index}.tsx`),
+    }));
+    await createPipeline(resolver).process(inputAt(frameAt(PLAN_URL), 'PlanCard', chain));
+    const chunkReads = readFile.mock.calls.filter(([path]) => path.endsWith('.js')).length;
+    expect(chunkReads).toBeLessThanOrEqual(5);
+    expect(readdir.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('AC-07: non-loopback origin never calls the local resolver', async () => {
+    writeNextApp();
+    const resolve = vi.fn<NextLocalSourceMapResolver['resolve']>(async () => null);
+    const change = await createPipeline({ resolve }).process(
+      inputAt(frameAt(PLAN_URL), 'PlanCard', [], 'https://app.example.com'),
+    );
+    expect(resolve).not.toHaveBeenCalled();
+    expect(change.reactTarget.location.source).toBe('unresolved');
+    expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
+  });
+
+  it('without an injected resolver keeps the previous E-02 behavior', async () => {
+    writeNextApp();
+    const change = await createPipeline().process(inputAt(frameAt(PLAN_URL), 'PlanCard', []));
+    expect(change.reactTarget.location).toMatchObject({
+      file: 'src/app/plan-card.tsx',
+      source: 'unresolved',
+      rawFile: PLAN_URL,
+    });
+    expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
   });
 });

@@ -7,7 +7,12 @@ import type {
 } from '@csspicker/shared';
 import { collectFingerprint } from '../fingerprint/collect-fingerprint';
 import { buildSlotSelector } from '../selector/slot-selector';
-import { pickUserFrame, parseStack, stackTextOf } from './debug-stack-parser';
+import {
+  pickUserFrame,
+  parseStack,
+  stackTextOf,
+  stripServerFrameWrapper,
+} from './debug-stack-parser';
 import { findFiber, type FiberLike } from './find-fiber';
 import { isLibraryPath } from './user-code-heuristic';
 
@@ -97,7 +102,7 @@ export const locationOfFiber = (fiber: FiberLike): SourceLocation | null =>
   fromDebugSource(fiber) ?? fromStack(fiber._debugStack, 'unresolved') ?? fromDebugInfo(fiber);
 
 const isUserLocation = (location: SourceLocation | null): location is SourceLocation =>
-  location !== null && !isLibraryPath(location.rawFile ?? location.file);
+  location !== null && !isLibraryPath(stripServerFrameWrapper(location.rawFile ?? location.file));
 
 const nameOfType = (type: unknown): string | null => {
   if (typeof type === 'function') {

@@ -59,10 +59,28 @@ export const parseStack = (stack: string): StackFrame[] => {
 
 /** RSC 서버 프레임(`about://`·방어적 `rsc://React/Server/...`)은 클라이언트 사용자 프레임이 아니다. */
 const SERVER_FRAME_URL = /^(?:about|rsc):\/\/React\/Server\//;
+/** 중첩 래퍼(`about://React/Server/rsc://React/Server/...`)까지 제거한다. */
+const SERVER_FRAME_WRAPPER = /^(?:(?:about|rsc):\/\/React\/Server\/)+/;
 
-/** react-dom·jsx-dev-runtime·node_modules·프레임워크 청크·RSC 서버 프레임을 제외한 첫 사용자 프레임. */
-export const pickUserFrame = (frames: readonly StackFrame[]): StackFrame | null =>
+/** RSC 서버 프레임 래퍼를 벗긴 내부 URL(라이브러리 판정용). 래퍼가 없으면 그대로. */
+export const stripServerFrameWrapper = (url: string): string =>
+  url.replace(SERVER_FRAME_WRAPPER, '');
+
+/** react-dom·jsx-dev-runtime·node_modules·프레임워크 청크·RSC 서버 프레임을 제외한 첫 클라이언트 사용자 프레임. */
+export const pickClientUserFrame = (frames: readonly StackFrame[]): StackFrame | null =>
   frames.find((frame) => !SERVER_FRAME_URL.test(frame.url) && !isLibraryPath(frame.url)) ?? null;
+
+/**
+ * 첫 사용자 프레임 — 클라이언트 사용자 프레임 우선(E-07), 없으면 래퍼 내부가 라이브러리가 아닌 첫 RSC 서버 프레임(FR-03).
+ * 서버 프레임의 url 은 원문(`about://React/Server/...`) 그대로 반환한다(데몬 역매핑 입력).
+ */
+export const pickUserFrame = (frames: readonly StackFrame[]): StackFrame | null =>
+  pickClientUserFrame(frames) ??
+  frames.find(
+    (frame) =>
+      SERVER_FRAME_URL.test(frame.url) && !isLibraryPath(stripServerFrameWrapper(frame.url)),
+  ) ??
+  null;
 
 /** Error 객체 또는 스택 문자열에서 스택 텍스트를 얻는다. */
 export const stackTextOf = (value: unknown): string | null => {
