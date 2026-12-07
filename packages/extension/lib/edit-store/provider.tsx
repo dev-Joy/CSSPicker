@@ -40,6 +40,7 @@ const resendOf = (item: EditItem): EditItem => ({
   changes: item.changes,
   ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),
   ...(item.note === undefined ? {} : { note: item.note }),
+  ...(item.styleRequest === undefined ? {} : { styleRequest: item.styleRequest }),
   instanceCount: item.instanceCount,
   ...(item.instanceCountTruncated === undefined
     ? {}

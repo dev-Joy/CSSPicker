@@ -2,6 +2,20 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.42] - 2026-12-07
+
+### Added
+
+- 편집 패널에 자연어 스타일 변경 요청 입력란(`StyleRequestInput`) 추가 — 속성 변경·Raw CSS 없이 스타일 요청만으로 pending 전송 가능 (INT-20261206-005538)
+- `PendingChange.styleRequest` 필드, `STYLE_REQUEST_MAX_LENGTH`(500), `sanitizeStyleRequest`/`normalizeStyleRequest` 정제 함수
+- MCP `list_pending_changes` 결과에 `userDesiredVisualResult{label,text}` 라벨 필드 노출 및 해석 경계 description
+
+### Changed
+
+- 변경 최소 1건 불변식에 styleRequest 포함(메모 단독은 계속 차단), 데몬 저장 전 정제 적용
+- 큐 항목 요약에 스타일 요청 표시
+- 확장 빌드 출력 경로 `.output` → `output`
+
 ## [0.1.41] - 2026-12-07
 
 ### Added

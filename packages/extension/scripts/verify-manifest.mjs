@@ -50,19 +50,14 @@ export function verifySidepanelCssContent(cssText, cssPath) {
 }
 
 export function verifyExtensionBuild(packageRoot = defaultPackageRoot) {
-  const outputDir = path.join(packageRoot, '.output', 'chrome-mv3');
+  const outputDir = path.join(packageRoot, 'output', 'chrome-mv3');
   const manifestPath = path.join(outputDir, 'manifest.json');
-  const legacyOutputDir = path.join(packageRoot, 'output');
   const sidepanelHtmlPath = path.join(outputDir, 'sidepanel.html');
 
   const failures = [];
 
   if (existsSync(path.join(packageRoot, 'manifest.json'))) {
     failures.push(`hand-written manifest.json must not exist in ${packageRoot}`);
-  }
-
-  if (existsSync(legacyOutputDir)) {
-    failures.push(`legacy output directory must not exist: ${legacyOutputDir}`);
   }
 
   if (!existsSync(manifestPath)) {

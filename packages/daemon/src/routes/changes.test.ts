@@ -12,6 +12,7 @@ import {
   PendingResponseSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
+  STYLE_REQUEST_MAX_LENGTH,
   type PendingChange,
   type PendingChangeDraftInput,
 } from '@csspicker/shared';
@@ -122,6 +123,44 @@ describe('/changes endpoints (AC-05)', () => {
       body: JSON.stringify({ items: [draftInput({ note: 'x'.repeat(1024 * 1024) })] }),
     });
     expect(res.status).toBe(400);
+  });
+
+  it('POST /changes accepts styleRequest-only items and stores the sanitized value (INT-20261206-005538 AC-2)', async () => {
+    daemon = await startTestDaemon();
+    const plain = draftInput({ changes: [], styleRequest: '배경색 토마토로' });
+    const dirty = draftInput({
+      changes: [],
+      styleRequest: ' 배경\u0000색\u202E 토마토 ',
+    });
+    const changes = await post(daemon, [plain, dirty]);
+    const byClientId = new Map(changes.map((change) => [change.clientChangeId, change]));
+    expect(byClientId.get(plain.clientChangeId)?.styleRequest).toBe('배경색 토마토로');
+    expect(byClientId.get(dirty.clientChangeId)?.styleRequest).toBe('배경색 토마토');
+
+    const pending = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending' })).json(),
+    );
+    const stored = new Map(pending.changes.map((change) => [change.clientChangeId, change]));
+    expect(stored.get(plain.clientChangeId)?.styleRequest).toBe('배경색 토마토로');
+    expect(stored.get(dirty.clientChangeId)?.styleRequest).toBe('배경색 토마토');
+  });
+
+  it('POST /changes rejects note-only and over-length styleRequest items with 400', async () => {
+    daemon = await startTestDaemon();
+    const cases = [
+      draftInput({ changes: [], note: '배경색 토마토로' }),
+      draftInput({ changes: [], styleRequest: '   \u0007' }),
+      draftInput({ changes: [], styleRequest: 'a'.repeat(STYLE_REQUEST_MAX_LENGTH + 1) }),
+    ];
+    for (const item of cases) {
+      const res = await daemon.json('POST', '/changes', { items: [item] });
+      expect(res.status).toBe(400);
+      expect(InvalidRequestErrorSchema.parse(res.json()).error).toBe('invalid-request');
+    }
+    expect(
+      PendingResponseSchema.parse((await daemon.request({ path: '/changes/pending' })).json())
+        .changes,
+    ).toEqual([]);
   });
 
   it('GET /changes/pending is read-only and POST /changes/claim claims items + emits change:claimed', async () => {

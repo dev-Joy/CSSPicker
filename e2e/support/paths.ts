@@ -9,7 +9,7 @@ export const repoRoot = resolve(supportDir, '..', '..');
 export const e2eRoot = resolve(supportDir, '..');
 export const artifactsDir = resolve(e2eRoot, '.artifacts');
 
-const defaultExtensionPath = resolve(repoRoot, 'packages/extension/.output/chrome-mv3');
+const defaultExtensionPath = resolve(repoRoot, 'packages/extension/output/chrome-mv3');
 
 const envExtensionPath = process.env.CSSPICKER_E2E_EXTENSION_PATH;
 

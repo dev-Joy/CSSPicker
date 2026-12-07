@@ -41,7 +41,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
    pnpm --filter @csspicker/extension build
    ```
 
-   `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/.output/chrome-mv3`를 선택합니다. 페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `csspicker-daemon pair`를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. Extension은 `/pair` 페이지에서 토큰을 자동 수령해 데몬에 연결하며, SidePanel에는 토큰 수동 입력 UI가 없습니다.
+   `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/output/chrome-mv3`를 선택합니다. 페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `csspicker-daemon pair`를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. Extension은 `/pair` 페이지에서 토큰을 자동 수령해 데몬에 연결하며, SidePanel에는 토큰 수동 입력 UI가 없습니다.
 
 5. MCP 서버 등록 (에이전트 설정)
 
@@ -130,7 +130,7 @@ pnpm --filter @csspicker/extension dev
 pnpm --filter @csspicker/extension build
 ```
 
-빌드 산출물은 `packages/extension/.output/chrome-mv3`입니다. Chrome `chrome://extensions`의 개발자 모드에서 "압축해제된 확장 프로그램을 로드"로 이 디렉터리를 선택합니다.
+빌드 산출물은 `packages/extension/output/chrome-mv3`입니다. Chrome `chrome://extensions`의 개발자 모드에서 "압축해제된 확장 프로그램을 로드"로 이 디렉터리를 선택합니다.
 
 페어링은 데몬이 발급한 60초 1회용 코드 URL(`http://127.0.0.1:<port>/pair?code=<one-time>`, 또는 `csspicker-daemon pair`)을 여는 방식입니다. Extension의 `/pair` 전용 content script가 페이지가 표시한 토큰을 Service Worker로 전달하고, SW는 메시지 출처가 같은 포트의 `http://127.0.0.1:<port>/pair`인지 확인한 뒤 같은 포트 `GET /health`가 `200` + `service: "csspicker-daemon"`일 때만 `{ port, token }`을 `chrome.storage.local` 키 `csspicker.pairing`에 저장합니다. 검증에 실패하면(다른 로컬 서버의 위조 `/pair`, `401`, `service` 불일치, 네트워크 오류) 저장하지 않고 기존 페어링을 유지하며, 페이지의 1회 복사 버튼으로 토큰을 복사해 수동으로 페어링할 수 있습니다. 연결 시 Extension은 마지막 성공 포트 → `19520~19529` 순서로 `GET /health`를 프로브해 `service: "csspicker-daemon"`인 포트를 찾고, `401`이면 `pairing: 'required'` 상태로 전환합니다. SidePanel(`entrypoints/sidepanel/App.tsx`)은 `pairing: 'required'`이거나 배치 전송이 재페어링을 요구하면 `PairingBanner`로 자동 페어링 대기(60초)·성공·실패를 표시하고, 실패 시에만 재시도 안내(복사 폴백)를 노출합니다. 토큰 수동 입력 UI는 없으며 토큰 원문은 표시하지 않습니다.
 

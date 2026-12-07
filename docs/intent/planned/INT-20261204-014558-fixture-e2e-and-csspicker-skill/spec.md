@@ -1,6 +1,6 @@
 # Spec: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)
 - Intent: [INT-20261204-014558](intent.md) | Status: planned | 작성일: 2026-12-06
-- Intent updated_at: 2026-12-06T19:48:28+09:00
+- Intent updated_at: 2026-12-07T14:50:14+09:00
 
 ## 1. 개요
 - **원 요구·출처**: CSSPicker(React 16.8~19+ · MUI/AntD/shadcn/ui · Vite/Next dev용 Chrome Extension) 설계를 기존 7개 intent에서 3개(① 코어 / ② Extension UI·편집 / ③ Fixture E2E·`z_skill_csspicker`)로 통합 재작성하고, `z_skill_domirror`를 `z_skill_csspicker`로 대체하며 domirror 실패 지점(E-3 `before.authored === null`, E-10 `node_modules` 보호 영역)을 보완한다. 본 문서는 그중 ③을 명세한다. (출처: 대화 요청 — 사용자 지시, 이관 원본: 커밋 `4495a75` 스냅샷, [INT-20261204-014558](intent.md))
@@ -129,7 +129,7 @@
 | 변수 | 값 | 기본 |
 | :--- | :--- | :--- |
 | `CSSPICKER_E2E_OS` | `macos` \| `windows` \| `wsl-hybrid` | 미지정 시 `process.platform`·`WSL_DISTRO_NAME` 자동 감지 |
-| `CSSPICKER_E2E_EXTENSION_PATH` | WXT 빌드 산출 경로 | `packages/extension/.output/chrome-mv3` |
+| `CSSPICKER_E2E_EXTENSION_PATH` | WXT 빌드 산출 경로 | `packages/extension/output/chrome-mv3` |
 | `CSSPICKER_E2E_WSL_DISTRO` | WSL 배포판 이름 | 선택 |
 | `CSSPICKER_PORT`·`CSSPICKER_EXTENSION_IDS` | 테스트 데몬에 주입(① §6.4.3·§9.2 A-05 정의 — 재정의 아님) | 하네스가 동적 할당·추출 |
 | `CSSPICKER_CLAIM_TIMEOUT_MS` | 테스트 데몬 claim 타임아웃 단축(① §6.1.10 재정의 변수 — 재정의 아님) | 미지정(① 기본 `7200000`) — 타임아웃 복귀 시나리오에서만 **[초안]** 단축 |

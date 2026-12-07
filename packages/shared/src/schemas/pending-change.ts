@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { STYLE_REQUEST_MAX_LENGTH } from '../constants.js';
+import { normalizeStyleRequest } from '../normalize/style-request.js';
 import { CssDeclarationDiffSchema } from './css-declaration-diff.js';
 import { ReactTargetSchema } from './react-target.js';
 import { ChangeStatusSchema } from './source-location.js';
@@ -26,21 +28,31 @@ export const PendingChangeBaseSchema = z.object({
   changes: z.array(CssDeclarationDiffSchema), // 실제 변경 속성만
   rawCss: z.string().optional(), // 사용자 직접 작성 Raw CSS (② 입력)
   note: z.string().optional(), // 개발자 의도 메모 (② 입력)
+  styleRequest: z.string().max(STYLE_REQUEST_MAX_LENGTH).optional(), // 자연어 스타일 변경 요청(② 입력) — 사용자가 원하는 시각적 결과, 스타일 한정 해석
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(), // 데몬 부착
   screenshotId: z.string().optional(),
   warnings: z.array(ChangeWarningSchema).optional(),
 });
 
-const EMPTY_CHANGE_MESSAGE = 'changes.length + (rawCss ? 1 : 0) must be >= 1';
+const EMPTY_CHANGE_MESSAGE =
+  'changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) must be >= 1';
 
-const hasAtLeastOneChange = (value: { changes: readonly unknown[]; rawCss?: string }): boolean =>
-  value.changes.length + (value.rawCss ? 1 : 0) >= 1;
+const hasAtLeastOneChange = (value: {
+  changes: readonly unknown[];
+  rawCss?: string;
+  styleRequest?: string;
+}): boolean =>
+  value.changes.length +
+    (value.rawCss ? 1 : 0) +
+    (normalizeStyleRequest(value.styleRequest) !== undefined ? 1 : 0) >=
+  1;
 
-export const PendingChangeSchema = PendingChangeBaseSchema.superRefine((value, ctx) => {
-  if (!hasAtLeastOneChange(value)) {
-    ctx.addIssue({ code: 'custom', path: ['changes'], message: EMPTY_CHANGE_MESSAGE });
-  }
+/** status === 'skipped' ⇔ skipReason 존재 — PendingChangeSchema·McpPendingChangeSchema 공용 refine. */
+export const refineSkipReason = (
+  value: { status: string; skipReason?: string | undefined },
+  ctx: z.RefinementCtx,
+): void => {
   if ((value.status === 'skipped') !== (value.skipReason !== undefined)) {
     ctx.addIssue({
       code: 'custom',
@@ -48,6 +60,13 @@ export const PendingChangeSchema = PendingChangeBaseSchema.superRefine((value, c
       message: "skipReason must be present if and only if status === 'skipped'",
     });
   }
+};
+
+export const PendingChangeSchema = PendingChangeBaseSchema.superRefine((value, ctx) => {
+  if (!hasAtLeastOneChange(value)) {
+    ctx.addIssue({ code: 'custom', path: ['changes'], message: EMPTY_CHANGE_MESSAGE });
+  }
+  refineSkipReason(value, ctx);
 });
 
 /** POST /changes 요청 본문 항목(spec §6.1.6 입력/저장 구분). clientChangeId 는 omit 대상이 아니다(필수). */

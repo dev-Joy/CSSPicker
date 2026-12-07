@@ -57,7 +57,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       pseudoState: selectPseudoState(item),
     });
     if (cssRule.length === 0) {
-      // changes·rawCss 파싱 선언이 0건이면 PREVIEW_SET 을 보내지 않는다(메모 단독·빈 편집).
+      // changes·rawCss 파싱 선언이 0건이면 PREVIEW_SET 을 보내지 않는다(메모 단독·스타일 요청 단독(프리뷰 없음, D-02)·빈 편집).
       removePreview(item.changeId, item.tabId);
       return;
     }

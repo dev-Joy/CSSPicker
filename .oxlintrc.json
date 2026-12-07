@@ -10,6 +10,7 @@
     "build/**",
     ".wxt/**",
     ".output/**",
+    "packages/extension/output/**",
     "coverage/**",
     "node_modules/**",
     "examples/**",

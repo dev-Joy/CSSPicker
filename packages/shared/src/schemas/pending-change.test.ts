@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { STYLE_REQUEST_MAX_LENGTH } from '../constants.js';
+import { normalizeStyleRequest, sanitizeStyleRequest } from '../normalize/style-request.js';
 import { CLIENT_CHANGE_ID_A, sampleDraftInput, samplePendingChange } from '../testing/fixtures.js';
 import {
   ChangeWarningSchema,
@@ -23,6 +25,39 @@ describe('PendingChangeSchema', () => {
     expect(PendingChangeSchema.safeParse(samplePendingChange({ changes: [] })).success).toBe(false);
     expect(
       PendingChangeSchema.safeParse(samplePendingChange({ changes: [], rawCss: '' })).success,
+    ).toBe(false);
+  });
+
+  it('accepts styleRequest-only change and enforces trim/length/note boundaries', () => {
+    expect(
+      PendingChangeSchema.safeParse(
+        samplePendingChange({ changes: [], styleRequest: '배경색 토마토로' }),
+      ).success,
+    ).toBe(true);
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: [], styleRequest: '   ' }))
+        .success,
+    ).toBe(false);
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: [], styleRequest: '\u0007' }))
+        .success,
+    ).toBe(false);
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: [], note: '메모만 입력' }))
+        .success,
+    ).toBe(false);
+    expect(
+      PendingChangeSchema.safeParse(
+        samplePendingChange({ changes: [], styleRequest: 'a'.repeat(STYLE_REQUEST_MAX_LENGTH) }),
+      ).success,
+    ).toBe(true);
+    expect(
+      PendingChangeSchema.safeParse(
+        samplePendingChange({
+          changes: [],
+          styleRequest: 'a'.repeat(STYLE_REQUEST_MAX_LENGTH + 1),
+        }),
+      ).success,
     ).toBe(false);
   });
 
@@ -116,6 +151,85 @@ describe('PendingChangeDraftInputSchema', () => {
       PendingChangeDraftInputSchema.safeParse(sampleDraftInput({ changes: [], rawCss: 'a: b;' }))
         .success,
     ).toBe(true);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(
+        sampleDraftInput({ changes: [], styleRequest: '배경색 토마토로' }),
+      ).success,
+    ).toBe(true);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(
+        sampleDraftInput({ changes: [], styleRequest: '   ' }),
+      ).success,
+    ).toBe(false);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(
+        sampleDraftInput({ changes: [], styleRequest: '\u0007' }),
+      ).success,
+    ).toBe(false);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(sampleDraftInput({ changes: [], note: '메모만' }))
+        .success,
+    ).toBe(false);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(
+        sampleDraftInput({ changes: [], styleRequest: 'a'.repeat(STYLE_REQUEST_MAX_LENGTH) }),
+      ).success,
+    ).toBe(true);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(
+        sampleDraftInput({
+          changes: [],
+          styleRequest: 'a'.repeat(STYLE_REQUEST_MAX_LENGTH + 1),
+        }),
+      ).success,
+    ).toBe(false);
+  });
+});
+
+describe('sanitizeStyleRequest', () => {
+  it('strips C0/DEL, C1, Zero-Width, BiDi, and Unicode Tag characters while preserving tab and newline', () => {
+    const input =
+      '배경색\t토마토로\n\r\u0000\u0007\u0008\u000B\u000C\u001F\u007F\u0080\u009F\u200B\u200F\uFEFF\u202A\u202E\u2066\u2069\u{E0001}\u{E007F}변경';
+    expect(sanitizeStyleRequest(input)).toBe('배경색\t토마토로\n변경');
+  });
+
+  it.each([
+    ['U+00AD', '\u00AD'],
+    ['U+061C', '\u061C'],
+    ['U+180E', '\u180E'],
+    ['U+2060', '\u2060'],
+    ['U+2061', '\u2061'],
+    ['U+2062', '\u2062'],
+    ['U+2063', '\u2063'],
+    ['U+2064', '\u2064'],
+    ['U+206A', '\u206A'],
+    ['U+206B', '\u206B'],
+    ['U+206C', '\u206C'],
+    ['U+206D', '\u206D'],
+    ['U+206E', '\u206E'],
+    ['U+206F', '\u206F'],
+  ])('strips invisible format character %s (D3 extension)', (_label, char) => {
+    expect(sanitizeStyleRequest(`토마토${char}로`)).toBe('토마토로');
+  });
+
+  it('rejects styleRequest consisting only of invisible format characters', () => {
+    const styleRequest = ' \u00AD\u061C\u180E\u2060\u2064\u206A\u206F ';
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: [], styleRequest })).success,
+    ).toBe(false);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(sampleDraftInput({ changes: [], styleRequest }))
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe('normalizeStyleRequest', () => {
+  it('sanitizes then trims, returning undefined for empty results', () => {
+    expect(normalizeStyleRequest(undefined)).toBeUndefined();
+    expect(normalizeStyleRequest('  \u200B ')).toBeUndefined();
+    expect(normalizeStyleRequest('\r\n')).toBeUndefined();
+    expect(normalizeStyleRequest(' 토마토 \u202E')).toBe('토마토');
   });
 });
 

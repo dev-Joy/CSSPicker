@@ -23,6 +23,35 @@ const buttonByText = (container: HTMLElement, text: string): HTMLButtonElement =
   ) as HTMLButtonElement;
 
 describe('QueueItemRow', () => {
+  it('summarizes styleRequest-only items instead of "변경 없음" (INT-20261206-005538 FR-11)', () => {
+    const short = render(
+      <QueueItemRow
+        {...baseProps}
+        item={createEditItem({ changes: [], styleRequest: ' 배경색 토마토로 ' })}
+      />,
+    );
+    expect(short.container.textContent).toContain('스타일 요청: 배경색 토마토로');
+    expect(short.container.textContent).not.toContain('변경 없음');
+    cleanupDom();
+
+    const long = 'a'.repeat(41);
+    const truncated = render(
+      <QueueItemRow {...baseProps} item={createEditItem({ changes: [], styleRequest: long })} />,
+    );
+    expect(truncated.container.textContent).toContain(`스타일 요청: ${'a'.repeat(40)}…`);
+    expect(truncated.container.textContent).not.toContain(long);
+    cleanupDom();
+
+    const withRaw = render(
+      <QueueItemRow
+        {...baseProps}
+        item={createEditItem({ changes: [], rawCss: 'color: red;', styleRequest: '토마토' })}
+      />,
+    );
+    expect(withRaw.container.textContent).toContain('Raw CSS');
+    expect(withRaw.container.textContent).not.toContain('스타일 요청:');
+  });
+
   it('locks Undo for claimed items and force-releases only after a second confirmation', () => {
     const onUndo = vi.fn();
     const onForceRelease = vi.fn();

@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import {
   isProtectedArea,
   normalizeOriginKey,
+  normalizeStyleRequest,
   type ChangeWarning,
   type ComponentNode,
   type PendingChange,
@@ -460,8 +461,12 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
   return {
     process: async (input) => {
       const originKey = normalizeOriginKey(input.origin);
+      // D-06④: 비-extension 클라이언트 방어 — styleRequest 제어문자 제거·trim 후 저장(빈 값이면 키 생략)
+      const { styleRequest: rawStyleRequest, ...rest } = input;
+      const styleRequest = normalizeStyleRequest(rawStyleRequest);
       const base: PendingChange = {
-        ...input,
+        ...rest,
+        ...(styleRequest === undefined ? {} : { styleRequest }),
         id: uuid(),
         createdAt: new Date(now()).toISOString(),
         status: 'pending',

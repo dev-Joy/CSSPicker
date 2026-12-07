@@ -16,6 +16,7 @@ export {
   PROJECT_ROOTS_FILE_NAME,
   RUNTIME_DIR_NAME,
   RUNTIME_FILE_NAME,
+  STYLE_REQUEST_MAX_LENGTH,
   TERMINAL_RETENTION_MS,
   TOKEN_HEADER,
   WS_PATH,
@@ -30,6 +31,7 @@ export {
   type ParsedSourceLocation,
   type SourceLocationText,
 } from './normalize/source-location-format.js';
+export { normalizeStyleRequest, sanitizeStyleRequest } from './normalize/style-request.js';
 export {
   ALLOWED_TRANSITIONS,
   TERMINAL_STATUSES,
@@ -134,14 +136,21 @@ export {
   ListPendingChangesArgsSchema,
   MCP_ERROR_CODES,
   MarkChangesAppliedArgsSchema,
+  McpListPendingResultSchema,
+  McpPendingChangeSchema,
   McpToolErrorSchema,
   ReleaseChangesArgsSchema,
+  USER_DESIRED_VISUAL_RESULT_LABEL,
+  UserDesiredVisualResultSchema,
   type GetScreenshotArgs,
   type ListPendingChangesArgs,
   type MarkChangesAppliedArgs,
   type McpErrorCode,
+  type McpListPendingResult,
+  type McpPendingChange,
   type McpToolError,
   type ReleaseChangesArgs,
+  type UserDesiredVisualResult,
 } from './schemas/mcp.js';
 export {
   ChangeWarningSchema,

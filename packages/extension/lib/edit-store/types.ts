@@ -1,3 +1,4 @@
+import { normalizeStyleRequest } from '@csspicker/shared';
 import type {
   ChangeScope,
   ChangeStatus,
@@ -38,6 +39,7 @@ export type EditItem = {
   readonly changes: readonly CssDeclarationDiff[];
   readonly rawCss?: string;
   readonly note?: string;
+  readonly styleRequest?: string;
   readonly instanceCount: number | null;
   readonly instanceCountTruncated?: boolean;
   /** E-12 — Pick 시점 root font-size(px). rem 환산 기준. */
@@ -87,6 +89,7 @@ export type DraftPatch = {
   readonly units?: Readonly<Record<string, CssValueUnit>>;
   readonly rawCss?: string;
   readonly note?: string;
+  readonly styleRequest?: string;
   readonly pseudoState?: PseudoState;
   readonly scope?: ChangeScope;
   readonly hoverPinMode?: HoverPinMode;
@@ -127,6 +130,8 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
   const changes = item.changes.map((change) => ({ ...change }));
   const rawCss = item.rawCss?.trim() ?? '';
   const note = item.note?.trim() ?? '';
+  // D-06④ — 제어문자 제거·trim 후 비어 있으면 키 생략(미입력 취급)
+  const styleRequest = normalizeStyleRequest(item.styleRequest);
   return {
     clientChangeId: item.changeId,
     origin: item.origin,
@@ -137,6 +142,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     changes,
     ...(rawCss.length === 0 ? {} : { rawCss: item.rawCss }),
     ...(note.length === 0 ? {} : { note: item.note }),
+    ...(styleRequest === undefined ? {} : { styleRequest }),
     ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
   };
 };

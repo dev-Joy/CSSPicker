@@ -67,6 +67,30 @@ describe('edit-store selectors (FR-05·FR-08·§6.6)', () => {
     expect(selectSendable(confirmed, 101).map((item) => item.changeId)).toEqual([UUID_A, UUID_D]);
   });
 
+  it('allows styleRequest-only drafts but keeps the unconfirmed-instance block (INT-20261206-005538)', () => {
+    const styleOnly = createEditItem({
+      changeId: UUID_A,
+      changes: [],
+      styleRequest: '배경색 토마토로',
+    });
+    const noteOnly = createEditItem({ changeId: UUID_B, changes: [], note: '메모만' });
+    const styleOnlyUnconfirmed = createEditItem({
+      changeId: UUID_C,
+      changes: [],
+      styleRequest: '배경색 토마토로',
+      instanceCount: 20,
+      instanceConfirmed: false,
+    });
+
+    expect(selectSendBlockReason(styleOnly)).toBeNull();
+    expect(selectSendBlockReason(styleOnlyUnconfirmed)).toBe('영향 인스턴스 확인이 필요합니다');
+    expect(
+      selectSendable(stateOf([styleOnly, noteOnly, styleOnlyUnconfirmed]), 101).map(
+        (item) => item.changeId,
+      ),
+    ).toEqual([UUID_A]);
+  });
+
   it('blocks zero-declaration at-rule rawCss but allows real declarations (E-08)', () => {
     const atRuleOnly = createEditItem({
       changeId: UUID_A,

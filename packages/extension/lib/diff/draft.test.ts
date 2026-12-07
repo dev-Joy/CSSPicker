@@ -1,6 +1,7 @@
+import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { PendingChangeDraftInput, ReactTarget, StyleContext } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
-import { buildDraft } from './draft';
+import { EMPTY_DRAFT_MESSAGE, STYLE_REQUEST_TOO_LONG_MESSAGE, buildDraft } from './draft';
 
 const reactTarget: ReactTarget = {
   fiberKey: 'unknown',
@@ -49,7 +50,32 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     const result = buildDraft(draft({ changes: [], note: '모바일에서만 세로 배치' }));
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.issues).toContain('속성 변경 또는 Raw CSS가 1개 이상 필요');
+      expect(result.issues[0]).toBe(EMPTY_DRAFT_MESSAGE);
+      expect(EMPTY_DRAFT_MESSAGE).toBe('속성 변경, Raw CSS 또는 스타일 요청이 1개 이상 필요');
+    }
+  });
+
+  it('accepts styleRequest-only drafts (INT-20261206-005538)', () => {
+    expect(buildDraft(draft({ changes: [], styleRequest: '배경색 토마토로' })).ok).toBe(true);
+  });
+
+  it('blocks blank or control-only styleRequest drafts', () => {
+    for (const styleRequest of ['   ', '\u0007']) {
+      const result = buildDraft(draft({ changes: [], styleRequest }));
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.issues[0]).toBe(EMPTY_DRAFT_MESSAGE);
+      }
+    }
+  });
+
+  it('blocks styleRequest over the length limit', () => {
+    const result = buildDraft(
+      draft({ changes: [], styleRequest: 'a'.repeat(STYLE_REQUEST_MAX_LENGTH + 1) }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]).toBe(STYLE_REQUEST_TOO_LONG_MESSAGE);
     }
   });
 

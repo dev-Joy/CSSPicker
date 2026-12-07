@@ -41,13 +41,12 @@ function createTempPackageRoot(options = {}) {
     html = VALID_HTML,
     cssFileName = 'sidepanel-ABC123.css',
     cssContent = VALID_CSS,
-    createLegacyOutput = false,
   } = options;
 
   const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'csspicker-verify-'));
   tempDirs.push(tmpRoot);
 
-  const outputDir = path.join(tmpRoot, '.output', 'chrome-mv3');
+  const outputDir = path.join(tmpRoot, 'output', 'chrome-mv3');
   mkdirSync(outputDir, { recursive: true });
 
   if (manifest !== null) {
@@ -62,10 +61,6 @@ function createTempPackageRoot(options = {}) {
     const assetsDir = path.join(outputDir, 'assets');
     mkdirSync(assetsDir, { recursive: true });
     writeFileSync(path.join(assetsDir, cssFileName), cssContent, 'utf8');
-  }
-
-  if (createLegacyOutput) {
-    mkdirSync(path.join(tmpRoot, 'output', 'chrome-mv3'), { recursive: true });
   }
 
   return tmpRoot;
@@ -119,17 +114,9 @@ describe('verifySidepanelCssContent', () => {
 });
 
 describe('verifyExtensionBuild', () => {
-  it('passes for a valid build without legacy output directory', () => {
+  it('passes for a valid build', () => {
     const tmpRoot = createTempPackageRoot();
     expect(verifyExtensionBuild(tmpRoot)).toEqual([]);
-  });
-
-  it('fails when legacy output directory exists', () => {
-    const tmpRoot = createTempPackageRoot({ createLegacyOutput: true });
-    const failures = verifyExtensionBuild(tmpRoot);
-    expect(failures.some((msg) => msg.includes('legacy output directory must not exist'))).toBe(
-      true,
-    );
   });
 
   it('fails when built sidepanel.html is missing', () => {
@@ -185,14 +172,14 @@ describe('runCli', () => {
   });
 
   it('logs prefixed errors and returns 1 for an invalid package root', () => {
-    const tmpRoot = createTempPackageRoot({ createLegacyOutput: true });
+    const tmpRoot = createTempPackageRoot({ manifest: null, html: null });
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     expect(runCli(tmpRoot)).toBe(1);
     expect(logSpy).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[verify-manifest] legacy output directory must not exist:'),
+      expect.stringContaining('[verify-manifest] built manifest not found:'),
     );
   });
 });

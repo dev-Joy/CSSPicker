@@ -73,7 +73,39 @@ describe('EditPanel', () => {
       button.textContent?.includes('Pending 일괄 전송'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    expect(container.textContent).toContain('전송 불가: 속성 변경 또는 Raw CSS가 1개 이상 필요');
+    expect(container.textContent).toContain(
+      '전송 불가: 속성 변경, Raw CSS 또는 스타일 요청이 1개 이상 필요',
+    );
+  });
+
+  it('enables sending for a styleRequest-only item and renders the style request input (INT-20261206-005538)', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <EditPanel
+        item={createItem({ styleRequest: '배경색 토마토로' })}
+        onChange={onChange}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    const send = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Pending 일괄 전송'),
+    ) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    expect(container.textContent).not.toContain('전송 불가');
+
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
+    expect(textarea.value).toBe('배경색 토마토로');
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(textarea, '글자색 흰색');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith({ styleRequest: '글자색 흰색' });
   });
 
   it('forwards declaration, pseudoState and preview changes', () => {

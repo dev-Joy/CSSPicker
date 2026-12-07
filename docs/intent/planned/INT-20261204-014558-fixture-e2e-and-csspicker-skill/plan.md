@@ -1,6 +1,6 @@
 # Plan: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)
 - Intent: [INT-20261204-014558](intent.md) | Tier: 3 | 작성일: 2026-12-06
-- Intent updated_at: 2026-12-06T19:48:28+09:00
+- Intent updated_at: 2026-12-07T14:50:14+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정

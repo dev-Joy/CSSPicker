@@ -26,3 +26,4 @@ export const BACKOFF = {
   jitter: 0.2,
 } as const;
 export const PREVIEW_STYLE_ID = '__csspicker_preview__' as const;
+export const STYLE_REQUEST_MAX_LENGTH = 500 as const;

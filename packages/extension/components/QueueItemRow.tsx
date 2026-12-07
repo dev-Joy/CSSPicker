@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatSourceLocation } from '@csspicker/shared';
+import { formatSourceLocation, normalizeStyleRequest } from '@csspicker/shared';
 import type { EditItem } from '../lib/edit-store/types';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { StatusBadge } from './StatusBadge';
@@ -20,9 +20,23 @@ export type QueueItemRowProps = {
 const isTerminal = (item: EditItem): boolean =>
   item.status === 'applied' || item.status === 'skipped';
 
+/** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
+const STYLE_REQUEST_SUMMARY_MAX = 40;
+
 const summaryOf = (item: EditItem): string => {
   if (item.changes.length === 0) {
-    return item.rawCss !== undefined && item.rawCss.trim().length > 0 ? 'Raw CSS' : '변경 없음';
+    if (item.rawCss !== undefined && item.rawCss.trim().length > 0) {
+      return 'Raw CSS';
+    }
+    const styleRequest = normalizeStyleRequest(item.styleRequest) ?? '';
+    if (styleRequest.length > 0) {
+      const text =
+        styleRequest.length > STYLE_REQUEST_SUMMARY_MAX
+          ? `${styleRequest.slice(0, STYLE_REQUEST_SUMMARY_MAX)}…`
+          : styleRequest;
+      return `스타일 요청: ${text}`;
+    }
+    return '변경 없음';
   }
   const parts = item.changes.slice(0, 2).map((change) => `${change.property}: ${change.after}`);
   const rest = item.changes.length - parts.length;

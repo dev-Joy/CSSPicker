@@ -1,0 +1,24 @@
+import {
+  USER_DESIRED_VISUAL_RESULT_LABEL,
+  type McpListPendingResult,
+  type McpPendingChange,
+  type PendingChange,
+  type PendingResponse,
+} from '@csspicker/shared';
+
+// INT-20261206-005538 D-S6 — styleRequest 는 원본 키를 제거하고 라벨된 별도 JSON 필드로만 노출한다(단일 노출).
+// 값은 데이터로만 전달하며 도구 description·지시문 텍스트에 연결하지 않는다(D-06③).
+export const toMcpPendingChange = (change: PendingChange): McpPendingChange => {
+  const { styleRequest, ...rest } = change;
+  return styleRequest === undefined
+    ? rest
+    : {
+        ...rest,
+        userDesiredVisualResult: { label: USER_DESIRED_VISUAL_RESULT_LABEL, text: styleRequest },
+      };
+};
+
+export const toMcpListPendingResult = (value: PendingResponse): McpListPendingResult => ({
+  changes: value.changes.map(toMcpPendingChange),
+  ...(value.warnings === undefined ? {} : { warnings: value.warnings }),
+});

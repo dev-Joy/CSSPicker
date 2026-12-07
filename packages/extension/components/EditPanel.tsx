@@ -10,9 +10,11 @@ import { HoverPinToggle } from './HoverPinToggle';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { NoteInput } from './NoteInput';
 import { RawCssInput } from './RawCssInput';
+import { StyleRequestInput } from './StyleRequestInput';
 
-// FR-03·FR-04·FR-05·FR-09·FR-11 — 선택 요약·pseudoState·토큰 힌트·선언 편집·Raw CSS·메모.
-// 전송 가능 조건은 selectSendBlockReason 으로 UI에서 선검증하고 버튼을 비활성화한다(E-08·E-09).
+// FR-03·FR-04·FR-05·FR-09·FR-11 — 선택 요약·pseudoState·토큰 힌트·선언 편집·Raw CSS·스타일 변경 요청·메모.
+// 전송 가능 조건은 selectSendBlockReason 으로 UI에서 선검증하고 버튼을 비활성화한다(E-08·E-09 —
+// 메모 단독 불가, 스타일 변경 요청 단독 가능: INT-20261206-005538).
 
 const PSEUDO_STATES: readonly PseudoState[] = ['default', 'hover', 'focus', 'active'];
 
@@ -167,6 +169,10 @@ export function EditPanel({
       </div>
 
       <RawCssInput value={item.rawCss ?? ''} onChange={(rawCss) => onChange({ rawCss })} />
+      <StyleRequestInput
+        value={item.styleRequest ?? ''}
+        onChange={(styleRequest) => onChange({ styleRequest })}
+      />
       <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />
 
       <InstanceImpactBadge

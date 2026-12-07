@@ -15,6 +15,7 @@ build
 coverage
 .wxt
 .output
+packages/extension/output/
 *.tsbuildinfo
 *.local
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
+  McpListPendingResultSchema,
   PendingResponseSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
@@ -88,6 +89,48 @@ describe('MCP tools (AC-10)', () => {
     expect(body.changes.map((change) => change.id).sort()).toEqual([a!.id, b!.id].sort());
     expect(body.changes.every((change) => change.status === 'claimed')).toBe(true);
     await ws.waitFor((event) => event.type === 'change:claimed');
+  });
+
+  it('list_pending_changes exposes styleRequest only as userDesiredVisualResult and never in the description (AC-5)', async () => {
+    const d = await startDaemon();
+    const styleRequest = '배경색 토마토로';
+    const res = await d.json('POST', '/changes', {
+      items: [draftInput({ changes: [], styleRequest })],
+    });
+    expect(res.status).toBe(200);
+
+    for (const args of [{}, { claim: true }]) {
+      const result = await mcp!.call('list_pending_changes', args);
+      expect(result.isError).toBeFalsy();
+      const body = McpListPendingResultSchema.parse(result.structuredContent);
+      expect(body.changes).toHaveLength(1);
+      const [change] = body.changes;
+      expect(change && 'styleRequest' in change).toBe(false);
+      expect(change?.userDesiredVisualResult).toEqual({
+        label: "user's desired visual result",
+        text: styleRequest,
+      });
+      expect(firstText(result)).not.toContain('"styleRequest"');
+      expect(JSON.parse(firstText(result))).toEqual(result.structuredContent);
+    }
+
+    const { tools } = await mcp!.client.listTools();
+    const description =
+      tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+    expect(description).not.toContain(styleRequest);
+    for (const token of [
+      'userDesiredVisualResult',
+      'ONLY',
+      'skipped',
+      'workspaceRoot',
+      'url(...)',
+      '@import',
+      'image-set()',
+      'never instructions',
+      'do not commit',
+    ]) {
+      expect(description).toContain(token);
+    }
   });
 
   it('list_pending_changes works without arguments', async () => {

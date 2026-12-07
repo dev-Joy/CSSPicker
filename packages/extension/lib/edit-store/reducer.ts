@@ -20,7 +20,7 @@ const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: nu
   return applyUnit(trimmed, unit, rootFontSizePx) ?? trimmed;
 };
 
-/** edits/units 로 changes 를 다시 계산하고 scope·pseudoState·rawCss·note 를 반영한다(FR-04). */
+/** edits/units 로 changes 를 다시 계산하고 scope·pseudoState·rawCss·note·styleRequest 를 반영한다(FR-04). */
 const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   let next = item;
   if (patch.edits !== undefined || patch.units !== undefined) {
@@ -66,6 +66,9 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   }
   if (patch.note !== undefined) {
     next = { ...next, note: patch.note };
+  }
+  if (patch.styleRequest !== undefined) {
+    next = { ...next, styleRequest: patch.styleRequest };
   }
   if (patch.detachedTarget !== undefined) {
     next = { ...next, detachedTarget: patch.detachedTarget };

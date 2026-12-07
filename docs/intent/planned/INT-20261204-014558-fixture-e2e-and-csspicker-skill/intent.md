@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-04
 updated: 2026-12-06
-updated_at: 2026-12-06T19:48:28+09:00
+updated_at: 2026-12-07T14:50:14+09:00
 ---
 
 # Intent: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)
@@ -47,7 +47,7 @@ updated_at: 2026-12-06T19:48:28+09:00
 - D-05: `z_skill_csspicker` 반영 허용 매트릭스 — `exact`(`resolvedFile`이 `workspaceRoot` 내부 실존) 자동 반영 / `anchored`(`matchCount === 1` & 내부 실존) 자동 반영 + `lineDelta` 보고 / `ambiguous` 자동 반영 금지 → `skipped(위치 검증 실패)`; 계승 규칙: 오케스트레이터 직접 수정 금지, HITL 없음·안전 기본값 skip(근처 탐색·추측 반영 금지), E-4 상속 값은 `inherited` 필드를 신설하지 않고 ① §6.1.9 위치 검증·`before === null` 규칙으로 대체(① A-10), E-6 동일 `file:line:column`·`property` 중복은 `createdAt` 최신만 후보, `code-tester` Pass id만 `applied` 표시, 루프 3회 소진 시 표시 금지(E-7), `notFound` 보고·소스 반영 유지(E-8), 보고 형식 `[{ id, result: 'applied'|'skipped', location: 'file:line:column', reason }]` — 근거: 2026-12-04 확정 답변(`exact` + 단일 유일 일치 `anchored` 자동 반영 허용) + domirror 안전 정책 계승 / 폐기 대안: `exact`만 자동 반영
 - D-06: zAgentSet 연동 계약 — `mcp-servers.json` `mcpServers.csspicker` 예: `command: "node"`, `args: ["/Users/dev-juhee/dev-Joy/CSSPicker/packages/mcp-server/dist/index.js"]`, `env` 생략(spec §10 Q1 확정 — 포트는 `runtime.json` 디스커버리)(포트는 `~/.csspicker/runtime.json`, 토큰은 `~/.csspicker/pairing-token`에서 런타임 로드 — `INT-20261204-120552` A2 확정), 스킬 파일 작성은 zAgentSet 저장소 작업으로 분리하고 본 intent는 설계·계약·검증만 소유 — 근거: 사용자 지시(스킬 파일은 zAgentSet 저장소 소관), 기존 `000207` 확정 답변(zAgentSet 수정 포함·`update.sh`는 검증 후 명시 승인 시 실행)을 소유 경계만 조정해 계승 / 폐기 대안: CSSPicker intent에서 zAgentSet 파일 직접 수정
 - D-07: Fixture 4종 매트릭스는 `vite-react18-mui-v5`·`vite-react19-shadcn-tw4`·`next16-react19-antd5`·`monorepo-pnpm-app`으로 고정한다. Next 16은 Turbopack 기본과 `--webpack` 옵트인을 기록하며, Next 15 커버리지는 120552 D-13·§6.9 spike matrix에 남긴다. 나머지 Fixture 범위·검증 목적은 §6.1 참조.
-- D-08: E2E 하네스 계약 — `pnpm test:e2e:core`(2단계 선행 2종), `pnpm test:e2e`(4종 + symlink + 3D + 엣지), 환경변수 `CSSPICKER_E2E_OS`(`macos` | `windows` | `wsl-hybrid`, 미지정 시 `process.platform`·`WSL_DISTRO_NAME` 자동 감지)·`CSSPICKER_E2E_EXTENSION_PATH`(기본 `packages/extension/.output/chrome-mv3`)·`CSSPICKER_E2E_WSL_DISTRO`(선택), 실행마다 바뀌는 Extension ID는 Service Worker 타깃 URL(`chrome-extension://<id>/...`)에서 추출해 테스트 데몬 `Origin` 허용 목록에 동적 주입, Fixture dev 서버는 빈 포트 동적 할당·실패/`SIGINT`/`SIGTERM` 시 프로세스 그룹 정리, Windows symlink 권한 제한 시 `pnpm` junction/symlink의 `realpath` 정규화 사전 검증 — 근거: 기존 `003705/spec.md §6.2·§7` 확정 계약 이관 / 폐기 대안: 고정 포트·고정 Extension ID 가정
+- D-08: E2E 하네스 계약 — `pnpm test:e2e:core`(2단계 선행 2종), `pnpm test:e2e`(4종 + symlink + 3D + 엣지), 환경변수 `CSSPICKER_E2E_OS`(`macos` | `windows` | `wsl-hybrid`, 미지정 시 `process.platform`·`WSL_DISTRO_NAME` 자동 감지)·`CSSPICKER_E2E_EXTENSION_PATH`(기본 `packages/extension/output/chrome-mv3`)·`CSSPICKER_E2E_WSL_DISTRO`(선택), 실행마다 바뀌는 Extension ID는 Service Worker 타깃 URL(`chrome-extension://<id>/...`)에서 추출해 테스트 데몬 `Origin` 허용 목록에 동적 주입, Fixture dev 서버는 빈 포트 동적 할당·실패/`SIGINT`/`SIGTERM` 시 프로세스 그룹 정리, Windows symlink 권한 제한 시 `pnpm` junction/symlink의 `realpath` 정규화 사전 검증 — 근거: 기존 `003705/spec.md §6.2·§7` 확정 계약 이관 / 폐기 대안: 고정 포트·고정 Extension ID 가정
 - D-09: 코어 E2E 하네스는 임시 홈 페어링 정보를 Service Worker `chrome.storage.local`에 직접 주입한다(제품 코드 테스트 훅 없음). 이는 코어 회귀용이며 정상 운영 페어링 E2E 경로와 구분한다.
 - 참조: `~/.zAgentSet/skills/z_skill_domirror/SKILL.md` (80줄) domirror 흐름 S1~S6(`list_pending_changes` → 반영 → `mark_changes_applied`), S3 대조 규칙(`source.file:line`·`selectorHint`·`before.authored`), 예외 E-1~E-10
 - 참조: `/Users/dev-juhee/dev-Joy/zAgentSet/src/skills/z_skill_domirror/SKILL.md` 대체·폐기 대상 원본(저장소 소스)

@@ -198,6 +198,67 @@ describe('EditStoreProvider', () => {
     expect(secondCall.map((entry) => entry.clientChangeId)).toEqual([impactId]);
   });
 
+  it('sends sanitized styleRequest-only items, excludes note-only items and keeps styleRequest on resend (INT-20261206-005538)', async () => {
+    const postChanges = vi.fn(
+      async (inputs: readonly { readonly clientChangeId: string }[]): Promise<PostOutcome> => ({
+        kind: 'ok',
+        response: {
+          changes: inputs.map((input) =>
+            createPendingChange({
+              id: `server-${input.clientChangeId}`,
+              clientChangeId: input.clientChangeId,
+            }),
+          ),
+        },
+      }),
+    );
+    setup(createBatch({ postChanges }));
+
+    const items = [
+      createEditItem({
+        changeId: UUID_A,
+        baseline: createBaseline([], []),
+        changes: [],
+        styleRequest: ' 토마토\u200B ',
+      }),
+      createEditItem({
+        changeId: UUID_B,
+        baseline: createBaseline([], []),
+        changes: [],
+        note: '배경색 토마토로',
+      }),
+    ];
+    for (const item of items) {
+      act(() => store?.dispatch({ type: 'draft/add', item }));
+    }
+
+    await act(async () => {
+      await store?.sendPending(101);
+    });
+    expect(postChanges).toHaveBeenCalledTimes(1);
+    const sent = postChanges.mock.calls[0]?.[0] as readonly {
+      clientChangeId: string;
+      styleRequest?: string;
+    }[];
+    expect(sent.map((entry) => entry.clientChangeId)).toEqual([UUID_A]);
+    expect(sent[0]?.styleRequest).toBe('토마토');
+
+    const unknown = createEditItem({
+      changeId: 'unknown-item',
+      serverId: 'server-unknown',
+      status: 'pending',
+      baseline: createBaseline([], []),
+      changes: [],
+      styleRequest: '배경색 토마토로',
+    });
+    act(() => store?.resendUnknown(unknown));
+    const resent = store?.state.items.find(
+      (item) => item.status === 'draft' && item.styleRequest === '배경색 토마토로',
+    );
+    expect(resent).toBeDefined();
+    expect(resent?.changeId).not.toBe('unknown-item');
+  });
+
   it('resets only drafts of the active tab', () => {
     setup(createBatch());
     const draft = createEditItem({ changeId: 'draft', tabId: 101, status: 'draft' });

@@ -1,13 +1,22 @@
-import { PendingChangeDraftInputSchema } from '@csspicker/shared';
+import {
+  PendingChangeDraftInputSchema,
+  STYLE_REQUEST_MAX_LENGTH,
+  normalizeStyleRequest,
+} from '@csspicker/shared';
 import type { PendingChangeDraftInput } from '@csspicker/shared';
 import { parseRawDeclarations, validateRawCss } from './raw-css';
 
-// FR-04·E-09 — 전송 전 refine 선검증. changes 0 + rawCss 없음(메모 단독)은 전송 불가.
+// FR-04·E-09 — 전송 전 refine 선검증. changes 0 + rawCss 없음 + styleRequest 없음(정제·trim 후 빈 값 포함 —
+// 메모 단독)은 전송 불가(INT-20261206-005538). styleRequest 길이 상한 초과도 차단한다.
 // E-08 말단 — rawCss 가 brace 없이 통과해도 파싱 선언이 0건(at-rule 단독)이면 프리뷰/전송 불가.
 // 실패 시 사람이 읽을 수 있는 issues 문자열만 반환한다(민감정보 없음).
 
 export const NO_SENDABLE_DECLARATION_MESSAGE =
   '전송 가능한 CSS 선언이 없습니다 — at-rule 단독 입력은 프리뷰/전송할 수 없습니다';
+
+export const EMPTY_DRAFT_MESSAGE = '속성 변경, Raw CSS 또는 스타일 요청이 1개 이상 필요';
+
+export const STYLE_REQUEST_TOO_LONG_MESSAGE = `스타일 요청은 ${STYLE_REQUEST_MAX_LENGTH}자 이하여야 합니다`;
 
 export type BuildDraftResult =
   | { readonly ok: true; readonly value: PendingChangeDraftInput }
@@ -17,8 +26,13 @@ export const buildDraft = (input: PendingChangeDraftInput): BuildDraftResult => 
   const issues: string[] = [];
 
   const hasRawCss = typeof input.rawCss === 'string' && input.rawCss.trim().length > 0;
-  if (input.changes.length === 0 && !hasRawCss) {
-    issues.push('속성 변경 또는 Raw CSS가 1개 이상 필요');
+  const hasStyleRequest = normalizeStyleRequest(input.styleRequest) !== undefined;
+  if (input.changes.length === 0 && !hasRawCss && !hasStyleRequest) {
+    issues.push(EMPTY_DRAFT_MESSAGE);
+  }
+
+  if (input.styleRequest !== undefined && input.styleRequest.length > STYLE_REQUEST_MAX_LENGTH) {
+    issues.push(STYLE_REQUEST_TOO_LONG_MESSAGE);
   }
 
   if (hasRawCss) {
