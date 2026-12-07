@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-213139
 title: E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정
-status: active
+status: done
 priority: P2
 created: 2026-12-07
 updated: 2026-12-08
@@ -42,7 +42,12 @@ updated_at: 2026-12-07T21:31:39+09:00
 ## 미해결 질문 (Open questions)
 - 없음
 
+## 결과
+- 완료일: 2026-12-08 — `e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts` 최신성 preflight(stale 시 산출물·입력 경로·빌드 명령 안내 후 중단)·`e2e/README.md` 측정 절차 문서화, 커밋 `fb6dccf`(v0.1.59), `packages/`·의존성 변경 0건.
+- 검증: AC-1~AC-6·AC-8 Pass, AC-7 조건부 Pass(사전 lint 위반 213140 처리), baseline `d46f39f` 신규 빌드 3 passed로 "status 혼합 빌드 산출물" 가설 검증, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES.
+- 상세: [result.md](result.md)
+
 ## 작업 (Tasks)
-- [ ] T-01 [P1] stale build 재현 및 preflight 요구 정리 (plan S1 · FR-1 근거·spec §9 실측)
-- [ ] T-02 [P1] E2E 산출물 최신성 검사 또는 실행 전 빌드 강제 최소 구현 — D-S1 "최신성 검사" 선택(`e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts`·`e2e/README.md`) (plan S2·S3·S4·S5 · FR-1~FR-5 / AC-1~AC-8) (depends: T-01)
-- [ ] T-03 [P2] baseline 전용 3건 재측정 및 가설 검증·기록 (plan S5·S6·S7 · FR-5·FR-6 / AC-8·AC-9) (depends: T-02)
+- [x] T-01 [P1] stale build 재현 및 preflight 요구 정리 (plan S1 · FR-1 근거·spec §9 실측) (2026-12-08)
+- [x] T-02 [P1] E2E 산출물 최신성 검사 또는 실행 전 빌드 강제 최소 구현 — D-S1 "최신성 검사" 선택(`e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts`·`e2e/README.md`) (plan S2·S3·S4·S5 · FR-1~FR-5 / AC-1~AC-8) (depends: T-01) (2026-12-08, `fb6dccf`)
+- [x] T-03 [P2] baseline 전용 3건 재측정 및 가설 검증·기록 (plan S5·S6·S7 · FR-5·FR-6 / AC-8·AC-9) (depends: T-02) (2026-12-08, baseline `d46f39f` 3 passed — 가설 검증)
