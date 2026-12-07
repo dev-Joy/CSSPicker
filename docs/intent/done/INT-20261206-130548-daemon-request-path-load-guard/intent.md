@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-130548
 title: 데몬 요청 경로 부하 방어 — 동기 파일 I/O 비동기화·캐시 및 입력 상한
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-07
@@ -84,3 +84,8 @@ updated_at: 2026-12-06T20:25:18+09:00
 - [x] T-06 [P2] `ws-hub` 연결 상한·`bufferedAmount` 백프레셔·`ping/pong` 하트비트 및 `pair-code.ts` `timingSafeEqual`·연속 실패 폐기 (2026-12-07)
 - [x] T-07 [P2] `packages/extension`·`packages/mcp-server` 400/429 에러 처리 및 `QueueItemRow` TTL 안내 문구 정합 (2026-12-07)
 - [x] T-08 [P2] 부하 재현 재측정(전후 수치 비교) 및 전체 DoD 검증 (2026-12-07)
+
+## 결과
+- 요청 경로 7개 모듈 fs 비동기화(AC-01)·파일/앵커 LRU 캐시·입력/큐/동시성 상한 적용, pending 폴링 p50 57.9ms → 4.3~4.4ms·p95 66.6ms → 5.2~5.5ms(커밋 `d2fea99`, v0.1.53).
+- `format:check`·`typecheck`·`test`(1,283)·`build`·`oxlint`·`verify-invariants` Exit 0, 429 안내 E2E 2회 연속 통과, 정합성 `필수(하드)` 2-pass+재판정 1회 `PASS_WITH_NOTES`(신규 결함 0).
+- 상세: [result.md](result.md)
