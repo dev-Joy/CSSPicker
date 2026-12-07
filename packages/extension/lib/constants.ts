@@ -8,7 +8,7 @@ export const LOCAL_MATCHES = [
 /** MAIN world 스크립트 기동 신호(ISOLATED 가 수신 시 NONCE_HANDSHAKE 재전송). DOM 이벤트는 두 world 가 공유한다. */
 export const MAIN_READY_EVENT = '__csspicker_main_ready__' as const;
 
-/** chrome.storage.local 페어링 저장 키(값: { port, token }). */
+/** chrome.storage.session 페어링 저장 키(값: { port, token }). */
 export const PAIRING_STORAGE_KEY = 'csspicker.pairing' as const;
 
 /** `:hover` 고정 시 대상 요소에 부여하는 속성(FR-09). 프리뷰 규칙·DOM 조작이 공유한다. */

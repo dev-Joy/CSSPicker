@@ -58,7 +58,7 @@ const createFakeBrowser = (
       onRemoved: event,
     },
     storage: {
-      local: {
+      session: {
         get: async () => ({}),
         set: async () => undefined,
         remove: async () => undefined,

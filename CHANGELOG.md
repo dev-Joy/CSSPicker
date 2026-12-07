@@ -2,6 +2,14 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.39] - 2026-12-07
+
+### Changed
+
+- Extension 페어링 토큰 저장소를 `chrome.storage.local`에서 `chrome.storage.session`으로 전환하고, Service Worker 기동 시 `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })`를 명시 호출해 content script 접근을 차단 (`INT-20261206-185957`)
+- 업그레이드 사용자의 기존 `chrome.storage.local` 잔류 평문 페어링 키를 Service Worker 기동 시 best-effort로 1회 정리하는 `hardenPairingStorage` 헬퍼 및 단위 테스트 추가
+- 코어 E2E 하네스(`e2e/fixtures/stack.ts`, `e2e/tests/ui/pairing.spec.ts`, `e2e/support/chrome-globals.d.ts`)를 `chrome.storage.session` 기준으로 동기화
+
 ## [0.1.38] - 2026-12-07
 
 ### Fixed

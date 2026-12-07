@@ -12,13 +12,16 @@ export type ChromeRuntimeMessageSender = {
   readonly frameId?: number;
 };
 
+export type ChromeStorageAreaLike = {
+  get(keys: string | string[] | Record<string, unknown> | null): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+  remove(keys: string | string[]): Promise<void>;
+};
+
 export type ChromeLike = {
   readonly storage: {
-    readonly local: {
-      get(keys: string | string[] | Record<string, unknown> | null): Promise<Record<string, unknown>>;
-      set(items: Record<string, unknown>): Promise<void>;
-      remove(keys: string | string[]): Promise<void>;
-    };
+    readonly local: ChromeStorageAreaLike;
+    readonly session: ChromeStorageAreaLike;
   };
   readonly tabs: {
     query(info: Record<string, unknown>): Promise<ChromeTabLike[]>;

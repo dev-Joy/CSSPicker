@@ -448,9 +448,9 @@ function SidePanel() {
       wsFactory: (url, protocols) => new WebSocket(url, protocols),
       fetchFn: ((url, init) => fetch(url, init)) as FetchLike,
       storage: {
-        get: (key) => browser.storage.local.get(key),
-        set: (items) => browser.storage.local.set(items),
-        remove: (key) => browser.storage.local.remove(key),
+        get: (key) => browser.storage.session.get(key),
+        set: (items) => browser.storage.session.set(items),
+        remove: (key) => browser.storage.session.remove(key),
       },
       timers: {
         setTimeout: (callback, ms) => window.setTimeout(callback, ms),

@@ -1,6 +1,6 @@
 import { PAIRING_STORAGE_KEY } from '../constants';
 
-// FR-07 — 1회 페어링(토큰·포트)을 chrome.storage.local 에 저장. StorageLike 로 주입해 테스트한다.
+// FR-07 — 1회 페어링(토큰·포트)을 chrome.storage.session 에 저장. StorageLike 로 주입해 테스트한다.
 // 토큰은 저장소 외(로그·콘솔·에러 메시지)로 내보내지 않는다(AGENTS.md §4-6).
 
 export type StorageLike = {

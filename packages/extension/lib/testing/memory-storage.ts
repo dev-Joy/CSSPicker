@@ -1,6 +1,6 @@
 import type { StorageLike } from '../daemon-client/pairing-store';
 
-// 테스트 전용 chrome.storage.local 대역. entrypoints 에서 import 금지.
+// 테스트 전용 chrome.storage.session 대역. entrypoints 에서 import 금지.
 export const createMemoryStorage = (initial: Record<string, unknown> = {}) => {
   const data = new Map(Object.entries(initial));
   const storage: StorageLike = {

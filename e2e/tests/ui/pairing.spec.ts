@@ -11,7 +11,7 @@ const storedPairingMatches = async (
   port: number,
   token: string,
 ): Promise<boolean> => {
-  const stored = await sw.evaluate(async (key) => chrome.storage.local.get(key), PAIRING_KEY);
+  const stored = await sw.evaluate(async (key) => chrome.storage.session.get(key), PAIRING_KEY);
   const pairing = stored[PAIRING_KEY] as { port?: unknown; token?: unknown } | undefined;
   return pairing?.port === port && pairing?.token === token;
 };

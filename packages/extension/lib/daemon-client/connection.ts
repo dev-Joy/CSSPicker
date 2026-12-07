@@ -160,7 +160,7 @@ export const createDaemonConnection = (options: DaemonConnectionOptions): Daemon
     }
   };
 
-  /** 성공 포트를 chrome.storage.local(csspicker.pairing)에 저장하고 메모리 페어링도 갱신한다. */
+  /** 성공 포트를 chrome.storage.session(csspicker.pairing)에 저장하고 메모리 페어링도 갱신한다. */
   const adoptPort = async (port: number): Promise<void> => {
     if (pairing === null) {
       return;

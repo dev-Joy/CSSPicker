@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-185957
 title: 페어링 토큰 chrome.storage.local 저장·setAccessLevel 미호출 보강
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -42,5 +42,10 @@ updated_at: 2026-12-06T19:48:28+09:00
 - [x] 보강 방식 — `storage.session`+`setAccessLevel('TRUSTED_CONTEXTS')` 전환(재시작 시 재페어링 트레이드오프 수용) vs 접근 제한 중 어느 방식을 채택할지. → 답변: `storage.session` 전환(기본 접근 수준 TRUSTED_CONTEXTS, 필요 시 `setAccessLevel('TRUSTED_CONTEXTS')` 명시) + 데몬 호출을 background(service worker) 전용으로 한정, 브라우저 재시작 시 재페어링 감수 — 근거: `storage.local`은 content script 접근을 막을 수 없음. 선행 확인: content script의 토큰 직접 접근 여부(있으면 background 메시징 이관 동반), TTY 복사형 페어링이면 재페어링 UX 개선 동반 (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
-- [ ] T-02 [P2] INT-20261204-014558 D-09 코어 E2E 하네스 토큰 주입 경로를 보강 방식(`storage.session`)에 맞춰 수정 (depends: T-01)
+- [x] T-01 [P2] background.ts·sidepanel/App.tsx storage.session 전환, setAccessLevel('TRUSTED_CONTEXTS')·레거시 storage.local 1회 정리, 주석·단위 테스트 정합화 (2026-12-07)
+- [x] T-02 [P2] INT-20261204-014558 D-09 코어 E2E 하네스 토큰 주입 경로를 보강 방식(`storage.session`)에 맞춰 수정 (depends: T-01) (2026-12-07)
+
+## 결과
+- 페어링 토큰 저장소를 `browser.storage.session`으로 전환하고 SW 기동 시 `hardenPairingStorage`로 `setAccessLevel('TRUSTED_CONTEXTS')` 명시 및 레거시 `storage.local` 평문 토큰 1회 best-effort 정리와 단위 테스트·주석 정합화를 완료했다(T-01).
+- 코어 E2E 하네스(D-09) 토큰 주입·조회 경로 및 타입 선언을 `chrome.storage.session`으로 전환하고, `typecheck`·`build`·`oxlint`·`verify-invariants`·`@csspicker/extension` test(89/567)·Playwright `pairing.spec.ts` 및 정합성 게이트 `필수(하드)` `2-pass` `PASS_WITH_NOTES`를 통과했다(T-02, 완료일: 2026-12-07).
+- 상세: [result.md](result.md)

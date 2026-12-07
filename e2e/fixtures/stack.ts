@@ -71,7 +71,7 @@ const storedPairingMatches = async (
   token: string,
 ): Promise<boolean> => {
   const stored = await sw.evaluate(
-    async (key) => chrome.storage.local.get(key),
+    async (key) => chrome.storage.session.get(key),
     'csspicker.pairing',
   );
   const pairing = stored['csspicker.pairing'] as { port?: unknown; token?: unknown } | undefined;
@@ -110,7 +110,7 @@ const pairWithCode = async (
       });
     }
     if (!(await storedPairingMatches(browser.sw, daemon.port, daemon.token))) {
-      throw new Error('pairing content script did not save chrome.storage.local pairing');
+      throw new Error('pairing content script did not save chrome.storage.session pairing');
     }
     const health = await fetch(`http://127.0.0.1:${daemon.port}/health`, {
       headers: { [TOKEN_HEADER]: daemon.token },
@@ -184,7 +184,7 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
       const pairingKey = 'csspicker.pairing';
       await browser.sw.evaluate(
         async ({ key, port, token }) => {
-          await chrome.storage.local.set({ [key]: { port, token } });
+          await chrome.storage.session.set({ [key]: { port, token } });
         },
         { key: pairingKey, port: daemon.port, token: daemon.token },
       );
