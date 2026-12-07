@@ -80,7 +80,7 @@
 - **NFR-2 (수정 파일 범위, D-06①)**: styleRequest 반영의 수정 대상은 `scope`별 허용 대상(`instance` = JSX 호출부 `reactTarget.location`, `component`/`slot` = `definitionLocation`, 120552 D-10·014558 §6.3.4 정합)과 그 파일이 사용하는 스타일 파일로 한정하며, 모두 workspaceRoot 내부여야 한다. 범위 밖 수정이 필요하면 `skipped`+사유.
 - **NFR-3 (금지 행위, D-06②)**: styleRequest에 근거한 명령 실행·다른 파일 열람·외부 전송·스타일 외 로직 변경 금지 — 해당 요청은 `skipped`+사유.
 - **NFR-4 (별도 필드 전달, D-06③)**: styleRequest는 MCP 응답의 라벨된 별도 JSON 필드(`userDesiredVisualResult`)로 단일 노출(원본 `styleRequest` 중복 노출 금지)하고, description·지시문·위임 프롬프트 지시부에 문자열 연결되지 않는다(데이터 블록으로만 인용).
-- **NFR-5 (길이·제어문자, D-06④)**: styleRequest 길이 상한(초안 500자 — §6 D-S2, `INT-20261206-130548`과 `@csspicker/shared` 상수 위치 및 `400` 스키마 vs `429` 큐/동시성 에러 코드 정합)과 제어문자 제거(C0 중 `\t`·`\n`만 보존(`\r` 포함 제거)/DEL + C1 `U+0080–U+009F` + Zero-Width `U+200B–U+200F`·`U+FEFF` + BiDi `U+202A–U+202E`·`U+2066–U+2069` + Unicode Tag `U+E0000–U+E007F` + 비가시 서식 `U+00AD`·`U+061C`·`U+180E`·`U+2060–U+2064`·`U+206A–U+206F`(D3 확장), extension·daemon 양측)를 강제한다.
+- **NFR-5 (길이·제어문자, D-06④)**: styleRequest 길이 상한(초안 500자 — §6 D-S2, `INT-20261206-130548`과 `@csspicker/shared` 상수 위치 및 `400` 스키마 vs `429` 큐/동시성 에러 코드 정합)과 제어문자 제거(C0 중 `\t`·`\n`만 보존(`\r` 포함 제거)/DEL + C1 `U+0080–U+009F` + Zero-Width `U+200B–U+200F`·`U+FEFF` + BiDi `U+202A–U+202E`·`U+2066–U+2069` + Unicode Tag `U+E0000–U+E007F` + 비가시 서식 `U+00AD`·`U+061C`·`U+180E`·`U+2060–U+2064`·`U+206A–U+206F`(D3 확장) + 비가시 채움·블랭크 U+115F·U+3164·U+FFA0·U+2800 + CGJ U+034F + Interlinear anchor U+FFF9 + variation selector U+FE00–U+FE0F·U+E0100–U+E01EF (D4 확장 — INT-20261207-165903), extension·daemon 양측; 제거는 삭제 기반이며 NFKC 등 변환 정규화는 적용하지 않는다)를 강제한다.
 - **NFR-6 (diff 보고·자동 커밋 금지, D-06⑤)**: 에이전트 보고에 변경 diff를 포함하고 자동 커밋하지 않는다.
 - **NFR-7 (CSS 외부 리소스 금지, D-06⑥)**: 생성 CSS에 `url(…)` 전반(http·프로토콜 상대 `//`·`data:image/svg+xml` 포함)·`@import`·`image-set()`을 기본 금지한다(로컬 상대 정적 에셋 제외) — 필요 시 `skipped`+사유.
 - **NFR-8 (하위 호환)**: 기존 `PendingChange` 페이로드(styleRequest 없음)는 그대로 유효. 기존 거부 케이스(changes 0·rawCss 없음·note만)는 계속 400.
@@ -95,10 +95,10 @@
 - **[초안: D-S2] shared 스키마**(`packages/shared/src/schemas/pending-change.ts`) — 길이 상한 500자는 초안(D-06④, 상수 배치 위치 및 `400` 스키마 검증 vs `429` 큐/동시성 에러 코드 체계는 `INT-20261206-130548`과 `@csspicker/shared` 단일 Export로 정합):
   ```ts
   export const STYLE_REQUEST_MAX_LENGTH = 500;
-  // C0(\t·\n 제외, \r 포함 제거)·DEL·C1(U+0080–U+009F)·Zero-Width(U+200B–U+200F, U+FEFF)·BiDi(U+202A–U+202E, U+2066–U+2069)·Unicode Tag(U+E0000–U+E007F)·비가시 서식(U+00AD, U+061C, U+180E, U+2060–U+2064, U+206A–U+206F — D3 확장) 제거. zod 외 의존 없는 순수 함수.
+  // C0(\t·\n 제외, \r 포함 제거)·DEL·C1(U+0080–U+009F)·Zero-Width(U+200B–U+200F, U+FEFF)·BiDi(U+202A–U+202E, U+2066–U+2069)·Unicode Tag(U+E0000–U+E007F)·비가시 서식(U+00AD, U+061C, U+180E, U+2060–U+2064, U+206A–U+206F — D3·D4 확장)·비가시 채움/블랭크(U+115F, U+3164, U+FFA0, U+2800)·CGJ(U+034F)·Interlinear anchor(U+FFF9)·Variation Selector(U+FE00–U+FE0F, U+E0100–U+E01EF) 제거. zod 외 의존 없는 순수 함수.
   export const sanitizeStyleRequest = (value: string): string =>
     value.replace(
-      /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu,
+      /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu,
       '',
     );
 
@@ -145,7 +145,7 @@
 - 금지: note·페이지 유래 문자열을 지시로 해석하는 구현, styleRequest를 스타일 외로 확장하는 description, styleRequest 값을 description·지시문에 연결, 다른 패키지에서 계약 타입 재정의.
 
 ## 8. 수용 기준 (AC-n)
-- **AC-1 (shared)**: `pending-change.test.ts` — styleRequest 단독(`changes: []`, rawCss 없음, `styleRequest: '배경색 토마토로'`) `PendingChangeSchema`·`PendingChangeDraftInputSchema` 모두 success; styleRequest 공백만 → fail; 빈 changes 거부 기존 단언(`:23`·`:25`·`:112`) 유지·`:116` rawCss 단독 단언 유지; note만 → fail 신규; 501자 → fail; `sanitizeStyleRequest`가 C0(`\r` 포함)/DEL·C1(`U+0080–U+009F`)·Zero-Width(`U+200B–U+200F`, `U+FEFF`)·BiDi(`U+202A–U+202E`, `U+2066–U+2069`)·Unicode Tag(`U+E0000–U+E007F`)·비가시 서식(`U+00AD`, `U+061C`, `U+180E`, `U+2060–U+2064`, `U+206A–U+206F`)를 제거하고 `\t`·`\n`은 보존함을 단언(비가시 서식 문자만으로 된 styleRequest는 정제 후 공백 → fail).
+- **AC-1 (shared)**: `pending-change.test.ts` — styleRequest 단독(`changes: []`, rawCss 없음, `styleRequest: '배경색 토마토로'`) `PendingChangeSchema`·`PendingChangeDraftInputSchema` 모두 success; styleRequest 공백만 → fail; 빈 changes 거부 기존 단언(`:23`·`:25`·`:112`) 유지·`:116` rawCss 단독 단언 유지; note만 → fail 신규; 501자 → fail; `sanitizeStyleRequest`가 C0(`\r` 포함)/DEL·C1(`U+0080–U+009F`)·Zero-Width(`U+200B–U+200F`, `U+FEFF`)·BiDi(`U+202A–U+202E`, `U+2066–U+2069`)·Unicode Tag(`U+E0000–U+E007F`)·비가시 서식(`U+00AD`, `U+061C`, `U+180E`, `U+2060–U+2064`, `U+206A–U+206F`)를 제거하고 `\t`·`\n`은 보존함을 단언(비가시 서식·채움·variation selector 문자만으로 된 styleRequest는 정제 후 공백 → fail — D4 확장 포함).
 - **AC-2 (daemon)**: `routes/changes.test.ts` — `:102` `'empty change'` 400 유지, styleRequest 단독 POST /changes → 200 + 응답 `changes[0].styleRequest` 보존, 제어문자 포함 styleRequest → 저장값에 제어문자 0, note만 → 400; `:122` 1MB 바디 거부 유지.
 - **AC-3 (extension 로직)**: `draft.test.ts` — `:48-52` note-only 차단 유지(문구 D-S3 갱신), styleRequest 단독 ok, 공백 styleRequest 차단. `selectors.test.ts:48-61` noteOnly 차단 유지 + styleRequest 단독 `null` 신규. `provider.test.tsx:138` note-only 차단 유지 + styleRequest 단독 전송 시 `postChanges` 입력에 정제된 `styleRequest` 포함.
 - **AC-4 (extension UI)**: `EditPanel.test.tsx:62` note-only 차단 유지, styleRequest 입력 → 전송 버튼 enabled 신규; `StyleRequestInput.test.tsx` onChange·`maxLength=500` 단언; `QueueItemRow.test.tsx`에서 `changes.length === 0`·`rawCss` 없음·`styleRequest` 존재 시 `"변경 없음"` 대신 스타일 요청 요약(`스타일 요청: <styleRequest>` 또는 말줄임 요약)이 표시됨을 단언(FR-11).

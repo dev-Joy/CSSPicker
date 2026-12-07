@@ -212,6 +212,60 @@ describe('sanitizeStyleRequest', () => {
     expect(sanitizeStyleRequest(`토마토${char}로`)).toBe('토마토로');
   });
 
+  it.each([
+    ['U+3164', '\u3164'],
+    ['U+115F', '\u115F'],
+    ['U+FFA0', '\uFFA0'],
+    ['U+2800', '\u2800'],
+    ['U+034F', '\u034F'],
+    ['U+FFF9', '\uFFF9'],
+    ['U+FE0F', '\uFE0F'],
+  ])('treats a lone %s fill/blank/invisible character as empty (D4 extension)', (_label, char) => {
+    expect(sanitizeStyleRequest(char)).toBe('');
+    expect(normalizeStyleRequest(char)).toBeUndefined();
+  });
+
+  it.each([
+    ['U+FE00', '\uFE00'],
+    ['U+FE0F', '\uFE0F'],
+    ['U+E0100', '\u{E0100}'],
+    ['U+E01EF', '\u{E01EF}'],
+  ])('strips variation selector %s at the range boundary (D4 extension)', (_label, char) => {
+    expect(sanitizeStyleRequest(char)).toBe('');
+    expect(normalizeStyleRequest(char)).toBeUndefined();
+  });
+
+  it('preserves characters just outside the variation selector ranges', () => {
+    expect(sanitizeStyleRequest('\uFE10')).toBe('\uFE10');
+    expect(sanitizeStyleRequest('\u{E01F0}')).toBe('\u{E01F0}');
+  });
+
+  it('strips repeated variation selectors', () => {
+    expect(sanitizeStyleRequest('\uFE0F\uFE0F')).toBe('');
+  });
+
+  it('keeps visible text while stripping fill and variation selectors (D4 extension)', () => {
+    expect(sanitizeStyleRequest('배경색\u3164 토마토\uFE0F로')).toBe('배경색 토마토로');
+    expect(sanitizeStyleRequest('배경\u2800\u034F색')).toBe('배경색');
+    expect(sanitizeStyleRequest('❤\uFE0F 배경')).toBe('❤ 배경');
+  });
+
+  it('still preserves tab and newline after the D4 extension', () => {
+    expect(sanitizeStyleRequest('\t\n')).toBe('\t\n');
+    expect(normalizeStyleRequest('\t\n')).toBeUndefined();
+  });
+
+  it('rejects styleRequest consisting only of D4 invisible characters', () => {
+    const styleRequest = '\u3164\uFE0F\u2800';
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: [], styleRequest })).success,
+    ).toBe(false);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(sampleDraftInput({ changes: [], styleRequest }))
+        .success,
+    ).toBe(false);
+  });
+
   it('rejects styleRequest consisting only of invisible format characters', () => {
     const styleRequest = ' \u00AD\u061C\u180E\u2060\u2064\u206A\u206F ';
     expect(

@@ -145,6 +145,43 @@ describe('/changes endpoints (AC-05)', () => {
     expect(stored.get(dirty.clientChangeId)?.styleRequest).toBe('배경색 토마토');
   });
 
+  it('POST /changes rejects styleRequest consisting only of D4 invisible characters with 400 (INT-20261207-165903)', async () => {
+    daemon = await startTestDaemon();
+    const cases = [
+      '\u3164',
+      '\u115F\uFFA0',
+      '\u2800',
+      '\u034F',
+      '\uFE0F',
+      '\uFFF9',
+      '\uFE00',
+      '\u{E0100}',
+    ];
+    for (const styleRequest of cases) {
+      const res = await daemon.json('POST', '/changes', {
+        items: [draftInput({ changes: [], styleRequest })],
+      });
+      expect(res.status).toBe(400);
+      expect(InvalidRequestErrorSchema.parse(res.json()).error).toBe('invalid-request');
+    }
+    expect(
+      PendingResponseSchema.parse((await daemon.request({ path: '/changes/pending' })).json())
+        .changes,
+    ).toEqual([]);
+  });
+
+  it('POST /changes stores styleRequest with D4 invisible characters sanitized (INT-20261207-165903)', async () => {
+    daemon = await startTestDaemon();
+    const item = draftInput({ changes: [], styleRequest: ' 배경\u3164색\uFE0F 토마토 ' });
+    const changes = await post(daemon, [item]);
+    expect(changes[0]?.styleRequest).toBe('배경색 토마토');
+
+    const pending = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending' })).json(),
+    );
+    expect(pending.changes[0]?.styleRequest).toBe('배경색 토마토');
+  });
+
   it('POST /changes rejects note-only and over-length styleRequest items with 400', async () => {
     daemon = await startTestDaemon();
     const cases = [

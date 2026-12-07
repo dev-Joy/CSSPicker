@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.48] - 2026-12-07
+
+### Added
+
+- shared/daemon/extension 회귀 테스트: 비가시 문자 단독·범위 경계·visible text 혼합 입력과 daemon 400 거부/정제 저장 검증 추가
+
+### Changed
+
+- `styleRequest` 정제 집합 확장: 비가시 채움·블랭크(`U+034F`·`U+115F`·`U+2800`·`U+3164`·`U+FFA0`), Interlinear anchor(`U+FFF9`), Unicode variation selector(`U+FE00–U+FE0F`·`U+E0100–U+E01EF`) 제거 — 비가시 문자만으로 된 요청은 미입력(`undefined`)으로 정규화
+- 공유 계약 문서(`014556` §6.1.6)·`005538` NFR-5/AC-1·§6 D-S2 스니펫을 확장 집합과 동기화
+
 ## [0.1.47] - 2026-12-07
 
 ### Changed

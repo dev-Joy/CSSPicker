@@ -227,6 +227,12 @@ describe('EditStoreProvider', () => {
         changes: [],
         note: '배경색 토마토로',
       }),
+      createEditItem({
+        changeId: 'invisible-style-request',
+        baseline: createBaseline([], []),
+        changes: [],
+        styleRequest: '\u3164\uFE0F',
+      }),
     ];
     for (const item of items) {
       act(() => store?.dispatch({ type: 'draft/add', item }));
@@ -242,6 +248,9 @@ describe('EditStoreProvider', () => {
     }[];
     expect(sent.map((entry) => entry.clientChangeId)).toEqual([UUID_A]);
     expect(sent[0]?.styleRequest).toBe('토마토');
+    expect(
+      store?.state.items.find((item) => item.changeId === 'invisible-style-request')?.status,
+    ).toBe('draft');
 
     const unknown = createEditItem({
       changeId: 'unknown-item',

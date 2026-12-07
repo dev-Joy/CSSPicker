@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 11 | 1 | 0 | 14 | 1 | **27** |
+| 건수 | 10 | 2 | 0 | 14 | 1 | **27** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,7 +18,6 @@
 | [INT-20261206-190000](planned/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190005](planned/INT-20261206-190005-next-webpack-eval-rsc-sourcemap-remap/intent.md) | Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑 | P2 | 0/1 | 2026-12-06 |
-| [INT-20261207-165903](planned/INT-20261207-165903-style-request-invisible-char-sanitize/intent.md) | styleRequest 비가시 문자 정제 범위 확대 | P2 | 0/3 | 2026-12-07 |
 | [INT-20261207-165904](planned/INT-20261207-165904-e2e-flaky-tracking-token-batch-hover-portal/intent.md) | E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃 | P2 | 0/3 | 2026-12-07 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 
@@ -26,6 +25,7 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261207-165902](active/INT-20261207-165902-190001-ac-build-output-path/intent.md) | 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정 | P2 | 0/3 | 2026-12-07 |
+| [INT-20261207-165903](active/INT-20261207-165903-style-request-invisible-char-sanitize/intent.md) | styleRequest 비가시 문자 정제 범위 확대 | P2 | 0/3 | 2026-12-07 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-165903
 title: styleRequest 비가시 문자 정제 범위 확대
-status: planned
+status: active
 priority: P2
 created: 2026-12-07
 updated: 2026-12-07
@@ -43,6 +43,6 @@ updated_at: 2026-12-07T16:59:03+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] `014556` spec §6.1.6에 확장 정제 집합(비가시 문자·variation selector·NFKC 적용 여부 결정 포함) 선갱신
-- [ ] T-02 [P1] `packages/shared/src/normalize/style-request.ts` 정제 집합 확장 및 비가시 문자 단독 입력 회귀 테스트 추가
-- [ ] T-03 [P2] extension `draftInputOf`·daemon 저장 전 정제 경로와 `005538` spec NFR-5/AC 문구 정합화
+- [x] T-01 [P1] `014556` spec §6.1.6에 확장 정제 집합(비가시 문자·variation selector·NFKC 적용 여부 결정 포함) 선갱신
+- [x] T-02 [P1] `packages/shared/src/normalize/style-request.ts` 정제 집합 확장 및 비가시 문자 단독 입력 회귀 테스트 추가
+- [x] T-03 [P2] extension `draftInputOf`·daemon 저장 전 정제 경로와 `005538` spec NFR-5/AC 문구 정합화

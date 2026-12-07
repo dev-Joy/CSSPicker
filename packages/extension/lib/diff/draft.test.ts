@@ -60,7 +60,7 @@ describe('buildDraft — E-09 refine pre-validation', () => {
   });
 
   it('blocks blank or control-only styleRequest drafts', () => {
-    for (const styleRequest of ['   ', '\u0007']) {
+    for (const styleRequest of ['   ', '\u0007', '\u3164', '\uFE0F', '\uFFF9']) {
       const result = buildDraft(draft({ changes: [], styleRequest }));
       expect(result.ok).toBe(false);
       if (!result.ok) {
