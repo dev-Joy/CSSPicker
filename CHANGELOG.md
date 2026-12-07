@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.46] - 2026-12-07
+
+### Added
+
+- 후속 intent 3건 spec/plan 작성 (빌드 출력 경로 AC 개정·styleRequest 비가시 문자 정제·E2E flaky 추적)
+
 ## [0.1.45] - 2026-12-07
 
 ### Changed
