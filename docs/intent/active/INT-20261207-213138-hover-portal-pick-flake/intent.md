@@ -1,10 +1,10 @@
 ---
 id: INT-20261207-213138
 title: hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명
-status: planned
+status: active
 priority: P2
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-08
 updated_at: 2026-12-07T21:31:38+09:00
 ---
 
@@ -43,5 +43,6 @@ updated_at: 2026-12-07T21:31:38+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] 실패 모드별(`:40` pick·`:70` hover 배경) 재현 조건 고정 및 원인 분류
-- [ ] T-02 [P2] 테스트 전용 최소 수정 또는 재개 조건 기록(제품 코드 필요 시 승인 요청)
+- [ ] T-01 [P1] 실패 모드별(`:40` pick·`:70` hover 배경) 재현 조건 고정 및 원인 분류 — 기준 스냅샷·빌드 기준 고정(worktree 또는 extension 재빌드 택1)·전체 스위트 3회+단독 `--repeat-each=10` 측정·e2e 임시 계측으로 H1~H3 판별 후 M1/M2 분류 (plan S-01~S-04 · FR-1~FR-3 / AC-1·AC-2·AC-7)
+- [ ] T-02 [P2] 테스트 전용 최소 수정 또는 재개 조건 기록(제품 코드 필요 시 승인 요청) — 분류별 분기: 하네스 → `e2e/` 최소 수정(`pickFromSidePanel` 시그니처 유지·기존 헬퍼 재사용)·계측 제거 / 제품 → `packages/**` 0건 중단·승인 요청 / 미확정 → 재개 조건 기록 (plan S-05a·S-05b·S-05c · FR-4~FR-6 / AC-6~AC-8) (depends: T-01)
+- [ ] T-03 [P2] 하네스 수정 경로 검증 — 전체 스위트 3회 연속·단독 10/10 pass, 설정 diff 0줄·`packages/` diff 스냅샷 동일, `pnpm lint`·`pnpm typecheck` exit 0, §A `조건부-실행` 1-pass (plan S-06 · AC-3~AC-6·AC-9; S-05b/S-05c 종료 시 `[-]`) (depends: T-02)

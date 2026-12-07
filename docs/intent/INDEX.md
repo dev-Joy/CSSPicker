@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 0 | 0 | 21 | 1 | **30** |
+| 건수 | 7 | 1 | 0 | 21 | 1 | **30** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -15,13 +15,13 @@
 | [INT-20261206-185959](planned/INT-20261206-185959-claim-heartbeat-extension-api/intent.md) | claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지) | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190000](planned/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
-| [INT-20261207-213138](planned/INT-20261207-213138-hover-portal-pick-flake/intent.md) | hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명 | P2 | 0/2 | 2026-12-07 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 | [INT-20261207-213140](planned/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | P3 | 0/2 | 2026-12-07 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261207-213138](active/INT-20261207-213138-hover-portal-pick-flake/intent.md) | hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명 | P2 | 0/3 | 2026-12-08 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

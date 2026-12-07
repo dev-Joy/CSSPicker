@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.61] - 2026-12-08
+
+### Fixed
+
+- E2E 하네스 `pickFromSidePanel`이 클릭 전 대상 hover·overlay 하이라이트 정렬을 대기하도록 수정해 hover-portal pick flake(stale 커서 좌표 pick) 해소 (INT-20261207-213138)
+
 ## [0.1.60] - 2026-12-08
 
 ### Changed

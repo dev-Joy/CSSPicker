@@ -243,6 +243,41 @@ export const openAdvancedOptions = async (sidePanel: Page): Promise<void> => {
   }
 };
 
+/**
+ * Pick 클릭 전 대상에 hover 하고 overlay 하이라이트가 대상 영역으로 갱신될 때까지 기다린다.
+ * overlay 는 마지막 hover 좌표(rAF 갱신)를 Pick 좌표로 쓰므로, hover 반영 전에 클릭하면
+ * headed 창 위의 실제 OS 커서 등 이전 hover 위치가 Pick 된다(실사용자의 hover→click 순서 재현).
+ */
+const hoverPickTarget = async (
+  stack: Stack,
+  target: ReturnType<Page['getByRole']>,
+): Promise<void> => {
+  await target.hover();
+  const box = await target.boundingBox();
+  if (box === null) {
+    throw new Error('pick target has no bounding box');
+  }
+  await expect
+    .poll(() =>
+      stack.page.evaluate((bounds) => {
+        const highlight = document
+          .getElementById('__csspicker_overlay_host__')
+          ?.shadowRoot?.querySelector('[data-cp-highlight]');
+        if (!(highlight instanceof HTMLElement) || highlight.style.display === 'none') {
+          return false;
+        }
+        const rect = highlight.getBoundingClientRect();
+        return (
+          rect.left >= bounds.x - 1 &&
+          rect.top >= bounds.y - 1 &&
+          rect.right <= bounds.x + bounds.width + 1 &&
+          rect.bottom <= bounds.y + bounds.height + 1
+        );
+      }, box),
+    )
+    .toBe(true);
+};
+
 export const pickFromSidePanel = async (
   stack: Stack,
   sidePanel: Page,
@@ -252,6 +287,7 @@ export const pickFromSidePanel = async (
   await domClickButton(sidePanel, 'Pick 시작');
   await expect(sidePanel.getByRole('button', { name: 'Pick 끄기' })).toBeVisible();
   await waitForRelayed(stack, 'OVERLAY_PICK_MODE');
+  await hoverPickTarget(stack, target);
   await target.click();
   await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
 };
