@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 1 | 0 | 13 | 1 | **24** |
+| 건수 | 9 | 0 | 0 | 14 | 1 | **24** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -23,7 +23,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261206-185956](active/INT-20261206-185956-note-first-edit-panel-ux/intent.md) | 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화 | P2 | 0/5 | 2026-12-07 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -42,6 +41,7 @@
 | [INT-20261206-005538](done/INT-20261206-005538-note-only-send-to-pending/intent.md) | 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용 | 2026-12-07 | `styleRequest` 전용 필드·`StyleRequestInput` 입력란 신설 및 전송 불변식 확장(메모 단독 금지 유지), shared 상한·정제·데몬 저장 전 정제·MCP `userDesiredVisualResult` 단일 노출·큐 요약 반영(커밋 `1e006da`, extension 97/660·daemon 40/376·shared 14/125·mcp-server 8/39·`typecheck` Exit 0; 잔여: AC-9 브라우저·2-pass 정합성 증거·lint/format 무관 실패) |
 | [INT-20261206-185957](done/INT-20261206-185957-pairing-token-storage-hardening/intent.md) | 페어링 토큰 chrome.storage.local 저장·setAccessLevel 미호출 보강 | 2026-12-07 | 페어링 토큰 저장소 `browser.storage.session` 전환·`hardenPairingStorage`(`setAccessLevel('TRUSTED_CONTEXTS')`·레거시 `storage.local` 1회 정리)·코어 E2E 하네스(D-09) 및 주석/테스트 정합화(`@csspicker/extension` test 89/567·`typecheck`·`build`·`oxlint` 0 errors·Playwright `pairing.spec.ts` 1 passed·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-185958](done/INT-20261206-185958-overlay-hover-pointermove-throttle/intent.md) | 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle | 2026-12-07 | `controller.ts` 단일 rAF 루프 코얼레싱(`pendingPoint`·`frameScheduled`·`cancelPendingFrame`·`updateHover`·`flushHover`·`scheduleHoverFrame`·`setTimeout(0)` 폴백·`disable()` 취소/`active` 이중 가드·`requestFrame?`/`cancelFrame?` 주입) 및 `controller.test.ts` 14건 통과(`@csspicker/extension` test 89/577·`typecheck`·`build`·`oxlint`·`verify-invariants`·대상 2파일 `oxfmt --check` Exit 0·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
+| [INT-20261206-185956](done/INT-20261206-185956-note-first-edit-panel-ux/intent.md) | 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화 | 2026-12-07 | `EditPanel` `styleRequest` 중심 배치·CSS 편집 기본 접힘 고급 옵션화 및 `AdvancedOptions`(접힘 토글·`변경 N건` 배지)·`NoteInput` 보조 정리(T-02), 접힘/펼침·재접힘 회귀 테스트와 E2E 헬퍼 4종 갱신(T-03·T-04), lint·format·typecheck·test·build Exit 0 및 정합성 `조건부-실행` 재판정 PASS_WITH_NOTES(`d46f39f`) |
 | [INT-20261206-190001](done/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | 2026-12-06 | 구버전 `output/chrome-mv3/` 8개 삭제(`oxlint` 2,494건 경고 0건 해소)·clean build Tailwind v4 유틸리티 생성 확인·`verify-manifest.mjs` 회귀 가드 및 13개 단위 테스트 추가(테스트 88/558·typecheck·build·게이트 PASS_WITH_NOTES) |
 | [INT-20261206-190002](done/INT-20261206-190002-verify-docs-endpoint-method-check/intent.md) | verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강 | 2026-12-06 | `scripts/verify-docs.mjs` 규칙 5 `METHOD /path` 비교 보강·순수 헬퍼 4종 export·`main()` CLI 진입 가드 적용 및 `scripts/verify-docs.test.mjs` 회귀 테스트 5건 추가(`node --test` 5/5·`r5=0`·`oxlint` 0 errors·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190004](done/INT-20261206-190004-effects-tabid-filter-parity/intent.md) | edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화 | 2026-12-07 | `effects.ts`에 `matches`·`findMatching` 추가 및 `change:applied`·`change:skipped` 전수 `tabId` 필터 대조 적용(`reducer.ts` diff 0줄), `effects.test.ts` 다중 탭 단위 테스트 5건 추가(`@csspicker/extension` test 88/563·typecheck·`oxlint` 0 errors·`verify-invariants` 0건·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
