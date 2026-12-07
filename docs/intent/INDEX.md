@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 10 | 2 | 0 | 14 | 1 | **27** |
+| 건수 | 10 | 1 | 0 | 15 | 1 | **27** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -25,7 +25,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261207-165902](active/INT-20261207-165902-190001-ac-build-output-path/intent.md) | 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정 | P2 | 0/3 | 2026-12-07 |
-| [INT-20261207-165903](active/INT-20261207-165903-style-request-invisible-char-sanitize/intent.md) | styleRequest 비가시 문자 정제 범위 확대 | P2 | 0/3 | 2026-12-07 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -48,6 +47,7 @@
 | [INT-20261206-190001](done/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | 2026-12-06 | 구버전 `output/chrome-mv3/` 8개 삭제(`oxlint` 2,494건 경고 0건 해소)·clean build Tailwind v4 유틸리티 생성 확인·`verify-manifest.mjs` 회귀 가드 및 13개 단위 테스트 추가(테스트 88/558·typecheck·build·게이트 PASS_WITH_NOTES) |
 | [INT-20261206-190002](done/INT-20261206-190002-verify-docs-endpoint-method-check/intent.md) | verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강 | 2026-12-06 | `scripts/verify-docs.mjs` 규칙 5 `METHOD /path` 비교 보강·순수 헬퍼 4종 export·`main()` CLI 진입 가드 적용 및 `scripts/verify-docs.test.mjs` 회귀 테스트 5건 추가(`node --test` 5/5·`r5=0`·`oxlint` 0 errors·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190004](done/INT-20261206-190004-effects-tabid-filter-parity/intent.md) | edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화 | 2026-12-07 | `effects.ts`에 `matches`·`findMatching` 추가 및 `change:applied`·`change:skipped` 전수 `tabId` 필터 대조 적용(`reducer.ts` diff 0줄), `effects.test.ts` 다중 탭 단위 테스트 5건 추가(`@csspicker/extension` test 88/563·typecheck·`oxlint` 0 errors·`verify-invariants` 0건·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
+| [INT-20261207-165903](done/INT-20261207-165903-style-request-invisible-char-sanitize/intent.md) | styleRequest 비가시 문자 정제 범위 확대 | 2026-12-07 | D4 비가시 문자·variation selector 정제 추가 및 `014556` §6.1.6 D-06④·`005538` NFR-5/AC-1 동기화, shared +16·daemon +2·extension draft/provider 회귀 테스트 보강(`pnpm test` shared 141·daemon 378·extension 668·mcp 39, 실패 0·`typecheck`/`build`/`format:check` Exit 0·E2E 신규 회귀 0·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `c7940b1`) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

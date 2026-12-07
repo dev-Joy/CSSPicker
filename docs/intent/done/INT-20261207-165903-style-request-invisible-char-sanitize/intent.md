@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-165903
 title: styleRequest 비가시 문자 정제 범위 확대
-status: active
+status: done
 priority: P2
 created: 2026-12-07
 updated: 2026-12-07
@@ -46,3 +46,8 @@ updated_at: 2026-12-07T16:59:03+09:00
 - [x] T-01 [P1] `014556` spec §6.1.6에 확장 정제 집합(비가시 문자·variation selector·NFKC 적용 여부 결정 포함) 선갱신
 - [x] T-02 [P1] `packages/shared/src/normalize/style-request.ts` 정제 집합 확장 및 비가시 문자 단독 입력 회귀 테스트 추가
 - [x] T-03 [P2] extension `draftInputOf`·daemon 저장 전 정제 경로와 `005538` spec NFR-5/AC 문구 정합화
+
+## 결과
+- 완료일: 2026-12-07 — `STYLE_REQUEST_DISALLOWED_CHARS_RE`에 D4 비가시 문자·variation selector 추가, `014556` §6.1.6 D-06④·`005538` NFR-5/AC-1 동기화, shared·daemon·extension 회귀 테스트 보강(커밋 `c7940b1`, version 0.1.48). `typecheck`·`test`·`build`·`format:check` Exit 0, `lint` exit 1은 `verify-docs` 기존 결함(r4=13·draft=18), E2E 신규 회귀 0, 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`.
+- 잔여: 문서 선갱신 순서 이력 미증명·`verify-docs` 기존 결함·`U+FFFA`/`U+FFFB` 미정제 등 후속 — result.md 참조.
+- 상세: [result.md](result.md)

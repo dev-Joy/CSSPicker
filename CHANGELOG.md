@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.49] - 2026-12-07
+
+### Changed
+
+- `INT-20261207-165903` 완료 처리: `result.md` 생성·구현/검증 결과 기록, intent `active` → `done` 전이 및 `INDEX.md` 재작성
+
 ## [0.1.48] - 2026-12-07
 
 ### Added
