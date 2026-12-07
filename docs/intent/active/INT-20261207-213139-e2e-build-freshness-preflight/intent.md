@@ -1,10 +1,10 @@
 ---
 id: INT-20261207-213139
 title: E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정
-status: planned
+status: active
 priority: P2
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-08
 updated_at: 2026-12-07T21:31:39+09:00
 ---
 
@@ -43,6 +43,6 @@ updated_at: 2026-12-07T21:31:39+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] stale build 재현 및 preflight 요구 정리
-- [ ] T-02 [P1] E2E 산출물 최신성 검사 또는 실행 전 빌드 강제 최소 구현
-- [ ] T-03 [P2] baseline 전용 3건 재측정 및 가설 검증·기록
+- [ ] T-01 [P1] stale build 재현 및 preflight 요구 정리 (plan S1 · FR-1 근거·spec §9 실측)
+- [ ] T-02 [P1] E2E 산출물 최신성 검사 또는 실행 전 빌드 강제 최소 구현 — D-S1 "최신성 검사" 선택(`e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts`·`e2e/README.md`) (plan S2·S3·S4·S5 · FR-1~FR-5 / AC-1~AC-8) (depends: T-01)
+- [ ] T-03 [P2] baseline 전용 3건 재측정 및 가설 검증·기록 (plan S5·S6·S7 · FR-5·FR-6 / AC-8·AC-9) (depends: T-02)

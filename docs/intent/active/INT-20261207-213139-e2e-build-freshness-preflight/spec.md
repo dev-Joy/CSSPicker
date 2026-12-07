@@ -1,5 +1,5 @@
 # Spec: E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정
-- Intent: [INT-20261207-213139](intent.md) | Status: planned | 작성일: 2026-12-07
+- Intent: [INT-20261207-213139](intent.md) | Status: active | 작성일: 2026-12-07
 - Intent updated_at: 2026-12-07T21:31:39+09:00
 
 ## 1. 개요

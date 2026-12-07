@@ -48,7 +48,55 @@ pnpm build            # shared/daemon/mcp-server/extension 산출물
 ```
 
 `e2e/global-setup.ts`는 위 산출물·Fixture `node_modules`/lockfile 이 없으면 같은 명령을 안내하며 조기 실패한다.
+존재 검사 통과 후 산출물 mtime이 빌드 입력보다 오래되면(stale) 그룹별 빌드 명령을 안내하며 실패한다(자동 빌드 없음).
 Fixture dev 서버와 Chromium persistent context 는 임시 HOME(`HOME`/`USERPROFILE`/`XDG_*`)을 상속한다.
+
+## 빌드 최신성 preflight
+
+`e2e/global-setup.ts`(`e2e/support/build-freshness.ts`)가 존재 검사 다음에 4개 그룹의 산출물 최신성을 검사한다.
+`playwright.core.config.ts`도 같은 globalSetup을 쓰므로 `pnpm test:e2e:core`에도 적용된다.
+
+| 그룹 | 산출물 | 입력(재귀) | 제외 |
+| :--- | :--- | :--- | :--- |
+| shared | `packages/shared/dist/index.js` | `src/**` + `tsconfig.json`·`tsconfig.build.json`·`package.json` | `*.test.ts`·`src/testing/**` |
+| daemon | `packages/daemon/dist/bin.js` | 동일 | 동일 |
+| mcp-server | `packages/mcp-server/dist/index.js` | 동일 | 동일 |
+| extension | `<extensionPath>/manifest.json`·`background.js` | `entrypoints/**`·`lib/**`·`components/**` + `wxt.config.ts`·`package.json`·`tsconfig.json` + `packages/shared/dist/index.js` | `*.test.ts`·`*.test.tsx` |
+
+- 비교 기준: `fs.stat().mtimeMs`. 가장 오래된 산출물 mtime < 가장 최신 입력 mtime이면 stale, 같으면 fresh.
+  이름이 `.`으로 시작하는 파일·디렉터리(`.DS_Store` 등)와 `node_modules`·`dist`·`output`·`.wxt` 하위는 순회하지 않는다.
+- 실패 시 명령: shared/daemon/mcp-server는 `pnpm build`, extension은 `pnpm --filter @csspicker/extension build`.
+  shared가 stale이면 extension도 다시 빌드되도록 `pnpm build`를 실행한다. E2E는 자동 빌드·자동 재시도를 하지 않는다.
+- `CSSPICKER_E2E_EXTENSION_PATH`를 지정하면 입력 소스를 알 수 없으므로 extension 최신성 검사만 건너뛰고 경고 1줄을 출력한다
+  (존재 검사와 shared/daemon/mcp-server 최신성 검사는 유지). 별도 우회 env는 없다.
+- 주의:
+  - `git checkout`·브랜치 전환·worktree 생성 직후에는 내용이 같아도 소스 mtime이 갱신되어 stale로 판정될 수 있다(보수적 오탐, 재빌드로 해소).
+  - 시계 오차·미래 시각 mtime, mtime을 보존하는 복사(`cp -p`·압축 해제 등)는 오판할 수 있다(단순 대소 비교).
+  - preflight는 빌드 exit code를 보지 않는다. 빌드가 exit 0으로 끝났는지 직접 확인한다.
+
+## 측정 절차 (baseline 재측정 포함)
+
+1. 신규 빌드: `pnpm build`(필요 시 `pnpm --filter @csspicker/extension build`)가 exit 0으로 끝났는지 확인한다.
+2. 산출물 mtime 기록: 4종 산출물(`shared`/`daemon`/`mcp-server` dist, extension `manifest.json`·`background.js`)의 mtime을 `stat`으로 남긴다.
+3. 실행: 대상 project를 `--project`로 지정해 실행하고 pass/fail·소요를 기록한다.
+
+baseline 비교는 작업 트리를 오염시키지 않도록 저장소 밖 분리 worktree(`git worktree add --detach`)에서 측정한다.
+preflight가 없는 과거 커밋은 위 2단계 mtime을 수동으로 기록한다. `--retries` 지정이나 타임아웃 상향은 하지 않는다.
+
+```bash
+git worktree add --detach ../csspicker-baseline <commit>
+cd ../csspicker-baseline
+pnpm install --frozen-lockfile
+pnpm e2e:setup
+pnpm e2e:install
+pnpm build                                        # exit 0 확인
+pnpm --filter @csspicker/extension build          # exit 0 확인
+stat -f '%Sm %N' -t '%FT%T' \
+  packages/shared/dist/index.js packages/daemon/dist/bin.js packages/mcp-server/dist/index.js \
+  packages/extension/output/chrome-mv3/manifest.json packages/extension/output/chrome-mv3/background.js
+pnpm exec playwright test --config=e2e/playwright.config.ts --project <name> --reporter=list
+cd - && git worktree remove ../csspicker-baseline
+```
 
 ## WSL 경로 검증
 

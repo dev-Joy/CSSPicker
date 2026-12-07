@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.59] - 2026-12-08
+
+### Added
+
+- E2E globalSetup에 빌드 산출물 최신성 preflight 추가: shared·daemon·mcp-server·extension 산출물이 빌드 입력보다 오래되면 그룹별 빌드 명령을 안내하며 실패(자동 빌드 없음, `CSSPICKER_E2E_EXTENSION_PATH` 지정 시 extension 검사 생략)
+- `e2e/README.md`에 최신성 preflight 동작과 baseline 재측정 절차(분리 worktree·신규 빌드·mtime 기록) 추가
+
 ## [0.1.57] - 2026-12-08
 
 ### Changed
