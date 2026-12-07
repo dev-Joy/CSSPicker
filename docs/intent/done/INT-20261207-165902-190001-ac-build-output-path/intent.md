@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-165902
 title: 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정
-status: active
+status: done
 priority: P2
 created: 2026-12-07
 updated: 2026-12-07
@@ -44,6 +44,10 @@ updated_at: 2026-12-07T16:59:02+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] `190001` spec §1 목표·§2 In-scope 3항을 현행 파이프라인(`outDir: 'output'`, `output/chrome-mv3` 검증, 구버전 `output/` 가드 부재) 기준으로 정정
-- [ ] T-02 [P1] spec 말미에 `## 개정 이력` 1줄 추가(날짜·사유·근거 커밋 `1e006da`)
-- [ ] T-03 [P2] 나머지 FR/AC·문구 무변경 확인 및 `node scripts/verify-docs.mjs`·`node scripts/verify-invariants.mjs` 회귀 확인
+- [x] T-01 [P1] `190001` spec §1 목표·§2 In-scope 3항을 현행 파이프라인(`outDir: 'output'`, `output/chrome-mv3` 검증, 구버전 `output/` 가드 부재) 기준으로 정정 (2026-12-07)
+- [x] T-02 [P1] spec 말미에 `## 개정 이력` 1줄 추가(날짜·사유·근거 커밋 `1e006da`) (2026-12-07)
+- [x] T-03 [P2] 나머지 FR/AC·문구 무변경 확인 및 `node scripts/verify-docs.mjs`·`node scripts/verify-invariants.mjs` 회귀 확인 (2026-12-07)
+
+## 결과
+- 완료일: 2026-12-07 — `190001` spec §1·§2 3항 정정 + `## 개정 이력` 1줄 반영(커밋 `eb19c6c`, 소스·설정·스크립트 변경 0건), `verify-invariants` Exit 0·`verify-docs` 기존 결함만 잔존(비차단).
+- 상세: [result.md](result.md)
