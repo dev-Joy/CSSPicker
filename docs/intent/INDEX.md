@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 1 | 0 | 16 | 1 | **27** |
+| 건수 | 9 | 0 | 0 | 17 | 1 | **27** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -23,7 +23,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261206-185955](active/INT-20261206-185955-scope-label-plain-language/intent.md) | scope 선택·영향 인스턴스 확인·skip 사유 라벨 문구 쉬운 말 개편 | P2 | 5/5 | 2026-12-07 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -32,6 +31,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261206-185955](done/INT-20261206-185955-scope-label-plain-language/intent.md) | scope 선택·영향 인스턴스 확인·skip 사유 라벨 문구 쉬운 말 개편 | 2026-12-07 | `ScopeSelector`·`InstanceImpactBadge`·`StatusBadge`·`QueueItemRow`·`selectors` 문구 쉬운 말 개편 + 신규 `components/scope-labels.ts` 공통 라벨 맵(T-01~T-05), extension test 97/668·typecheck·build(`verify-manifest` ok)·format:check Exit 0(`pnpm lint` Exit 1은 `verify-docs` 베이스라인 11건), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES(`84a2434`, v0.1.51) |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |

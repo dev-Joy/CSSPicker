@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-185955
 title: scope 선택·영향 인스턴스 확인·skip 사유 라벨 문구 쉬운 말 개편
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-07
@@ -47,3 +47,8 @@ updated_at: 2026-12-06T19:48:28+09:00
 - [x] T-03 [P2] 보조 문구(`QueueItemRow.tsx`·`selectors.ts`) 통일 — Q2 (A) 확정 시 (Step 3) (2026-12-07)
 - [x] T-04 [P2] `packages/extension` 단위 테스트 단언 갱신 (Step 4) (2026-12-07)
 - [x] T-05 [P2] 테스트·타입·빌드·린트·포맷 및 정합성 검증 (Step 5) (2026-12-07)
+
+## 결과
+- scope·영향 인스턴스·skip 사유 라벨 문구 쉬운 말 개편 완료(공통 라벨 맵 `scope-labels.ts` 신설, `84a2434` / v0.1.51), extension test 668 passed·typecheck·build·format:check Exit 0.
+- 정합성 `조건부-실행` 재판정 `PASS_WITH_NOTES` — 잔여: lint `verify-docs` 베이스라인 11건, `spec.md §7` E-2 문구 상충(비차단 NOTE).
+- 상세: [result.md](result.md)
