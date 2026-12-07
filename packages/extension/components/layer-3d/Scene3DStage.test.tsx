@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
+import type { Layer3DCloneBundle } from '../../lib/layer-3d/dom-clone-types';
+import * as stageSrcdocModule from '../../lib/layer-3d/stage-srcdoc';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
 import { create3DNode, create3DSnapshot, test3DReactTarget } from '../../lib/testing/layer-3d';
 import { cleanupDom, render } from '../../lib/testing/render';
@@ -231,5 +233,106 @@ describe('Scene3DStage', () => {
     expect(scene.style.transformStyle).toBe('preserve-3d');
     expect(document.documentElement.style.transform).toBe('');
     expect(document.body.style.transform).toBe('');
+  });
+
+  it('places the backdrop as the first child of scene-root at z=0 so it rotates with layers (T-01)', () => {
+    const snap = snapshotOf({
+      baseScreenshotDataUrl: 'data:image/png;base64,AAA',
+      viewport: { width: 1280, height: 720, devicePixelRatio: 1 },
+    });
+    const { container } = render(
+      <Scene3DStage
+        snapshot={snap}
+        viewState={viewState({ cameraPreset: 'isometric-45' })}
+        zoom={1.2}
+        pan={{ x: 15, y: -10 }}
+        extraRotation={{ rotateX: 8, rotateZ: -12 }}
+        onSelectNode={() => undefined}
+      />,
+    );
+
+    const scene = container.querySelector('[data-scene-root]') as HTMLElement;
+    const backdrop = scene.firstElementChild as HTMLElement;
+    expect(backdrop.hasAttribute('data-scene-backdrop')).toBe(true);
+    expect(backdrop.style.transform).toBe('translateZ(0px)');
+    expect(backdrop.style.pointerEvents).toBe('none');
+    expect(backdrop.style.width).toBe('1280px');
+    expect(backdrop.style.height).toBe('720px');
+    expect(scene.style.transform).toContain('rotateX(8deg) rotateZ(-12deg)');
+  });
+
+  it('renders a single sandbox="" clone iframe with transparent hitboxes, drag LOD, and dblclick focus (T-02)', () => {
+    const bundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: ['background-color:rgb(255, 255, 255)'],
+      planes: [
+        {
+          nodeId: 'user-1',
+          width: 200,
+          height: 100,
+          root: {
+            kind: 'element',
+            tag: 'div',
+            styleIdx: 0,
+            children: [{ kind: 'text', text: 'Card Title' }],
+          },
+        },
+      ],
+      byteLength: 180,
+      captureMs: 8,
+    };
+    const buildSpy = vi.spyOn(stageSrcdocModule, 'buildStageSrcdoc');
+    const onFocusNode = vi.fn();
+
+    const mounted = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        cloneBundle={bundle}
+        isDragging={false}
+        onSelectNode={() => undefined}
+        onFocusNode={onFocusNode}
+      />,
+    );
+
+    const iframes = mounted.container.querySelectorAll('iframe[data-clone-stage]');
+    expect(iframes).toHaveLength(1);
+    const iframe = iframes[0] as HTMLIFrameElement;
+    expect(iframe.getAttribute('sandbox')).toBe('');
+    expect(iframe.style.pointerEvents).toBe('none');
+    expect(iframe.style.visibility).toBe('visible');
+    expect(iframe.getAttribute('srcdoc')).toContain('Card Title');
+
+    const userBtn = mounted.container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+    expect(userBtn.getAttribute('data-hitbox-mode')).toBe('transparent');
+    expect(userBtn.style.background).toBe('transparent');
+
+    userBtn.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(onFocusNode).toHaveBeenCalledWith('user-1');
+
+    const callsBeforeDrag = buildSpy.mock.calls.length;
+    mounted.rerender(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        cloneBundle={bundle}
+        isDragging
+        extraRotation={{ rotateX: 12, rotateZ: -6 }}
+        onSelectNode={() => undefined}
+        onFocusNode={onFocusNode}
+      />,
+    );
+
+    // 드래그 LOD 중에는 iframe 숨김 + srcdoc 재계산 0회 + 경량 박스 복원.
+    expect(buildSpy.mock.calls.length).toBe(callsBeforeDrag);
+    expect(
+      (mounted.container.querySelector('iframe[data-clone-stage]') as HTMLElement).style.visibility,
+    ).toBe('hidden');
+    const draggingBtn = mounted.container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+    expect(draggingBtn.getAttribute('data-hitbox-mode')).toBe('box');
+    expect(draggingBtn.style.background).not.toBe('transparent');
+
+    buildSpy.mockRestore();
   });
 });

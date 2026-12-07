@@ -369,4 +369,183 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
 
     uninstall();
   });
+
+  it('resolves snapshot-node bindings without hit-testing including offscreen/occluded nodes (AC-05)', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    // 뷰포트 밖 rect 시뮬레이션
+    scenario.target.getBoundingClientRect = () =>
+      ({
+        left: 2000,
+        top: 3000,
+        width: 80,
+        height: 32,
+        x: 2000,
+        y: 3000,
+        right: 2080,
+        bottom: 3032,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const elementsAt = vi.fn(() => [scenario.target]);
+    const elementAt = vi.fn(() => scenario.target);
+    const snapshotBindings = createLruMap<string, ReadonlyMap<string, Element>>(20);
+
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementsAt,
+      elementAt,
+      snapshotBindings,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'CAPTURE_3D_SNAPSHOT',
+      payload: { mode: 'subtree-focus', targetPoint: { x: 4, y: 6 } },
+    });
+
+    const snapshotMsg = win.posted
+      .map((message) => message as { type?: string; payload?: unknown })
+      .filter((message) => message.type === 'SNAPSHOT_3D_RESULT')
+      .at(-1)?.payload as
+      | {
+          snapshotId?: string;
+          snapshot: { nodes: Array<{ nodeId: string; componentName: string }> };
+        }
+      | undefined;
+    expect(snapshotMsg?.snapshotId).toBeTruthy();
+    const snapshotId = snapshotMsg?.snapshotId as string;
+    const targetNode = snapshotMsg?.snapshot.nodes.find(
+      (node) => node.componentName === 'CustomButton',
+    );
+    expect(targetNode).toBeDefined();
+
+    elementsAt.mockClear();
+    elementAt.mockClear();
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: {
+        pickId: '3d-snap-1',
+        snapshotNode: { snapshotId, nodeId: targetNode?.nodeId ?? '' },
+        includeTarget: true,
+      },
+    });
+
+    expect(elementsAt).not.toHaveBeenCalled();
+    expect(elementAt).not.toHaveBeenCalled();
+    const res = results(win).at(-1);
+    expect(res?.pickId).toBe('3d-snap-1');
+    expect(res?.reactTarget?.componentChain[0]?.name).toBe('CustomButton');
+    expect(res?.rect).toEqual({ x: 2000, y: 3000, width: 80, height: 32 });
+
+    uninstall();
+  });
+
+  it('returns SNAPSHOT_NODE_EVICTED after 21 captures (LRU 20) and SNAPSHOT_NODE_UNMOUNTED when detached without hit-testing', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    scenario.target.getBoundingClientRect = () =>
+      ({
+        left: 10,
+        top: 20,
+        width: 80,
+        height: 32,
+        x: 10,
+        y: 20,
+        right: 90,
+        bottom: 52,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const elementsAt = vi.fn(() => [scenario.target]);
+    const elementAt = vi.fn(() => scenario.target);
+    const snapshotBindings = createLruMap<string, ReadonlyMap<string, Element>>(20);
+
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementsAt,
+      elementAt,
+      snapshotBindings,
+    });
+
+    const snapshotIds: string[] = [];
+    let lastNodeId = '';
+    for (let i = 0; i < 21; i += 1) {
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'CAPTURE_3D_SNAPSHOT',
+        payload: { mode: 'subtree-focus', targetPoint: { x: 4, y: 6 } },
+      });
+      const msg = win.posted
+        .map((message) => message as { type?: string; payload?: unknown })
+        .filter((message) => message.type === 'SNAPSHOT_3D_RESULT')
+        .at(-1)?.payload as {
+        snapshotId: string;
+        snapshot: { nodes: Array<{ nodeId: string; componentName: string }> };
+      };
+      snapshotIds.push(msg.snapshotId);
+      lastNodeId =
+        msg.snapshot.nodes.find((node) => node.componentName === 'CustomButton')?.nodeId ?? '';
+    }
+
+    expect(snapshotBindings.size).toBe(20);
+    expect(snapshotBindings.has(snapshotIds[0] as string)).toBe(false);
+
+    elementsAt.mockClear();
+    elementAt.mockClear();
+
+    // 1. LRU 축출된 snapshotId → SNAPSHOT_NODE_EVICTED (좌표 재 hit-test 0회)
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: {
+        pickId: '3d-evicted',
+        snapshotNode: { snapshotId: snapshotIds[0] as string, nodeId: lastNodeId },
+      },
+    });
+    const evicted = win.posted
+      .map((message) => message as { type?: string; payload?: unknown })
+      .filter((message) => message.type === 'EDIT_CONTEXT_RESULT')
+      .at(-1)?.payload as EditContextErrorResult | undefined;
+    expect(evicted).toEqual({
+      pickId: '3d-evicted',
+      ok: false,
+      error: 'SNAPSHOT_NODE_EVICTED',
+    });
+    expect(elementsAt).not.toHaveBeenCalled();
+    expect(elementAt).not.toHaveBeenCalled();
+
+    // 2. DOM에서 제거된 요소 → SNAPSHOT_NODE_UNMOUNTED (좌표 재 hit-test 0회)
+    scenario.target.remove();
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: {
+        pickId: '3d-unmounted',
+        snapshotNode: { snapshotId: snapshotIds[20] as string, nodeId: lastNodeId },
+      },
+    });
+    const unmounted = win.posted
+      .map((message) => message as { type?: string; payload?: unknown })
+      .filter((message) => message.type === 'EDIT_CONTEXT_RESULT')
+      .at(-1)?.payload as EditContextErrorResult | undefined;
+    expect(unmounted).toEqual({
+      pickId: '3d-unmounted',
+      ok: false,
+      error: 'SNAPSHOT_NODE_UNMOUNTED',
+    });
+    expect(elementsAt).not.toHaveBeenCalled();
+    expect(elementAt).not.toHaveBeenCalled();
+
+    uninstall();
+  });
 });

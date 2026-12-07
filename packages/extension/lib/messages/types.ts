@@ -11,6 +11,7 @@ import type {
   ReactTarget,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
+import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
 
 // spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
 // SidePanel → SW → ISOLATED 구간은 payload 에 tabId 를 포함하고, content → SW → SidePanel 중계 시
@@ -46,6 +47,12 @@ export const FEATURE_MESSAGE_TYPES = {
 
 export type FeatureMessageType = (typeof FEATURE_MESSAGE_TYPES)[keyof typeof FEATURE_MESSAGE_TYPES];
 
+/** INT-20261206-005146 — 3D 스냅샷 바인딩 기반 비좌표 대상 참조. */
+export type SnapshotNodeRef = {
+  readonly snapshotId: string;
+  readonly nodeId: string;
+};
+
 /** ISOLATED → MAIN 편집 컨텍스트 수집 지시(envelope.payload). */
 export type EditContextRequestPayload = {
   readonly pickId: string;
@@ -53,15 +60,18 @@ export type EditContextRequestPayload = {
   readonly layerIndex?: number;
   /** FR-15 — 3D 노드 rect 중심 좌표. 있으면 Pick 캐시 대신 이 좌표로 컨텍스트를 재수집한다. */
   readonly point?: { readonly x: number; readonly y: number };
+  /** INT-20261206-005146 — 3D 층 비좌표 대상 참조(좌표 재 hit-test 금지). */
+  readonly snapshotNode?: SnapshotNodeRef;
 };
 
-/** ISOLATED → MAIN 브리지 요청: Pick 좌표 + ① 결과(선택) + 층 재선택 인덱스(선택). */
+/** ISOLATED → MAIN 브리지 요청: Pick 좌표(또는 snapshotNode) + ① 결과(선택) + 층 재선택 인덱스(선택). */
 export type EditContextBridgeRequest = {
   readonly pickId: string;
-  readonly point: { readonly x: number; readonly y: number };
+  readonly point?: { readonly x: number; readonly y: number };
+  readonly snapshotNode?: SnapshotNodeRef;
   readonly reactTarget?: ReactTarget;
   readonly layerIndex?: number;
-  /** FR-15 — point 기반 3D 재수집 시 결과에 reactTarget 을 포함하도록 지시한다. */
+  /** FR-15 — point/snapshotNode 기반 3D 재수집 시 결과에 reactTarget 을 포함하도록 지시한다. */
   readonly includeTarget?: boolean;
   /** FR-2·FR-3 — 층 식별자 기반 Pick 요청 여부(바인딩 미보유 시 좌표 폴백 금지). */
   readonly fromLayerSelection?: boolean;
@@ -96,11 +106,19 @@ export type EditContextResult = {
   readonly rect?: LayerRect;
 };
 
-/** FR-3 — pickId 바인딩 만료/미보유 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). */
+export const EDIT_CONTEXT_ERROR_CODES = [
+  'PICK_EXPIRED',
+  'SNAPSHOT_NODE_EVICTED',
+  'SNAPSHOT_NODE_UNMOUNTED',
+] as const;
+
+export type EditContextErrorCode = (typeof EDIT_CONTEXT_ERROR_CODES)[number];
+
+/** FR-3·INT-20261206-005146 — 바인딩 만료/축출/언마운트 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). */
 export type EditContextErrorResult = {
   readonly pickId: string;
   readonly ok: false;
-  readonly error: 'PICK_EXPIRED';
+  readonly error: EditContextErrorCode;
 };
 
 export type OverlayPickModePayload = {
@@ -194,6 +212,10 @@ export type Capture3DSnapshotPayload = {
 
 export type Snapshot3DResultPayload = {
   readonly snapshot: Layer3DSnapshot;
+  /** INT-20261206-005146 — 3D 스냅샷 인스턴스 식별자(snapshot-node 바인딩용). */
+  readonly snapshotId?: string;
+  /** INT-20261206-005146 — 자기 박스 전용 computed-style 복제 DOM 번들(메모리 전용). */
+  readonly cloneBundle?: Layer3DCloneBundle;
   /** E-16 — 캡처 실패 시 그리드 폴백 사유(성공 시 미기록). */
   readonly baseScreenshotError?: 'capture-failed' | 'quota' | 'unsupported';
 };
@@ -224,6 +246,7 @@ export type ToggleOverlayModePayload = {
   readonly open: boolean;
   readonly syncedState: Layer3DViewState;
   readonly snapshot: Layer3DSnapshot;
+  readonly cloneBundle?: Layer3DCloneBundle;
   readonly editDraft?: PendingChangeDraftInput;
 };
 

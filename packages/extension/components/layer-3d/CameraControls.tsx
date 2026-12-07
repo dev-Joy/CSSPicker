@@ -1,10 +1,15 @@
 import {
+  useEffect,
   useRef,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import type { CameraPreset, Layer3DViewState } from '@csspicker/shared';
-import { EXPLODE_GAP_RANGE, clampExplodeGap } from '../../lib/layer-3d/scene-math';
+import {
+  EXPLODE_GAP_RANGE,
+  clampExplodeGap,
+  isEditableKeyboardTarget,
+} from '../../lib/layer-3d/scene-math';
 
 // FR-13·FR-14·§6.7 — 카메라 프리셋 3종·Explode Gap(0~60)·Depth Range·래퍼 필터·Spotlight·
 // autoRecaptureOnEdit·전체 페이지 3D·스냅샷 갱신·Overlay 확대.
@@ -23,6 +28,10 @@ export type CameraControlsProps = {
   readonly onRotate?: (delta: CameraDelta) => void;
   readonly onZoom?: (delta: number) => void;
   readonly onPan?: (delta: CameraDelta) => void;
+  readonly onDragStateChange?: (dragging: boolean) => void;
+  readonly onResetView?: () => void;
+  readonly onFrontView?: () => void;
+  readonly onFocusSelected?: () => void;
   readonly onRefresh: () => void;
   readonly onToggleFullPage: () => void;
   readonly fullPage?: boolean;
@@ -50,6 +59,10 @@ export function CameraControls({
   onRotate,
   onZoom,
   onPan,
+  onDragStateChange,
+  onResetView,
+  onFrontView,
+  onFocusSelected,
   onRefresh,
   onToggleFullPage,
   fullPage = false,
@@ -59,8 +72,40 @@ export function CameraControls({
 }: CameraControlsProps) {
   const dragRef = useRef<{ x: number; y: number; shiftKey: boolean } | null>(null);
 
+  useEffect(() => {
+    if (onFocusSelected === undefined && onResetView === undefined) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (isEditableKeyboardTarget(event.target)) {
+        return;
+      }
+      if (event.key === 'f' || event.key === 'F') {
+        if (onFocusSelected !== undefined) {
+          event.preventDefault();
+          onFocusSelected();
+        }
+        return;
+      }
+      if (event.key === '0') {
+        if (onResetView !== undefined) {
+          event.preventDefault();
+          onResetView();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onFocusSelected, onResetView]);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     dragRef.current = { x: event.clientX, y: event.clientY, shiftKey: event.shiftKey };
+    onDragStateChange?.(true);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -82,7 +127,10 @@ export function CameraControls({
   };
 
   const handlePointerUp = (): void => {
-    dragRef.current = null;
+    if (dragRef.current !== null) {
+      dragRef.current = null;
+      onDragStateChange?.(false);
+    }
   };
 
   const handleWheel = (event: ReactWheelEvent<HTMLDivElement>): void => {
@@ -113,6 +161,20 @@ export function CameraControls({
             {entry.label}
           </button>
         ))}
+        <button
+          type="button"
+          data-camera-front=""
+          className={buttonClass(false)}
+          onClick={() => {
+            if (onFrontView !== undefined) {
+              onFrontView();
+              return;
+            }
+            onChangeView({ cameraPreset: 'top-down-2d' });
+          }}
+        >
+          Front
+        </button>
       </div>
 
       <div
@@ -121,11 +183,12 @@ export function CameraControls({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onPointerLeave={handlePointerUp}
         onWheel={handleWheel}
         className="cursor-grab select-none rounded bg-slate-100 px-2 py-1 text-[10px] text-slate-500"
       >
-        드래그 회전 · 휠 줌 · Shift+드래그 팬
+        드래그 회전 · 휠 줌 · Shift+드래그 팬 · F 포커스 · 0 리셋
       </div>
 
       <label className="block">

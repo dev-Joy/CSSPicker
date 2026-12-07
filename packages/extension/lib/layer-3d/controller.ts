@@ -3,6 +3,7 @@ import type { Draft3DNodeInput } from '../edit-store/layer-3d-select';
 import { draftFrom3DNode } from '../edit-store/layer-3d-select';
 import type { EditItem } from '../edit-store/types';
 import type { Snapshot3DResultPayload, SnapshotDirtyReason } from '../messages/types';
+import type { Layer3DCloneBundle } from './dom-clone-types';
 import { DEFAULT_3D_VIEW_STATE, mergeViewState } from './view-state';
 
 // FR-13~FR-15 — 3D 레이어 뷰 상태 컨트롤러(순수 DI, 렌더 라이브러리 미의존).
@@ -25,6 +26,9 @@ export type Layer3DDraftContext = Omit<Draft3DNodeInput, 'node' | 'snapshot'>;
 
 export type Layer3DControllerState = {
   readonly snapshot: Layer3DSnapshot | null;
+  /** INT-20261206-005146 — 메모리 전용 복제 DOM 번들(storage 저장 금지, reset/dispose 시 즉시 폐기). */
+  readonly cloneBundle: Layer3DCloneBundle | null;
+  readonly snapshotId: string | null;
   readonly viewState: Layer3DViewState;
   readonly selectedNodeId: string | null;
   readonly overlayOpen: boolean;
@@ -37,8 +41,12 @@ export type Layer3DControllerState = {
 };
 
 export type Layer3DControllerDeps = {
-  /** SidePanel → CAPTURE_3D_SNAPSHOT 전송. */
+  /** SidePanel → SW 중계 CAPTURE_3D_SNAPSHOT 전송(직접 통신 미지원·실패 시 폴백). */
   readonly requestCapture: (request: Layer3DCaptureRequest) => void;
+  /** FR-07·D-11 — 확장↔content script 직접 통신 우선 경로(null 반환 시 requestCapture 폴백). */
+  readonly requestDirectSnapshot?: (
+    request: Layer3DCaptureRequest,
+  ) => Promise<Snapshot3DResultPayload | null>;
   /** editSelected() 시점의 탭·프레임·스타일 컨텍스트. */
   readonly createDraftInput: () => Layer3DDraftContext;
   readonly onStateChange?: (state: Layer3DControllerState) => void;
@@ -58,6 +66,8 @@ export type Layer3DController = {
   toggleOverlay(open: boolean): void;
   updateView(patch: Partial<Layer3DViewState>): void;
   refresh(): void;
+  /** 탭 전환·세션 초기화 시 복제 DOM 번들·스냅샷 메모리를 즉시 폐기한다. */
+  reset(): void;
   dispose(): void;
 };
 
@@ -73,6 +83,8 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
 
   let state: Layer3DControllerState = {
     snapshot: null,
+    cloneBundle: null,
+    snapshotId: null,
     viewState: initialViewState(),
     selectedNodeId: null,
     overlayOpen: false,
@@ -86,6 +98,8 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
 
   let recaptureHandle: unknown = null;
   let recapturePending = false;
+  let captureSeq = 0;
+  let disposed = false;
 
   const emit = (): void => {
     for (const listener of listeners) {
@@ -147,8 +161,34 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
     },
 
     requestCapture(mode, targetPoint) {
+      captureSeq += 1;
+      const seq = captureSeq;
+      const req: Layer3DCaptureRequest = {
+        mode,
+        ...(targetPoint === undefined ? {} : { targetPoint }),
+      };
       patchState({ lastMode: mode, capturePending: true });
-      deps.requestCapture({ mode, ...(targetPoint === undefined ? {} : { targetPoint }) });
+      if (deps.requestDirectSnapshot === undefined) {
+        deps.requestCapture(req);
+        return;
+      }
+      void Promise.resolve(deps.requestDirectSnapshot(req))
+        .then((directResult) => {
+          if (disposed || seq !== captureSeq) {
+            return;
+          }
+          if (directResult !== null) {
+            controller.applySnapshot(directResult);
+            return;
+          }
+          deps.requestCapture(req);
+        })
+        .catch(() => {
+          if (disposed || seq !== captureSeq) {
+            return;
+          }
+          deps.requestCapture(req);
+        });
     },
 
     applySnapshot(result) {
@@ -160,6 +200,8 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
           : null;
       patchState({
         snapshot,
+        cloneBundle: result.cloneBundle ?? null,
+        snapshotId: result.snapshotId ?? null,
         selectedNodeId,
         viewState: mergeViewState(state.viewState, { selectedNodeId }),
         snapshotDirty: snapshot.snapshotDirty,
@@ -220,8 +262,37 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
       controller.requestCapture(state.lastMode);
     },
 
-    dispose() {
+    reset() {
+      captureSeq += 1;
       cancelRecapture();
+      patchState({
+        snapshot: null,
+        cloneBundle: null,
+        snapshotId: null,
+        selectedNodeId: null,
+        overlayOpen: false,
+        viewState: mergeViewState(state.viewState, {
+          selectedNodeId: null,
+          containerMode: 'sidepanel',
+        }),
+        snapshotDirty: false,
+        dirtyReason: null,
+        truncated: false,
+        baseScreenshotError: null,
+        capturePending: false,
+      });
+    },
+
+    dispose() {
+      disposed = true;
+      captureSeq += 1;
+      cancelRecapture();
+      state = {
+        ...state,
+        snapshot: null,
+        cloneBundle: null,
+        snapshotId: null,
+      };
       listeners.clear();
     },
   };

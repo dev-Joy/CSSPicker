@@ -2,6 +2,21 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.41] - 2026-12-07
+
+### Added
+
+- 3D 레이어 뷰에 react-anatomy 스타일의 실제 컴포넌트 복제 DOM 평면 렌더를 도입했습니다(`dom-clone-snapshot.ts`, `dom-sanitizer.ts`, `stage-srcdoc.ts`).
+- 단일 `sandbox=""` iframe Stage + 동적 단일 origin `<meta CSP>`(`img-src <targetOrigin> data:`, `font-src 'none'`), allowlist 정제(`srcset`/`<picture><source>`/`<link>`/SVG `<image href>`/`xlink:href`/CSS `image-set`·`cross-fade`·주석 차단), 민감정보 마스킹 및 `referrerpolicy`/`crossorigin` 격리를 구현했습니다.
+- SidePanel·Overlay 양쪽에 드래그 중 LOD, 카메라 단축키(`F`/더블클릭 Subtree Focus, `0` 뷰 리셋, `Front` 정면 전환, 입력 필드 포커스 가드), Overlay CSP `frame-src` 차단 폴백을 추가했습니다.
+- 확장↔콘텐츠 스크립트 직접 통신(`DIRECT_CAPTURE_3D_CLONE` + 1MB 초과 시 256KB Port 청킹)과 복제 성공 시 `captureVisibleTab` 미호출 quota 정책을 추가했습니다.
+- `LayerSelection` `'snapshot-node'` 비좌표 바인딩과 `SNAPSHOT_NODE_EVICTED`/`SNAPSHOT_NODE_UNMOUNTED` 재수집 폴백을 통합해 3D 층 편집 시 중심 좌표 재 hit-test 오적중을 제거했습니다.
+- `THIRD_PARTY_NOTICES.md`에 `charpeni/react-anatomy`(MIT) 고지를 추가하고 `e2e/tests/ui/layer-3d-planes.spec.ts` E2E 테스트를 신설했습니다.
+
+### Fixed
+
+- SidePanel(`Scene3DStage.tsx`)과 Overlay(`overlay-stage.ts`)에서 배경 스크린샷 층을 `scene-root` 내부 `z=0`으로 이동해 카메라 회전·줌·팬과 동기화했습니다.
+
 ## [0.1.40] - 2026-12-07
 
 ### Added

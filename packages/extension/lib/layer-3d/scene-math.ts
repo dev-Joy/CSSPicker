@@ -1,4 +1,9 @@
-import type { CameraPreset } from '@csspicker/shared';
+import type {
+  CameraPreset,
+  Layer3DNode,
+  Layer3DSnapshot,
+  Layer3DViewState,
+} from '@csspicker/shared';
 
 // FR-13·§6.7 — 3D Scene 카메라·깊이·Portal 밴드·Billboard·Spotlight 계산(순수 로직).
 // 원본 페이지 DOM 에 perspective/transform 을 주입하지 않는다 — Scene 컨테이너 전용 값이다.
@@ -33,12 +38,14 @@ export const clampExplodeGap = (value: number): number => {
   return Math.min(EXPLODE_GAP_RANGE[1], Math.max(EXPLODE_GAP_RANGE[0], safe));
 };
 
+export type VisibleLayerResult = {
+  readonly visibleNodes: readonly Layer3DNode[];
+  readonly clusterCounts: ReadonlyMap<string, number>;
+  readonly maxBaseDepth: number;
+};
+
 /** Scene 컨테이너 transform. 카메라 회전 → 팬 → 줌 순으로 합성한다. */
-export const sceneTransformOf = (
-  preset: CameraPreset,
-  zoom: number,
-  pan: PanOffset,
-): string => {
+export const sceneTransformOf = (preset: CameraPreset, zoom: number, pan: PanOffset): string => {
   const { rotateX, rotateZ } = CAMERA_PRESETS[preset];
   const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
   return [
@@ -47,6 +54,60 @@ export const sceneTransformOf = (
     `translate3d(${pan.x}px, ${pan.y}px, 0)`,
     `scale(${safeZoom})`,
   ].join(' ');
+};
+
+/** Scene 컨테이너 transform에 추가 드래그 회전(extraRotation)을 합성한다. */
+export const composeSceneTransform = (
+  preset: CameraPreset,
+  zoom: number,
+  pan: PanOffset,
+  extraRotation?: CameraAngles,
+): string => {
+  const base = sceneTransformOf(preset, zoom, pan);
+  if (extraRotation === undefined) {
+    return base;
+  }
+  const rx = Number.isFinite(extraRotation.rotateX) ? extraRotation.rotateX : 0;
+  const rz = Number.isFinite(extraRotation.rotateZ) ? extraRotation.rotateZ : 0;
+  return `${base} rotateX(${rx}deg) rotateZ(${rz}deg)`;
+};
+
+/** 래퍼 클러스터 접기 · 깊이 범위 · 뷰포트 밖 필터링 및 Portal 제외 최대 기본 깊이 계산. */
+export const filterVisibleLayerNodes = (
+  snapshot: Layer3DSnapshot,
+  viewState: Layer3DViewState,
+): VisibleLayerResult => {
+  const hiddenIds = new Set<string>();
+  const clusterCounts = new Map<string, number>();
+  if (viewState.wrapperFilter === 'collapsed') {
+    for (const cluster of snapshot.wrapperClusters) {
+      if (cluster.expanded) {
+        continue;
+      }
+      const [first, ...rest] = cluster.nodeIds;
+      if (first === undefined) {
+        continue;
+      }
+      for (const nodeId of rest) {
+        hiddenIds.add(nodeId);
+      }
+      clusterCounts.set(first, cluster.nodeIds.length);
+    }
+  }
+
+  const visibleNodes = snapshot.nodes.filter((node) => {
+    if (hiddenIds.has(node.nodeId) || !inDepthRange(node.depth, viewState.depthRange)) {
+      return false;
+    }
+    return viewState.showOffscreenNodes || !node.isOffscreen;
+  });
+
+  const maxBaseDepth = visibleNodes.reduce(
+    (max, node) => (node.portalGroupId === undefined ? Math.max(max, node.depth) : max),
+    0,
+  );
+
+  return { visibleNodes, clusterCounts, maxBaseDepth };
 };
 
 const anglesOf = (camera: CameraPreset | CameraAngles): CameraAngles =>
@@ -61,7 +122,31 @@ export const billboardTransformOf = (camera: CameraPreset | CameraAngles): strin
 /** 선택 층 Spotlight: 포커스 1, 비관련 층 0.2(§6.7 0.15~0.25). */
 export const spotlightOpacityOf = (focused: boolean): number => (focused ? 1 : 0.2);
 
-export const inDepthRange = (
-  depth: number,
-  range: readonly [number, number],
-): boolean => depth >= range[0] && depth <= range[1];
+export const inDepthRange = (depth: number, range: readonly [number, number]): boolean =>
+  depth >= range[0] && depth <= range[1];
+
+const EDITABLE_TAG_NAMES = new Set<string>(['INPUT', 'TEXTAREA', 'SELECT']);
+
+/** FR-06·E-08 — 입력 필드/contenteditable 포커스 중에는 카메라 단축키를 비활성화한다. */
+export const isEditableKeyboardTarget = (target: EventTarget | null): boolean => {
+  if (target === null || typeof target !== 'object') {
+    return false;
+  }
+  const el = target as Partial<HTMLElement>;
+  if (typeof el.tagName === 'string' && EDITABLE_TAG_NAMES.has(el.tagName.toUpperCase())) {
+    return true;
+  }
+  if (el.isContentEditable === true) {
+    return true;
+  }
+  if (typeof el.getAttribute === 'function') {
+    const ce = el.getAttribute('contenteditable');
+    if (ce !== null) {
+      const normalized = ce.trim().toLowerCase();
+      if (normalized === '' || normalized === 'true' || normalized === 'plaintext-only') {
+        return true;
+      }
+    }
+  }
+  return false;
+};

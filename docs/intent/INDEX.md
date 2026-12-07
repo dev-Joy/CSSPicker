@@ -5,13 +5,12 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 12 | 0 | 0 | 11 | 1 | **24** |
+| 건수 | 11 | 0 | 0 | 12 | 1 | **24** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-06 |
-| [INT-20261206-005146](planned/INT-20261206-005146-layer-3d-real-component-planes/intent.md) | 3D 레이어 뷰 실제 컴포넌트 렌더 층(react-anatomy 스타일) | P2 | 0/3 | 2026-12-06 |
 | [INT-20261206-005538](planned/INT-20261206-005538-note-only-send-to-pending/intent.md) | 자연어 스타일 요청 전용 입력 신설 및 단독 전송 허용 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-130548](planned/INT-20261206-130548-daemon-request-path-load-guard/intent.md) | 데몬 요청 경로 부하 방어 — 동기 파일 I/O 비동기화·캐시 및 입력 상한 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-145500](planned/INT-20261206-145500-automated-security-fuzzing-and-perf-guardrails/intent.md) | 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입 | P2 | 0/3 | 2026-12-06 |
@@ -39,6 +38,7 @@
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |
 | [INT-20261204-120552](done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | 2026-12-05 | ①②③ 문서 동기화·가드레일(`verify-invariants`/`verify-docs`)·6매트릭스 역매핑 스파이크(mapped 6/6, Playwright 1.65.2)·① §6.6.2 확정(`3e5138b`, 621 tests, PASS_WITH_NOTES) |
+| [INT-20261206-005146](done/INT-20261206-005146-layer-3d-real-component-planes/intent.md) | 3D 레이어 뷰 실제 컴포넌트 렌더 층(react-anatomy 스타일) | 2026-12-07 | SidePanel·Overlay 배경 `z=0` 회전 동기화(T-01), 자기 박스 전용 computed-style diff 복제·allowlist 정제/민감정보 마스킹·단일 `sandbox=""` iframe `srcdoc`+동적 `<meta CSP>`·직접 통신/Port 청킹·LOD/단축키·Overlay CSP 폴백(T-02), `'snapshot-node'` 바인딩·LRU 20 재수집 폴백(T-03) 및 `THIRD_PARTY_NOTICES.md`·`145500/spec.md` 정합화 완료(`pnpm test` 156/1,160+·Playwright `layer-3d-planes.spec.ts` 2 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 | [INT-20261206-005537](done/INT-20261206-005537-sidepanel-long-path-wrap/intent.md) | 사이드패널 긴 소스 경로 줄바꿈 미적용으로 가로 넘침 | 2026-12-06 | `QueueItemRow`·`EditPanel`·`ScopeSelector` `[overflow-wrap:anywhere]`/`min-w-0` 적용 및 200자+ 회귀 테스트 3건 추가(테스트 87/542·`ego-browser` 360px `scrollWidth <= clientWidth`·게이트 PASS_WITH_NOTES) |
 | [INT-20261206-185957](done/INT-20261206-185957-pairing-token-storage-hardening/intent.md) | 페어링 토큰 chrome.storage.local 저장·setAccessLevel 미호출 보강 | 2026-12-07 | 페어링 토큰 저장소 `browser.storage.session` 전환·`hardenPairingStorage`(`setAccessLevel('TRUSTED_CONTEXTS')`·레거시 `storage.local` 1회 정리)·코어 E2E 하네스(D-09) 및 주석/테스트 정합화(`@csspicker/extension` test 89/567·`typecheck`·`build`·`oxlint` 0 errors·Playwright `pairing.spec.ts` 1 passed·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-185958](done/INT-20261206-185958-overlay-hover-pointermove-throttle/intent.md) | 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle | 2026-12-07 | `controller.ts` 단일 rAF 루프 코얼레싱(`pendingPoint`·`frameScheduled`·`cancelPendingFrame`·`updateHover`·`flushHover`·`scheduleHoverFrame`·`setTimeout(0)` 폴백·`disable()` 취소/`active` 이중 가드·`requestFrame?`/`cancelFrame?` 주입) 및 `controller.test.ts` 14건 통과(`@csspicker/extension` test 89/577·`typecheck`·`build`·`oxlint`·`verify-invariants`·대상 2파일 `oxfmt --check` Exit 0·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |

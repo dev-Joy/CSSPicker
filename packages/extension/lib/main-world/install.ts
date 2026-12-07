@@ -18,9 +18,10 @@ import {
 } from '../messages/schemas';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap, type LruMap } from '../pick/lru-map';
+import { collectDomCloneBundle, type DomClonePlaneTarget } from './dom-clone-snapshot';
 import { collectEditContext, type ColorSchemeWindow } from './edit-context';
 import { layerElementOf } from './layer-target';
-import { collectLayer3DSnapshot } from './snapshot-3d';
+import { collectLayer3DSnapshotWithElements } from './snapshot-3d';
 
 // spec §6.4 — MAIN world 수집기 창구.
 // 편집 컨텍스트 요청은 ① nonce 브리지로 수신하고, ① resolveReactTarget 을 그대로 재사용해
@@ -47,6 +48,8 @@ export type MainWorldCollectorDeps = {
   readonly sheets?: Iterable<StyleSheetLike>;
   /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 바인딩 저장소. */
   readonly pickBindings?: LruMap<string, PickBinding>;
+  /** INT-20261206-005146 — snapshotId 별 (nodeId → Element) LRU 20 바인딩 저장소. */
+  readonly snapshotBindings?: LruMap<string, ReadonlyMap<string, Element>>;
 };
 
 const elementAtPoint = (doc: Document, x: number, y: number): Element | null => {
@@ -134,6 +137,10 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
   /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 저장소. */
   const pickBindings =
     deps.pickBindings ?? createLruMap<string, PickBinding>(DEFAULT_PICK_LRU_LIMIT);
+  /** INT-20261206-005146 — snapshotId 별 (nodeId → Element) LRU 20 저장소. */
+  const snapshotBindings =
+    deps.snapshotBindings ??
+    createLruMap<string, ReadonlyMap<string, Element>>(DEFAULT_PICK_LRU_LIMIT);
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -180,17 +187,62 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         }
         const point = request.value.targetPoint ?? lastPickPoint;
         const element = point === null ? null : resolveElement(point.x, point.y);
-        const fiber = element === null ? null : (findFiber(element)?.fiber ?? null);
-        const snapshot = collectLayer3DSnapshot({
+        const found = element === null ? null : findFiber(element);
+        const fiber = found?.fiber ?? null;
+        const collected = collectLayer3DSnapshotWithElements({
           doc: deps.doc,
           win: deps.win,
           fiber,
+          ...(found?.fiberKey === undefined ? {} : { fiberKey: found.fiberKey }),
           mode: request.value.mode,
           ...(request.value.maxNodes === undefined ? {} : { maxNodes: request.value.maxNodes }),
           ...(request.value.maxDepth === undefined ? {} : { maxDepth: request.value.maxDepth }),
           focusElement: element,
         });
-        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT, nonce, { snapshot });
+
+        snapshotBindings.set(collected.snapshotId, collected.elementsByNodeId);
+
+        const collapsedNodeIds = new Set<string>();
+        for (const cluster of collected.snapshot.wrapperClusters) {
+          if (cluster.expanded) {
+            continue;
+          }
+          for (let i = 1; i < cluster.nodeIds.length; i += 1) {
+            const id = cluster.nodeIds[i];
+            if (id !== undefined) {
+              collapsedNodeIds.add(id);
+            }
+          }
+        }
+
+        const targets: DomClonePlaneTarget[] = collected.snapshot.nodes.map((node) => ({
+          nodeId: node.nodeId,
+          element: collected.elementsByNodeId.get(node.nodeId) ?? null,
+          rect: { width: node.rect.width, height: node.rect.height },
+          isOffscreen: node.isOffscreen,
+          collapsed: collapsedNodeIds.has(node.nodeId),
+        }));
+
+        let cloneBundle: ReturnType<typeof collectDomCloneBundle> | undefined;
+        const targetOrigin = deps.win.location?.origin ?? deps.doc.location?.origin ?? '';
+        if (targetOrigin.length > 0) {
+          try {
+            cloneBundle = collectDomCloneBundle({
+              targetOrigin,
+              targets,
+              hasFiber: collected.hasFiber,
+              ...(collected.fiberKey === undefined ? {} : { fiberKey: collected.fiberKey }),
+            });
+          } catch {
+            // 복제 수집 오류 시 기존 스냅샷 폴백으로 무크래시 회신한다.
+          }
+        }
+
+        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT, nonce, {
+          snapshot: collected.snapshot,
+          snapshotId: collected.snapshotId,
+          ...(cloneBundle === undefined ? {} : { cloneBundle }),
+        });
         return;
       }
 
@@ -201,18 +253,42 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       if (!request.ok) {
         return;
       }
-      const { layerIndex } = request.value;
+      const { layerIndex, snapshotNode, point } = request.value;
       const includeTarget = request.value.includeTarget === true;
       const fromLayerSelection = request.value.fromLayerSelection === true;
 
       let element: Element;
-      if (includeTarget) {
+      if (snapshotNode !== undefined) {
+        // INT-20261206-005146 — 3D snapshot-node 비좌표 바인딩 해결(좌표 재 hit-test 금지).
+        const nodes = snapshotBindings.get(snapshotNode.snapshotId);
+        if (nodes === undefined) {
+          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, {
+            pickId: request.value.pickId,
+            ok: false,
+            error: 'SNAPSHOT_NODE_EVICTED',
+          });
+          return;
+        }
+        const boundElement = nodes.get(snapshotNode.nodeId);
+        if (boundElement === undefined || !boundElement.isConnected) {
+          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, {
+            pickId: request.value.pickId,
+            ok: false,
+            error: 'SNAPSHOT_NODE_UNMOUNTED',
+          });
+          return;
+        }
+        element = boundElement;
+      } else if (includeTarget) {
+        if (point === undefined) {
+          return;
+        }
         // FR-15 — 3D point 재수집은 요청 좌표로 직접 재탐색한다.
-        const pickElement = resolveElement(request.value.point.x, request.value.point.y);
+        const pickElement = resolveElement(point.x, point.y);
         if (pickElement === null) {
           return;
         }
-        lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
+        lastPickPoint = { x: point.x, y: point.y };
         pickBindings.set(request.value.pickId, {
           element: pickElement,
           fiber: findFiber(pickElement)?.fiber ?? null,
@@ -234,17 +310,22 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
             bound.fiber === null ? null : layerElementOf(bound.fiber, layerIndex);
           element = layerElement ?? bound.element;
         } else {
-          lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
+          if (point !== undefined) {
+            lastPickPoint = { x: point.x, y: point.y };
+          }
           element = bound.element;
         }
       } else {
+        if (point === undefined) {
+          return;
+        }
         // 하위 호환 경로 — 바인딩이 있으면 좌표 재 hit-test 0회로 보존, 없으면 기존 좌표 해석 후 바인딩.
-        lastPickPoint = { x: request.value.point.x, y: request.value.point.y };
+        lastPickPoint = { x: point.x, y: point.y };
         const bound = pickBindings.get(request.value.pickId);
         if (bound !== undefined) {
           element = bound.element;
         } else {
-          const pickElement = resolveElement(request.value.point.x, request.value.point.y);
+          const pickElement = resolveElement(point.x, point.y);
           if (pickElement === null) {
             return;
           }
@@ -274,7 +355,9 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         ...context,
         ...(viewportHeight === undefined ? {} : { viewportHeight }),
         ...(rect === undefined ? {} : { rect }),
-        ...(layerIndex === undefined && !includeTarget ? {} : { reactTarget }),
+        ...(layerIndex === undefined && !includeTarget && snapshotNode === undefined
+          ? {}
+          : { reactTarget }),
       };
       postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, result);
     },

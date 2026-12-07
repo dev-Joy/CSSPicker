@@ -9,36 +9,40 @@ import {
   PendingChangeDraftInputSchema,
   ReactTargetSchema,
 } from '@csspicker/shared';
-import type {
-  Capture3DSnapshotPayload,
-  EditContextBridgeRequest,
-  EditContextErrorResult,
-  EditContextRequestPayload,
-  EditContextResult,
-  Highlight2DNodePayload,
-  Layer3DOverlayClosedPayload,
-  Layer3DOverlaySelectedPayload,
-  LayerStackItem,
-  LayerStackRequestPayload,
-  LayerStackResultPayload,
-  OverlayPickModePayload,
-  PickStatePayload,
-  PrepareCapturePayload,
-  PreviewClearPayload,
-  PreviewRemoveItemPayload,
-  PreviewRekeyPayload,
-  PreviewResetTabPayload,
-  PreviewSetPayload,
-  PreviewSetResultPayload,
-  PreviewToggleItemPayload,
-  RestoreAfterCapturePayload,
-  SetHoverPinPayload,
-  SetHoverPinResult,
-  Snapshot3DResultPayload,
-  SnapshotDirtyPayload,
-  TabNavigatedPayload,
-  ToggleOverlayModePayload,
+import {
+  EDIT_CONTEXT_ERROR_CODES,
+  type Capture3DSnapshotPayload,
+  type EditContextBridgeRequest,
+  type EditContextErrorCode,
+  type EditContextErrorResult,
+  type EditContextRequestPayload,
+  type EditContextResult,
+  type Highlight2DNodePayload,
+  type Layer3DOverlayClosedPayload,
+  type Layer3DOverlaySelectedPayload,
+  type LayerStackItem,
+  type LayerStackRequestPayload,
+  type LayerStackResultPayload,
+  type OverlayPickModePayload,
+  type PickStatePayload,
+  type PrepareCapturePayload,
+  type PreviewClearPayload,
+  type PreviewRemoveItemPayload,
+  type PreviewRekeyPayload,
+  type PreviewResetTabPayload,
+  type PreviewSetPayload,
+  type PreviewSetResultPayload,
+  type PreviewToggleItemPayload,
+  type RestoreAfterCapturePayload,
+  type SetHoverPinPayload,
+  type SetHoverPinResult,
+  type Snapshot3DResultPayload,
+  type SnapshotDirtyPayload,
+  type SnapshotNodeRef,
+  type TabNavigatedPayload,
+  type ToggleOverlayModePayload,
 } from './types';
+import { parseAndSanitizeCloneBundle } from '../layer-3d/dom-sanitizer';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
 
 // spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
@@ -64,6 +68,9 @@ const isNonEmptyString = (value: unknown): value is string =>
 
 const isPoint = (value: unknown): value is { readonly x: number; readonly y: number } =>
   isRecord(value) && isFiniteNumber(value['x']) && isFiniteNumber(value['y']);
+
+const isSnapshotNodeRef = (value: unknown): value is SnapshotNodeRef =>
+  isRecord(value) && isNonEmptyString(value['snapshotId']) && isNonEmptyString(value['nodeId']);
 
 export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickModePayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
@@ -105,17 +112,35 @@ export const parseEditContextRequest = (value: unknown): ParseResult<EditContext
   if (point !== undefined && !isPoint(point)) {
     return fail();
   }
+  const snapshotNode = value['snapshotNode'];
+  if (snapshotNode !== undefined && !isSnapshotNodeRef(snapshotNode)) {
+    return fail();
+  }
   return ok({
     pickId: value['pickId'],
     ...(layerIndex === undefined ? {} : { layerIndex }),
     ...(isPoint(point) ? { point: { x: point.x, y: point.y } } : {}),
+    ...(isSnapshotNodeRef(snapshotNode)
+      ? { snapshotNode: { snapshotId: snapshotNode.snapshotId, nodeId: snapshotNode.nodeId } }
+      : {}),
   });
 };
 
 export const parseEditContextBridgeRequest = (
   value: unknown,
 ): ParseResult<EditContextBridgeRequest> => {
-  if (!isRecord(value) || !isNonEmptyString(value['pickId']) || !isPoint(value['point'])) {
+  if (!isRecord(value) || !isNonEmptyString(value['pickId'])) {
+    return fail();
+  }
+  const point = value['point'];
+  if (point !== undefined && !isPoint(point)) {
+    return fail();
+  }
+  const snapshotNode = value['snapshotNode'];
+  if (snapshotNode !== undefined && !isSnapshotNodeRef(snapshotNode)) {
+    return fail();
+  }
+  if (!isPoint(point) && !isSnapshotNodeRef(snapshotNode)) {
     return fail();
   }
   const layerIndex = layerIndexOf(value['layerIndex']);
@@ -133,7 +158,10 @@ export const parseEditContextBridgeRequest = (
   }
   const request: EditContextBridgeRequest = {
     pickId: value['pickId'],
-    point: { x: value['point'].x, y: value['point'].y },
+    ...(isPoint(point) ? { point: { x: point.x, y: point.y } } : {}),
+    ...(isSnapshotNodeRef(snapshotNode)
+      ? { snapshotNode: { snapshotId: snapshotNode.snapshotId, nodeId: snapshotNode.nodeId } }
+      : {}),
     ...(layerIndex === undefined ? {} : { layerIndex }),
     ...(value['includeTarget'] === true ? { includeTarget: true } : {}),
     ...(value['fromLayerSelection'] === true ? { fromLayerSelection: true } : {}),
@@ -238,6 +266,9 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
   });
 };
 
+const isEditContextErrorCode = (value: unknown): value is EditContextErrorCode =>
+  typeof value === 'string' && (EDIT_CONTEXT_ERROR_CODES as readonly string[]).includes(value);
+
 export const parseEditContextErrorResult = (
   value: unknown,
 ): ParseResult<EditContextErrorResult> => {
@@ -245,14 +276,14 @@ export const parseEditContextErrorResult = (
     !isRecord(value) ||
     !isNonEmptyString(value['pickId']) ||
     value['ok'] !== false ||
-    value['error'] !== 'PICK_EXPIRED'
+    !isEditContextErrorCode(value['error'])
   ) {
     return fail();
   }
   return ok({
     pickId: value['pickId'],
     ok: false,
-    error: 'PICK_EXPIRED',
+    error: value['error'],
   });
 };
 
@@ -442,7 +473,10 @@ export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSna
 
 const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = ['capture-failed', 'quota', 'unsupported'];
 
-export const parseSnapshot3DResult = (value: unknown): ParseResult<Snapshot3DResultPayload> => {
+export const parseSnapshot3DResult = (
+  value: unknown,
+  expectedOrigin?: string,
+): ParseResult<Snapshot3DResultPayload> => {
   if (!isRecord(value)) {
     return fail();
   }
@@ -454,8 +488,15 @@ export const parseSnapshot3DResult = (value: unknown): ParseResult<Snapshot3DRes
   if (error !== undefined && !SNAPSHOT_CAPTURE_ERRORS.includes(error as string)) {
     return fail();
   }
+  const snapshotId = isNonEmptyString(value['snapshotId']) ? value['snapshotId'] : undefined;
+  const cloneBundle =
+    value['cloneBundle'] === undefined
+      ? undefined
+      : (parseAndSanitizeCloneBundle(value['cloneBundle'], expectedOrigin) ?? undefined);
   return ok({
     snapshot: snapshot.data,
+    ...(snapshotId === undefined ? {} : { snapshotId }),
+    ...(cloneBundle === undefined ? {} : { cloneBundle }),
     ...(typeof error === 'string'
       ? { baseScreenshotError: error as Snapshot3DResultPayload['baseScreenshotError'] }
       : {}),
@@ -529,7 +570,10 @@ export const parseLayer3DOverlaySelected = (
   });
 };
 
-export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverlayModePayload> => {
+export const parseToggleOverlayMode = (
+  value: unknown,
+  expectedOrigin?: string,
+): ParseResult<ToggleOverlayModePayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['open'] !== 'boolean') {
     return fail();
   }
@@ -541,6 +585,10 @@ export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverla
   if (!snapshot.success) {
     return fail();
   }
+  const cloneBundle =
+    value['cloneBundle'] === undefined
+      ? undefined
+      : (parseAndSanitizeCloneBundle(value['cloneBundle'], expectedOrigin) ?? undefined);
   if (value['editDraft'] !== undefined) {
     const draft = PendingChangeDraftInputSchema.safeParse(value['editDraft']);
     if (!draft.success) {
@@ -551,6 +599,7 @@ export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverla
       open: value['open'],
       syncedState: syncedState.data,
       snapshot: snapshot.data,
+      ...(cloneBundle === undefined ? {} : { cloneBundle }),
       editDraft: draft.data,
     });
   }
@@ -559,6 +608,7 @@ export const parseToggleOverlayMode = (value: unknown): ParseResult<ToggleOverla
     open: value['open'],
     syncedState: syncedState.data,
     snapshot: snapshot.data,
+    ...(cloneBundle === undefined ? {} : { cloneBundle }),
   });
 };
 

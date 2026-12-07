@@ -15,6 +15,17 @@ import {
   isDirtyByRect,
   runCaptureSequence,
 } from '../layer-3d/capture-sequence';
+import {
+  DIRECT_CLONE_CHUNK_SIZE,
+  DIRECT_CLONE_MESSAGE_TYPE,
+  DIRECT_CLONE_PORT_NAME,
+  DIRECT_CLONE_PORT_THRESHOLD_BYTES,
+  hasUsableCloneBundle,
+  type DirectCaptureResponse,
+  type PortLike,
+} from '../layer-3d/direct-transport';
+import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
+import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { createOverlayHost, type OverlayHost } from '../overlay/host';
 import { createHighlight, type Highlight } from '../overlay/highlight';
 import { createOverlayStage, type OverlayStage } from '../overlay/overlay-stage';
@@ -71,6 +82,10 @@ export type InstallContentDeps = {
 export type ContentFeatures = {
   /** chrome.runtime.onMessage 로 받은 메시지를 ② 핸들러로 전달. 처리 여부 반환. */
   handleMessage(message: unknown): boolean;
+  /** 확장 페이지 → top frame 직접 3D 복제 요청 처리(미해당 시 undefined). */
+  handleDirectMessage(message: unknown): Promise<DirectCaptureResponse> | undefined;
+  /** 1MB 초과 3D 복제 번들 단회성 Port 스트림 처리. */
+  handleDirectPort(port: PortLike): boolean;
   /** ① 브리지가 받은 PICK_RESULT 를 requestId→좌표 캐시에 연결. */
   onPickResult(payload: PickResultPayload): void;
   /** 진행 중인 3D 캡처 완료를 기다린다(테스트·정리용). */
@@ -127,6 +142,15 @@ const resolvableSelector = (selector: string): string => {
 };
 
 const SELECTOR_QUERY_LIMIT = 64;
+const DIRECT_CAPTURE_TIMEOUT_MS = 5000;
+const PORT_PAYLOAD_TTL_MS = 15_000;
+
+const utf8ByteLength = (text: string): number => {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(text).byteLength;
+  }
+  return text.length * 2;
+};
 
 export const installContentFeatures = (deps: InstallContentDeps): ContentFeatures => {
   const router = createContentRouter();
@@ -140,9 +164,16 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let highlight: Highlight | null = null;
   let overlayStage: OverlayStage | null = null;
   let overlaySnapshot: Layer3DSnapshot | null = null;
+  let overlayCloneBundle: Layer3DCloneBundle | null = null;
   let overlayViewState: Layer3DViewState | null = null;
   let overlayEditDraft: PendingChangeDraftInput | null = null;
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
+  let pendingSwSnapshots = 0;
+  const directWaiters: Array<{
+    readonly resolve: (response: DirectCaptureResponse) => void;
+    readonly timer: unknown;
+  }> = [];
+  const pendingPortPayloads = new Map<string, { readonly json: string; readonly timer: unknown }>();
   let postLayerStackRequest:
     | ((requestId: string, point: { readonly x: number; readonly y: number }) => void)
     | null = null;
@@ -352,27 +383,71 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     });
   };
 
-  /** MAIN 스냅샷 수신 → hide → rAF 1프레임 → capture → finally restore → SidePanel 전달. */
-  const finishSnapshot = (snapshot: Layer3DSnapshot): void => {
+  const storePortPayload = (json: string): string => {
+    const requestId = newRequestId();
+    const timer = timers.setTimeout(() => {
+      pendingPortPayloads.delete(requestId);
+    }, PORT_PAYLOAD_TTL_MS);
+    pendingPortPayloads.set(requestId, { json, timer });
+    return requestId;
+  };
+
+  /** FR-05·E-07 — 복제 번들이 성공하면 captureVisibleTab을 호출하지 않고, 폴백 필요 시에만 실행한다. */
+  const completeSnapshotResult = async (
+    incoming: Snapshot3DResultPayload,
+  ): Promise<Snapshot3DResultPayload> => {
+    if (hasUsableCloneBundle(incoming.cloneBundle)) {
+      trackSnapshotRects(incoming.snapshot);
+      return incoming;
+    }
+    const result = await runCaptureSequence({
+      hide: prepareCaptureHide,
+      requestCapture: requestVisibleTabCapture,
+      restore: restoreAfterCapture,
+      nextFrame,
+    });
+    const completed: Layer3DSnapshot =
+      result.dataUrl === undefined
+        ? incoming.snapshot
+        : { ...incoming.snapshot, baseScreenshotDataUrl: result.dataUrl };
+    trackSnapshotRects(completed);
+    return {
+      snapshot: completed,
+      ...(incoming.snapshotId === undefined ? {} : { snapshotId: incoming.snapshotId }),
+      ...(incoming.cloneBundle === undefined ? {} : { cloneBundle: incoming.cloneBundle }),
+      ...(result.error === undefined ? {} : { baseScreenshotError: result.error }),
+    };
+  };
+
+  /** MAIN 스냅샷 수신 → 복제 성공 시 즉시 반환 / 폴백 시 캡처 시퀀스 → 직접 응답 또는 SW 전달. */
+  const finishSnapshot = (incoming: Snapshot3DResultPayload): void => {
     if (!deps.isTopFrame) {
       return;
     }
+    const waiters = directWaiters.splice(0, directWaiters.length);
+    const shouldSendRuntime = pendingSwSnapshots > 0 || waiters.length === 0;
+    if (pendingSwSnapshots > 0) {
+      pendingSwSnapshots -= 1;
+    }
+
     snapshotTask = (async () => {
-      const result = await runCaptureSequence({
-        hide: prepareCaptureHide,
-        requestCapture: requestVisibleTabCapture,
-        restore: restoreAfterCapture,
-        nextFrame,
-      });
-      const completed: Layer3DSnapshot =
-        result.dataUrl === undefined
-          ? snapshot
-          : { ...snapshot, baseScreenshotDataUrl: result.dataUrl };
-      trackSnapshotRects(completed);
-      const payload: Snapshot3DResultPayload = {
-        snapshot: completed,
-        ...(result.error === undefined ? {} : { baseScreenshotError: result.error }),
-      };
+      const payload = await completeSnapshotResult(incoming);
+      if (waiters.length > 0) {
+        const serialized = JSON.stringify(payload);
+        const byteLength = utf8ByteLength(serialized);
+        for (const waiter of waiters) {
+          timers.clearTimeout(waiter.timer);
+          if (byteLength > DIRECT_CLONE_PORT_THRESHOLD_BYTES) {
+            const requestId = storePortPayload(serialized);
+            waiter.resolve({ kind: 'use-port', requestId, byteLength });
+          } else {
+            waiter.resolve({ kind: 'ok', result: payload });
+          }
+        }
+      }
+      if (!shouldSendRuntime) {
+        return;
+      }
       try {
         await Promise.resolve(
           deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT, payload }),
@@ -408,13 +483,18 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       if (type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
-        const parsed = parseSnapshot3DResult(payload);
+        const expectedOrigin = deps.win.location?.origin;
+        const parsed = parseSnapshot3DResult(payload, expectedOrigin);
         if (parsed.ok) {
           if (overlayStage !== null) {
             overlaySnapshot = parsed.value.snapshot;
-            overlayStage.update({ snapshot: parsed.value.snapshot });
+            overlayCloneBundle = parsed.value.cloneBundle ?? null;
+            overlayStage.update({
+              snapshot: parsed.value.snapshot,
+              cloneBundle: overlayCloneBundle,
+            });
           }
-          finishSnapshot(parsed.value.snapshot);
+          finishSnapshot(parsed.value);
         }
         return;
       }
@@ -479,6 +559,15 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     router.register(FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST, (payload) => {
       const parsed = parseEditContextRequest(payload);
       if (!parsed.ok) {
+        return;
+      }
+      if (parsed.value.snapshotNode !== undefined) {
+        // INT-20261206-005146 — 3D snapshot-node 비좌표 요청은 좌표 없이 MAIN world 로 중계한다.
+        channel.post(FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST, {
+          pickId: parsed.value.pickId,
+          snapshotNode: parsed.value.snapshotNode,
+          includeTarget: true,
+        });
         return;
       }
       const cached = picks.get(parsed.value.pickId);
@@ -664,6 +753,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         parsed.value.targetPoint === undefined && lastPickPoint !== null
           ? { ...parsed.value, targetPoint: { x: lastPickPoint.x, y: lastPickPoint.y } }
           : parsed.value;
+      pendingSwSnapshots += 1;
       channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, request);
     }),
   );
@@ -691,23 +781,54 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     }
   };
 
+  const handleOverlayFocusNode = (nodeId: string): void => {
+    const node = overlaySnapshot?.nodes.find((candidate) => candidate.nodeId === nodeId);
+    if (node === undefined) {
+      return;
+    }
+    const targetPoint = {
+      x: node.rect.x + node.rect.width / 2,
+      y: node.rect.y + node.rect.height / 2,
+    };
+    channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, {
+      mode: 'subtree-focus',
+      targetPoint,
+    });
+  };
+
+  const handleOverlayViewChange = (nextViewState: Layer3DViewState): void => {
+    overlayViewState = nextViewState;
+  };
+
+  const handleOverlayResetView = (): void => {
+    if (overlayViewState !== null) {
+      overlayViewState = {
+        ...overlayViewState,
+        cameraPreset: DEFAULT_3D_VIEW_STATE.cameraPreset,
+        explodeGap: DEFAULT_3D_VIEW_STATE.explodeGap,
+      };
+    }
+  };
+
   // FR-14·E-20 — Overlay 확대: Shadow DOM Overlay host 안에 3D 스테이지를 마운트/해제한다.
   unregister.push(
     router.register(FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE, (payload) => {
       if (!deps.isTopFrame) {
         return;
       }
-      const parsed = parseToggleOverlayMode(payload);
+      const parsed = parseToggleOverlayMode(payload, deps.win.location?.origin);
       if (!parsed.ok || overlayHost === null) {
         return;
       }
       if (!parsed.value.open) {
         overlayStage?.unmount();
         overlayStage = null;
+        overlayCloneBundle = null;
         overlayEditDraft = null;
         return;
       }
       overlaySnapshot = parsed.value.snapshot;
+      overlayCloneBundle = parsed.value.cloneBundle ?? null;
       overlayViewState = parsed.value.syncedState;
       overlayEditDraft = parsed.value.editDraft ?? null;
       if (overlayStage === null) {
@@ -717,6 +838,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
           onClose() {
             overlayStage?.unmount();
             overlayStage = null;
+            overlayCloneBundle = null;
             reportOverlayClosed();
           },
           onSelectNode(nodeId) {
@@ -726,10 +848,17 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
             }
             reportOverlaySelected(nodeId);
           },
+          onFocusNode: handleOverlayFocusNode,
+          onResetView: handleOverlayResetView,
+          onViewChange: handleOverlayViewChange,
         });
         overlayStage.mount({
           snapshot: overlaySnapshot,
           viewState: overlayViewState,
+          cloneBundle: overlayCloneBundle,
+          onFocusNode: handleOverlayFocusNode,
+          onResetView: handleOverlayResetView,
+          onViewChange: handleOverlayViewChange,
           ...(overlayEditDraft === null ? {} : { editDraft: overlayEditDraft }),
         });
         return;
@@ -737,6 +866,10 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       overlayStage.update({
         snapshot: overlaySnapshot,
         viewState: overlayViewState,
+        cloneBundle: overlayCloneBundle,
+        onFocusNode: handleOverlayFocusNode,
+        onResetView: handleOverlayResetView,
+        onViewChange: handleOverlayViewChange,
         ...(overlayEditDraft === null ? {} : { editDraft: overlayEditDraft }),
       });
     }),
@@ -776,6 +909,81 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     handleMessage(message) {
       return router.dispatch(message);
     },
+    handleDirectMessage(message) {
+      if (!isRecord(message) || message['type'] !== DIRECT_CLONE_MESSAGE_TYPE) {
+        return undefined;
+      }
+      if (!deps.isTopFrame) {
+        return Promise.resolve({ kind: 'error', reason: 'not-top-frame' });
+      }
+      const parsed = parseCapture3DSnapshot(message['payload']);
+      if (!parsed.ok) {
+        return Promise.resolve({ kind: 'error', reason: 'invalid-request' });
+      }
+      const request =
+        parsed.value.targetPoint === undefined && lastPickPoint !== null
+          ? { ...parsed.value, targetPoint: { x: lastPickPoint.x, y: lastPickPoint.y } }
+          : parsed.value;
+      return new Promise<DirectCaptureResponse>((resolve) => {
+        const entry = {
+          resolve,
+          timer: timers.setTimeout(() => {
+            const idx = directWaiters.indexOf(entry);
+            if (idx >= 0) {
+              directWaiters.splice(idx, 1);
+            }
+            resolve({ kind: 'error', reason: 'timeout' });
+          }, DIRECT_CAPTURE_TIMEOUT_MS),
+        };
+        directWaiters.push(entry);
+        channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, request);
+      });
+    },
+    handleDirectPort(port) {
+      if (!deps.isTopFrame || port.name !== DIRECT_CLONE_PORT_NAME) {
+        return false;
+      }
+      const onMessage = (message: unknown): void => {
+        if (!isRecord(message) || message['kind'] !== 'fetch') {
+          return;
+        }
+        const requestId = message['requestId'];
+        if (typeof requestId !== 'string' || requestId.length === 0) {
+          return;
+        }
+        const entry = pendingPortPayloads.get(requestId);
+        pendingPortPayloads.delete(requestId);
+        if (entry === undefined) {
+          try {
+            port.postMessage({ kind: 'error', requestId, reason: 'not-found' });
+            port.disconnect();
+          } catch {
+            // 무시
+          }
+          return;
+        }
+        timers.clearTimeout(entry.timer);
+        const total = Math.max(1, Math.ceil(entry.json.length / DIRECT_CLONE_CHUNK_SIZE));
+        try {
+          for (let index = 0; index < total; index += 1) {
+            const start = index * DIRECT_CLONE_CHUNK_SIZE;
+            const data = entry.json.slice(start, start + DIRECT_CLONE_CHUNK_SIZE);
+            port.postMessage({ kind: 'chunk', requestId, index, total, data });
+          }
+        } catch {
+          // 포트 조기 종료 시 무시
+        } finally {
+          try {
+            port.onMessage.removeListener(onMessage);
+            port.disconnect();
+          } catch {
+            // 무시
+          }
+        }
+      };
+      port.onMessage.addListener(onMessage);
+      return true;
+    },
     onPickResult(payload) {
       if (!payload.ok) {
         return;
@@ -803,8 +1011,17 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       overlayStage?.destroy();
       overlayStage = null;
       overlaySnapshot = null;
+      overlayCloneBundle = null;
       overlayViewState = null;
       overlayEditDraft = null;
+      for (const waiter of directWaiters.splice(0, directWaiters.length)) {
+        timers.clearTimeout(waiter.timer);
+        waiter.resolve({ kind: 'error', reason: 'destroyed' });
+      }
+      for (const entry of pendingPortPayloads.values()) {
+        timers.clearTimeout(entry.timer);
+      }
+      pendingPortPayloads.clear();
       // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
       preview?.clear();
       clearAllPreviewMarks(deps.doc);

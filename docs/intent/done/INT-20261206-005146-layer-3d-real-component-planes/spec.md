@@ -1,5 +1,5 @@
 # Spec: 3D 레이어 뷰 실제 컴포넌트 렌더 층(react-anatomy 스타일)
-- Intent: [INT-20261206-005146](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-005146](intent.md) | Status: done | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:48:28+09:00
 
 ## 1. 개요

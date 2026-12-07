@@ -50,10 +50,26 @@ export type CollectLayer3DSnapshotDeps = {
   readonly isLibrarySourceOf?: (sourceHint: string | undefined, fiber: FiberLike) => boolean;
   /** 선택 노드 reactTarget 산출용 요소(미지정 시 Fiber 의 첫 host 요소). */
   readonly focusElement?: Element | null;
+  /** 탐지된 Fiber 키(`__reactFiber$` | `__reactInternalInstance$`). */
+  readonly fiberKey?: string;
+};
+
+export type CollectLayer3DSnapshotWithElementsResult = {
+  readonly snapshot: Layer3DSnapshot;
+  readonly snapshotId: string;
+  readonly elementsByNodeId: ReadonlyMap<string, Element>;
+  readonly hasFiber: boolean;
+  readonly fiberKey?: string;
 };
 
 const nodeIds = new WeakMap<FiberLike, string>();
 let nodeIdSequence = 0;
+let snapshotIdSequence = 0;
+
+const nextSnapshotId = (): string => {
+  snapshotIdSequence += 1;
+  return `snap-${snapshotIdSequence}`;
+};
 
 const nodeIdOf = (fiber: FiberLike): string => {
   const existing = nodeIds.get(fiber);
@@ -143,6 +159,7 @@ const kindOf = (fiber: FiberLike): NodeKind => {
 
 type CollectionState = {
   readonly drafts: NodeDraft[];
+  readonly elementsByNodeId: Map<string, Element>;
   readonly maxNodes: number;
   readonly maxDepth: number;
   readonly isLibrarySourceOf: (sourceHint: string | undefined, fiber: FiberLike) => boolean;
@@ -199,8 +216,13 @@ const draftOf = (
   const reactTarget =
     state.focusFiber !== null && fiber === state.focusFiber ? state.focusTarget : undefined;
 
+  const nodeId = nodeIdOf(fiber);
+  if (element !== null) {
+    state.elementsByNodeId.set(nodeId, element);
+  }
+
   return {
-    nodeId: nodeIdOf(fiber),
+    nodeId,
     componentName: name,
     depth,
     rect: rectOfElement(element),
@@ -249,16 +271,7 @@ const walkSubtree = (
     const draft =
       kind === null
         ? null
-        : draftOf(
-            state,
-            doc,
-            current,
-            depth,
-            parentId,
-            componentRoot,
-            portalGroup,
-            portalCursor,
-          );
+        : draftOf(state, doc, current, depth, parentId, componentRoot, portalGroup, portalCursor);
     if (draft !== null) {
       state.drafts.push(draft);
     }
@@ -302,9 +315,7 @@ type ResolveFocusResult = {
   readonly target: ReactTarget | undefined;
 };
 
-const resolveFocus = (
-  deps: CollectLayer3DSnapshotDeps,
-): ResolveFocusResult => {
+const resolveFocus = (deps: CollectLayer3DSnapshotDeps): ResolveFocusResult => {
   if (deps.fiber === null) {
     return { fiber: null, target: undefined };
   }
@@ -314,9 +325,7 @@ const resolveFocus = (
     return { fiber: focus, target: undefined };
   }
   const resolved = resolveReactTarget(focusElement);
-  const fiberFound = !resolved.warnings.some(
-    (warning) => warning.code === 'react-fiber-not-found',
-  );
+  const fiberFound = !resolved.warnings.some((warning) => warning.code === 'react-fiber-not-found');
   return {
     fiber: focus,
     target: fiberFound && isUserTarget(resolved.reactTarget) ? resolved.reactTarget : undefined,
@@ -336,13 +345,12 @@ const viewportOf = (win: SnapshotCollectionWindow) => ({
 });
 
 /**
- * Layer3DSnapshot 을 만든다. baseScreenshotDataUrl 은 포함하지 않는다(캡처 시퀀스가 주입).
- * - subtree-focus: 조상 최대 40층 + 선택 노드 자손 DFS(maxDepth 40).
- * - full-page: HostRoot 부터 maxNodes 250·maxDepth 40 절단(truncated true).
+ * Layer3DSnapshot과 함께 snapshotId·nodeId→Element 매핑·Fiber 메타를 반환한다.
+ * DOM 복제 스냅샷 수집 및 snapshot-node 바인딩에 재사용한다.
  */
-export const collectLayer3DSnapshot = (
+export const collectLayer3DSnapshotWithElements = (
   deps: CollectLayer3DSnapshotDeps,
-): Layer3DSnapshot => {
+): CollectLayer3DSnapshotWithElementsResult => {
   const viewport = viewportOf(deps.win);
   const isLibrarySourceOf =
     deps.isLibrarySourceOf ??
@@ -372,10 +380,13 @@ export const collectLayer3DSnapshot = (
       : Math.max(1, requestedMaxNodes);
 
   const portalIds =
-    focus === null ? [] : collectPortalBoundaries(focus).boundaries.map((item) => item.portalGroupId);
+    focus === null
+      ? []
+      : collectPortalBoundaries(focus).boundaries.map((item) => item.portalGroupId);
 
   const state: CollectionState = {
     drafts: [],
+    elementsByNodeId: new Map<string, Element>(),
     maxNodes,
     maxDepth,
     isLibrarySourceOf,
@@ -386,6 +397,7 @@ export const collectLayer3DSnapshot = (
     stopped: false,
   };
   const portalCursor = { index: 0 };
+  let hasFiber = deps.fiber !== null;
 
   if (deps.mode === 'subtree-focus' && focus !== null) {
     const ancestors = focusAncestors(focus);
@@ -435,6 +447,9 @@ export const collectLayer3DSnapshot = (
     if (primary !== null && !roots.includes(primary)) {
       roots.unshift(primary);
     }
+    if (roots.length > 0) {
+      hasFiber = true;
+    }
     for (const root of roots) {
       if (state.stopped) {
         break;
@@ -448,7 +463,7 @@ export const collectLayer3DSnapshot = (
   const truncated = truncateDrafts(marked, { maxNodes, maxDepth });
   const wrapperClusters = groupWrapperClusters(truncated.drafts);
 
-  return buildLayer3DSnapshot({
+  const snapshot = buildLayer3DSnapshot({
     mode: deps.mode,
     drafts: truncated.drafts,
     viewport,
@@ -462,4 +477,28 @@ export const collectLayer3DSnapshot = (
     ),
     truncated: state.stopped || truncated.truncated,
   });
+
+  const elementsByNodeId = new Map<string, Element>();
+  for (const node of snapshot.nodes) {
+    const el = state.elementsByNodeId.get(node.nodeId);
+    if (el !== undefined) {
+      elementsByNodeId.set(node.nodeId, el);
+    }
+  }
+
+  return {
+    snapshot,
+    snapshotId: nextSnapshotId(),
+    elementsByNodeId,
+    hasFiber,
+    ...(deps.fiberKey === undefined ? {} : { fiberKey: deps.fiberKey }),
+  };
 };
+
+/**
+ * Layer3DSnapshot 을 만든다. baseScreenshotDataUrl 은 포함하지 않는다(캡처 시퀀스가 주입).
+ * - subtree-focus: 조상 최대 40층 + 선택 노드 자손 DFS(maxDepth 40).
+ * - full-page: HostRoot 부터 maxNodes 250·maxDepth 40 절단(truncated true).
+ */
+export const collectLayer3DSnapshot = (deps: CollectLayer3DSnapshotDeps): Layer3DSnapshot =>
+  collectLayer3DSnapshotWithElements(deps).snapshot;

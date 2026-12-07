@@ -40,6 +40,10 @@ import {
   type Layer3DController,
   type Layer3DControllerState,
 } from '../../lib/layer-3d/controller';
+import {
+  requestDirect3DSnapshot,
+  type DirectTabsTransport,
+} from '../../lib/layer-3d/direct-transport';
 import { hasSidePanel } from '../../lib/chrome/sidepanel-api';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
 import { overlaySyncSignatureOf } from '../../lib/layer-3d/overlay-sync';
@@ -308,6 +312,7 @@ function SidePanel() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState({ rotateX: 0, rotateZ: 0 });
+  const [isDragging3D, setIsDragging3D] = useState(false);
   const connectionRef = useRef<DaemonConnection | null>(null);
   const layer3dRef = useRef<Layer3DController | null>(null);
   const snapshotRef = useRef<Layer3DSnapshot | null>(null);
@@ -395,6 +400,7 @@ function SidePanel() {
       setActiveChainIndex(null);
       setPortalBoundaryIndexes([]);
       releaseHoverPin();
+      layer3dRef.current?.reset();
     }
   }, [store.state.activeTabId]);
 
@@ -411,8 +417,27 @@ function SidePanel() {
   }, [scope]);
 
   useEffect(() => {
-    // FR-13~FR-15 — 3D 뷰 상태 컨트롤러. 캡처 요청은 SidePanel 이 SW 로 전송한다.
+    // FR-13~FR-15·INT-20261206-005146 — 3D 뷰 상태 컨트롤러.
+    // 직접 통신(browser.tabs.sendMessage/connect)을 우선 시도하고 실패 시 SW 중계로 폴백한다.
     const controller = createLayer3DController({
+      requestDirectSnapshot: async (request) => {
+        const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+        if (tabId === null) {
+          return null;
+        }
+        const tabsApi = (browser as { tabs?: DirectTabsTransport }).tabs;
+        if (tabsApi === undefined || typeof tabsApi.sendMessage !== 'function') {
+          return null;
+        }
+        const pageUrl = selectionRef.current?.pageUrl ?? '';
+        const expectedOrigin = pageUrl.length > 0 ? originOf(pageUrl) : '';
+        return await requestDirect3DSnapshot(
+          tabsApi,
+          tabId,
+          request,
+          expectedOrigin.length > 0 ? expectedOrigin : undefined,
+        );
+      },
       requestCapture: (request) => {
         const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
         if (tabId === null) {
@@ -622,6 +647,18 @@ function SidePanel() {
       if (record.type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
         const parsedError = parseEditContextErrorResult(record.payload);
         if (parsedError.ok) {
+          const pending3D = pending3DEditRef.current;
+          if (
+            pending3D !== null &&
+            pending3D.pickId === parsedError.value.pickId &&
+            (parsedError.value.error === 'SNAPSHOT_NODE_EVICTED' ||
+              parsedError.value.error === 'SNAPSHOT_NODE_UNMOUNTED')
+          ) {
+            pending3DEditRef.current = null;
+            setNotice('3D 스냅샷이 만료되었거나 요소가 변경되어 다시 수집합니다.');
+            layer3dRef.current?.refresh();
+            return false;
+          }
           if (selectionRef.current?.pickId === parsedError.value.pickId) {
             layerRequestRef.current = null;
             setNotice('선택한 요소 정보가 만료되었습니다. 다시 Pick하세요.');
@@ -996,9 +1033,16 @@ function SidePanel() {
 
   const handle3DEdit = (node: Layer3DNode): void => {
     const controller = layer3dRef.current;
-    const snapshot = layer3dRef.current?.getState().snapshot ?? snapshotRef.current;
+    const state = controller?.getState();
+    const snapshot = state?.snapshot ?? snapshotRef.current;
     if (controller === null || snapshot === null) {
       setNotice('3D 스냅샷이 없습니다. Pick 후 3D 스테이지를 먼저 캡처하세요.');
+      return;
+    }
+    const snapshotId = state?.snapshotId ?? null;
+    if (snapshotId === null) {
+      setNotice('3D 스냅샷 바인딩이 없어 다시 수집합니다.');
+      controller.refresh();
       return;
     }
     controller.selectNode(node.nodeId);
@@ -1011,7 +1055,7 @@ function SidePanel() {
     const pageUrl = selectionRef.current?.pageUrl ?? '';
     const styleContext = selectionRef.current?.styleContext;
     const pickId = newPending3DId();
-    // FR-15 — rect 중심 좌표로 편집 컨텍스트를 재수집한 뒤 baseline·mountTokens 를 채운 초안을 만든다.
+    // INT-20261206-005146 — 좌표 재 hit-test 대신 snapshot-node 비좌표 바인딩으로 편집 대상을 전달한다.
     pending3DEditRef.current = {
       pickId,
       node,
@@ -1021,17 +1065,16 @@ function SidePanel() {
       pageUrl,
       ...(styleContext === undefined ? {} : { styleContext }),
     };
-    const point = {
-      x: node.rect.x + node.rect.width / 2,
-      y: node.rect.y + node.rect.height / 2,
-    };
     try {
       void Promise.resolve(
         browser.runtime.sendMessage({
           type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
           tabId,
           frameId,
-          payload: { pickId, point },
+          payload: {
+            pickId,
+            snapshotNode: { snapshotId, nodeId: node.nodeId },
+          },
         }),
       ).catch(() => {
         pending3DEditRef.current = null;
@@ -1075,6 +1118,7 @@ function SidePanel() {
             open,
             syncedState: current.viewState,
             snapshot: current.snapshot,
+            ...(current.cloneBundle === null ? {} : { cloneBundle: current.cloneBundle }),
             ...(draftItem === undefined ? {} : { editDraft: draftInputOf(draftItem) }),
           },
         }),
@@ -1119,7 +1163,14 @@ function SidePanel() {
           browser.runtime.sendMessage({
             type: FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE,
             tabId,
-            payload: { tabId, open: true, syncedState, snapshot, editDraft },
+            payload: {
+              tabId,
+              open: true,
+              syncedState,
+              snapshot,
+              ...(current.cloneBundle === null ? {} : { cloneBundle: current.cloneBundle }),
+              editDraft,
+            },
           }),
         ).catch(() => undefined);
       } catch {
@@ -1140,6 +1191,47 @@ function SidePanel() {
 
   const handle3DRefresh = (): void => {
     layer3dRef.current?.refresh();
+  };
+
+  const handle3DFocusNode = (nodeId: string): void => {
+    const controller = layer3dRef.current;
+    const snapshot = controller?.getState().snapshot ?? snapshotRef.current;
+    if (controller === null || snapshot === null) {
+      return;
+    }
+    const node = snapshot.nodes.find((candidate) => candidate.nodeId === nodeId);
+    if (node === undefined) {
+      return;
+    }
+    select3DNodeById(nodeId);
+    controller.requestCapture('subtree-focus', {
+      x: node.rect.x + node.rect.width / 2,
+      y: node.rect.y + node.rect.height / 2,
+    });
+  };
+
+  const handle3DFocusSelected = (): void => {
+    const selectedNodeId = layer3dRef.current?.getState().selectedNodeId ?? null;
+    if (selectedNodeId !== null) {
+      handle3DFocusNode(selectedNodeId);
+    }
+  };
+
+  const handle3DResetView = (): void => {
+    setRotation({ rotateX: 0, rotateZ: 0 });
+    setPan({ x: 0, y: 0 });
+    setZoom(1);
+    layer3dRef.current?.updateView({
+      cameraPreset: DEFAULT_3D_VIEW_STATE.cameraPreset,
+      explodeGap: DEFAULT_3D_VIEW_STATE.explodeGap,
+    });
+  };
+
+  const handle3DFrontView = (): void => {
+    setRotation({ rotateX: 0, rotateZ: 0 });
+    setPan({ x: 0, y: 0 });
+    setZoom(1);
+    layer3dRef.current?.updateView({ cameraPreset: 'top-down-2d' });
   };
 
   const activeLayer =
@@ -1270,11 +1362,14 @@ function SidePanel() {
           <Scene3DStage
             snapshot={layer3d.snapshot}
             viewState={layer3d.viewState}
+            cloneBundle={layer3d.cloneBundle}
+            isDragging={isDragging3D}
             spotlight={spotlight}
             zoom={zoom}
             pan={pan}
             extraRotation={rotation}
             onSelectNode={(nodeId) => select3DNodeById(nodeId)}
+            onFocusNode={handle3DFocusNode}
             {...(layer3d.baseScreenshotError === null || layer3d.baseScreenshotError === undefined
               ? {}
               : { baseScreenshotError: layer3d.baseScreenshotError })}
@@ -1311,6 +1406,10 @@ function SidePanel() {
           onPan={(delta) =>
             setPan((current) => ({ x: current.x + delta.dx, y: current.y + delta.dy }))
           }
+          onDragStateChange={setIsDragging3D}
+          onResetView={handle3DResetView}
+          onFrontView={handle3DFrontView}
+          onFocusSelected={handle3DFocusSelected}
           onRefresh={handle3DRefresh}
           onToggleFullPage={handle3DFullPageToggle}
           fullPage={fullPage3D}

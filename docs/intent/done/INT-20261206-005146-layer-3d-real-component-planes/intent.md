@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-005146
 title: 3D 레이어 뷰 실제 컴포넌트 렌더 층(react-anatomy 스타일)
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -88,6 +88,12 @@ updated_at: 2026-12-06T19:48:28+09:00
 - [x] react-anatomy(MIT) 소스(SceneStage·DOM 스냅샷 로직)를 직접 차용(THIRD_PARTY_NOTICES 기록)할지, 방식만 참고해 자체 구현할지? → 답변: 필요한 소스만 차용 — react-anatomy(MIT)의 DOM 스냅샷·SceneStage 로직 일부를 차용·개조하고 THIRD_PARTY_NOTICES.md에 MIT 고지 기록 (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 선행: 배경 스크린샷 층을 scene-root 안 z=0으로 이동해 회전 동기화(Scene3DStage.tsx:145-166, overlay-stage.ts 배경 :159-168 동일 적용)
-- [ ] T-02 [P2] (착수 시 분해 예정) 복제 DOM 실제 컴포넌트 층·카메라 단축키 (depends: T-01)
-- [ ] T-03 [P2] 3D 층 선택→편집 대상 정확 전달(INT-20261206-011009 T-01 확장 가능 비좌표 식별자 `snapshot-node` 바인딩 재사용) (depends: INT-20261206-011009 T-01)
+- [x] T-01 [P2] 선행: 배경 스크린샷 층을 scene-root 안 z=0으로 이동해 회전 동기화(Scene3DStage.tsx:145-166, overlay-stage.ts 배경 :159-168 동일 적용) (2026-12-07)
+- [x] T-02 [P2] (착수 시 분해 예정) 복제 DOM 실제 컴포넌트 층·카메라 단축키 (depends: T-01) (2026-12-07)
+- [x] T-03 [P2] 3D 층 선택→편집 대상 정확 전달(INT-20261206-011009 T-01 확장 가능 비좌표 식별자 `snapshot-node` 바인딩 재사용) (depends: INT-20261206-011009 T-01) (2026-12-07)
+
+## 결과 (Outcome)
+- 완료일: 2026-12-07
+- SidePanel(`Scene3DStage.tsx`)·Overlay(`overlay-stage.ts`) 배경 `z=0` 회전 동기화(T-01), MAIN world 자기 박스 전용 computed-style diff 복제·allowlist 정제/민감정보 마스킹·단일 `sandbox=""` iframe `srcdoc`+동적 단일 origin `<meta CSP>`·직접 통신/1MB 초과 Port 청킹·드래그 LOD/`F`/더블클릭/`0`/`Front` 단축키·Overlay CSP 폴백(T-02), `LayerSelection` `'snapshot-node'` 확장·LRU 20 및 `SNAPSHOT_NODE_EVICTED`/`SNAPSHOT_NODE_UNMOUNTED` 재수집 폴백(T-03)을 구현하고 `THIRD_PARTY_NOTICES.md` 및 `INT-20261206-145500/spec.md`를 정합화했다.
+- `pnpm build`·`oxlint`·`verify-invariants`·`typecheck`·`typecheck:e2e`·`pnpm test`(156파일 1,160+테스트, `@csspicker/extension` 96파일 653테스트)·Playwright `layer-3d-planes.spec.ts`(2 passed) 및 정합성 게이트 `필수(하드)` 2-pass(`PASS_WITH_NOTES` + `PASS`)를 통과했다(`packages/shared`·`wxt.config.ts` 무변경).
+- 상세: [result.md](result.md)

@@ -157,4 +157,53 @@ describe('CameraControls', () => {
     });
     expect(onZoom).toHaveBeenCalledWith(-120);
   });
+
+  it('supports Front button, drag state callbacks, and F/0 shortcuts with editable-target guard (FR-06)', () => {
+    const onDragStateChange = vi.fn();
+    const onFrontView = vi.fn();
+    const onResetView = vi.fn();
+    const onFocusSelected = vi.fn();
+    const { container } = render(
+      <CameraControls
+        {...baseProps({ onDragStateChange, onFrontView, onResetView, onFocusSelected })}
+      />,
+    );
+
+    act(() => {
+      (container.querySelector('[data-camera-front]') as HTMLButtonElement).click();
+    });
+    expect(onFrontView).toHaveBeenCalledTimes(1);
+
+    const surface = container.querySelector('[data-camera-surface]') as HTMLElement;
+    act(() => {
+      surface.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, clientX: 0, clientY: 0 }),
+      );
+      surface.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    });
+    expect(onDragStateChange).toHaveBeenNthCalledWith(1, true);
+    expect(onDragStateChange).toHaveBeenNthCalledWith(2, false);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+    });
+    expect(onFocusSelected).toHaveBeenCalledTimes(1);
+    expect(onResetView).toHaveBeenCalledTimes(1);
+
+    // 입력 필드·contenteditable 포커스 중에는 단축키를 비활성화한다(E-08).
+    const input = document.createElement('input');
+    const textarea = document.createElement('textarea');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    document.body.append(input, textarea, editable);
+
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+      editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', bubbles: true }));
+    });
+    expect(onFocusSelected).toHaveBeenCalledTimes(1);
+    expect(onResetView).toHaveBeenCalledTimes(1);
+  });
 });

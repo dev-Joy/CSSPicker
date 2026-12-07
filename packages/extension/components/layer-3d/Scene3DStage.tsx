@@ -1,10 +1,14 @@
+import { useMemo, useState } from 'react';
 import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
 import type { Snapshot3DResultPayload } from '../../lib/messages/types';
+import { hasUsableCloneBundle } from '../../lib/layer-3d/direct-transport';
+import type { Layer3DCloneBundle } from '../../lib/layer-3d/dom-clone-types';
+import { buildStageSrcdoc, type StagePlaneLayout } from '../../lib/layer-3d/stage-srcdoc';
 import {
   cameraAnglesOf,
-  inDepthRange,
+  composeSceneTransform,
+  filterVisibleLayerNodes,
   portalBandZOf,
-  sceneTransformOf,
   spotlightOpacityOf,
   translateZOf,
 } from '../../lib/layer-3d/scene-math';
@@ -22,6 +26,8 @@ export type Scene3DRotation = {
 export type Scene3DStageProps = {
   readonly snapshot: Layer3DSnapshot;
   readonly viewState: Layer3DViewState;
+  readonly cloneBundle?: Layer3DCloneBundle | null;
+  readonly isDragging?: boolean;
   readonly spotlight?: boolean;
   readonly zoom?: number;
   readonly pan?: { readonly x: number; readonly y: number };
@@ -29,6 +35,7 @@ export type Scene3DStageProps = {
   /** E-16 — baseScreenshotDataUrl 이 없을 때의 캡처 실패 사유(그리드 폴백 배지). */
   readonly baseScreenshotError?: Snapshot3DResultPayload['baseScreenshotError'];
   readonly onSelectNode: (nodeId: string) => void;
+  readonly onFocusNode?: (nodeId: string) => void;
 };
 
 type LayerKind = 'user' | 'library' | 'slot' | 'portal';
@@ -72,52 +79,28 @@ const backdropOf = (snapshot: Layer3DSnapshot): string => {
 export function Scene3DStage({
   snapshot,
   viewState,
+  cloneBundle,
+  isDragging = false,
   spotlight = true,
   zoom = 1,
   pan = { x: 0, y: 0 },
   extraRotation,
   baseScreenshotError,
   onSelectNode,
+  onFocusNode,
 }: Scene3DStageProps) {
   const gap = viewState.explodeGap;
   const preset = viewState.cameraPreset;
   const angles = cameraAnglesOf(preset);
-  const baseTransform = sceneTransformOf(preset, zoom, pan);
-  const sceneTransform =
-    extraRotation === undefined
-      ? baseTransform
-      : `${baseTransform} rotateX(${extraRotation.rotateX}deg) rotateZ(${extraRotation.rotateZ}deg)`;
+  const sceneTransform = composeSceneTransform(preset, zoom, pan, extraRotation);
   const backdrop = backdropOf(snapshot);
   const isScreenshot = snapshot.baseScreenshotDataUrl !== undefined;
+  const cloneActive = hasUsableCloneBundle(cloneBundle);
+  const showTransparentHitbox = cloneActive && !isDragging;
 
-  const hiddenIds = new Set<string>();
-  const clusterCounts = new Map<string, number>();
-  if (viewState.wrapperFilter === 'collapsed') {
-    for (const cluster of snapshot.wrapperClusters) {
-      if (cluster.expanded) {
-        continue;
-      }
-      const [first, ...rest] = cluster.nodeIds;
-      if (first === undefined) {
-        continue;
-      }
-      for (const nodeId of rest) {
-        hiddenIds.add(nodeId);
-      }
-      clusterCounts.set(first, cluster.nodeIds.length);
-    }
-  }
-
-  const visibleNodes = snapshot.nodes.filter((node) => {
-    if (hiddenIds.has(node.nodeId) || !inDepthRange(node.depth, viewState.depthRange)) {
-      return false;
-    }
-    return viewState.showOffscreenNodes || !node.isOffscreen;
-  });
-
-  const maxBaseDepth = visibleNodes.reduce(
-    (max, node) => (node.portalGroupId === undefined ? Math.max(max, node.depth) : max),
-    0,
+  const { visibleNodes, clusterCounts, maxBaseDepth } = useMemo(
+    () => filterVisibleLayerNodes(snapshot, viewState),
+    [snapshot, viewState],
   );
   const portalOrder = snapshot.portalGroupIds;
 
@@ -125,6 +108,61 @@ export function Scene3DStage({
     const index = Math.max(0, portalOrder.indexOf(portalGroupId));
     return portalBandZOf(maxBaseDepth, index, gap);
   };
+
+  // FR-05 LOD: 드래그 중에는 buildStageSrcdoc를 호출하지 않고 마지막 비드래그 srcdoc를 유지한다.
+  const liveSrcdoc = useMemo(() => {
+    if (!cloneActive || cloneBundle === null || cloneBundle === undefined || isDragging) {
+      return null;
+    }
+    const planeLayouts: StagePlaneLayout[] = visibleNodes.map((node) => {
+      const selected = viewState.selectedNodeId === node.nodeId;
+      const z =
+        node.portalGroupId === undefined
+          ? translateZOf(node.depth, gap)
+          : portalBandZOf(maxBaseDepth, Math.max(0, portalOrder.indexOf(node.portalGroupId)), gap);
+      const opacity =
+        spotlight && viewState.selectedNodeId !== null ? spotlightOpacityOf(selected) : 1;
+      return {
+        nodeId: node.nodeId,
+        x: node.rect.x,
+        y: node.rect.y,
+        width: Math.max(node.rect.width, 1),
+        height: Math.max(node.rect.height, 1),
+        z,
+        opacity,
+        selected,
+      };
+    });
+    return buildStageSrcdoc({
+      bundle: cloneBundle,
+      planes: planeLayouts,
+      viewport: snapshot.viewport,
+      sceneTransform,
+      ...(snapshot.baseScreenshotDataUrl === undefined
+        ? {}
+        : { baseScreenshotDataUrl: snapshot.baseScreenshotDataUrl }),
+    });
+  }, [
+    cloneActive,
+    cloneBundle,
+    isDragging,
+    visibleNodes,
+    viewState.selectedNodeId,
+    gap,
+    maxBaseDepth,
+    portalOrder,
+    spotlight,
+    snapshot.viewport,
+    snapshot.baseScreenshotDataUrl,
+    sceneTransform,
+  ]);
+
+  const [frozenSrcdoc, setFrozenSrcdoc] = useState<string | null>(null);
+  if (!isDragging && liveSrcdoc !== frozenSrcdoc) {
+    setFrozenSrcdoc(liveSrcdoc);
+  }
+
+  const srcdoc = cloneActive ? (isDragging ? frozenSrcdoc : liveSrcdoc) : null;
 
   return (
     <div
@@ -142,18 +180,24 @@ export function Scene3DStage({
         touchAction: 'none',
       }}
     >
-      <div
-        data-scene-backdrop=""
-        data-backdrop-kind={isScreenshot ? 'screenshot' : 'grid'}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: backdrop,
-          backgroundSize: isScreenshot ? 'cover' : 'auto',
-          backgroundRepeat: 'no-repeat',
-          opacity: isScreenshot ? 0.45 : 0.6,
-        }}
-      />
+      {srcdoc === null ? null : (
+        <iframe
+          data-clone-stage=""
+          title="3D 컴포넌트 복제 스테이지"
+          sandbox=""
+          srcDoc={srcdoc}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            border: 0,
+            pointerEvents: 'none',
+            background: 'transparent',
+            visibility: isDragging ? 'hidden' : 'visible',
+          }}
+        />
+      )}
       <div
         data-scene-root=""
         style={{
@@ -164,6 +208,23 @@ export function Scene3DStage({
           transformStyle: 'preserve-3d',
         }}
       >
+        <div
+          data-scene-backdrop=""
+          data-backdrop-kind={isScreenshot ? 'screenshot' : 'grid'}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: `${snapshot.viewport.width}px`,
+            height: `${snapshot.viewport.height}px`,
+            transform: 'translateZ(0px)',
+            pointerEvents: 'none',
+            backgroundImage: backdrop,
+            backgroundSize: isScreenshot ? 'cover' : 'auto',
+            backgroundRepeat: 'no-repeat',
+            opacity: isScreenshot ? 0.45 : 0.6,
+          }}
+        />
         {visibleNodes.map((node) => {
           const kind = kindOf(node);
           const style = KIND_STYLE[kind];
@@ -183,12 +244,14 @@ export function Scene3DStage({
               data-layer-kind={kind}
               data-node-depth={node.depth}
               data-offscreen={node.isOffscreen ? 'true' : 'false'}
+              data-hitbox-mode={showTransparentHitbox ? 'transparent' : 'box'}
               {...(node.portalGroupId === undefined
                 ? {}
                 : { 'data-portal-band': node.portalGroupId })}
               aria-pressed={selected}
               aria-label={`${node.componentName} (depth ${node.depth})`}
               onClick={() => onSelectNode(node.nodeId)}
+              onDoubleClick={() => onFocusNode?.(node.nodeId)}
               style={{
                 position: 'absolute',
                 left: `${node.rect.x}px`,
@@ -198,8 +261,18 @@ export function Scene3DStage({
                 transform: `translateZ(${z}px)`,
                 transformStyle: 'preserve-3d',
                 opacity,
-                border: node.isOffscreen ? '1px dashed #f59e0b' : style.border,
-                background: node.isOffscreen ? 'rgba(245, 158, 11, 0.08)' : style.background,
+                border: showTransparentHitbox
+                  ? selected
+                    ? style.border
+                    : '1px solid transparent'
+                  : node.isOffscreen
+                    ? '1px dashed #f59e0b'
+                    : style.border,
+                background: showTransparentHitbox
+                  ? 'transparent'
+                  : node.isOffscreen
+                    ? 'rgba(245, 158, 11, 0.08)'
+                    : style.background,
                 borderRadius: '2px',
                 boxShadow: selected ? '0 0 0 2px #22d3ee' : 'none',
                 cursor: 'pointer',

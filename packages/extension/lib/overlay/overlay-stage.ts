@@ -1,23 +1,42 @@
 import type { Layer3DSnapshot, Layer3DViewState, PendingChangeDraftInput } from '@csspicker/shared';
+import { hasUsableCloneBundle } from '../layer-3d/direct-transport';
+import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
 import {
-  inDepthRange,
+  billboardTransformOf,
+  composeSceneTransform,
+  filterVisibleLayerNodes,
+  isEditableKeyboardTarget,
   portalBandZOf,
-  sceneTransformOf,
   spotlightOpacityOf,
   translateZOf,
-  billboardTransformOf,
+  type CameraAngles,
+  type PanOffset,
 } from '../layer-3d/scene-math';
+import { buildStageSrcdoc, type StagePlaneLayout } from '../layer-3d/stage-srcdoc';
+import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_Z_INDEX } from './host';
 
-// FR-14·E-20 — Shadow DOM Overlay 3D 스테이지(vanilla DOM + inline style, React/Tailwind 미사용).
-// 읽기 전용(편집은 SidePanel) — 노드 선택·닫기만 SidePanel 과 동기화한다.
+// FR-14·E-20·INT-20261206-005146 — Shadow DOM Overlay 3D 스테이지(vanilla DOM + inline style).
+// 단일 sandbox="" iframe Stage + 부모 투명 히트박스 층 + 드래그 LOD + 단축키 + CSP 차단 폴백.
 // 3D transform 은 이 host 내부에만 적용하고 원본 페이지 DOM 에는 주입하지 않는다(NFR-04).
+
+export const OVERLAY_CSP_FALLBACK_TEXT =
+  '대상 페이지 CSP로 복제 층이 차단되어 색 박스 모드로 표시합니다. SidePanel에서 전체 뷰를 확인하세요.' as const;
+
+const DEFAULT_CSP_LOAD_TIMEOUT_MS = 1200;
 
 export type OverlayStageInput = {
   readonly snapshot: Layer3DSnapshot;
   readonly viewState: Layer3DViewState;
+  readonly cloneBundle?: Layer3DCloneBundle | null;
   /** FR-14 — Overlay 는 읽기 전용이지만 편집 초안을 표시해 유실 없이 동기화됨을 보인다. */
   readonly editDraft?: PendingChangeDraftInput;
+  readonly zoom?: number;
+  readonly pan?: PanOffset;
+  readonly extraRotation?: CameraAngles;
+  readonly onFocusNode?: (nodeId: string) => void;
+  readonly onResetView?: () => void;
+  readonly onViewChange?: (viewState: Layer3DViewState) => void;
 };
 
 export type OverlayStageDeps = {
@@ -25,6 +44,10 @@ export type OverlayStageDeps = {
   readonly shadow: ShadowRoot;
   readonly onClose: () => void;
   readonly onSelectNode: (nodeId: string) => void;
+  readonly onFocusNode?: (nodeId: string) => void;
+  readonly onResetView?: () => void;
+  readonly onViewChange?: (viewState: Layer3DViewState) => void;
+  readonly cspTimeoutMs?: number;
 };
 
 export type OverlayStage = {
@@ -65,28 +88,288 @@ const applyStyle = (element: HTMLElement, style: Partial<CSSStyleDeclaration>): 
 };
 
 export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
+  const timers = globalThis as unknown as {
+    setTimeout(callback: () => void, ms: number): unknown;
+    clearTimeout(handle: unknown): void;
+  };
+  const cspTimeoutMs = deps.cspTimeoutMs ?? DEFAULT_CSP_LOAD_TIMEOUT_MS;
+
   let root: HTMLDivElement | null = null;
+  let sceneEl: HTMLDivElement | null = null;
+  let cloneIframe: HTMLIFrameElement | null = null;
+  let cspBannerEl: HTMLDivElement | null = null;
+  let nodeBoxes: Array<{
+    readonly box: HTMLDivElement;
+    readonly node: Layer3DSnapshot['nodes'][number];
+    readonly kind: LayerKind;
+  }> = [];
+
   let snapshot: Layer3DSnapshot | null = null;
   let viewState: Layer3DViewState | null = null;
+  let cloneBundle: Layer3DCloneBundle | null = null;
   let selectedNodeId: string | null = null;
   let editDraft: PendingChangeDraftInput | null = null;
+  let zoom = 1;
+  let pan: PanOffset = { x: 0, y: 0 };
+  let extraRotation: CameraAngles | undefined = undefined;
+  let onFocusNodeCb: ((nodeId: string) => void) | undefined = deps.onFocusNode;
+  let onResetViewCb: (() => void) | undefined = deps.onResetView;
+  let onViewChangeCb: ((next: Layer3DViewState) => void) | undefined = deps.onViewChange;
 
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || root === null) {
+  let isDragging = false;
+  let dragStart: { x: number; y: number; shiftKey: boolean } | null = null;
+  let cspBlocked = false;
+  let iframeLoaded = false;
+  let cspLoadTimer: unknown = null;
+  let cspListenerActive = false;
+
+  const clearCspTimer = (): void => {
+    if (cspLoadTimer !== null) {
+      timers.clearTimeout(cspLoadTimer);
+      cspLoadTimer = null;
+    }
+  };
+
+  const isCloneActive = (): boolean => !cspBlocked && hasUsableCloneBundle(cloneBundle);
+
+  const applyBoxAppearance = (
+    box: HTMLDivElement,
+    node: Layer3DSnapshot['nodes'][number],
+    kind: LayerKind,
+    transparentHitbox: boolean,
+  ): void => {
+    const style = KIND_STYLE[kind];
+    const selected = selectedNodeId === node.nodeId;
+    box.setAttribute('data-hitbox-mode', transparentHitbox ? 'transparent' : 'box');
+    applyStyle(box, {
+      border: transparentHitbox
+        ? selected
+          ? style.border
+          : '1px solid transparent'
+        : node.isOffscreen
+          ? '1px dashed #f59e0b'
+          : style.border,
+      background: transparentHitbox
+        ? 'transparent'
+        : node.isOffscreen
+          ? 'rgba(245, 158, 11, 0.08)'
+          : style.background,
+      boxShadow: selected ? '0 0 0 2px #22d3ee' : 'none',
+    });
+  };
+
+  const syncAllBoxesAppearance = (): void => {
+    const transparent = isCloneActive() && !isDragging;
+    for (const item of nodeBoxes) {
+      applyBoxAppearance(item.box, item.node, item.kind, transparent);
+    }
+  };
+
+  const buildCurrentSrcdoc = (): string | null => {
+    if (!isCloneActive() || cloneBundle === null || snapshot === null || viewState === null) {
+      return null;
+    }
+    const currentSnapshot = snapshot;
+    const currentView = viewState;
+    const { visibleNodes, maxBaseDepth } = filterVisibleLayerNodes(currentSnapshot, currentView);
+    const sceneTransform = composeSceneTransform(
+      currentView.cameraPreset,
+      zoom,
+      pan,
+      extraRotation,
+    );
+    const planes: StagePlaneLayout[] = visibleNodes.map((node) => {
+      const selected = selectedNodeId === node.nodeId;
+      const z =
+        node.portalGroupId === undefined
+          ? translateZOf(node.depth, currentView.explodeGap)
+          : portalBandZOf(
+              maxBaseDepth,
+              Math.max(0, currentSnapshot.portalGroupIds.indexOf(node.portalGroupId)),
+              currentView.explodeGap,
+            );
+      const dimmed = selectedNodeId !== null && !selected;
+      return {
+        nodeId: node.nodeId,
+        x: node.rect.x,
+        y: node.rect.y,
+        width: Math.max(node.rect.width, 1),
+        height: Math.max(node.rect.height, 1),
+        z,
+        opacity: dimmed ? spotlightOpacityOf(false) : 1,
+        selected,
+      };
+    });
+    return buildStageSrcdoc({
+      bundle: cloneBundle,
+      planes,
+      viewport: currentSnapshot.viewport,
+      sceneTransform,
+      ...(currentSnapshot.baseScreenshotDataUrl === undefined
+        ? {}
+        : { baseScreenshotDataUrl: currentSnapshot.baseScreenshotDataUrl }),
+    });
+  };
+
+  const showCspFallbackBanner = (): void => {
+    if (root === null || cspBannerEl !== null) {
       return;
     }
-    event.preventDefault();
-    deps.onClose();
+    const banner = deps.doc.createElement('div');
+    banner.setAttribute('data-overlay-csp-fallback', '');
+    banner.setAttribute('role', 'status');
+    banner.textContent = OVERLAY_CSP_FALLBACK_TEXT;
+    applyStyle(banner, {
+      padding: '6px 12px',
+      background: 'rgba(180, 83, 9, 0.9)',
+      borderBottom: '1px solid rgba(251, 191, 36, 0.6)',
+      color: '#fef3c7',
+      font: '11px/1.4 system-ui, sans-serif',
+    });
+    const firstChild = root.firstElementChild;
+    if (firstChild !== null && firstChild.nextSibling !== null) {
+      root.insertBefore(banner, firstChild.nextSibling);
+    } else {
+      root.append(banner);
+    }
+    cspBannerEl = banner;
+  };
+
+  const triggerCspFallback = (): void => {
+    if (cspBlocked) {
+      return;
+    }
+    cspBlocked = true;
+    clearCspTimer();
+    cloneIframe?.remove();
+    cloneIframe = null;
+    showCspFallbackBanner();
+    syncAllBoxesAppearance();
+  };
+
+  const onSecurityPolicyViolation = (event: Event): void => {
+    if (root === null || !isCloneActive()) {
+      return;
+    }
+    const violated = (event as { violatedDirective?: unknown; effectiveDirective?: unknown })
+      .violatedDirective;
+    const effective = (event as { effectiveDirective?: unknown }).effectiveDirective;
+    const directive =
+      typeof violated === 'string' && violated.length > 0
+        ? violated
+        : typeof effective === 'string'
+          ? effective
+          : '';
+    if (directive.toLowerCase().includes('frame-src')) {
+      triggerCspFallback();
+    }
+  };
+
+  const detachCspListener = (): void => {
+    if (!cspListenerActive) {
+      return;
+    }
+    cspListenerActive = false;
+    deps.doc.removeEventListener('securitypolicyviolation', onSecurityPolicyViolation, true);
+  };
+
+  const attachCspListener = (): void => {
+    if (cspListenerActive) {
+      return;
+    }
+    cspListenerActive = true;
+    deps.doc.addEventListener('securitypolicyviolation', onSecurityPolicyViolation, true);
+  };
+
+  const resetView = (): void => {
+    zoom = 1;
+    pan = { x: 0, y: 0 };
+    extraRotation = undefined;
+    if (viewState !== null) {
+      viewState = {
+        ...viewState,
+        cameraPreset: DEFAULT_3D_VIEW_STATE.cameraPreset,
+        explodeGap: DEFAULT_3D_VIEW_STATE.explodeGap,
+      };
+      onViewChangeCb?.(viewState);
+    }
+    onResetViewCb?.();
+    render();
+  };
+
+  const applyFrontView = (): void => {
+    if (viewState !== null) {
+      viewState = { ...viewState, cameraPreset: 'top-down-2d' };
+    }
+    zoom = 1;
+    pan = { x: 0, y: 0 };
+    extraRotation = undefined;
+    render();
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (root === null) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      deps.onClose();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (isEditableKeyboardTarget(event.target)) {
+      return;
+    }
+    if (event.key === 'f' || event.key === 'F') {
+      if (selectedNodeId !== null && onFocusNodeCb !== undefined) {
+        event.preventDefault();
+        onFocusNodeCb(selectedNodeId);
+      }
+      return;
+    }
+    if (event.key === '0') {
+      event.preventDefault();
+      resetView();
+    }
   };
 
   const close = (): void => {
     deps.onClose();
   };
 
+  const syncTransformDuringInteraction = (): void => {
+    if (sceneEl === null || viewState === null) {
+      return;
+    }
+    sceneEl.style.transform = composeSceneTransform(
+      viewState.cameraPreset,
+      zoom,
+      pan,
+      extraRotation,
+    );
+  };
+
+  const refreshIframeSrcdoc = (): void => {
+    if (cloneIframe === null || isDragging) {
+      return;
+    }
+    const next = buildCurrentSrcdoc();
+    if (next !== null) {
+      cloneIframe.srcdoc = next;
+    }
+  };
+
   const render = (): void => {
     if (root === null || snapshot === null || viewState === null) {
       return;
     }
+    clearCspTimer();
+    cloneIframe = null;
+    cspBannerEl = null;
+    sceneEl = null;
+    nodeBoxes = [];
     root.replaceChildren();
     const currentSnapshot = snapshot;
     const currentView = viewState;
@@ -124,6 +407,29 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       });
       draftBadge = badge;
     }
+
+    const actions = deps.doc.createElement('div');
+    applyStyle(actions, {
+      display: 'flex',
+      alignItems: 'center',
+      gap: '6px',
+    });
+
+    const frontButton = deps.doc.createElement('button');
+    frontButton.type = 'button';
+    frontButton.setAttribute('data-overlay-front', '');
+    frontButton.textContent = 'Front';
+    applyStyle(frontButton, {
+      cursor: 'pointer',
+      border: '1px solid rgba(148, 163, 184, 0.6)',
+      borderRadius: '3px',
+      background: '#1e293b',
+      color: '#f8fafc',
+      padding: '2px 8px',
+      font: '11px/1.4 system-ui, sans-serif',
+    });
+    frontButton.addEventListener('click', applyFrontView);
+
     const closeButton = deps.doc.createElement('button');
     closeButton.type = 'button';
     closeButton.setAttribute('data-overlay-close', '');
@@ -138,22 +444,129 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       font: '11px/1.4 system-ui, sans-serif',
     });
     closeButton.addEventListener('click', close);
+    actions.append(frontButton, closeButton);
+
     if (draftBadge === null) {
-      header.append(title, closeButton);
+      header.append(title, actions);
     } else {
-      header.append(title, draftBadge, closeButton);
+      header.append(title, draftBadge, actions);
     }
     root.append(header);
 
+    if (cspBlocked) {
+      showCspFallbackBanner();
+    }
+
     const body = deps.doc.createElement('div');
+    body.setAttribute('data-overlay-body', '');
     applyStyle(body, {
       position: 'relative',
       flex: '1 1 auto',
       overflow: 'hidden',
       perspective: '1200px',
       perspectiveOrigin: `${currentSnapshot.viewport.width / 2}px ${currentSnapshot.viewport.height / 2}px`,
+      touchAction: 'none',
     });
+
+    const handlePointerDown = (event: PointerEvent): void => {
+      dragStart = { x: event.clientX, y: event.clientY, shiftKey: event.shiftKey };
+      isDragging = true;
+      if (cloneIframe !== null) {
+        cloneIframe.style.visibility = 'hidden';
+      }
+      syncAllBoxesAppearance();
+    };
+    const handlePointerMove = (event: PointerEvent): void => {
+      if (dragStart === null) {
+        return;
+      }
+      const dx = event.clientX - dragStart.x;
+      const dy = event.clientY - dragStart.y;
+      if (dx === 0 && dy === 0) {
+        return;
+      }
+      dragStart = { x: event.clientX, y: event.clientY, shiftKey: event.shiftKey };
+      if (dragStart.shiftKey || event.shiftKey) {
+        pan = { x: pan.x + dx, y: pan.y + dy };
+      } else {
+        extraRotation = {
+          rotateX: (extraRotation?.rotateX ?? 0) + dy * 0.3,
+          rotateZ: (extraRotation?.rotateZ ?? 0) + dx * 0.3,
+        };
+      }
+      syncTransformDuringInteraction();
+    };
+    const handlePointerUp = (): void => {
+      if (dragStart === null) {
+        return;
+      }
+      dragStart = null;
+      isDragging = false;
+      if (cloneIframe !== null) {
+        cloneIframe.style.visibility = 'visible';
+        refreshIframeSrcdoc();
+      }
+      syncAllBoxesAppearance();
+    };
+    const handleWheel = (event: WheelEvent): void => {
+      zoom = Math.min(2.5, Math.max(0.4, zoom - event.deltaY * 0.001));
+      syncTransformDuringInteraction();
+      refreshIframeSrcdoc();
+    };
+
+    body.addEventListener('pointerdown', handlePointerDown);
+    body.addEventListener('pointermove', handlePointerMove);
+    body.addEventListener('pointerup', handlePointerUp);
+    body.addEventListener('pointercancel', handlePointerUp);
+    body.addEventListener('wheel', handleWheel);
     root.append(body);
+
+    const srcdoc = buildCurrentSrcdoc();
+    if (srcdoc !== null) {
+      const iframe = deps.doc.createElement('iframe');
+      iframe.setAttribute('data-overlay-clone-stage', '');
+      iframe.setAttribute('sandbox', '');
+      iframe.setAttribute('title', '3D 컴포넌트 복제 스테이지');
+      iframe.srcdoc = srcdoc;
+      applyStyle(iframe, {
+        position: 'absolute',
+        inset: '0',
+        width: '100%',
+        height: '100%',
+        border: '0',
+        pointerEvents: 'none',
+        background: 'transparent',
+        visibility: isDragging ? 'hidden' : 'visible',
+      });
+      iframeLoaded = false;
+      iframe.addEventListener('load', () => {
+        iframeLoaded = true;
+        clearCspTimer();
+      });
+      iframe.addEventListener('error', () => {
+        triggerCspFallback();
+      });
+      body.append(iframe);
+      cloneIframe = iframe;
+      attachCspListener();
+      cspLoadTimer = timers.setTimeout(() => {
+        if (!iframeLoaded && cloneIframe === iframe) {
+          triggerCspFallback();
+        }
+      }, cspTimeoutMs);
+    }
+
+    const scene = deps.doc.createElement('div');
+    scene.setAttribute('data-overlay-scene', '');
+    applyStyle(scene, {
+      position: 'absolute',
+      inset: '0',
+      transform: composeSceneTransform(currentView.cameraPreset, zoom, pan, extraRotation),
+      transformOrigin: 'center center',
+      transformStyle: 'preserve-3d',
+    });
+    body.append(scene);
+    sceneEl = scene;
 
     const backdrop = deps.doc.createElement('div');
     const dataUrl = currentSnapshot.baseScreenshotDataUrl;
@@ -164,51 +577,26 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
     );
     applyStyle(backdrop, {
       position: 'absolute',
-      inset: '0',
+      left: '0',
+      top: '0',
+      width: `${currentSnapshot.viewport.width}px`,
+      height: `${currentSnapshot.viewport.height}px`,
+      transform: 'translateZ(0px)',
+      pointerEvents: 'none',
       backgroundImage:
         dataUrl === undefined || dataUrl.length === 0 ? GRID_PATTERN : `url("${dataUrl}")`,
       backgroundSize: 'cover',
       backgroundRepeat: 'no-repeat',
       opacity: '0.4',
     });
-    body.append(backdrop);
+    scene.append(backdrop);
 
-    const scene = deps.doc.createElement('div');
-    scene.setAttribute('data-overlay-scene', '');
-    applyStyle(scene, {
-      position: 'absolute',
-      inset: '0',
-      transform: sceneTransformOf(currentView.cameraPreset, 1, { x: 0, y: 0 }),
-      transformOrigin: 'center center',
-      transformStyle: 'preserve-3d',
-    });
-    body.append(scene);
-
-    const hiddenIds = new Set<string>();
-    const clusterCounts = new Map<string, number>();
-    if (currentView.wrapperFilter === 'collapsed') {
-      for (const cluster of currentSnapshot.wrapperClusters) {
-        const [first, ...rest] = cluster.nodeIds;
-        if (first === undefined) {
-          continue;
-        }
-        for (const nodeId of rest) {
-          hiddenIds.add(nodeId);
-        }
-        clusterCounts.set(first, cluster.nodeIds.length);
-      }
-    }
-
-    const visible = currentSnapshot.nodes.filter((node) => {
-      if (hiddenIds.has(node.nodeId) || !inDepthRange(node.depth, currentView.depthRange)) {
-        return false;
-      }
-      return currentView.showOffscreenNodes || !node.isOffscreen;
-    });
-    const maxBaseDepth = visible.reduce(
-      (max, node) => (node.portalGroupId === undefined ? Math.max(max, node.depth) : max),
-      0,
-    );
+    const {
+      visibleNodes: visible,
+      clusterCounts,
+      maxBaseDepth,
+    } = filterVisibleLayerNodes(currentSnapshot, currentView);
+    const transparentHitbox = isCloneActive() && !isDragging;
 
     for (const node of visible) {
       const kind = kindOf(node);
@@ -232,7 +620,6 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       }
       const clusterCount = clusterCounts.get(node.nodeId) ?? 0;
       const dimmed = selectedNodeId !== null && selectedNodeId !== node.nodeId;
-      const style = KIND_STYLE[kind];
       applyStyle(box, {
         position: 'absolute',
         left: `${node.rect.x}px`,
@@ -241,12 +628,12 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
         height: `${Math.max(node.rect.height, 1)}px`,
         transform: `translateZ(${z}px)`,
         opacity: dimmed ? String(spotlightOpacityOf(false)) : '1',
-        border: node.isOffscreen ? '1px dashed #f59e0b' : style.border,
-        background: node.isOffscreen ? 'rgba(245, 158, 11, 0.08)' : style.background,
-        boxShadow: selectedNodeId === node.nodeId ? '0 0 0 2px #22d3ee' : 'none',
         borderRadius: '2px',
         cursor: 'pointer',
       });
+      applyBoxAppearance(box, node, kind, transparentHitbox);
+      nodeBoxes.push({ box, node, kind });
+
       const name = deps.doc.createElement('span');
       name.textContent = node.componentName;
       applyStyle(name, {
@@ -295,6 +682,10 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
         render();
       };
       box.addEventListener('click', select);
+      box.addEventListener('dblclick', () => {
+        selectedNodeId = node.nodeId;
+        onFocusNodeCb?.(node.nodeId);
+      });
       box.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
@@ -330,8 +721,18 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
     mount(input) {
       snapshot = input.snapshot;
       viewState = input.viewState;
+      cloneBundle = input.cloneBundle ?? null;
       selectedNodeId = input.viewState.selectedNodeId;
       editDraft = input.editDraft ?? null;
+      zoom = input.zoom ?? 1;
+      pan = input.pan ?? { x: 0, y: 0 };
+      extraRotation = input.extraRotation;
+      onFocusNodeCb = input.onFocusNode ?? deps.onFocusNode;
+      onResetViewCb = input.onResetView ?? deps.onResetView;
+      onViewChangeCb = input.onViewChange ?? deps.onViewChange;
+      cspBlocked = false;
+      isDragging = false;
+      dragStart = null;
       if (root === null) {
         root = deps.doc.createElement('div');
         root.setAttribute('data-overlay-stage', '');
@@ -357,19 +758,55 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
         viewState = input.viewState;
         selectedNodeId = input.viewState.selectedNodeId;
       }
+      if ('cloneBundle' in input) {
+        cloneBundle = input.cloneBundle ?? null;
+      }
       if (input.editDraft !== undefined) {
         editDraft = input.editDraft;
+      }
+      if (input.zoom !== undefined) {
+        zoom = input.zoom;
+      }
+      if (input.pan !== undefined) {
+        pan = input.pan;
+      }
+      if ('extraRotation' in input) {
+        extraRotation = input.extraRotation;
+      }
+      if (input.onFocusNode !== undefined) {
+        onFocusNodeCb = input.onFocusNode;
+      }
+      if (input.onResetView !== undefined) {
+        onResetViewCb = input.onResetView;
+      }
+      if (input.onViewChange !== undefined) {
+        onViewChangeCb = input.onViewChange;
       }
       render();
     },
     unmount() {
+      clearCspTimer();
+      detachCspListener();
       deps.doc.removeEventListener('keydown', onKeyDown, true);
+      cloneIframe?.remove();
+      cloneIframe = null;
+      cspBannerEl = null;
+      sceneEl = null;
+      nodeBoxes = [];
       root?.remove();
       root = null;
       snapshot = null;
       viewState = null;
+      cloneBundle = null;
       selectedNodeId = null;
       editDraft = null;
+      zoom = 1;
+      pan = { x: 0, y: 0 };
+      extraRotation = undefined;
+      isDragging = false;
+      dragStart = null;
+      cspBlocked = false;
+      iframeLoaded = false;
     },
     isOpen: () => root !== null,
     destroy() {

@@ -7,6 +7,13 @@ import {
 } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
+import { RUNTIME_MESSAGE_TYPES } from '../constants';
+import {
+  DIRECT_CLONE_MESSAGE_TYPE,
+  DIRECT_CLONE_PORT_NAME,
+  type PortLike,
+} from '../layer-3d/direct-transport';
+import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
 import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { PREVIEW_ATTR, buildPreviewRule } from '../preview/rule';
@@ -1167,5 +1174,364 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
 
     features.destroy();
     document.elementsFromPoint = previousElementsFromPoint;
+  });
+
+  it('skips captureVisibleTab when cloneBundle succeeds and responds via DIRECT_CAPTURE_3D_CLONE (FR-05, FR-07)', async () => {
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    const directPromise = features.handleDirectMessage({
+      type: DIRECT_CLONE_MESSAGE_TYPE,
+      payload: { mode: 'subtree-focus' },
+    });
+    expect(directPromise).toBeDefined();
+
+    const cloneBundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: ['background-color:rgb(255, 255, 255)'],
+      planes: [
+        {
+          nodeId: 'layer-1',
+          width: 100,
+          height: 50,
+          root: {
+            kind: 'element',
+            tag: 'div',
+            styleIdx: 0,
+            children: [{ kind: 'text', text: 'Real Plane' }],
+          },
+        },
+      ],
+      byteLength: 140,
+      captureMs: 7,
+    };
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: {
+        snapshot: snapshot3dOf(),
+        snapshotId: 'snap-direct-1',
+        cloneBundle,
+      },
+    });
+
+    const response = await directPromise;
+    expect(response?.kind).toBe('ok');
+    if (response?.kind === 'ok') {
+      expect(response.result.snapshotId).toBe('snap-direct-1');
+      expect(response.result.cloneBundle?.planes).toHaveLength(1);
+    }
+    // 복제 성공 시 captureVisibleTab 및 SW 중계 모두 호출하지 않는다.
+    expect(sendRuntime).not.toHaveBeenCalled();
+
+    features.destroy();
+  });
+
+  it('falls back to captureVisibleTab when cloneBundle has fallbackReason (E-07)', async () => {
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn((message: unknown) => {
+      if ((message as { type?: string }).type === RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB) {
+        return Promise.resolve({ kind: 'ok', dataUrl: 'data:image/png;base64,FALLBACK' });
+      }
+      return Promise.resolve(undefined);
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    features.handleMessage({
+      type: 'CAPTURE_3D_SNAPSHOT',
+      payload: { mode: 'subtree-focus' },
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: {
+        snapshot: snapshot3dOf(),
+        cloneBundle: {
+          schemaVersion: 1,
+          targetOrigin: 'http://localhost:5173',
+          styleTable: [],
+          planes: [],
+          byteLength: 80,
+          captureMs: 1,
+          fallbackReason: 'react-version-below-18.2',
+        },
+      },
+    });
+
+    await features.whenIdle();
+    expect(sendRuntime).toHaveBeenCalledWith({ type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB });
+    const resultCall = sendRuntime.mock.calls.find(
+      ([msg]) => (msg as { type?: string }).type === 'SNAPSHOT_3D_RESULT',
+    );
+    expect(resultCall).toBeDefined();
+    const sentPayload = (
+      resultCall?.[0] as { payload?: { snapshot?: Layer3DSnapshot } } | undefined
+    )?.payload;
+    expect(sentPayload?.snapshot?.baseScreenshotDataUrl).toBe('data:image/png;base64,FALLBACK');
+
+    features.destroy();
+  });
+
+  it('streams >1MB direct snapshot over Port and deletes the temporary entry after transfer', async () => {
+    const win = createBridgeWindow();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+
+    const directPromise = features.handleDirectMessage({
+      type: DIRECT_CLONE_MESSAGE_TYPE,
+      payload: { mode: 'full-page' },
+    });
+
+    // > 1MB 스타일 테이블(1000개 × ~1200자)로 Port 청킹 분기를 유도한다.
+    const bigStyles = Array.from(
+      { length: 1000 },
+      (_, i) => `padding-top:${i}px;color:${'rgb(1,2,3)'.repeat(120)}`,
+    );
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: {
+        snapshot: snapshot3dOf(),
+        snapshotId: 'snap-port-large',
+        cloneBundle: {
+          schemaVersion: 1,
+          targetOrigin: 'http://localhost:5173',
+          styleTable: bigStyles,
+          planes: [
+            {
+              nodeId: 'layer-1',
+              width: 100,
+              height: 50,
+              root: { kind: 'element', tag: 'div', styleIdx: 0 },
+            },
+          ],
+          byteLength: 1_200_000,
+          captureMs: 15,
+        },
+      },
+    });
+
+    const response = await directPromise;
+    expect(response?.kind).toBe('use-port');
+    if (response?.kind !== 'use-port') {
+      features.destroy();
+      return;
+    }
+
+    const received: unknown[] = [];
+    let portDisconnected = false;
+    const listeners = new Set<(message: unknown) => void>();
+    const mockPort: PortLike = {
+      name: DIRECT_CLONE_PORT_NAME,
+      postMessage(msg) {
+        received.push(msg);
+      },
+      disconnect() {
+        portDisconnected = true;
+      },
+      onMessage: {
+        addListener(listener) {
+          listeners.add(listener);
+        },
+        removeListener(listener) {
+          listeners.delete(listener);
+        },
+      },
+      onDisconnect: {
+        addListener() {},
+        removeListener() {},
+      },
+    };
+
+    expect(features.handleDirectPort(mockPort)).toBe(true);
+    for (const listener of [...listeners]) {
+      listener({ kind: 'fetch', requestId: response.requestId });
+    }
+
+    expect(portDisconnected).toBe(true);
+    expect(received.length).toBeGreaterThan(1);
+    const assembled = received.map((chunk) => (chunk as { data: string }).data).join('');
+    const parsed = JSON.parse(assembled) as { snapshotId?: string };
+    expect(parsed.snapshotId).toBe('snap-port-large');
+
+    features.destroy();
+  });
+
+  it('relays snapshotNode EDIT_CONTEXT_REQUEST without point and forwards eviction/unmount errors (AC-05)', () => {
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    features.handleMessage({
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: {
+        pickId: '3d-edit-1',
+        snapshotNode: { snapshotId: 'snap-42', nodeId: 'node-3' },
+      },
+    });
+
+    const forwarded = win.posted
+      .filter((message) => (message as { type?: string }).type === 'EDIT_CONTEXT_REQUEST')
+      .at(-1) as { payload?: Record<string, unknown> } | undefined;
+    expect(forwarded?.payload).toEqual({
+      pickId: '3d-edit-1',
+      snapshotNode: { snapshotId: 'snap-42', nodeId: 'node-3' },
+      includeTarget: true,
+    });
+    expect(forwarded?.payload?.['point']).toBeUndefined();
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: '3d-edit-1', ok: false, error: 'SNAPSHOT_NODE_EVICTED' },
+    });
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: '3d-edit-1', ok: false, error: 'SNAPSHOT_NODE_EVICTED' },
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: '3d-edit-2', ok: false, error: 'SNAPSHOT_NODE_UNMOUNTED' },
+    });
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'EDIT_CONTEXT_RESULT',
+      payload: { pickId: '3d-edit-2', ok: false, error: 'SNAPSHOT_NODE_UNMOUNTED' },
+    });
+
+    features.destroy();
+  });
+
+  it('recaptures subtree-focus and updates overlay stage when focusing a node in Overlay (FR-06/FR-07/AC-04)', async () => {
+    const win = createBridgeWindow();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    const initialSnapshot = snapshot3dOf();
+    features.handleMessage({
+      type: 'TOGGLE_OVERLAY_MODE',
+      payload: {
+        tabId: 1,
+        open: true,
+        snapshot: initialSnapshot,
+        syncedState: {
+          ...DEFAULT_3D_VIEW_STATE,
+          selectedNodeId: 'layer-1',
+        },
+      },
+    });
+
+    // F 단축키로 선택 노드('layer-1') 포커스 요청 → subtree-focus 재수집
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+
+    const captureReq = win.posted
+      .filter((message) => (message as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT')
+      .at(-1) as
+      | { payload?: { mode?: string; targetPoint?: { x: number; y: number } } }
+      | undefined;
+    expect(captureReq?.payload).toEqual({
+      mode: 'subtree-focus',
+      targetPoint: {
+        x: initialSnapshot.nodes[0]!.rect.x + initialSnapshot.nodes[0]!.rect.width / 2,
+        y: initialSnapshot.nodes[0]!.rect.y + initialSnapshot.nodes[0]!.rect.height / 2,
+      },
+    });
+
+    // MAIN world가 새 스냅샷과 cloneBundle을 반환하면 Overlay stage가 갱신된다.
+    const focusedSnapshot: Layer3DSnapshot = {
+      ...initialSnapshot,
+      mode: 'subtree-focus',
+      nodes: [
+        {
+          ...initialSnapshot.nodes[0]!,
+          nodeId: 'focused-layer',
+          componentName: 'FocusedCard',
+        },
+      ],
+    };
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: {
+        snapshot: focusedSnapshot,
+        cloneBundle: {
+          schemaVersion: 1,
+          targetOrigin: 'http://localhost:5173',
+          styleTable: ['color:rgb(255, 255, 255)'],
+          planes: [
+            {
+              nodeId: 'focused-layer',
+              width: 100,
+              height: 50,
+              root: {
+                kind: 'element',
+                tag: 'div',
+                styleIdx: 0,
+                children: [{ kind: 'text', text: 'Focused Overlay Card' }],
+              },
+            },
+          ],
+          byteLength: 160,
+          captureMs: 5,
+        },
+      },
+    });
+    await features.whenIdle();
+
+    const overlayHost = document.getElementById(OVERLAY_HOST_ID);
+    expect(
+      overlayHost?.shadowRoot?.querySelector('[data-overlay-node][data-node-id="focused-layer"]'),
+    ).not.toBeNull();
+    const iframe = overlayHost?.shadowRoot?.querySelector<HTMLIFrameElement>(
+      'iframe[data-overlay-clone-stage]',
+    );
+    expect(iframe?.srcdoc).toContain('Focused Overlay Card');
+
+    features.destroy();
   });
 });

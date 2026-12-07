@@ -574,4 +574,90 @@ describe('App — AC-01 integration', () => {
     expect(highlightMessages()).toHaveLength(1);
     expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
   });
+
+  it('sends snapshotNode without point on 3D edit and triggers refresh on SNAPSHOT_NODE_EVICTED (AC-05)', async () => {
+    const { fake, result } = await renderApp();
+
+    await dispatch(fake, {
+      type: 'SNAPSHOT_3D_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        snapshotId: 'snap-100',
+        snapshot: {
+          mode: 'subtree-focus',
+          nodes: [
+            {
+              nodeId: 'node-btn',
+              componentName: 'ActionButton',
+              depth: 1,
+              rect: { x: 40, y: 80, width: 120, height: 36 },
+              isOffscreen: false,
+              isLibrary: false,
+              isLibrarySource: 'heuristic',
+              isHost: false,
+              parentId: null,
+              childIds: [],
+              reactTarget,
+            },
+          ],
+          wrapperClusters: [],
+          portalGroupIds: [],
+          viewport: { width: 1280, height: 720, devicePixelRatio: 1 },
+          viewportOnlyBase: true,
+          truncated: false,
+          snapshotDirty: false,
+        },
+      },
+    });
+
+    // 3D 노드 선택
+    const planeBtn = result.container.querySelector<HTMLButtonElement>('[data-node-id="node-btn"]');
+    expect(planeBtn).not.toBeNull();
+    await act(async () => {
+      planeBtn?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const sentBeforeEdit = fake.sent.length;
+    const editBtn = Array.from(result.container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (btn) => btn.textContent?.includes('이 층 편집'),
+    );
+    expect(editBtn).not.toBeNull();
+    await act(async () => {
+      editBtn?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const editReq = fake.sent
+      .slice(sentBeforeEdit)
+      .find((msg) => (msg as { type?: string }).type === 'EDIT_CONTEXT_REQUEST') as
+      | { payload?: { pickId?: string; point?: unknown; snapshotNode?: unknown } }
+      | undefined;
+    expect(editReq).toBeDefined();
+    expect(editReq?.payload?.point).toBeUndefined();
+    expect(editReq?.payload?.snapshotNode).toEqual({
+      snapshotId: 'snap-100',
+      nodeId: 'node-btn',
+    });
+
+    // SNAPSHOT_NODE_EVICTED 수신 → 안내 메시지 표시 및 재수집 트리거
+    const sentBeforeEvict = fake.sent.length;
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        pickId: editReq?.payload?.pickId,
+        ok: false,
+        error: 'SNAPSHOT_NODE_EVICTED',
+      },
+    });
+
+    expect(result.container.textContent).toContain('다시 수집합니다');
+    const recaptureSent = fake.sent
+      .slice(sentBeforeEvict)
+      .some((msg) => (msg as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT');
+    expect(recaptureSent).toBe(true);
+  });
 });

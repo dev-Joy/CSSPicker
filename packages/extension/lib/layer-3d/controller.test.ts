@@ -178,4 +178,39 @@ describe('layer 3D controller', () => {
 
     expect(requestCapture).not.toHaveBeenCalled();
   });
+
+  it('prefers requestDirectSnapshot and falls back to SW requestCapture on null, and clears memory on reset', async () => {
+    const requestCapture = vi.fn();
+    const requestDirectSnapshot = vi.fn().mockResolvedValueOnce({
+      snapshot: snapshotOf(),
+      snapshotId: 'snap-1',
+      cloneBundle: {
+        schemaVersion: 1,
+        targetOrigin: 'http://localhost:5173',
+        styleTable: [],
+        planes: [],
+        byteLength: 50,
+        captureMs: 2,
+      },
+    });
+    const controller = createController({ requestCapture, requestDirectSnapshot });
+
+    controller.requestCapture('subtree-focus');
+    await vi.waitFor(() => {
+      expect(controller.getState().snapshotId).toBe('snap-1');
+    });
+    expect(controller.getState().cloneBundle).not.toBeNull();
+    expect(requestCapture).not.toHaveBeenCalled();
+
+    controller.reset();
+    expect(controller.getState().snapshot).toBeNull();
+    expect(controller.getState().cloneBundle).toBeNull();
+    expect(controller.getState().snapshotId).toBeNull();
+
+    requestDirectSnapshot.mockResolvedValueOnce(null);
+    controller.requestCapture('full-page');
+    await vi.waitFor(() => {
+      expect(requestCapture).toHaveBeenCalledWith({ mode: 'full-page' });
+    });
+  });
 });
