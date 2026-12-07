@@ -26,7 +26,7 @@ export const selectSendBlockReason = (item: EditItem): string | null => {
     return built.issues[0] ?? '전송할 수 없는 초안입니다';
   }
   if (item.instanceCount !== null && item.instanceCount >= 2 && !item.instanceConfirmed) {
-    return '영향 인스턴스 확인이 필요합니다';
+    return '함께 바뀌는 요소 확인 체크가 필요합니다';
   }
   return null;
 };
@@ -39,13 +39,13 @@ export const selectSendable = (state: EditState, tabId?: number): EditItem[] => 
   return selectDraftsOfTab(state, targetTab).filter((item) => selectSendBlockReason(item) === null);
 };
 
-/** `영향 인스턴스: N개` / 상한 초과 시 `N개 이상`. 영향이 1개 이하면 null. */
+/** `함께 바뀌는 요소: N개` / 상한 초과 시 `N개 이상`. 영향이 1개 이하면 null. */
 export const selectImpact = (item: EditItem): string | null => {
   if (item.instanceCount === null || item.instanceCount < 2) {
     return null;
   }
   const suffix = item.instanceCountTruncated === true ? '개 이상' : '개';
-  return `영향 인스턴스: ${item.instanceCount}${suffix}`;
+  return `함께 바뀌는 요소: ${item.instanceCount}${suffix}`;
 };
 
 /** claimed 는 Undo 잠금. draft(로컬 삭제)·pending(DELETE)만 가능. */

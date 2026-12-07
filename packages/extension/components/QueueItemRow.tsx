@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatSourceLocation, normalizeStyleRequest } from '@csspicker/shared';
 import type { EditItem } from '../lib/edit-store/types';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
+import { SCOPE_LABELS } from './scope-labels';
 import { StatusBadge } from './StatusBadge';
 
 // FR-08·§6.6·E-04·E-10·E-22 — 큐 한 행. 미리보기 On/Off·Undo·강제 해제 2단계·
@@ -84,7 +85,7 @@ export function QueueItemRow({
       </div>
 
       <p className="text-[11px] text-slate-500">
-        scope: {item.reactTarget.scope}
+        범위: {SCOPE_LABELS[item.reactTarget.scope]}
         {item.definitionLocationText === undefined ? null : (
           <span className="ml-1 text-slate-600">
             · 정의 위치:{' '}
@@ -95,8 +96,8 @@ export function QueueItemRow({
 
       {unresolved ? (
         <p className="text-[11px] text-fuchsia-700">
-          에이전트가 위치 검증 실패로 skipped 처리할 수 있습니다 — instance로 다시 보내는 것을
-          권장합니다.
+          위치를 확인하지 못해 적용이 건너뛰어질 수 있어요 — '{SCOPE_LABELS.instance}' 범위로 다시
+          보내는 것을 권장합니다.
         </p>
       ) : null}
 

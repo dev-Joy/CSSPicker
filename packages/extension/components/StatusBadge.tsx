@@ -44,7 +44,7 @@ export function StatusBadge({
       </span>
       {status === 'skipped' && skipReason !== undefined ? (
         <span className="rounded bg-rose-50 px-1 text-rose-700" data-skip-reason="true">
-          실패: {skipReason}
+          적용 안 됨: {skipReason}
         </span>
       ) : null}
       {definitionLocationUnresolved ? (

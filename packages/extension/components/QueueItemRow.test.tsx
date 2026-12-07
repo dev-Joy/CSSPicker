@@ -122,7 +122,8 @@ describe('QueueItemRow', () => {
     });
     const { container } = render(<QueueItemRow {...baseProps} item={item} />);
     expect(container.textContent).toContain('정의 위치 미확정');
-    expect(container.textContent).toContain('instance로 다시 보내는 것을 권장합니다');
+    expect(container.textContent).toContain('범위: 이 요소만');
+    expect(container.textContent).toContain("'이 요소만' 범위로 다시 보내는 것을 권장합니다");
   });
 
   it('shows the protected-area badge from daemon warnings (NEW-02)', () => {
@@ -159,7 +160,7 @@ describe('QueueItemRow', () => {
         })}
       />,
     );
-    expect(container.textContent).toContain('실패: protected-area');
+    expect(container.textContent).toContain('적용 안 됨: protected-area');
     expect(buttonByText(container, '닫기')).toBeDefined();
   });
 

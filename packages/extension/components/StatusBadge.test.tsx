@@ -24,7 +24,7 @@ describe('StatusBadge', () => {
 
   it('shows the skipped reason verbatim', () => {
     const { container } = render(<StatusBadge status="skipped" skipReason="위치 검증 실패" />);
-    expect(container.textContent).toContain('실패: 위치 검증 실패');
+    expect(container.textContent).toContain('적용 안 됨: 위치 검증 실패');
   });
 
   it('shows definition-location and sync uncertainty badges', () => {

@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.51] - 2026-12-07
+
+### Changed
+
+- 사이드패널 적용 범위 선택·영향 인스턴스 안내·건너뜀 사유 라벨을 CSS 비전문가용 쉬운 말로 개편 (`ScopeSelector`·`InstanceImpactBadge`·`StatusBadge`·`QueueItemRow`·`edit-store/selectors`)하고 `SCOPE_LABELS` 공유 상수 추가
+- 범위·함께 바뀌는 요소·전송 차단 사유·skip 사유 표시 문구에 맞춰 extension 단위 테스트 단언 갱신 및 AC-1 문구 단언 보강
+
 ## [0.1.49] - 2026-12-07
 
 ### Changed

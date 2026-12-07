@@ -22,7 +22,7 @@ export function InstanceImpactBadge({
   return (
     <div className="space-y-1 rounded bg-amber-50 p-2 text-[11px] text-amber-800">
       <p className="font-medium" data-instance-badge="true">
-        영향 인스턴스: {instanceCount}
+        함께 바뀌는 요소: {instanceCount}
         {suffix}
       </p>
       <label className="flex items-start gap-1.5">
@@ -33,8 +33,8 @@ export function InstanceImpactBadge({
           className="mt-0.5"
         />
         <span>
-          영향 인스턴스 {instanceCount}
-          {suffix}에 반영될 수 있음을 확인
+          같은 요소 {instanceCount}
+          {suffix}에 함께 반영될 수 있음을 확인했어요
         </span>
       </label>
     </div>

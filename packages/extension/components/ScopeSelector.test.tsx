@@ -17,9 +17,20 @@ describe('ScopeSelector', () => {
         instanceCount={null}
       />,
     );
-    expect(container.textContent).toContain('JSX 호출부');
-    expect(container.textContent).toContain('컴포넌트 정의 파일');
-    expect(container.textContent).toContain('slotSelector 내부 대상');
+    expect(container.textContent).toContain('이 요소만');
+    expect(container.textContent).toContain('같은 컴포넌트 전부');
+    expect(container.textContent).toContain('안쪽 세부 영역');
+    expect(container.textContent).toContain('어디까지 바꿀까요?');
+    expect(container.textContent).toContain('현재 선택한 자리');
+    expect(container.textContent).toContain('원본 컴포넌트');
+    expect(container.textContent).toContain('내부 요소');
+    expect(container.textContent).toContain('지금 선택한 이 자리의 스타일만 바꿉니다.');
+    expect(container.textContent).toContain(
+      '원본 컴포넌트를 수정해 화면의 같은 요소 전체에 반영됩니다.',
+    );
+    expect(container.textContent).toContain(
+      '선택한 요소에는 따로 지정할 안쪽 영역이 없어 사용할 수 없어요.',
+    );
 
     const slot = container.querySelector('input[value="slot"]') as HTMLInputElement;
     expect(slot.disabled).toBe(true);
@@ -57,9 +68,11 @@ describe('ScopeSelector', () => {
         instanceCount={20}
       />,
     );
-    expect(container.textContent).toContain('영향 인스턴스: 20개');
-    expect(container.textContent).toContain('이 호출부의 모든 반복 인스턴스(20개)에 반영됩니다');
-    expect(container.textContent).toContain('메모(note)');
+    expect(container.textContent).toContain('함께 바뀌는 요소: 20개');
+    expect(container.textContent).toContain(
+      '같은 자리에서 반복 표시되는 20개 요소에 모두 반영됩니다',
+    );
+    expect(container.textContent).toContain('메모에 의도를 적어 주세요');
   });
 
   it('marks truncated counts and stays quiet for null/1', () => {
@@ -102,8 +115,8 @@ describe('ScopeSelector', () => {
     expect(component.disabled).toBe(true);
     expect(slot.disabled).toBe(true);
     expect(instance.disabled).toBe(false);
-    expect(component.title).toContain('React Fiber');
-    expect(container.textContent).toContain('Raw CSS만 사용할 수 있습니다');
+    expect(component.title).toContain('직접 CSS 입력만 사용할 수 있어요');
+    expect(container.textContent).toContain('이 자리만 따로 수정할 수 없어요');
   });
 
   it('keeps the fieldset shrinkable and wraps a long slotSelector description (FR-3)', () => {

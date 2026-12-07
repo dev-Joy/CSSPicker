@@ -83,7 +83,9 @@ describe('edit-store selectors (FR-05·FR-08·§6.6)', () => {
     });
 
     expect(selectSendBlockReason(styleOnly)).toBeNull();
-    expect(selectSendBlockReason(styleOnlyUnconfirmed)).toBe('영향 인스턴스 확인이 필요합니다');
+    expect(selectSendBlockReason(styleOnlyUnconfirmed)).toBe(
+      '함께 바뀌는 요소 확인 체크가 필요합니다',
+    );
     expect(
       selectSendable(stateOf([styleOnly, noteOnly, styleOnlyUnconfirmed]), 101).map(
         (item) => item.changeId,
@@ -119,9 +121,9 @@ describe('edit-store selectors (FR-05·FR-08·§6.6)', () => {
   it('renders instance impact including the truncated suffix', () => {
     expect(selectImpact(createEditItem({ instanceCount: null }))).toBeNull();
     expect(selectImpact(createEditItem({ instanceCount: 1 }))).toBeNull();
-    expect(selectImpact(createEditItem({ instanceCount: 20 }))).toBe('영향 인스턴스: 20개');
+    expect(selectImpact(createEditItem({ instanceCount: 20 }))).toBe('함께 바뀌는 요소: 20개');
     expect(selectImpact(createEditItem({ instanceCount: 20, instanceCountTruncated: true }))).toBe(
-      '영향 인스턴스: 20개 이상',
+      '함께 바뀌는 요소: 20개 이상',
     );
   });
 

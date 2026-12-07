@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-185955
 title: scope 선택·영향 인스턴스 확인·skip 사유 라벨 문구 쉬운 말 개편
-status: planned
+status: active
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -42,4 +42,8 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] `ScopeSelector.tsx` 쉬운 말 개편(+ 공통 scope 라벨 맵, Step 1) (2026-12-07)
+- [x] T-02 [P2] `InstanceImpactBadge.tsx`·`StatusBadge.tsx` 쉬운 말 개편 (Step 2) (2026-12-07)
+- [x] T-03 [P2] 보조 문구(`QueueItemRow.tsx`·`selectors.ts`) 통일 — Q2 (A) 확정 시 (Step 3) (2026-12-07)
+- [x] T-04 [P2] `packages/extension` 단위 테스트 단언 갱신 (Step 4) (2026-12-07)
+- [x] T-05 [P2] 테스트·타입·빌드·린트·포맷 및 정합성 검증 (Step 5) (2026-12-07)

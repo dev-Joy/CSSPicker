@@ -179,7 +179,8 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
-    expect(container.textContent).toContain('영향 인스턴스: 20개');
+    expect(container.textContent).toContain('함께 바뀌는 요소: 20개');
+    expect(container.textContent).toContain('전송 불가: 함께 바뀌는 요소 확인 체크가 필요합니다');
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Pending 일괄 전송'),
     ) as HTMLButtonElement;

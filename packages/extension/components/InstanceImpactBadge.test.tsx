@@ -34,8 +34,8 @@ describe('InstanceImpactBadge', () => {
         onConfirmChange={onConfirmChange}
       />,
     );
-    expect(container.textContent).toContain('영향 인스턴스: 20개');
-    expect(container.textContent).toContain('영향 인스턴스 20개에 반영될 수 있음을 확인');
+    expect(container.textContent).toContain('함께 바뀌는 요소: 20개');
+    expect(container.textContent).toContain('같은 요소 20개에 함께 반영될 수 있음을 확인했어요');
 
     const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     act(() => checkbox.click());
@@ -51,7 +51,7 @@ describe('InstanceImpactBadge', () => {
         onConfirmChange={() => undefined}
       />,
     );
-    expect(container.textContent).toContain('영향 인스턴스: 20개 이상');
+    expect(container.textContent).toContain('함께 바뀌는 요소: 20개 이상');
     const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
   });
