@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-235227
 title: 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부
-status: active
+status: done
 priority: P2
 created: 2026-12-08
 updated: 2026-12-09
@@ -56,7 +56,13 @@ updated_at: 2026-12-08T23:55:27+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] `isWithinRoot` `..` 세그먼트 거부 + 회귀 테스트 추가
-- [ ] T-02 [P2] `RealPath` 브랜드 타입 정의·호출처 적용(타입 강제)
-- [ ] T-03 [P2] `normalizeBundlerPath` 3지점 NUL 검출 시 `null` 반환
-- [ ] T-04 [P2] 퍼징 조건부 NUL 단언 → 상시 단언 전환, 전체 테스트(1,399건 기준) 회귀 0건
+- [x] T-01 [P2] `isWithinRoot` `..` 세그먼트 거부 + 회귀 테스트 추가 (2026-12-09)
+- [x] T-02 [P2] `RealPath` 브랜드 타입 정의·호출처 적용(타입 강제) (2026-12-09)
+- [x] T-03 [P2] `normalizeBundlerPath` 3지점 NUL 검출 시 `null` 반환 (2026-12-09)
+- [x] T-04 [P2] 퍼징 조건부 NUL 단언 → 상시 단언 전환, 전체 테스트(1,399건 기준) 회귀 0건 (2026-12-09)
+
+## 결과 (Result)
+- `..` 거부·`RealPath` 브랜딩(프로덕션 13행/14호출·테스트 51행)·`normalizeBundlerPath` NUL 3지점·퍼징 상시 단언 전환 완료(커밋 `4f186bb`), 전 패키지 1,402 passed·E2E core 31 passed.
+- 정합성 `필수(하드)` ④+③ 2-pass `PASS_WITH_NOTES`(신규 결함 0건), NOTE-1 호출 합계 수치(`64행/65호출`) 교정 반영. `packages/shared` 변경 0건.
+- 상세: [result.md](result.md)
+

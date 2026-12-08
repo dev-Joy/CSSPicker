@@ -38,7 +38,7 @@
 - `packages/daemon/src/path/path-candidates.ts:201`: 내부 호출 `isWithinRoot(real, realRoot)`(`resolveCandidates` 경유, `:223` `await fs.realpath`).
 - `packages/daemon/src/path/path-candidates.ts:213-243`: `resolveCandidates` — 후보 수집·realpath 실존 검증.
 - **프로덕션 `isWithinRoot` 호출 전수(13행/14호출)**: `path/path-candidates.ts:201`, `pipeline/change-pipeline.ts:417`, `sourcemap/next-eval-sourcemap-resolver.ts:250`·`:498`(1행 2호출), `root/project-root-resolver.ts:124`·`:128`, `isolation/workspace-isolation-filter.ts:167`·`:205`·`:225`·`:244`·`:250`·`:265`·`:523`.
-- **테스트 호출(51행/51호출)**: `path/path-candidates.test.ts` 31, `path/path-candidates.fuzz.test.ts` 20. 합계 65행/66호출.
+- **테스트 호출(51행/51호출)**: `path/path-candidates.test.ts` 31, `path/path-candidates.fuzz.test.ts` 20. 합계 64행/65호출.
 - `packages/daemon/src/path/bundler-path-normalizer.ts:3-4`: `NORMALIZED_PATH_KINDS`(`abs-posix`/`abs-win`/`unc`/`project-relative`), `:6-10` `NormalizedBundlerPath` 타입.
 - `packages/daemon/src/path/bundler-path-normalizer.ts:27-33`: `safeDecode` — `decodeURIComponent` 실패 시 원문 유지.
 - `packages/daemon/src/path/bundler-path-normalizer.ts:37-58`: `classify` — NUL 검사 없음.
