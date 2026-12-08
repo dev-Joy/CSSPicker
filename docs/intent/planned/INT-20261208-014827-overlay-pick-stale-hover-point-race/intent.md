@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-08
 updated: 2026-12-08
-updated_at: 2026-12-08T01:48:27+09:00
+updated_at: 2026-12-08T12:12:58+09:00
 ---
 
 # Intent: overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정
@@ -43,9 +43,9 @@ updated_at: 2026-12-08T01:48:27+09:00
 - 인계 지시: `z_skill_intent_to_specplan`으로 spec/plan 작성 전 미해결 질문(우선 규칙)을 확정하고, 착수 시 `controller.test.ts`에 "pending hover 미반영 상태 click" 실패 테스트를 먼저 추가한 뒤 수정한다.
 
 ## 미해결 질문 (Open questions)
-- [ ] 체인 선택(`layerSelection`) UX를 유지하면서 `cachedPoint`와 클릭 좌표가 불일치할 때 어느 쪽을 우선할지(D-02 (a)/(b)/(c) 중 선택, 거리 임계값 기준 포함)
-- [ ] Alt+휠·↑↓로 층을 순환한 뒤 포인터를 미세 이동하고 click 하는 경우 선택한 층 인덱스를 보존할지
-- [ ] 검증 범위: 단위 테스트(`controller.test.ts`)만으로 충분한지, 하네스 대기를 끈 E2E 재현 시나리오를 추가할지
+- [x] 체인 선택(`layerSelection`) UX를 유지하면서 `cachedPoint`와 클릭 좌표가 불일치할 때 어느 쪽을 우선할지(D-02 (a)/(b)/(c) 중 선택, 거리 임계값 기준 포함) → 답변: (c) 거리 검증 후 폴백 — `cachedPoint`↔클릭 좌표 거리가 기존 `POINTER_MOVE_THRESHOLD_PX` 이내면 `cachedPoint`·선택 층 유지, 초과 시 클릭 좌표로 재해석 (2026-12-08)
+- [x] Alt+휠·↑↓로 층을 순환한 뒤 포인터를 미세 이동하고 click 하는 경우 선택한 층 인덱스를 보존할지 → 답변: 임계값(`POINTER_MOVE_THRESHOLD_PX`) 이내 이동이면 선택 층 인덱스 보존, 초과 시 클릭 좌표 체인 재해석·인덱스 0 리셋 (2026-12-08)
+- [x] 검증 범위: 단위 테스트(`controller.test.ts`)만으로 충분한지, 하네스 대기를 끈 E2E 재현 시나리오를 추가할지 → 답변: `controller.test.ts` 단위 테스트(임계값 이내·초과, pending hover 미반영 click, 층 인덱스 보존·리셋) + 기존 E2E 전체 회귀, 신규 E2E 재현 시나리오는 추가하지 않음 (2026-12-08)
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] (착수 시 분해 예정)
