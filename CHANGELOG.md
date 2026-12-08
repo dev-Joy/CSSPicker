@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.98] - 2026-12-08
+
+### Added
+
+- 툴바 아이콘 클릭 시 사이드패널 열기(manifest `action` 선언, `sidePanel.setPanelBehavior` 적용 헬퍼 및 단위 테스트)
+- e2e `style-request.spec.ts` 신규, `domirror-gaps` 중복·부분 중복 판정 시나리오 추가
+
+### Changed
+
+- e2e 정책 오라클이 MCP 뷰(`userDesiredVisualResult`) 입력을 지원하고 rawCss 단독 변경을 #6 그룹에서 제외
+- INT-20261204-014558 active 전이, intent 인덱스·관측 로그·공통 자산 카탈로그 갱신, `AGENTS.md` §1 검증 명령 섹션 제거
+
 ## [0.1.92] - 2026-12-08
 
 ### Added
