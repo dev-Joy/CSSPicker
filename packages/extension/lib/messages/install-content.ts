@@ -65,6 +65,7 @@ import {
   type Snapshot3DResultPayload,
   type SnapshotDirtyReason,
 } from './types';
+import { isRecord } from '../is-record';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계 + 3D 캡처.
 // top frame 에만 Overlay·프리뷰·3D 캡처를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
@@ -98,9 +99,6 @@ type PickCacheEntry = {
   readonly layerSelection?: LayerSelection;
   reactTarget?: ReactTarget;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 const newRequestId = (): string => {
   const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;

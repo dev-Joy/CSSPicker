@@ -9,6 +9,7 @@ import {
   TOKEN_HEADER,
   TooManyRequestsErrorSchema,
   type AppliedResponse,
+  type ClaimResponse,
   type GetScreenshotArgs,
   type ListPendingChangesArgs,
   type MarkChangesAppliedArgs,
@@ -40,10 +41,8 @@ export type ScreenshotPayload = {
 };
 
 /** INT-20261206-185959 — claim: true 결과는 claimToken(선점 ≥ 1건)·claimedAt 을 함께 전달한다. */
-export type DaemonListPendingResult = PendingResponse & {
-  readonly claimToken?: string;
-  readonly claimedAt?: string;
-};
+export type DaemonListPendingResult = PendingResponse &
+  Readonly<Partial<Pick<ClaimResponse, 'claimToken' | 'claimedAt'>>>;
 
 export type DaemonClient = {
   listPending(args: ListPendingChangesArgs): Promise<DaemonResult<DaemonListPendingResult>>;

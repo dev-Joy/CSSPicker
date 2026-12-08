@@ -1,5 +1,10 @@
-import { PREVIEW_STYLE_ID, type CssVariableEntry } from '@csspicker/shared';
-import type { CssRuleLike, StyleSheetLike } from '../style/detect-style-system';
+import type { CssVariableEntry } from '@csspicker/shared';
+import {
+  isOwnInjectedSheet,
+  sheetsOf,
+  type CssRuleLike,
+  type StyleSheetLike,
+} from '../style/detect-style-system';
 
 // FR-11 · A4 — :root/dark-root/조상 `--*` 변수 최대 64개 + `var(--token)` 역추적.
 // CORS 시트(SecurityError)·자기 주입 시트는 격리하고, 실패 시 computed style 폴백을 사용한다.
@@ -98,29 +103,6 @@ export const readStyleDeclarations = (rule: CssRuleLike): DeclarationPair[] => {
   }
   const cssText = typeof rule.cssText === 'string' ? rule.cssText : '';
   return parseDeclarationText(cssText);
-};
-
-export const isOwnInjectedSheet = (sheet: StyleSheetLike): boolean => {
-  const owner = sheet.ownerNode;
-  if (owner === null || owner === undefined) {
-    return false;
-  }
-  if (owner.id === PREVIEW_STYLE_ID) {
-    return true;
-  }
-  const root = typeof owner.getRootNode === 'function' ? owner.getRootNode() : undefined;
-  return typeof root === 'object' && root !== null && 'host' in root;
-};
-
-const sheetsOf = (deps: { doc: Document; sheets?: Iterable<StyleSheetLike> }): StyleSheetLike[] => {
-  if (deps.sheets !== undefined) {
-    return Array.from(deps.sheets);
-  }
-  try {
-    return Array.from(deps.doc.styleSheets as unknown as ArrayLike<StyleSheetLike>);
-  } catch {
-    return [];
-  }
 };
 
 const DARK_SELECTOR_RE = /(?:\.dark\b|\[data-theme\s*=\s*["']?dark)/;
@@ -228,14 +210,19 @@ export const collectCssVariables = (deps: CollectCssVariablesDeps): CssVariableE
       if (typeof rule.selectorText !== 'string') {
         continue;
       }
+      // 커스텀 속성이 없는 규칙은 선택자 매칭(scopeOfSelector) 비용을 건너뛴다.
+      const customProps = readStyleDeclarations(rule).filter((declaration) =>
+        declaration.property.startsWith('--'),
+      );
+      if (customProps.length === 0) {
+        continue;
+      }
       const scope = scopeOfSelector(rule.selectorText, element);
       if (scope === null) {
         continue;
       }
-      for (const declaration of readStyleDeclarations(rule)) {
-        if (declaration.property.startsWith('--')) {
-          add({ name: declaration.property, value: declaration.value, scope });
-        }
+      for (const declaration of customProps) {
+        add({ name: declaration.property, value: declaration.value, scope });
       }
     }
   };

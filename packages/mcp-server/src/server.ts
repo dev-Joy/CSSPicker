@@ -6,7 +6,6 @@ import type { RuntimeDiscoveryDeps } from './runtime-discovery.js';
 import { registerTools } from './tools.js';
 
 // FR-13 — CSSPicker MCP stdio 프록시 서버 조립(전송 계층은 index.ts·테스트가 연결)
-export const MCP_SERVER_PACKAGE_NAME = '@csspicker/mcp-server';
 export const MCP_SERVER_NAME = 'csspicker';
 
 export const readMcpServerVersion = (): string => {

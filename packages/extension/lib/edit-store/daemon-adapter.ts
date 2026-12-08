@@ -10,6 +10,7 @@ import type { PendingChangeDraftInput } from '@csspicker/shared';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import type { RuntimeSend } from '../messages/runtime';
 import type { DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
+import { isRecord } from '../is-record';
 
 // FR-08 — SidePanel → SW 단발 HTTP 경유(DAEMON_REQUEST). 응답은 ① 공유 스키마로만 검증하고,
 // 401 은 재페어링(pairing-required), DELETE 409 는 claimed 잠금으로 매핑한다(E-21·E-10).
@@ -18,9 +19,6 @@ type DaemonEnvelope =
   | { readonly kind: 'ok'; readonly status: number; readonly data: unknown }
   | { readonly kind: 'pairing-required' }
   | { readonly kind: 'error'; readonly status: number; readonly data: unknown };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 const readEnvelope = (value: unknown): DaemonEnvelope | null => {
   if (!isRecord(value) || typeof value['kind'] !== 'string') {

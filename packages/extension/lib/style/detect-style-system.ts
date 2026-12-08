@@ -47,7 +47,7 @@ const toArray = <T>(list: ArrayLike<T> | undefined): T[] =>
   list === undefined ? [] : Array.from(list);
 
 /** 자기 주입 프리뷰 스타일·Shadow DOM(Overlay) 내부 시트는 제외한다. */
-const isOwnInjectedSheet = (sheet: StyleSheetLike): boolean => {
+export const isOwnInjectedSheet = (sheet: StyleSheetLike): boolean => {
   const owner = sheet.ownerNode;
   if (owner === null || owner === undefined) {
     return false;
@@ -57,6 +57,21 @@ const isOwnInjectedSheet = (sheet: StyleSheetLike): boolean => {
   }
   const root = typeof owner.getRootNode === 'function' ? owner.getRootNode() : undefined;
   return typeof root === 'object' && root !== null && 'host' in root;
+};
+
+/** 주입된 시트 목록이 있으면 그것을, 없으면 document.styleSheets 를 배열로 반환한다(접근 실패 시 빈 배열). */
+export const sheetsOf = (deps: {
+  doc: Document;
+  sheets?: Iterable<StyleSheetLike>;
+}): StyleSheetLike[] => {
+  if (deps.sheets !== undefined) {
+    return Array.from(deps.sheets);
+  }
+  try {
+    return Array.from(deps.doc.styleSheets as unknown as ArrayLike<StyleSheetLike>);
+  } catch {
+    return [];
+  }
 };
 
 const isLibraryOwner = (sheet: StyleSheetLike): boolean => {

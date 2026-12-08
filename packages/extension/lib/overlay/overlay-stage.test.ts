@@ -320,6 +320,56 @@ describe('overlay 3D stage', () => {
     stage.destroy();
   });
 
+  it('debounces wheel srcdoc refresh until 150ms idle and cancels it on unmount', () => {
+    vi.useFakeTimers();
+    try {
+      const bundle: Layer3DCloneBundle = {
+        schemaVersion: 1,
+        targetOrigin: 'http://localhost:5173',
+        styleTable: ['color:rgb(255, 255, 255)'],
+        planes: [
+          {
+            nodeId: 'n1',
+            width: 120,
+            height: 60,
+            root: { kind: 'element', tag: 'div', styleIdx: 0 },
+          },
+        ],
+        byteLength: 120,
+        captureMs: 5,
+      };
+      const { stage, shadow } = setup();
+      stage.mount({ snapshot: snapshotOfWork(), viewState: viewState(), cloneBundle: bundle });
+
+      const iframe = shadow.querySelector('iframe[data-overlay-clone-stage]') as HTMLIFrameElement;
+      const srcdocWrites = vi.spyOn(iframe, 'srcdoc', 'set');
+      const body = shadow.querySelector('[data-overlay-body]') as HTMLElement;
+      const scene = shadow.querySelector('[data-overlay-scene]') as HTMLElement;
+
+      const transformBefore = scene.style.transform;
+      body.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+      const transformAfterFirst = scene.style.transform;
+      expect(transformAfterFirst).not.toBe(transformBefore);
+      vi.advanceTimersByTime(100);
+      body.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+      expect(scene.style.transform).not.toBe(transformAfterFirst);
+      vi.advanceTimersByTime(100);
+      body.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+      vi.advanceTimersByTime(149);
+      expect(srcdocWrites).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(srcdocWrites).toHaveBeenCalledTimes(1);
+
+      body.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+      stage.unmount();
+      vi.advanceTimersByTime(500);
+      expect(srcdocWrites).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('restores default isometric-45 preset and explodeGap when pressing 0 after Front view (FR-06/FR-07)', () => {
     const onViewChange = vi.fn();
     const onResetView = vi.fn();

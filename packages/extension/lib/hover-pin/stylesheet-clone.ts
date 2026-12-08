@@ -1,5 +1,9 @@
-import type { CssRuleLike, StyleSheetLike } from '../style/detect-style-system';
-import { isOwnInjectedSheet } from '../main-world/css-variables';
+import {
+  isOwnInjectedSheet,
+  sheetsOf,
+  type CssRuleLike,
+  type StyleSheetLike,
+} from '../style/detect-style-system';
 import { FORCE_HOVER_ATTR } from '../constants';
 
 // FR-09·E-02·B-06 — 스타일시트 복제 기반 `:hover` 고정(기본 모드).
@@ -101,17 +105,6 @@ const walkRules = (rules: readonly CssRuleLike[], state: WalkState): void => {
   }
 };
 
-const sheetsOf = (doc: Document, sheets?: Iterable<StyleSheetLike>): StyleSheetLike[] => {
-  if (sheets !== undefined) {
-    return Array.from(sheets);
-  }
-  try {
-    return Array.from(doc.styleSheets as unknown as ArrayLike<StyleSheetLike>);
-  } catch {
-    return [];
-  }
-};
-
 /**
  * `:hover` 규칙을 `[data-cp-force-hover="true"]` 로 치환 복제한다.
  * - 자기 프리뷰 `<style>`·Shadow DOM 시트는 제외한다(NFR-04).
@@ -129,7 +122,7 @@ export const cloneHoverRules = (
   const state: WalkState = { rules: [], cloned: 0, ruleCount: 0 };
   let blocked = 0;
 
-  for (const sheet of sheetsOf(doc, sheets)) {
+  for (const sheet of sheetsOf({ doc, sheets })) {
     if (isOwnInjectedSheet(sheet)) {
       continue;
     }

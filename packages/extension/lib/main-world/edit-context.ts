@@ -1,13 +1,13 @@
 import type { ColorScheme, CssVariableEntry } from '@csspicker/shared';
 import type { FiberLike } from '../fiber/find-fiber';
-import type { CssRuleLike, StyleSheetLike } from '../style/detect-style-system';
-import type { AuthoredDeclaration, EditContextResult } from '../messages/types';
 import {
-  authoredTokenOf,
-  collectCssVariables,
   isOwnInjectedSheet,
-  readStyleDeclarations,
-} from './css-variables';
+  sheetsOf,
+  type CssRuleLike,
+  type StyleSheetLike,
+} from '../style/detect-style-system';
+import type { AuthoredDeclaration, EditContextResult } from '../messages/types';
+import { authoredTokenOf, collectCssVariables, readStyleDeclarations } from './css-variables';
 import {
   collectMountedInstancesFromRoots,
   countInstancesBySourceKey,
@@ -108,17 +108,6 @@ const matchesElement = (element: Element, selectorText: string): boolean => {
     return element.matches(selectorText);
   } catch {
     return false;
-  }
-};
-
-const sheetsOf = (deps: { doc: Document; sheets?: Iterable<StyleSheetLike> }): StyleSheetLike[] => {
-  if (deps.sheets !== undefined) {
-    return Array.from(deps.sheets);
-  }
-  try {
-    return Array.from(deps.doc.styleSheets as unknown as ArrayLike<StyleSheetLike>);
-  } catch {
-    return [];
   }
 };
 

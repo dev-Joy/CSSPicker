@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { realpathSync } from 'node:fs';
-import { isAbsolute, relative } from 'node:path';
+import { isAbsolute } from 'node:path';
 import {
   formatSourceLocation,
   parseSourceLocation,
@@ -8,9 +7,7 @@ import {
 } from '@csspicker/shared';
 import { createRealDraft } from '../../support/driver-flow';
 import { test, expect } from '../../fixtures/stack';
-
-const isInsideRoot = (root: string, file: string): boolean =>
-  !relative(realpathSync(root), realpathSync(file)).startsWith('..');
+import { isInsideRoot } from '../../support/paths';
 
 // ③ FR-04 소스 해석 계약(shadcn·next-turbopack·next-webpack 공통 단언).
 test('reactTarget 위치·앵커·정의 위치가 Fixture 소스로 해석된다', async ({ stack }) => {
