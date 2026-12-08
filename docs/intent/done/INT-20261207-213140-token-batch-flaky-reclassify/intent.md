@@ -1,7 +1,7 @@
 ---
 id: INT-20261207-213140
 title: token-batch E2E flaky 재분류(재발 관측 기반)
-status: active
+status: done
 priority: P3
 created: 2026-12-07
 updated: 2026-12-08
@@ -41,5 +41,10 @@ updated_at: 2026-12-07T21:31:40+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 재발 관측 절차·수집 항목 고정
-- [ ] T-02 [P2] 재발 시 원인 분류 및 수정 또는 quarantine 근거 기록
+- [x] T-01 [P2] 재발 관측 절차·수집 항목 고정 (2026-12-08)
+- [-] T-02 [P2] 재발 시 원인 분류 및 수정 또는 quarantine 근거 기록 — 재발 미발생(전체 스위트 5회 연속 통과)으로 트리거 없음, 수행 대상 없이 종료 (2026-12-08)
+
+## 결과
+- flaky 미재현 종료(5회 연속 통과, 회차 1~5, HEAD `5cb3abc`, 증거: observation-log.md·`${TMPDIR}csspicker-flaky/obs/`) — 완료일 2026-12-08.
+- quarantine·테스트·제품 수정 0건, retry/timeout 상향 0건. 범위 밖 동반 실패 3건은 후속 후보로 기록.
+상세: [result.md](result.md)

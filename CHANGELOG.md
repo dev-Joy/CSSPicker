@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.66] - 2026-12-08
+
+### Changed
+
+- INT-20261207-213140 token-batch E2E flaky 관측 종료(전체 스위트 5회 연속 통과, 미재현) 및 done 전이(result.md)
+- E2E 간헐 실패 후속 intent 3건 등록(INT-20261208-125714 isolation·125715 symlink·125716 daemon-429-notices hover) 및 INDEX 갱신
+
 ## [0.1.65] - 2026-12-08
 
 ### Fixed
