@@ -2,6 +2,23 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.92] - 2026-12-08
+
+### Added
+
+- 보안 Property-based 퍼징 테스트 4종(`isWithinRoot`·`normalizeBundlerPath`·`sanitizeStyleRequest`·복제 DOM allowlist 정제) — `fast-check` 도입, 대상당 1,000건·고정 시드
+- 정적 보안 가드 3종(`pnpm lint`): 데몬 요청 경로 동기 fs 호출 금지, 프로덕션 `innerHTML`/`outerHTML` 금지, 토큰·페어링 코드 비상수 시간 비교 금지
+- 가드 자체 회귀 테스트 15건을 `lint:invariants` 체인에 자동 포함
+- 데몬 이벤트 루프 지연 p99 가드 및 Playwright CDP `Performance.getMetrics` 2단계 성능 계측(경고 모드 → 차단 모드)
+
+### Changed
+
+- `pnpm lint`가 가드 단위 테스트를 선행 실행하도록 파이프라인 변경
+
+### Fixed
+
+- 토큰 비교 가드에서 같은 줄에 `tokensEqual(` 문자열이 있으면 직접 비교가 면제되던 우회 차단
+
 ## [0.1.88] - 2026-12-08
 
 ### Changed
