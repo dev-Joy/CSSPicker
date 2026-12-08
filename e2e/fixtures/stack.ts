@@ -65,16 +65,19 @@ export type Stack = {
 
 const HYDRATION_TIMEOUT_MS = 120_000;
 
-const storedPairingMatches = async (
+/** Extension `PAIRING_STORAGE_KEY`(packages/extension/lib/constants.ts)와 동일 값의 e2e 측 상수. */
+export const PAIRING_STORAGE_KEY = 'csspicker.pairing';
+
+export const storedPairingMatches = async (
   sw: Worker,
   port: number,
   token: string,
 ): Promise<boolean> => {
   const stored = await sw.evaluate(
     async (key) => chrome.storage.session.get(key),
-    'csspicker.pairing',
+    PAIRING_STORAGE_KEY,
   );
-  const pairing = stored['csspicker.pairing'] as { port?: unknown; token?: unknown } | undefined;
+  const pairing = stored[PAIRING_STORAGE_KEY] as { port?: unknown; token?: unknown } | undefined;
   return pairing?.port === port && pairing?.token === token;
 };
 
@@ -181,12 +184,11 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
     // 5) 페어링 모드: core=직접 주입(tracing 전), ui=운영 코드, none=테스트 직접 수행.
     const pairing = options.pairing ?? 'inject';
     if (pairing === 'inject') {
-      const pairingKey = 'csspicker.pairing';
       await browser.sw.evaluate(
         async ({ key, port, token }) => {
           await chrome.storage.session.set({ [key]: { port, token } });
         },
-        { key: pairingKey, port: daemon.port, token: daemon.token },
+        { key: PAIRING_STORAGE_KEY, port: daemon.port, token: daemon.token },
       );
     } else if (pairing === 'code') {
       await pairWithCode(browser, daemon);

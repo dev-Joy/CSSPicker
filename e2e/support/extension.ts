@@ -1,6 +1,7 @@
 import type { Locator, Page, Worker } from '@playwright/test';
 import {
   PostChangesResponseSchema,
+  TOKEN_HEADER,
   type ColorScheme,
   type CssVariableEntry,
   type Layer3DSnapshot,
@@ -253,15 +254,20 @@ export const postDraftViaSw = async (
   draft: PendingChangeDraftInput,
 ): Promise<PostChangesResponse> => {
   const outcome = await sw.evaluate(
-    async ({ port, token, body }) => {
+    async ({ port, token, tokenHeader, body }) => {
       const response = await fetch(`http://127.0.0.1:${port}/changes`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-csspicker-token': token },
+        headers: { 'content-type': 'application/json', [tokenHeader]: token },
         body: JSON.stringify(body),
       });
       return { status: response.status, text: await response.text() };
     },
-    { port: options.port, token: options.token, body: { items: [draft] } },
+    {
+      port: options.port,
+      token: options.token,
+      tokenHeader: TOKEN_HEADER,
+      body: { items: [draft] },
+    },
   );
   if (outcome.status !== 200) {
     throw new Error(`POST /changes failed (HTTP ${outcome.status}): ${outcome.text.slice(0, 500)}`);
@@ -275,12 +281,12 @@ export const deleteChangeViaSw = async (
   id: string,
 ): Promise<{ status: number; text: string }> =>
   sw.evaluate(
-    async ({ port, token, changeId }) => {
+    async ({ port, token, tokenHeader, changeId }) => {
       const response = await fetch(`http://127.0.0.1:${port}/changes/${changeId}`, {
         method: 'DELETE',
-        headers: { 'x-csspicker-token': token },
+        headers: { [tokenHeader]: token },
       });
       return { status: response.status, text: await response.text() };
     },
-    { port: options.port, token: options.token, changeId: id },
+    { port: options.port, token: options.token, tokenHeader: TOKEN_HEADER, changeId: id },
   );

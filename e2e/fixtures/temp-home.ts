@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RuntimeFileSchema, type RuntimeFile } from '@csspicker/shared';
+import {
+  PAIRING_TOKEN_FILE_NAME,
+  RUNTIME_DIR_NAME,
+  RUNTIME_FILE_NAME,
+  RuntimeFileSchema,
+  type RuntimeFile,
+} from '@csspicker/shared';
 import { isPosixLike } from '../support/paths';
 
 export type TempHome = {
@@ -19,9 +25,10 @@ export const createTempHome = async (): Promise<TempHome> => {
   };
 };
 
-export const runtimeFilePath = (home: string): string => join(home, '.csspicker', 'runtime.json');
+export const runtimeFilePath = (home: string): string =>
+  join(home, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME);
 export const pairingTokenFilePath = (home: string): string =>
-  join(home, '.csspicker', 'pairing-token');
+  join(home, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME);
 
 const waitForFile = async (
   path: string,

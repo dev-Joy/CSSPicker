@@ -4,7 +4,7 @@ import { fallbackReasonFromDetach } from '../hover-pin/mode';
 import { parseSetHoverPin } from './schemas';
 import { swallow, type TabsSend } from './runtime';
 import { FEATURE_MESSAGE_TYPES, type SetHoverPinPayload, type SetHoverPinResult } from './types';
-import { isRecord } from '../is-record';
+import { isInteger, isRecord } from '../is-record';
 
 // FR-16 — Background Service Worker 라우터(② 소유).
 // ① 리스너(handleRuntimeMessage)가 먼저 등록되며, ① 메시지(DAEMON_REQUEST·PAIR·CAPTURE 등)는
@@ -88,9 +88,6 @@ const TAB_ID_ENRICHED_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED,
   FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
 ];
-
-const isInteger = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value);
 
 const isListed = (list: readonly string[], type: string): boolean => list.includes(type);
 

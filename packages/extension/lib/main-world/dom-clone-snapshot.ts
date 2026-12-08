@@ -1,4 +1,4 @@
-import { reactVersionOf } from '../fiber/resolve-react-target';
+import { defaultDevtoolsHook, reactVersionOf } from '../fiber/resolve-react-target';
 import {
   CLONE_LIMITS,
   type Layer3DCloneBundle,
@@ -219,9 +219,6 @@ export const isReactVersionSupportedForClone = (
   return major > minMajor || (major === minMajor && minor >= minMinor);
 };
 
-const defaultDevtoolsHook = (): unknown =>
-  (globalThis as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: unknown }).__REACT_DEVTOOLS_GLOBAL_HOOK__;
-
 const defaultNow = (): number =>
   typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
@@ -365,7 +362,7 @@ const estimateNodeBytes = (node: SanitizedCloneNode): number => {
   return bytes;
 };
 
-const utf8ByteLength = (text: string): number => {
+export const utf8ByteLength = (text: string): number => {
   if (typeof TextEncoder !== 'undefined') {
     return new TextEncoder().encode(text).byteLength;
   }

@@ -57,6 +57,12 @@ type CachedCandidate = {
   readonly rect: HighlightRect;
 };
 
+/** hover 체인 후보. rect 는 실제 표시 시점에 1회 계산해 캐시한다(프레임당 64회 레이아웃 조회 방지). */
+type ChainCandidate = {
+  readonly element: Element;
+  rect: HighlightRect | null;
+};
+
 const MAX_LABEL_CLASSES = 2;
 
 const timers = globalThis as unknown as {
@@ -67,6 +73,11 @@ const timers = globalThis as unknown as {
 const rectOf = (element: Element): HighlightRect => {
   const rect = element.getBoundingClientRect();
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+};
+
+const chainRectOf = (candidate: ChainCandidate): HighlightRect => {
+  candidate.rect ??= rectOf(candidate.element);
+  return candidate.rect;
 };
 
 const defaultLabelOf = (element: Element, rect: HighlightRect): string => {
@@ -108,7 +119,7 @@ export const createPickController = (deps: PickControllerDeps): PickController =
   let cancelScheduledFrame: (() => void) | null = null;
 
   let cachedPoint: PickPoint | null = null;
-  let chainCandidates: CachedCandidate[] = [];
+  let chainCandidates: ChainCandidate[] = [];
   let currentChainIndex = 0;
   let wheelAccumDeltaY = 0;
   let lastWheelStepAt = -Infinity;
@@ -163,19 +174,19 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     return element === null || isExcluded(element) ? null : element;
   };
 
-  const buildChain = (x: number, y: number): CachedCandidate[] | null => {
+  const buildChain = (x: number, y: number): ChainCandidate[] | null => {
     const base = targetAt(x, y);
     if (base === null) {
       return null;
     }
 
-    const candidates: CachedCandidate[] = [];
+    const candidates: ChainCandidate[] = [];
     let current: Element | null = base;
     while (current !== null && candidates.length < MAX_LAYER_SELECTION_INDEX) {
       if (isExcluded(current)) {
         break;
       }
-      candidates.push({ element: current, rect: rectOf(current) });
+      candidates.push({ element: current, rect: null });
       current = current.parentElement;
     }
     return candidates;
@@ -254,10 +265,8 @@ export const createPickController = (deps: PickControllerDeps): PickController =
       deps.highlight.hide();
       return;
     }
-    deps.highlight.show(
-      activeCandidate.rect,
-      formatLabel(activeCandidate.element, activeCandidate.rect),
-    );
+    const activeRect = chainRectOf(activeCandidate);
+    deps.highlight.show(activeRect, formatLabel(activeCandidate.element, activeRect));
   };
 
   const flushHover = (): void => {
@@ -317,7 +326,8 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     if (candidate === undefined) {
       return;
     }
-    deps.highlight.show(candidate.rect, formatLabel(candidate.element, candidate.rect));
+    const rect = chainRectOf(candidate);
+    deps.highlight.show(rect, formatLabel(candidate.element, rect));
   };
 
   const onPointerMove = (event: MouseEvent): void => {

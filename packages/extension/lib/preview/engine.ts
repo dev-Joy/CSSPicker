@@ -44,6 +44,9 @@ const createDefaultObserverFactory = (doc: Document): MutationObserverFactory =>
   };
 };
 
+// `[id=...]` 는 quirks 모드에서도 대소문자를 구분해 `element.id ===` 비교와 동일하다(`#id` 는 아님).
+export const PREVIEW_STYLE_SELECTOR = `style[id="${PREVIEW_STYLE_ID}"]`;
+
 type MutableEntry = {
   cssRule: string;
   enabled: boolean;
@@ -56,7 +59,7 @@ export const createPreviewEngine = (options: PreviewEngineOptions): PreviewEngin
   let observer: MutationObserverLike | null = null;
 
   const findPreviewStyles = (): HTMLStyleElement[] =>
-    Array.from(doc.querySelectorAll('style')).filter((element) => element.id === PREVIEW_STYLE_ID);
+    Array.from(doc.querySelectorAll<HTMLStyleElement>(PREVIEW_STYLE_SELECTOR));
 
   const ensureStyle = (): HTMLStyleElement => {
     const existing = findPreviewStyles();

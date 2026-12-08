@@ -138,7 +138,7 @@ export const componentNameOf = (fiber: FiberLike): string | null => {
 };
 
 /** 렌더링한 owner. _debugOwner 가 없으면 return 경로의 가장 가까운 composite 로 근사한다. */
-const ownerOf = (fiber: FiberLike): FiberLike | null => {
+export const ownerOf = (fiber: FiberLike): FiberLike | null => {
   if (fiber._debugOwner !== undefined) {
     return fiber._debugOwner;
   }
@@ -176,7 +176,7 @@ const firstHostElementOf = (fiber: FiberLike): Element | null => {
   return null;
 };
 
-const isElementLike = (value: unknown): value is Element =>
+export const isElementLike = (value: unknown): value is Element =>
   typeof value === 'object' &&
   value !== null &&
   (value as { nodeType?: unknown }).nodeType === 1 &&
@@ -199,7 +199,7 @@ export const reactVersionOf = (hook: unknown): string | undefined => {
   return undefined;
 };
 
-const defaultDevtoolsHook = (): unknown =>
+export const defaultDevtoolsHook = (): unknown =>
   (globalThis as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: unknown }).__REACT_DEVTOOLS_GLOBAL_HOOK__;
 
 export const resolveReactTarget = (

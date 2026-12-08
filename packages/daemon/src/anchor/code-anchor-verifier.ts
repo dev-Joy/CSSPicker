@@ -71,6 +71,12 @@ const classTokenPattern = (token: string): RegExp =>
 
 type MaskState = 'code' | 'single' | 'double' | 'template' | 'line-comment' | 'block-comment';
 
+const QUOTE_OF: Readonly<Record<'single' | 'double' | 'template', string>> = {
+  single: "'",
+  double: '"',
+  template: '`',
+};
+
 /**
  * 주석·문자열/템플릿 리터럴을 공백으로 마스킹한다(길이·개행 위치 보존).
  * 단일 패스 렉시컬 스캐너로 상태 전이만이 처리 순서를 결정하므로, 문자열 안의 `/*`·`//` 가
@@ -104,7 +110,7 @@ export const maskCode = (content: string): string => {
       continue;
     }
     if (state === 'single' || state === 'double' || state === 'template') {
-      const quote = state === 'single' ? "'" : state === 'double' ? '"' : '`';
+      const quote = QUOTE_OF[state];
       if (char === '\\' && next !== '\n' && next !== '\r' && index + 1 < content.length) {
         out.push(' ', ' ');
         index += 1;
@@ -164,7 +170,7 @@ const skipJsxExpression = (raw: string, start: number): number => {
       continue;
     }
     if (state === 'single' || state === 'double' || state === 'template') {
-      const quote = state === 'single' ? "'" : state === 'double' ? '"' : '`';
+      const quote = QUOTE_OF[state];
       if (char === '\\') {
         index += 1;
       } else if (char === quote) {
@@ -574,7 +580,7 @@ const stripValueComments = (value: string): string => {
     }
     if (state === 'single' || state === 'double' || state === 'template') {
       out.push(char);
-      const quote = state === 'single' ? "'" : state === 'double' ? '"' : '`';
+      const quote = QUOTE_OF[state];
       if (char === '\\') {
         out.push(next);
         index += 1;
@@ -948,10 +954,9 @@ export const verifyAnchor = async (input: VerifyAnchorInput): Promise<SourceAnch
     return value;
   };
 
-  const outcomes: FileOutcome[] = [];
-  for (const file of candidates) {
-    outcomes.push(await scanFile(files, file, location.line, criteria));
-  }
+  const outcomes: FileOutcome[] = await Promise.all(
+    candidates.map((file) => scanFile(files, file, location.line, criteria)),
+  );
 
   // 후보 파일 오류는 후보 수와 무관하게 적용한다(§6.6.4·E-10·E-13). disqualified(범위 초과·미존재)
   // 후보는 확정 대상에서 제외하고, 5MB 초과(unreadable) 후보가 하나라도 있으면 검증 불가로 확정하지 않는다.

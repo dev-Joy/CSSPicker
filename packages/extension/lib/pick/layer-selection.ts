@@ -1,8 +1,8 @@
+import { isNonEmptyString } from '../is-record';
+
 export const MAX_LAYER_SELECTION_INDEX = 64;
 
 export const LAYER_SELECTION_SOURCES = ['chain', 'stack', 'snapshot-node'] as const;
-
-export type LayerSelectionSource = (typeof LAYER_SELECTION_SOURCES)[number];
 
 export type SnapshotNodeSelection = {
   readonly source: 'snapshot-node';
@@ -46,9 +46,6 @@ const isValidLayerIndex = (value: unknown): value is number =>
   Number.isInteger(value) &&
   value >= 0 &&
   value < MAX_LAYER_SELECTION_INDEX;
-
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0;
 
 export const isLayerSelection = (value: unknown): value is LayerSelection => {
   if (typeof value !== 'object' || value === null) {

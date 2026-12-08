@@ -57,3 +57,12 @@ export const withTimeout = async <T>(
 export const swallow = (task: Promise<unknown>): void => {
   void task.catch(() => undefined);
 };
+
+/** 동기 throw(확장 컨텍스트 종료 등)와 비동기 거부를 모두 삼키는 fire-and-forget 호출. */
+export const fireAndForget = (fn: () => unknown): void => {
+  try {
+    void Promise.resolve(fn()).catch(() => undefined);
+  } catch {
+    // 확장 컨텍스트 종료 등 — 무시한다.
+  }
+};

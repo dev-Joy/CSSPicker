@@ -1,5 +1,4 @@
 import {
-  PREVIEW_STYLE_ID,
   type Layer3DSnapshot,
   type Layer3DViewState,
   type LayerRect,
@@ -30,13 +29,19 @@ import { createOverlayHost, type OverlayHost } from '../overlay/host';
 import { createHighlight, type Highlight } from '../overlay/highlight';
 import { createOverlayStage, type OverlayStage } from '../overlay/overlay-stage';
 import { createPickController, type PickController } from '../overlay/controller';
+import { utf8ByteLength } from '../main-world/dom-clone-snapshot';
+import { fireAndForget } from './runtime';
 import { clearMountStamps } from '../main-world/stamp';
 import {
   createPreviewController,
   type PreviewContext,
   type PreviewController,
 } from '../preview/controller';
-import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
+import {
+  PREVIEW_STYLE_SELECTOR,
+  createPreviewEngine,
+  type PreviewEngine,
+} from '../preview/engine';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
@@ -110,16 +115,13 @@ const newRequestId = (): string => {
 
 /** FR-02 — Pick 종료/취소를 SidePanel 이 알 수 있도록 상태를 올린다(tabId 는 SW 보강). */
 const sendPickState = (deps: InstallContentDeps, enabled: boolean): void => {
-  try {
-    void Promise.resolve(
-      deps.sendRuntime({
-        type: FEATURE_MESSAGE_TYPES.PICK_STATE,
-        payload: { enabled },
-      }),
-    ).catch(() => undefined);
-  } catch {
-    // 확장 컨텍스트 종료 등 — Pick 상태 알림 실패가 기능을 막지 않는다.
-  }
+  // 확장 컨텍스트 종료 등 — Pick 상태 알림 실패가 기능을 막지 않는다.
+  fireAndForget(() =>
+    deps.sendRuntime({
+      type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+      payload: { enabled },
+    }),
+  );
 };
 
 const rectOfElement = (element: Element): LayerRect => {
@@ -142,13 +144,6 @@ const resolvableSelector = (selector: string): string => {
 const SELECTOR_QUERY_LIMIT = 64;
 const DIRECT_CAPTURE_TIMEOUT_MS = 5000;
 const PORT_PAYLOAD_TTL_MS = 15_000;
-
-const utf8ByteLength = (text: string): number => {
-  if (typeof TextEncoder !== 'undefined') {
-    return new TextEncoder().encode(text).byteLength;
-  }
-  return text.length * 2;
-};
 
 export const installContentFeatures = (deps: InstallContentDeps): ContentFeatures => {
   const router = createContentRouter();
@@ -232,14 +227,8 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let trackedRects: Array<{ readonly selector: string; readonly rect: LayerRect }> = [];
   let snapshotTask: Promise<void> = Promise.resolve();
 
-  const previewStyleElement = (): HTMLStyleElement | null => {
-    for (const element of Array.from(deps.doc.querySelectorAll('style'))) {
-      if (element.id === PREVIEW_STYLE_ID) {
-        return element;
-      }
-    }
-    return null;
-  };
+  const previewStyleElement = (): HTMLStyleElement | null =>
+    deps.doc.querySelector<HTMLStyleElement>(PREVIEW_STYLE_SELECTOR);
 
   /** PREPARE_CAPTURE_HIDE(멱등) — 프리뷰 style·Overlay·2D 하이라이트를 숨긴다. */
   const prepareCaptureHide = (): void => {
@@ -328,16 +317,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   };
 
   const sendSnapshotDirty = (reason: SnapshotDirtyReason): void => {
-    try {
-      void Promise.resolve(
-        deps.sendRuntime({
-          type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
-          payload: { reason },
-        }),
-      ).catch(() => undefined);
-    } catch {
-      // 확장 컨텍스트 종료 등 — 무시한다.
-    }
+    fireAndForget(() =>
+      deps.sendRuntime({
+        type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
+        payload: { reason },
+      }),
+    );
   };
 
   const trackedRectsDirty = (): boolean => {
@@ -501,16 +486,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       const parsedError = parseEditContextErrorResult(payload);
       if (parsedError.ok) {
-        try {
-          void Promise.resolve(
-            deps.sendRuntime({
-              type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
-              payload: parsedError.value,
-            }),
-          ).catch(() => undefined);
-        } catch {
-          // 확장 컨텍스트 종료 등 — 무시한다.
-        }
+        fireAndForget(() =>
+          deps.sendRuntime({
+            type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+            payload: parsedError.value,
+          }),
+        );
         return;
       }
       const parsed = parseEditContextResult(payload);
@@ -518,16 +499,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       lastContext.mountTokens = parsed.value.targetKeySet;
-      try {
-        void Promise.resolve(
-          deps.sendRuntime({
-            type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
-            payload: parsed.value,
-          }),
-        ).catch(() => undefined);
-      } catch {
-        // 확장 컨텍스트 종료 등 — 무시한다.
-      }
+      fireAndForget(() =>
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+          payload: parsed.value,
+        }),
+      );
     },
   });
   postLayerStackRequest = (requestId, point) => {
@@ -571,16 +548,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       const cached = picks.get(parsed.value.pickId);
       const point = parsed.value.point ?? cached?.point;
       if (point === undefined) {
-        try {
-          void Promise.resolve(
-            deps.sendRuntime({
-              type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
-              payload: { pickId: parsed.value.pickId, ok: false, error: 'PICK_EXPIRED' },
-            }),
-          ).catch(() => undefined);
-        } catch {
-          // 확장 컨텍스트 종료 등 — 무시한다.
-        }
+        fireAndForget(() =>
+          deps.sendRuntime({
+            type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+            payload: { pickId: parsed.value.pickId, ok: false, error: 'PICK_EXPIRED' },
+          }),
+        );
         return;
       }
       const includeTarget = parsed.value.point !== undefined;
@@ -608,20 +581,16 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       });
       // E-14 — 타깃 마킹 결과(0건 = 타깃 분리됨)를 SidePanel 로 돌려준다. top frame 전용.
       if (deps.isTopFrame) {
-        try {
-          void Promise.resolve(
-            deps.sendRuntime({
-              type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
-              payload: {
-                changeId: parsed.value.changeId,
-                marked: result.marked,
-                detached: result.detached,
-              },
-            }),
-          ).catch(() => undefined);
-        } catch {
-          // 확장 컨텍스트 종료 등 — 무시한다.
-        }
+        fireAndForget(() =>
+          deps.sendRuntime({
+            type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
+            payload: {
+              changeId: parsed.value.changeId,
+              marked: result.marked,
+              detached: result.detached,
+            },
+          }),
+        );
       }
       scheduleRectCheck();
     }),
@@ -693,19 +662,15 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     appliedMode: 'stylesheet-clone' | 'chrome-debugger',
     blockedCount?: number,
   ): void => {
-    try {
-      void Promise.resolve(
-        deps.sendRuntime({
-          type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
-          payload: {
-            appliedMode,
-            ...(blockedCount === undefined ? {} : { blockedCount }),
-          },
-        }),
-      ).catch(() => undefined);
-    } catch {
-      // 확장 컨텍스트 종료 등 — 무시한다.
-    }
+    fireAndForget(() =>
+      deps.sendRuntime({
+        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+        payload: {
+          appliedMode,
+          ...(blockedCount === undefined ? {} : { blockedCount }),
+        },
+      }),
+    );
   };
 
   unregister.push(
@@ -757,26 +722,18 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   );
 
   const reportOverlayClosed = (): void => {
-    try {
-      void Promise.resolve(
-        deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED, payload: {} }),
-      ).catch(() => undefined);
-    } catch {
-      // 확장 컨텍스트 종료 등 — 무시한다.
-    }
+    fireAndForget(() =>
+      deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED, payload: {} }),
+    );
   };
 
   const reportOverlaySelected = (nodeId: string): void => {
-    try {
-      void Promise.resolve(
-        deps.sendRuntime({
-          type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
-          payload: { nodeId },
-        }),
-      ).catch(() => undefined);
-    } catch {
-      // 확장 컨텍스트 종료 등 — 무시한다.
-    }
+    fireAndForget(() =>
+      deps.sendRuntime({
+        type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
+        payload: { nodeId },
+      }),
+    );
   };
 
   const handleOverlayFocusNode = (nodeId: string): void => {

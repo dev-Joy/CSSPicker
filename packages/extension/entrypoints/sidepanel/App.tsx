@@ -21,6 +21,7 @@ import { activeTabIdOf } from '../../lib/chrome/tabs-activity';
 import type { HoverPinFallbackReason } from '../../lib/hover-pin/chrome-debugger';
 import { isPickResultPayload } from '../../lib/pick/run-pick';
 import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
+import { fireAndForget, type TimerApi } from '../../lib/messages/runtime';
 import {
   parseEditContextErrorResult,
   parseEditContextResult,
@@ -103,28 +104,30 @@ type HoverPinState = {
   readonly fallbackReason?: HoverPinFallbackReason;
 };
 
+const windowTimers: TimerApi = {
+  setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+  clearTimeout: (handle) => window.clearTimeout(handle as number),
+};
+
 const sendSetHoverPin = (
   tabId: number,
   enabled: boolean,
   mode: HoverPinMode,
   mountTokens?: readonly string[],
 ): void => {
-  try {
-    void Promise.resolve(
-      browser.runtime.sendMessage({
-        type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+  // 확장 컨텍스트 종료 등 — hover 고정 실패가 편집 흐름을 막지 않는다.
+  fireAndForget(() =>
+    browser.runtime.sendMessage({
+      type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+      tabId,
+      payload: {
         tabId,
-        payload: {
-          tabId,
-          enabled,
-          mode,
-          ...(mountTokens === undefined ? {} : { mountTokens }),
-        },
-      }),
-    ).catch(() => undefined);
-  } catch {
-    // 확장 컨텍스트 종료 등 — hover 고정 실패가 편집 흐름을 막지 않는다.
-  }
+        enabled,
+        mode,
+        ...(mountTokens === undefined ? {} : { mountTokens }),
+      },
+    }),
+  );
 };
 
 const newPending3DId = (): string => `3d-${newChangeId()}`;
@@ -319,7 +322,6 @@ function SidePanel() {
   const [isDragging3D, setIsDragging3D] = useState(false);
   const connectionRef = useRef<DaemonConnection | null>(null);
   const layer3dRef = useRef<Layer3DController | null>(null);
-  const snapshotRef = useRef<Layer3DSnapshot | null>(null);
   const overlaySyncedSignatureRef = useRef<string | null>(null);
 
   const storeRef = useRef(store);
@@ -373,6 +375,27 @@ function SidePanel() {
     }
   };
 
+  /** 선택 대상 탭(Pick 선택 우선, 없으면 활성 탭). */
+  const currentTabId = (): number | null =>
+    selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+
+  /**
+   * F1·F-4 — 탭 전환·네비게이션 시 인플라이트 요청 상태를 폐기하고 전역 선택 UI 를 초기화한다.
+   * `clearHoverMeta` 가 true 면 선택 항목의 hover 폴백 메타도 지운다.
+   */
+  const resetSelection = (blockedTabId: number, clearHoverMeta: boolean): void => {
+    blockedPickTabRef.current = blockedTabId;
+    selectionRef.current = null;
+    contextPickRef.current = null;
+    layerRequestRef.current = null;
+    pending3DEditRef.current = null;
+    setSelection(null);
+    setSelectedId(null);
+    setActiveChainIndex(null);
+    setPortalBoundaryIndexes([]);
+    releaseHoverPin(clearHoverMeta ? selectedIdRef.current : null);
+  };
+
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
@@ -394,16 +417,7 @@ function SidePanel() {
     previousActiveTabRef.current = store.state.activeTabId;
     if (previous !== null && previous !== store.state.activeTabId) {
       // F1 — 탭 전환 시 이전 탭의 인플라이트 결과를 폐기하고 전역 선택 UI 를 초기화한다.
-      blockedPickTabRef.current = previous;
-      selectionRef.current = null;
-      contextPickRef.current = null;
-      layerRequestRef.current = null;
-      pending3DEditRef.current = null;
-      setSelection(null);
-      setSelectedId(null);
-      setActiveChainIndex(null);
-      setPortalBoundaryIndexes([]);
-      releaseHoverPin();
+      resetSelection(previous, true);
       layer3dRef.current?.reset();
     }
   }, [store.state.activeTabId]);
@@ -425,7 +439,7 @@ function SidePanel() {
     // 직접 통신(browser.tabs.sendMessage/connect)을 우선 시도하고 실패 시 SW 중계로 폴백한다.
     const controller = createLayer3DController({
       requestDirectSnapshot: async (request) => {
-        const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+        const tabId = currentTabId();
         if (tabId === null) {
           return null;
         }
@@ -443,24 +457,21 @@ function SidePanel() {
         );
       },
       requestCapture: (request) => {
-        const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+        const tabId = currentTabId();
         if (tabId === null) {
           return;
         }
-        try {
-          void Promise.resolve(
-            browser.runtime.sendMessage({
-              type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
-              tabId,
-              payload: {
-                mode: request.mode,
-                ...(request.targetPoint === undefined ? {} : { targetPoint: request.targetPoint }),
-              },
-            }),
-          ).catch(() => undefined);
-        } catch {
-          // 확장 컨텍스트 종료 등 — 3D 캡처 실패가 편집 흐름을 막지 않는다.
-        }
+        // 확장 컨텍스트 종료 등 — 3D 캡처 실패가 편집 흐름을 막지 않는다.
+        fireAndForget(() =>
+          browser.runtime.sendMessage({
+            type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
+            tabId,
+            payload: {
+              mode: request.mode,
+              ...(request.targetPoint === undefined ? {} : { targetPoint: request.targetPoint }),
+            },
+          }),
+        );
       },
       createDraftInput: () => {
         const current = selectionRef.current;
@@ -473,7 +484,6 @@ function SidePanel() {
         };
       },
       onStateChange: (state) => {
-        snapshotRef.current = state.snapshot;
         setLayer3d(state);
       },
     });
@@ -495,10 +505,7 @@ function SidePanel() {
         set: (items) => browser.storage.session.set(items),
         remove: (key) => browser.storage.session.remove(key),
       },
-      timers: {
-        setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-        clearTimeout: (handle) => window.clearTimeout(handle as number),
-      },
+      timers: windowTimers,
       getLocalUnresolvedIds: () => storeRef.current.getLocalUnresolvedIds(),
       onEvent: (event) => storeRef.current.onDaemonEvent(event),
       onSyncResolved: (resolved) => storeRef.current.onSyncResolved(resolved),
@@ -517,10 +524,7 @@ function SidePanel() {
     const watch = createPairingAutoWatch({
       timeoutMs: PAIR_CODE_TTL_MS,
       onStatus: setPairingAuto,
-      timers: {
-        setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-        clearTimeout: (handle) => window.clearTimeout(handle as number),
-      },
+      timers: windowTimers,
     });
     pairingAutoRef.current = watch;
     if (daemon.pairing === 'required') {
@@ -545,30 +549,27 @@ function SidePanel() {
   const sendHighlight2D = (
     node: { readonly nodeId: string; readonly rect: LayerRect } | null,
   ): void => {
-    const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+    const tabId = currentTabId();
     if (tabId === null) {
       return;
     }
-    try {
-      void Promise.resolve(
-        browser.runtime.sendMessage({
-          type: FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
-          tabId,
-          payload:
-            node === null
-              ? { tabId, nodeId: null }
-              : { tabId, nodeId: node.nodeId, rect: node.rect },
-        }),
-      ).catch(() => undefined);
-    } catch {
-      // 확장 컨텍스트 종료 등 — 하이라이트 실패는 무시한다.
-    }
+    // 확장 컨텍스트 종료 등 — 하이라이트 실패는 무시한다.
+    fireAndForget(() =>
+      browser.runtime.sendMessage({
+        type: FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
+        tabId,
+        payload:
+          node === null ? { tabId, nodeId: null } : { tabId, nodeId: node.nodeId, rect: node.rect },
+      }),
+    );
   };
 
   const select3DNodeById = (nodeId: string): void => {
     layer3dRef.current?.selectNode(nodeId);
     const node =
-      snapshotRef.current?.nodes.find((candidate) => candidate.nodeId === nodeId) ?? null;
+      layer3dRef.current
+        ?.getState()
+        .snapshot?.nodes.find((candidate) => candidate.nodeId === nodeId) ?? null;
     sendHighlight2D(node);
   };
 
@@ -852,20 +853,12 @@ function SidePanel() {
           ? (parsed.value.fallbackReason ??
             (parsed.value.appliedMode === 'stylesheet-clone' ? current.fallbackReason : undefined))
           : undefined;
-        applyHoverPin(
-          requestedActive
-            ? {
-                active: true,
-                mode: parsed.value.appliedMode,
-                tabId: resultTab ?? current.tabId,
-                ...(fallback === undefined ? {} : { fallbackReason: fallback }),
-              }
-            : {
-                active: false,
-                mode: parsed.value.appliedMode,
-                tabId: resultTab ?? current.tabId,
-              },
-        );
+        applyHoverPin({
+          active: requestedActive,
+          mode: parsed.value.appliedMode,
+          tabId: resultTab ?? current.tabId,
+          ...(fallback === undefined ? {} : { fallbackReason: fallback }),
+        });
         if (selectedIdRef.current !== null) {
           storeRef.current.dispatch({
             type: 'item/updateMeta',
@@ -896,17 +889,8 @@ function SidePanel() {
         // E-07 — 배경 탭 네비게이션은 목록(draft)만 정리하고 활성 탭 UI/hover 는 유지한다.
         const activeTabId = storeRef.current.state.activeTabId ?? selectionRef.current?.tabId;
         if (navTabId === activeTabId) {
-          blockedPickTabRef.current = navTabId;
           // F-4 — 이전 라우트의 인플라이트 응답이 새 draft 를 추가하지 못하도록 요청 상태를 폐기한다.
-          selectionRef.current = null;
-          contextPickRef.current = null;
-          layerRequestRef.current = null;
-          pending3DEditRef.current = null;
-          setSelection(null);
-          setSelectedId(null);
-          setActiveChainIndex(null);
-          setPortalBoundaryIndexes([]);
-          releaseHoverPin(null);
+          resetSelection(navTabId, false);
         }
         storeRef.current.dispatch({ type: 'tab/navigated', tabId: navTabId });
         return false;
@@ -993,7 +977,7 @@ function SidePanel() {
   };
 
   const handleHoverPinToggle = (enabled: boolean, mode: HoverPinMode): void => {
-    const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+    const tabId = currentTabId();
     if (tabId === null) {
       setNotice('활성 탭을 찾지 못했습니다.');
       return;
@@ -1038,7 +1022,7 @@ function SidePanel() {
   const handle3DEdit = (node: Layer3DNode): void => {
     const controller = layer3dRef.current;
     const state = controller?.getState();
-    const snapshot = state?.snapshot ?? snapshotRef.current;
+    const snapshot = state?.snapshot ?? null;
     if (controller === null || snapshot === null) {
       setNotice('3D 스냅샷이 없습니다. Pick 후 3D 스테이지를 먼저 캡처하세요.');
       return;
@@ -1050,7 +1034,7 @@ function SidePanel() {
       return;
     }
     controller.selectNode(node.nodeId);
-    const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+    const tabId = currentTabId();
     if (tabId === null) {
       setNotice('활성 탭을 찾지 못했습니다.');
       return;
@@ -1096,7 +1080,7 @@ function SidePanel() {
       setNotice('3D 스냅샷이 없습니다. Pick 후 3D 스테이지를 먼저 캡처하세요.');
       return;
     }
-    const tabId = selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
+    const tabId = currentTabId();
     if (tabId === null) {
       setNotice('활성 탭을 찾지 못했습니다.');
       return;
@@ -1162,24 +1146,21 @@ function SidePanel() {
     const signature = overlayDraftSignature;
     const handle = window.setTimeout(() => {
       overlaySyncedSignatureRef.current = signature;
-      try {
-        void Promise.resolve(
-          browser.runtime.sendMessage({
-            type: FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE,
+      // 확장 컨텍스트 종료 등 — Overlay 동기화 실패가 편집 흐름을 막지 않는다.
+      fireAndForget(() =>
+        browser.runtime.sendMessage({
+          type: FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE,
+          tabId,
+          payload: {
             tabId,
-            payload: {
-              tabId,
-              open: true,
-              syncedState,
-              snapshot,
-              ...(current.cloneBundle === null ? {} : { cloneBundle: current.cloneBundle }),
-              editDraft,
-            },
-          }),
-        ).catch(() => undefined);
-      } catch {
-        // 확장 컨텍스트 종료 등 — Overlay 동기화 실패가 편집 흐름을 막지 않는다.
-      }
+            open: true,
+            syncedState,
+            snapshot,
+            ...(current.cloneBundle === null ? {} : { cloneBundle: current.cloneBundle }),
+            editDraft,
+          },
+        }),
+      );
     }, 200);
     return () => window.clearTimeout(handle);
   }, [layer3d?.overlayOpen, overlayDraftSignature, selectedDraft]);
@@ -1199,7 +1180,7 @@ function SidePanel() {
 
   const handle3DFocusNode = (nodeId: string): void => {
     const controller = layer3dRef.current;
-    const snapshot = controller?.getState().snapshot ?? snapshotRef.current;
+    const snapshot = controller?.getState().snapshot ?? null;
     if (controller === null || snapshot === null) {
       return;
     }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { stringEnv } from '../support/env';
 import { repoRoot } from '../support/paths';
 
 const EXPECTED_TOOLS = [
@@ -18,13 +19,6 @@ export type McpClient = {
   callTool<T>(name: string, args: Record<string, unknown>): Promise<T>;
   close(): Promise<void>;
 };
-
-const stringEnv = (): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
-  );
 
 export const connectMcpClient = async (options: {
   readonly home: string;

@@ -66,11 +66,6 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
   const [state, reactDispatch] = useReducer(editReducer, INITIAL_EDIT_STATE);
   const stateRef = useRef(state);
 
-  const applyAction = useCallback((action: EditAction) => {
-    stateRef.current = editReducer(stateRef.current, action);
-    reactDispatch(action);
-  }, []);
-
   const resolvedRuntime = useMemo(() => runtime ?? NOOP_RUNTIME, [runtime]);
   const resolvedBatch = useMemo(
     () => batch ?? createDaemonAdapter(resolvedRuntime),
@@ -97,13 +92,13 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
 
   const effectsRef = useRef<EditEffects | null>(null);
 
-  const dispatch = useCallback(
-    (action: EditAction) => {
-      effectsRef.current?.handle(action);
-      applyAction(action);
-    },
-    [applyAction],
-  );
+  const dispatch = useCallback((action: EditAction) => {
+    // 리듀서를 한 번만 계산해 부수효과와 stateRef 가 같은 결과를 공유한다.
+    const next = editReducer(stateRef.current, action);
+    effectsRef.current?.handle(action, next);
+    stateRef.current = next;
+    reactDispatch(action);
+  }, []);
 
   useEffect(() => {
     effectsRef.current = createEditEffects({

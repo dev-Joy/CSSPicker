@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type BrowserContext, type Worker } from '@playwright/test';
+import { stringEnv } from '../support/env';
 import { extensionPath } from '../support/paths';
 
 export type ExtensionBrowser = {
@@ -16,13 +17,6 @@ export type ExtensionBrowser = {
 export type LaunchExtensionBrowserOptions = {
   readonly home: string;
 };
-
-const stringEnv = (): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
-  );
 
 const EXTENSION_ID_PATTERN = /^[a-p]{32}$/;
 

@@ -44,7 +44,7 @@ import {
 } from './types';
 import { parseAndSanitizeCloneBundle } from '../layer-3d/dom-sanitizer';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
-import { isRecord } from '../is-record';
+import { isFiniteNumber, isInteger, isNonEmptyString, isRecord } from '../is-record';
 
 // spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
 // @csspicker/shared 의 zod 스키마를 재사용하고, 나머지 필드는 수기 타입가드로 검사한다.
@@ -55,14 +55,12 @@ export type ParseResult<T> = { readonly ok: true; readonly value: T } | { readon
 const ok = <T>(value: T): ParseResult<T> => ({ ok: true, value });
 const fail = <T>(): ParseResult<T> => ({ ok: false });
 
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
+const isOptionalInteger = (value: unknown): value is number | undefined =>
+  value === undefined || isInteger(value);
 
-const isInteger = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value);
-
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0;
+/** `{ tabId }` 단독 payload 공통 파서. */
+const parseTabIdOnly = (value: unknown): ParseResult<{ readonly tabId: number }> =>
+  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
 
 const isPoint = (value: unknown): value is { readonly x: number; readonly y: number } =>
   isRecord(value) && isFiniteNumber(value['x']) && isFiniteNumber(value['y']);
@@ -82,7 +80,7 @@ export const parsePickState = (value: unknown): ParseResult<PickStatePayload> =>
     return fail();
   }
   const tabId = value['tabId'];
-  if (tabId !== undefined && !isInteger(tabId)) {
+  if (!isOptionalInteger(tabId)) {
     return fail();
   }
   return ok({
@@ -334,7 +332,7 @@ export const parsePreviewSetResult = (value: unknown): ParseResult<PreviewSetRes
     return fail();
   }
   const tabId = value['tabId'];
-  if (tabId !== undefined && !isInteger(tabId)) {
+  if (!isOptionalInteger(tabId)) {
     return fail();
   }
   return ok({
@@ -378,11 +376,11 @@ export const parsePreviewRekey = (value: unknown): ParseResult<PreviewRekeyPaylo
     ? ok({ tabId: value['tabId'], fromId: value['fromId'], toId: value['toId'] })
     : fail();
 
-export const parsePreviewClear = (value: unknown): ParseResult<PreviewClearPayload> =>
-  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+export const parsePreviewClear: (value: unknown) => ParseResult<PreviewClearPayload> =
+  parseTabIdOnly;
 
-export const parseTabNavigated = (value: unknown): ParseResult<TabNavigatedPayload> =>
-  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+export const parseTabNavigated: (value: unknown) => ParseResult<TabNavigatedPayload> =
+  parseTabIdOnly;
 
 export const parseSetHoverPin = (value: unknown): ParseResult<SetHoverPinPayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
@@ -424,7 +422,7 @@ export const parseSetHoverPinResult = (value: unknown): ParseResult<SetHoverPinR
     return fail();
   }
   const tabId = value['tabId'];
-  if (tabId !== undefined && !isInteger(tabId)) {
+  if (!isOptionalInteger(tabId)) {
     return fail();
   }
   const fallbackReason = value['fallbackReason'];
@@ -501,11 +499,11 @@ export const parseSnapshot3DResult = (
   });
 };
 
-export const parsePrepareCapture = (value: unknown): ParseResult<PrepareCapturePayload> =>
-  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+export const parsePrepareCapture: (value: unknown) => ParseResult<PrepareCapturePayload> =
+  parseTabIdOnly;
 
-export const parseRestoreAfterCapture = (value: unknown): ParseResult<RestoreAfterCapturePayload> =>
-  isRecord(value) && isInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+export const parseRestoreAfterCapture: (value: unknown) => ParseResult<RestoreAfterCapturePayload> =
+  parseTabIdOnly;
 
 export const parseHighlight2DNode = (value: unknown): ParseResult<Highlight2DNodePayload> => {
   if (
@@ -546,7 +544,7 @@ export const parseLayer3DOverlayClosed = (
     return fail();
   }
   const tabId = value['tabId'];
-  if (tabId !== undefined && !isInteger(tabId)) {
+  if (!isOptionalInteger(tabId)) {
     return fail();
   }
   return ok(isInteger(tabId) ? { tabId } : {});
@@ -559,7 +557,7 @@ export const parseLayer3DOverlaySelected = (
     return fail();
   }
   const tabId = value['tabId'];
-  if (tabId !== undefined && !isInteger(tabId)) {
+  if (!isOptionalInteger(tabId)) {
     return fail();
   }
   return ok({

@@ -7,6 +7,7 @@ import {
   type ReactTarget,
   type WrapperCluster,
 } from '@csspicker/shared';
+import { isFiniteNumber } from '../is-record';
 
 // FR-12·FR-14·E-17 — 3D 스냅샷 조립(순수 로직).
 // 수집기는 getBoundingClientRect 결과를 draft 로 넘기고, 여기서 0×0·display:contents·
@@ -43,9 +44,6 @@ export type NormalizedDrafts = {
   readonly drafts: readonly NodeDraft[];
   readonly excludedIds: readonly string[];
 };
-
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
 
 export const hasUsableRect = (rect: LayerRect | null): rect is LayerRect =>
   rect !== null &&

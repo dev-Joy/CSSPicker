@@ -27,5 +27,3 @@ export const RUNTIME_MESSAGE_TYPES = {
   /** D-23 — SW 저장 성공 공지(연결 재시작 트리거). */
   PAIRING_UPDATED: 'csspicker:pairing-updated',
 } as const;
-
-export type RuntimeMessageType = (typeof RUNTIME_MESSAGE_TYPES)[keyof typeof RUNTIME_MESSAGE_TYPES];

@@ -45,8 +45,6 @@ export const FEATURE_MESSAGE_TYPES = {
   TAB_NAVIGATED: 'TAB_NAVIGATED',
 } as const;
 
-export type FeatureMessageType = (typeof FEATURE_MESSAGE_TYPES)[keyof typeof FEATURE_MESSAGE_TYPES];
-
 /** INT-20261206-005146 — 3D 스냅샷 바인딩 기반 비좌표 대상 참조. */
 export type SnapshotNodeRef = {
   readonly snapshotId: string;
@@ -278,18 +276,4 @@ export type LayerStackItem = {
 export type LayerStackResultPayload = {
   readonly requestId: string;
   readonly items: readonly LayerStackItem[];
-};
-
-/** SW 가 content 발신 메시지에 tabId/frameId 를 덧붙여 SidePanel 로 중계하는 envelope. */
-export type ForwardedFeatureMessage = {
-  readonly type: string;
-  readonly payload: unknown;
-  readonly tabId: number;
-  readonly frameId: number;
-};
-
-/** chrome.runtime 메시지의 최소 형태(SW/content 수신 공통). */
-export type FeatureMessageLike = {
-  readonly type: string;
-  readonly payload: unknown;
 };

@@ -1,5 +1,5 @@
 import type { FiberLike } from '../fiber/find-fiber';
-import { componentNameOf } from '../fiber/resolve-react-target';
+import { componentNameOf, ownerOf } from '../fiber/resolve-react-target';
 import { hash12, sourceKeyOfFiber } from './source-key';
 
 // FR-10 · A3 — HostPortal(fiber.tag === 4) 경계 탐지.
@@ -18,18 +18,6 @@ export type PortalBoundary = {
 export type PortalScan = {
   readonly boundaryIndexes: number[];
   readonly boundaries: PortalBoundary[];
-};
-
-const ownerOf = (fiber: FiberLike): FiberLike | null => {
-  if (fiber._debugOwner !== undefined) {
-    return fiber._debugOwner;
-  }
-  for (let current = fiber.return ?? null; current !== null; current = current.return ?? null) {
-    if (componentNameOf(current) !== null) {
-      return current;
-    }
-  }
-  return null;
 };
 
 /** child → owner 경로에 HostPortal 이 있으면 true(중첩 Portal 포함). */

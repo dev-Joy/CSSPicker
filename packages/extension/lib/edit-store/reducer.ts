@@ -98,6 +98,12 @@ const updateItem = (
   return changed ? { ...state, items } : state;
 };
 
+/** 탭의 미전송 draft 를 제거한다. 변화가 없으면 같은 state 를 돌려준다. */
+const dropTabDrafts = (state: EditState, tabId: number): EditState => {
+  const items = state.items.filter((item) => !(item.tabId === tabId && item.status === 'draft'));
+  return items.length === state.items.length ? state : { ...state, items };
+};
+
 const transition = (item: EditItem, next: ChangeStatus, patch?: Partial<EditItem>): EditItem => {
   if (item.status === next) {
     return patch === undefined ? item : { ...item, ...patch };
@@ -181,12 +187,8 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
     case 'item/updateMeta':
       return updateItem(state, action.changeId, (item) => applyDraftPatch(item, action.patch));
 
-    case 'draft/resetTab': {
-      const items = state.items.filter(
-        (item) => !(item.tabId === action.tabId && item.status === 'draft'),
-      );
-      return items.length === state.items.length ? state : { ...state, items };
-    }
+    case 'draft/resetTab':
+      return dropTabDrafts(state, action.tabId);
 
     case 'send/success':
       return applySendPairs(state, action.pairs);
@@ -261,21 +263,13 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
     }
 
     case 'tab/removed': {
-      const items = state.items.filter(
-        (item) => !(item.tabId === action.tabId && item.status === 'draft'),
-      );
-      const activeTabId = state.activeTabId === action.tabId ? null : state.activeTabId;
-      return items.length === state.items.length && activeTabId === state.activeTabId
-        ? state
-        : { ...state, items, activeTabId };
+      const dropped = dropTabDrafts(state, action.tabId);
+      return state.activeTabId === action.tabId ? { ...dropped, activeTabId: null } : dropped;
     }
 
     case 'tab/navigated': {
       // NFR-05 — 서버에 전송되지 않은 draft 만 무효화한다(pending/claimed/applied 유지).
-      const items = state.items.filter(
-        (item) => !(item.tabId === action.tabId && item.status === 'draft'),
-      );
-      return items.length === state.items.length ? state : { ...state, items };
+      return dropTabDrafts(state, action.tabId);
     }
 
     case 'tab/activated':
@@ -284,59 +278,28 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
     case 'view/toggleAllTabs':
       return { ...state, showAllTabs: !state.showAllTabs };
 
-    case 'item/togglePreview': {
-      let changed = false;
-      const items = state.items.map((item) => {
-        if (item.changeId !== action.changeId || item.previewEnabled === action.enabled) {
-          return item;
-        }
-        changed = true;
-        return { ...item, previewEnabled: action.enabled };
-      });
-      return changed ? { ...state, items } : state;
-    }
+    case 'item/togglePreview':
+      return updateItem(state, action.changeId, (item) =>
+        item.previewEnabled === action.enabled ? item : { ...item, previewEnabled: action.enabled },
+      );
 
     case 'item/remove': {
       const items = state.items.filter((item) => item.changeId !== action.changeId);
       return items.length === state.items.length ? state : { ...state, items };
     }
 
-    case 'item/confirmInstance': {
-      let changed = false;
-      const items = state.items.map((item) => {
-        if (item.changeId !== action.changeId || item.instanceConfirmed) {
-          return item;
-        }
-        changed = true;
-        return { ...item, instanceConfirmed: true };
-      });
-      return changed ? { ...state, items } : state;
-    }
+    case 'item/confirmInstance':
+      return updateItem(state, action.changeId, (item) =>
+        item.instanceConfirmed ? item : { ...item, instanceConfirmed: true },
+      );
 
-    case 'item/claimed': {
-      let changed = false;
-      const items = state.items.map((item) => {
-        if (item.changeId !== action.changeId) {
-          return item;
-        }
-        const next = transition(item, 'claimed');
-        changed = changed || next !== item;
-        return next;
-      });
-      return changed ? { ...state, items } : state;
-    }
+    case 'item/claimed':
+      return updateItem(state, action.changeId, (item) => transition(item, 'claimed'));
 
-    case 'item/forceReleaseOpen': {
-      let changed = false;
-      const items = state.items.map((item) => {
-        if (item.changeId !== action.changeId || item.forceReleaseOpen === action.open) {
-          return item;
-        }
-        changed = true;
-        return { ...item, forceReleaseOpen: action.open };
-      });
-      return changed ? { ...state, items } : state;
-    }
+    case 'item/forceReleaseOpen':
+      return updateItem(state, action.changeId, (item) =>
+        item.forceReleaseOpen === action.open ? item : { ...item, forceReleaseOpen: action.open },
+      );
 
     default:
       return state;

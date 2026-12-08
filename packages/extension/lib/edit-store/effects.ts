@@ -19,8 +19,11 @@ export type EditEffectsDeps = {
 };
 
 export type EditEffects = {
-  /** 리듀서 dispatch 전에 호출한다(제거·재키잉 대상은 이전 상태 기준). */
-  handle(action: EditAction): void;
+  /**
+   * 리듀서 dispatch 전에 호출한다(제거·재키잉 대상은 이전 상태 기준).
+   * `next` 는 호출부가 이미 계산한 `editReducer(getState(), action)` 결과(생략 시 내부 계산).
+   */
+  handle(action: EditAction, next?: EditState): void;
   sendPending(tabId?: number): Promise<SendDraftsResult>;
   undo(item: EditItem): Promise<void>;
   forceReleaseClaimed(item: EditItem): Promise<void>;
@@ -32,23 +35,23 @@ const matches = (item: EditItem, id: string, tabId: number | undefined): boolean
   idOf(item) === id && (tabId === undefined || item.tabId === tabId);
 
 export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
-  const removePreview = (changeId: string, tabId: number): void => {
-    deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM, { tabId, changeId });
+  const removePreview = (item: EditItem): void => {
+    deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM, {
+      tabId: item.tabId,
+      changeId: item.changeId,
+    });
   };
 
   const sendPreviewSet = (item: EditItem): void => {
     // FR-04·E-08 — 규칙 탈출 구문이 있는 rawCss 는 프리뷰에 반영하지 않는다.
     // 이전 프리뷰가 남아 조작된 규칙을 유지하지 않도록 제거 후 PREVIEW_SET 을 보내지 않는다.
-    if (item.rawCss !== undefined && !validateRawCss(item.rawCss).ok) {
-      removePreview(item.changeId, item.tabId);
-      return;
-    }
     // F2 — changes[].after 도 미종결 주석/따옴표·탈출 구문이면 프리뷰에 싣지 않는다.
-    for (const change of item.changes) {
-      if (!validateRawCss(`${change.property}: ${change.after}`).ok) {
-        removePreview(item.changeId, item.tabId);
-        return;
-      }
+    if (
+      (item.rawCss !== undefined && !validateRawCss(item.rawCss).ok) ||
+      item.changes.some((change) => !validateRawCss(`${change.property}: ${change.after}`).ok)
+    ) {
+      removePreview(item);
+      return;
     }
     const cssRule = buildPreviewRule({
       changeId: item.changeId,
@@ -58,7 +61,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
     });
     if (cssRule.length === 0) {
       // changes·rawCss 파싱 선언이 0건이면 PREVIEW_SET 을 보내지 않는다(메모 단독·스타일 요청 단독(프리뷰 없음, D-02)·빈 편집).
-      removePreview(item.changeId, item.tabId);
+      removePreview(item);
       return;
     }
     deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_SET, {
@@ -100,7 +103,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   };
 
   return {
-    handle(action) {
+    handle(action, next) {
       const state = deps.getState();
       switch (action.type) {
         case 'draft/add':
@@ -109,11 +112,11 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
 
         case 'draft/update':
         case 'item/update': {
-          const next = editReducer(state, action).items.find(
+          const updated = (next ?? editReducer(state, action)).items.find(
             (entry) => entry.changeId === action.changeId,
           );
-          if (next !== undefined) {
-            sendPreviewSet(next);
+          if (updated !== undefined) {
+            sendPreviewSet(updated);
           }
           return;
         }
@@ -149,7 +152,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
         case 'item/remove': {
           const item = state.items.find((entry) => entry.changeId === action.changeId);
           if (item !== undefined) {
-            removePreview(item.changeId, item.tabId);
+            removePreview(item);
           }
           return;
         }
@@ -174,13 +177,13 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
           if (event.type === 'change:applied') {
             for (const id of event.payload.ids) {
               for (const item of findMatching(state, id, event.payload.tabId)) {
-                removePreview(item.changeId, item.tabId);
+                removePreview(item);
               }
             }
           } else if (event.type === 'change:skipped') {
             for (const skipped of event.payload.items) {
               for (const item of findMatching(state, skipped.id, skipped.tabId)) {
-                removePreview(item.changeId, item.tabId);
+                removePreview(item);
               }
             }
           }
@@ -189,16 +192,10 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
 
         case 'sync/resolved': {
           const resolved = action.resolved;
-          for (const id of resolved.appliedIds) {
+          for (const id of [...resolved.appliedIds, ...resolved.skipped.map((entry) => entry.id)]) {
             const item = findById(state, id);
             if (item !== undefined) {
-              removePreview(item.changeId, item.tabId);
-            }
-          }
-          for (const skipped of resolved.skipped) {
-            const item = findById(state, skipped.id);
-            if (item !== undefined) {
-              removePreview(item.changeId, item.tabId);
+              removePreview(item);
             }
           }
           for (const id of resolved.unknownIds) {

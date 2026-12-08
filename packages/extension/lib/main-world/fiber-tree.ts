@@ -1,5 +1,5 @@
 import type { FiberLike } from '../fiber/find-fiber';
-import { componentNameOf } from '../fiber/resolve-react-target';
+import { componentNameOf, isElementLike } from '../fiber/resolve-react-target';
 import { sourceKeyOfFiber, typeKeyOf } from './source-key';
 
 // NFR-02 — 마운트된 Fiber 트리 읽기 전용 순회.
@@ -24,12 +24,6 @@ export type MountedInstanceScan = {
   readonly instances: MountedInstance[];
   readonly truncated: boolean;
 };
-
-const isElementLike = (value: unknown): value is Element =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as { nodeType?: unknown }).nodeType === 1 &&
-  typeof (value as { contains?: unknown }).contains === 'function';
 
 /** Fiber 에서 HostRoot(tag 3)까지 상승. */
 export const ascendHostRoot = (fiber: FiberLike | null): FiberLike | null => {
@@ -169,6 +163,52 @@ const fiberOnElement = (element: Element): FiberLike | null => {
   return null;
 };
 
+/** 상승 결과 메모: fiber → (HostRoot, 거리). root 가 null 이면 return 체인이 루트 없이 끝난다. */
+type Ascent = { readonly root: FiberLike | null; readonly distance: number };
+
+/**
+ * `ascendHostRoot` 와 같은 결과(거리 < MAX_TRAVERSAL 인 HostRoot 또는 null)를 내되,
+ * 이미 해석된 fiber 에서 상승을 멈춘다. 예산 초과로 끊긴 상승은 메모하지 않는다.
+ */
+const ascendHostRootMemo = (fiber: FiberLike, memo: Map<FiberLike, Ascent>): FiberLike | null => {
+  const path: FiberLike[] = [];
+  let current: FiberLike | null = fiber;
+  let found: Ascent | null = null;
+  while (current !== null && path.length < MAX_TRAVERSAL) {
+    const known = memo.get(current);
+    if (known !== undefined) {
+      found = known;
+      break;
+    }
+    if (current.tag === HOST_ROOT_TAG) {
+      found = { root: current, distance: 0 };
+      memo.set(current, found);
+      break;
+    }
+    path.push(current);
+    current = current.return ?? null;
+  }
+  if (found === null) {
+    if (current !== null) {
+      return null;
+    }
+    found = { root: null, distance: 0 };
+  }
+  const base = found;
+  for (let index = path.length - 1; index >= 0; index -= 1) {
+    const entry = path[index];
+    if (entry !== undefined) {
+      memo.set(
+        entry,
+        base.root === null
+          ? base
+          : { root: base.root, distance: base.distance + path.length - index },
+      );
+    }
+  }
+  return base.root !== null && path.length + base.distance < MAX_TRAVERSAL ? base.root : null;
+};
+
 /** 문서 내 활성 React 루트(다중 루트 포함). DOM 스캔은 요소 수 상한으로 제한한다. */
 export const hostRootsOf = (
   doc: Document,
@@ -176,6 +216,7 @@ export const hostRootsOf = (
 ): FiberLike[] => {
   const roots: FiberLike[] = [];
   const seen = new Set<FiberLike>();
+  const ascents = new Map<FiberLike, Ascent>();
   const elements = doc.querySelectorAll('*');
   const limit = Math.min(elements.length, maxElements);
   for (let index = 0; index < limit; index += 1) {
@@ -187,7 +228,7 @@ export const hostRootsOf = (
     if (fiber === null) {
       continue;
     }
-    const root = ascendHostRoot(fiber);
+    const root = ascendHostRootMemo(fiber, ascents);
     if (root !== null && !seen.has(root)) {
       seen.add(root);
       roots.push(root);

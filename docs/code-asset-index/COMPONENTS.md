@@ -1,9 +1,9 @@
 # Project Code Asset Index: csspicker
 
-- 생성일시: 2026-12-08 23:14:42
+- 생성일시: 2026-12-09 08:31:58
 - 감지된 환경: JavaScript
 - 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/extension/components`, `packages/extension/components/layer-3d`, `packages/extension/lib`, `packages/extension/lib/background`, `packages/extension/lib/bridge`, `packages/extension/lib/chrome`, `packages/extension/lib/daemon-client`, `packages/extension/lib/diff`, `packages/extension/lib/edit-store`, `packages/extension/lib/fiber`, `packages/extension/lib/fingerprint`, `packages/extension/lib/hover-pin`, `packages/extension/lib/ids`, `packages/extension/lib/layer-3d`, `packages/extension/lib/main-world`, `packages/extension/lib/messages`, `packages/extension/lib/overlay`, `packages/extension/lib/pairing`, `packages/extension/lib/pick`, `packages/extension/lib/preview`, `packages/extension/lib/selector`, `packages/extension/lib/style`, `packages/extension/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 660 건
+- 총 인덱싱 자산: 657 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -125,7 +125,10 @@
 | `stripServerFrameWrapper` | [`packages/extension/lib/fiber/debug-stack-parser.ts`](../../packages/extension/lib/fiber/debug-stack-parser.ts) | stripServerFrameWrapper(...) - RSC 서버 프레임 래퍼를 벗긴 내부 URL(라이브러리 판정용). 래퍼가 없으면 그대로. |
 | `findFiber` | [`packages/extension/lib/fiber/find-fiber.ts`](../../packages/extension/lib/fiber/find-fiber.ts) | findFiber(...) - 클릭 요소에서 parentElement 로 상승하며 첫 Fiber 키를 찾는다. 없으면 null(E-01). |
 | `componentNameOf` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | componentNameOf(...) - 컴포넌트(composite) 이름. 호스트 요소(type 이 문자열)는 null. |
+| `defaultDevtoolsHook` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | defaultDevtoolsHook(...) - 유틸리티 함수 |
+| `isElementLike` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | isElementLike(...) - 유틸리티 함수 |
 | `locationOfFiber` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | locationOfFiber(...) - 한 Fiber(=JSX 요소 생성 지점)의 소스 위치. |
+| `ownerOf` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | ownerOf(...) - 렌더링한 owner. _debugOwner 가 없으면 return 경로의 가장 가까운 composite 로 근사한다. |
 | `reactVersionOf` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | reactVersionOf(...) - `__REACT_DEVTOOLS_GLOBAL_HOOK__.renderers` 가 있을 때만 버전을 얻는다. |
 | `resolveReactTarget` | [`packages/extension/lib/fiber/resolve-react-target.ts`](../../packages/extension/lib/fiber/resolve-react-target.ts) | resolveReactTarget(...) - 유틸리티 함수 |
 | `isLibraryPath` | [`packages/extension/lib/fiber/user-code-heuristic.ts`](../../packages/extension/lib/fiber/user-code-heuristic.ts) | isLibraryPath(...) - 번들·소스 경로가 서드파티 라이브러리(node_modules·프레임워크 청크) 경로이면 true. 빈 문자열은 false. |
@@ -141,6 +144,9 @@
 | `clearForceHovers` | [`packages/extension/lib/hover-pin/stylesheet-clone.ts`](../../packages/extension/lib/hover-pin/stylesheet-clone.ts) | clearForceHovers(...) - 이전 토글의 강제 hover 속성을 모두 제거한다(한 번에 한 대상만 고정). |
 | `cloneHoverRules` | [`packages/extension/lib/hover-pin/stylesheet-clone.ts`](../../packages/extension/lib/hover-pin/stylesheet-clone.ts) | cloneHoverRules(...) - `:hover` 규칙을 `[data-cp-force-hover="true"]` 로 치환 복제한다. - 자기 프리뷰 `<style>`·Shadow DOM 시트는 제외한다(NFR-04). |
 | `newChangeId` | [`packages/extension/lib/ids/uuid.ts`](../../packages/extension/lib/ids/uuid.ts) | newChangeId(...) - 로컬 changeId 생성. 서버 재키잉 전 프리뷰 Map 키로 쓰인다(B-01). |
+| `isFiniteNumber` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isFiniteNumber(...) - 유틸리티 함수 |
+| `isInteger` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isInteger(...) - 유틸리티 함수 |
+| `isNonEmptyString` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isNonEmptyString(...) - 유틸리티 함수 |
 | `isRecord` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isRecord(...) - non-null object 판정(배열 포함). 배열 제외가 필요하면 layer-3d/dom-sanitizer.ts 의 로컬 가드를 쓴다. |
 | `createRecaptureScheduler` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | createRecaptureScheduler(...) - 유틸리티 함수 |
 | `isDirtyByRect` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | isDirtyByRect(...) - rect 변화가 tolerance 를 초과하면 dirty. null 전환도 dirty 로 본다(FR-14). |
@@ -184,6 +190,7 @@
 | `collectDomCloneBundle` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | collectDomCloneBundle(...) - MAIN world에서 각 층의 자기 박스 전용 computed-style 복제 번들을 수집한다. - 하위 층 요소(`layerElementSet`)는 절대 재귀 복제하지 않는다(D-12). |
 | `isReactVersionSupportedForClone` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | isReactVersionSupportedForClone(...) - React 18.2+ 및 `__reactFiber$` 환경에서만 DOM 복제 경로를 활성화한다. |
 | `parseReactSemver` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | parseReactSemver(...) - React 버전 문자열에서 [major, minor]를 파싱한다. |
+| `utf8ByteLength` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | utf8ByteLength(...) - 유틸리티 함수 |
 | `collectAuthoredDeclarations` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | collectAuthoredDeclarations(...) - 대상 요소에 선언된 authored 값(원문). 선언이 없으면 빈 배열 — before 는 호출부에서 null 로 해석한다. |
 | `collectEditContext` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | collectEditContext(...) - 유틸리티 함수 |
 | `detectColorScheme` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | detectColorScheme(...) - 4단 판정: html.dark → [data-theme="dark"] → color-scheme → prefers-color-scheme. |
@@ -222,6 +229,7 @@
 | `postBridgeMessage` | [`packages/extension/lib/messages/bridge.ts`](../../packages/extension/lib/messages/bridge.ts) | postBridgeMessage(...) - nonce 가 확정된 뒤에만 전송한다(확정 전 메시지는 폐기). |
 | `createContentRouter` | [`packages/extension/lib/messages/content-router.ts`](../../packages/extension/lib/messages/content-router.ts) | createContentRouter(...) - 유틸리티 함수 |
 | `installContentFeatures` | [`packages/extension/lib/messages/install-content.ts`](../../packages/extension/lib/messages/install-content.ts) | installContentFeatures(...) - 유틸리티 함수 |
+| `fireAndForget` | [`packages/extension/lib/messages/runtime.ts`](../../packages/extension/lib/messages/runtime.ts) | fireAndForget(...) - 동기 throw(확장 컨텍스트 종료 등)와 비동기 거부를 모두 삼키는 fire-and-forget 호출. |
 | `swallow` | [`packages/extension/lib/messages/runtime.ts`](../../packages/extension/lib/messages/runtime.ts) | swallow(...) - fire-and-forget 포워딩용 — 실패해도 다음 메시지 처리에 영향을 주지 않는다. |
 | `parseCapture3DSnapshot` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseCapture3DSnapshot(...) - 유틸리티 함수 |
 | `parseEditContextBridgeRequest` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseEditContextBridgeRequest(...) - 유틸리티 함수 |
@@ -235,20 +243,16 @@
 | `parseLayerStackResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseLayerStackResult(...) - 유틸리티 함수 |
 | `parseOverlayPickMode` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseOverlayPickMode(...) - 유틸리티 함수 |
 | `parsePickState` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePickState(...) - 유틸리티 함수 |
-| `parsePrepareCapture` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePrepareCapture(...) - 유틸리티 함수 |
-| `parsePreviewClear` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewClear(...) - 유틸리티 함수 |
 | `parsePreviewRekey` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewRekey(...) - 유틸리티 함수 |
 | `parsePreviewRemoveItem` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewRemoveItem(...) - 유틸리티 함수 |
 | `parsePreviewResetTab` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewResetTab(...) - 유틸리티 함수 |
 | `parsePreviewSet` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewSet(...) - 유틸리티 함수 |
 | `parsePreviewSetResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewSetResult(...) - 유틸리티 함수 |
 | `parsePreviewToggleItem` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewToggleItem(...) - 유틸리티 함수 |
-| `parseRestoreAfterCapture` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseRestoreAfterCapture(...) - 유틸리티 함수 |
 | `parseSetHoverPin` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseSetHoverPin(...) - 유틸리티 함수 |
 | `parseSetHoverPinResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseSetHoverPinResult(...) - 유틸리티 함수 |
 | `parseSnapshot3DResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseSnapshot3DResult(...) - 유틸리티 함수 |
 | `parseSnapshotDirty` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseSnapshotDirty(...) - 유틸리티 함수 |
-| `parseTabNavigated` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseTabNavigated(...) - 유틸리티 함수 |
 | `parseToggleOverlayMode` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseToggleOverlayMode(...) - 유틸리티 함수 |
 | `createPickController` | [`packages/extension/lib/overlay/controller.ts`](../../packages/extension/lib/overlay/controller.ts) | createPickController(...) - 유틸리티 함수 |
 | `createHighlight` | [`packages/extension/lib/overlay/highlight.ts`](../../packages/extension/lib/overlay/highlight.ts) | createHighlight(...) - 유틸리티 함수 |
@@ -391,7 +395,6 @@ _등록된 자산이 없습니다._
 | `PairingAutoWatch` | [`packages/extension/lib/chrome/pairing-auto.ts`](../../packages/extension/lib/chrome/pairing-auto.ts) | type PairingAutoWatch - 타입 별칭 정의 |
 | `PairingAutoWatchOptions` | [`packages/extension/lib/chrome/pairing-auto.ts`](../../packages/extension/lib/chrome/pairing-auto.ts) | type PairingAutoWatchOptions - 타입 별칭 정의 |
 | `ChromeWithSidePanel` | [`packages/extension/lib/chrome/sidepanel-api.ts`](../../packages/extension/lib/chrome/sidepanel-api.ts) | type ChromeWithSidePanel - 타입 별칭 정의 |
-| `RuntimeMessageType` | [`packages/extension/lib/constants.ts`](../../packages/extension/lib/constants.ts) | type RuntimeMessageType - 타입 별칭 정의 |
 | `DaemonConnection` | [`packages/extension/lib/daemon-client/connection.ts`](../../packages/extension/lib/daemon-client/connection.ts) | type DaemonConnection - 타입 별칭 정의 |
 | `DaemonConnectionOptions` | [`packages/extension/lib/daemon-client/connection.ts`](../../packages/extension/lib/daemon-client/connection.ts) | type DaemonConnectionOptions - 타입 별칭 정의 |
 | `DaemonConnectionState` | [`packages/extension/lib/daemon-client/connection.ts`](../../packages/extension/lib/daemon-client/connection.ts) | type DaemonConnectionState - 타입 별칭 정의 |
@@ -462,12 +465,10 @@ _등록된 자산이 없습니다._
 | `Layer3DDraftContext` | [`packages/extension/lib/layer-3d/controller.ts`](../../packages/extension/lib/layer-3d/controller.ts) | type Layer3DDraftContext - draftFrom3DNode 입력 중 노드·스냅샷을 제외한 SidePanel 컨텍스트. |
 | `DirectCaptureRequest` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectCaptureRequest - 타입 별칭 정의 |
 | `DirectCaptureResponse` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectCaptureResponse - 타입 별칭 정의 |
-| `DirectPortChunkMessage` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectPortChunkMessage - 타입 별칭 정의 |
 | `DirectPortFetchMessage` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectPortFetchMessage - 타입 별칭 정의 |
 | `DirectTabsTransport` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectTabsTransport - 타입 별칭 정의 |
 | `PortLike` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type PortLike - 타입 별칭 정의 |
 | `CloneFallbackReason` | [`packages/extension/lib/layer-3d/dom-clone-types.ts`](../../packages/extension/lib/layer-3d/dom-clone-types.ts) | type CloneFallbackReason - 타입 별칭 정의 |
-| `CloneNodeKind` | [`packages/extension/lib/layer-3d/dom-clone-types.ts`](../../packages/extension/lib/layer-3d/dom-clone-types.ts) | type CloneNodeKind - 타입 별칭 정의 |
 | `CloneSkippedReason` | [`packages/extension/lib/layer-3d/dom-clone-types.ts`](../../packages/extension/lib/layer-3d/dom-clone-types.ts) | type CloneSkippedReason - 타입 별칭 정의 |
 | `Layer3DCloneBundle` | [`packages/extension/lib/layer-3d/dom-clone-types.ts`](../../packages/extension/lib/layer-3d/dom-clone-types.ts) | interface Layer3DCloneBundle - 인터페이스 정의 |
 | `Layer3DPlaneClonePayload` | [`packages/extension/lib/layer-3d/dom-clone-types.ts`](../../packages/extension/lib/layer-3d/dom-clone-types.ts) | interface Layer3DPlaneClonePayload - 인터페이스 정의 |
@@ -528,9 +529,6 @@ _등록된 자산이 없습니다._
 | `EditContextErrorResult` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type EditContextErrorResult - FR-3·INT-20261206-005146 — 바인딩 만료/축출/언마운트 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). |
 | `EditContextRequestPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type EditContextRequestPayload - ISOLATED → MAIN 편집 컨텍스트 수집 지시(envelope.payload). |
 | `EditContextResult` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type EditContextResult - MAIN → ISOLATED → SW → SidePanel 편집 컨텍스트 결과. |
-| `FeatureMessageLike` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type FeatureMessageLike - chrome.runtime 메시지의 최소 형태(SW/content 수신 공통). |
-| `FeatureMessageType` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type FeatureMessageType - 타입 별칭 정의 |
-| `ForwardedFeatureMessage` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type ForwardedFeatureMessage - SW 가 content 발신 메시지에 tabId/frameId 를 덧붙여 SidePanel 로 중계하는 envelope. |
 | `Highlight2DNodePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Highlight2DNodePayload - 타입 별칭 정의 |
 | `Layer3DOverlayClosedPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Layer3DOverlayClosedPayload - content(top frame) → SW → SidePanel — Overlay 닫힘(Escape·닫기 버튼). tabId 는 SW 가 보강한다. |
 | `Layer3DOverlaySelectedPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Layer3DOverlaySelectedPayload - content(top frame) → SW → SidePanel — Overlay 노드 선택 동기화. tabId 는 SW 가 보강한다. |
@@ -573,7 +571,6 @@ _등록된 자산이 없습니다._
 | `PairLocation` | [`packages/extension/lib/pairing/read-pair-token.ts`](../../packages/extension/lib/pairing/read-pair-token.ts) | type PairLocation - 타입 별칭 정의 |
 | `PairTokenMessage` | [`packages/extension/lib/pairing/read-pair-token.ts`](../../packages/extension/lib/pairing/read-pair-token.ts) | type PairTokenMessage - 타입 별칭 정의 |
 | `LayerSelection` | [`packages/extension/lib/pick/layer-selection.ts`](../../packages/extension/lib/pick/layer-selection.ts) | type LayerSelection - 층 식별자 판별 유니언(D-02 · D-06 · INT-20261206-005146). - 'chain': 확정 좌표 기준 요소에서 parentElement 를 index 회 상향 탐색한 조상 요소 |
-| `LayerSelectionSource` | [`packages/extension/lib/pick/layer-selection.ts`](../../packages/extension/lib/pick/layer-selection.ts) | type LayerSelectionSource - 타입 별칭 정의 |
 | `ResolveLayerTargetDeps` | [`packages/extension/lib/pick/layer-selection.ts`](../../packages/extension/lib/pick/layer-selection.ts) | type ResolveLayerTargetDeps - 타입 별칭 정의 |
 | `ResolveLayerTargetInput` | [`packages/extension/lib/pick/layer-selection.ts`](../../packages/extension/lib/pick/layer-selection.ts) | type ResolveLayerTargetInput - 타입 별칭 정의 |
 | `ResolveLayerTargetResult` | [`packages/extension/lib/pick/layer-selection.ts`](../../packages/extension/lib/pick/layer-selection.ts) | type ResolveLayerTargetResult - 타입 별칭 정의 |

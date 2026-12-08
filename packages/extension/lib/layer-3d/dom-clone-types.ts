@@ -1,8 +1,5 @@
 // INT-20261206-005146 §6.2 — extension 내부 복제 DOM 스냅샷 계약 타입(packages/shared 무변경).
 
-export const CLONE_NODE_KINDS = ['element', 'text'] as const;
-export type CloneNodeKind = (typeof CLONE_NODE_KINDS)[number];
-
 export const CLONE_SKIPPED_REASONS = [
   'transparent-wrapper',
   'offscreen',

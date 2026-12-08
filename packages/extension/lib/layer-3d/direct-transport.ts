@@ -41,20 +41,6 @@ export type DirectPortFetchMessage = {
   readonly requestId: string;
 };
 
-export type DirectPortChunkMessage =
-  | {
-      readonly kind: 'chunk';
-      readonly requestId: string;
-      readonly index: number;
-      readonly total: number;
-      readonly data: string;
-    }
-  | {
-      readonly kind: 'error';
-      readonly requestId: string;
-      readonly reason?: string;
-    };
-
 export type PortLike = {
   readonly name: string;
   postMessage(message: unknown): void;

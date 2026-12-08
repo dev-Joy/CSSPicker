@@ -1,20 +1,8 @@
 import assert from 'node:assert/strict';
 import { PairCodeResponseSchema, TOKEN_HEADER } from '@csspicker/shared';
-import { startStack, type Stack } from '../../fixtures/stack';
+import { startStack, storedPairingMatches } from '../../fixtures/stack';
 import { openSidePanel } from '../../support/ui';
 import { test, expect } from '../../fixtures/stack';
-
-const PAIRING_KEY = 'csspicker.pairing';
-
-const storedPairingMatches = async (
-  sw: Stack['sw'],
-  port: number,
-  token: string,
-): Promise<boolean> => {
-  const stored = await sw.evaluate(async (key) => chrome.storage.session.get(key), PAIRING_KEY);
-  const pairing = stored[PAIRING_KEY] as { port?: unknown; token?: unknown } | undefined;
-  return pairing?.port === port && pairing?.token === token;
-};
 
 // ③ FR-03/FR-08 — 운영 페어링: 코드 발급 → `/pair?code=` 자동 수령 → 동일 포트 health 인증 → 저장.
 // 코어 직접 주입(pairing:'inject')을 쓰지 않고 테스트가 운영 흐름을 직접 수행한다.
