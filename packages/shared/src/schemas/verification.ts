@@ -13,10 +13,10 @@ export const SourceConfidenceSchema = z.enum(['exact', 'anchored', 'ambiguous'])
 
 export const SourceAnchorVerificationSchema = z.object({
   confidence: SourceConfidenceSchema,
-  projectRoot: z.string().optional(),
+  projectRoot: z.string().optional(), // 경로 기준점 SSOT(realpath 검증된 절대경로) — location.file 은 이 기준 상대경로
   rootResolutionSource: ProjectRootResolutionSourceSchema,
   resolvedFile: z.string().optional(), // realpath 검증 완료 projectRoot 내부 절대경로
-  resolvedRelativeFile: z.string().optional(),
+  resolvedRelativeFile: z.string().optional(), // projectRoot 기준 상대경로, MCP 조회 시 workspaceRoot 기준으로 동반 재계산
   originalLine: z.number().int().min(1),
   originalColumn: z.number().int().min(1),
   resolvedLine: z.number().int().min(1).optional(),

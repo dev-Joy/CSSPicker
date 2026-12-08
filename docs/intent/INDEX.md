@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 10 | 0 | 0 | 25 | 1 | **36** |
+| 건수 | 9 | 1 | 0 | 25 | 1 | **36** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -14,7 +14,6 @@
 | [INT-20261206-145500](planned/INT-20261206-145500-automated-security-fuzzing-and-perf-guardrails/intent.md) | 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입 | P2 | 0/3 | 2026-12-06 |
 | [INT-20261206-185959](planned/INT-20261206-185959-claim-heartbeat-extension-api/intent.md) | claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지) | P2 | 0/1 | 2026-12-06 |
 | [INT-20261206-190000](planned/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 0/1 | 2026-12-06 |
-| [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261208-125714](planned/INT-20261208-125714-isolation-resolvedfile-flaky/intent.md) | isolation.spec.ts 교차 루트 claim 후 resolvedFile 미설정 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
 | [INT-20261208-125715](planned/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
 | [INT-20261208-125716](planned/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
@@ -24,6 +23,7 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261206-190003](active/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/6 | 2026-12-08 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -54,8 +54,8 @@
 | [INT-20261207-165904](done/INT-20261207-165904-e2e-flaky-tracking-token-batch-hover-portal/intent.md) | E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃 | 2026-12-07 | 기준선 `d46f39f` 분리 worktree 대조로 4건 분류(domirror-gaps E-9·hover-portal 3D는 계약 변경 미반영 테스트 노후화로 테스트만 수정, token-batch는 4회 전부 통과 flaky/미재현, `driver.resolution[next-webpack]`은 설계된 예상 실패), 제품 코드 변경 0건·e2e 2파일만 수정, spec §3 계약 서술 정정 및 `verify-docs` r4 11→0, `pnpm lint`/`format:check`/`typecheck:e2e` Exit 0 |
 | [INT-20261207-213138](done/INT-20261207-213138-hover-portal-pick-flake/intent.md) | hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명 | 2026-12-08 | M1(`:40`)을 하네스 레이스(hover 반영 전 click → overlay `cachedPoint` stale 좌표 pick)로 분류하고 `e2e/support/ui.ts` 비공개 `hoverPickTarget`(+36줄, `pickFromSidePanel` 시그니처 불변) 추가(커밋 `7e15bf5`, v0.1.61, `packages/` diff 0·retry/timeout 변경 0), 수정 후 전체 스위트 3회 hover-portal 3/3·단독 10/10, M2(`:70`)는 재현 0건 미확정(재개 조건 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 후속 `INT-20261208-014827`·`INT-20261208-014828` |
 | [INT-20261207-213139](done/INT-20261207-213139-e2e-build-freshness-preflight/intent.md) | E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정 | 2026-12-08 | `e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts` 빌드 산출물 최신성 preflight(4개 그룹 mtime 비교·stale 시 경로·빌드 명령 안내 후 중단, 테스트 전용 파일 제외·외부 확장 경로 skip)·`e2e/README.md` 측정/baseline 재측정 절차, baseline `d46f39f` 신규 빌드 3 passed로 "status 혼합 빌드 산출물" 가설 검증(커밋 `fb6dccf`, v0.1.59, `packages/`·의존성 변경 0건·`typecheck:e2e` Exit 0·`pnpm lint` Exit 1은 213140 사전 위반·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES) |
-| [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014827](done/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | 2026-12-08 | `buildChain` 헬퍼 추출·`onClick` 거리 분기(strict `<` `POINTER_MOVE_THRESHOLD_PX`(4), 초과 시 클릭 좌표 재해석·index 0, 재해석 null 시 pick 생략·컨트롤러 활성 유지, pending rAF flush 미수행) 및 신규 테스트 6건(AC-1~AC-5) — extension 98 files/682 passed·E2E 36 passed·0 failed, typecheck/format/lint/build Exit 0, 게이트 `조건부-실행` 1-pass PASS(요구 19/19) |
+| [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 
 ## Cancelled (취소)

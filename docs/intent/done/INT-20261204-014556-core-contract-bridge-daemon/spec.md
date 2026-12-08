@@ -130,7 +130,7 @@ export const FiberKeySchema = z.enum(['__reactFiber$', '__reactInternalInstance$
 export const SourceResolutionSchema = z.enum(['debugSource', 'debugStack+sourcemap', 'debugInfo', 'unresolved']);
 
 export const SourceLocationSchema = z.object({
-  file: z.string(),                  // 프로젝트 기준 정규화 경로 (표기: file:line:column)
+  file: z.string(),                  // 저장: projectRoot 기준 '/'-구분자 상대경로(절대·'\'·'..' 금지) / MCP 조회(pending·claim): workspaceRoot 기준 재계산 상대경로 (표기: file:line:column)
   line: z.number().int().min(1),     // 1-based
   column: z.number().int().min(1),   // 1-based (미상 시 1)
   source: SourceResolutionSchema,
@@ -142,7 +142,7 @@ export const SourceLocationSchema = z.object({
 export const ComponentNodeSchema = z.object({
   name: z.string(),
   location: SourceLocationSchema.optional(),           // 이 컴포넌트 요소가 생성된 JSX 위치(호출부)
-  definitionLocation: SourceLocationSchema.optional(), // [확정: D-21 ①] 컴포넌트 함수/클래스 선언 위치 — 데몬 산출·앵커 검증(§6.6.6)
+  definitionLocation: SourceLocationSchema.optional(), // [확정: D-21 ①] 컴포넌트 함수/클래스 선언 위치 — 데몬 산출·앵커 검증(§6.6.6). 저장 형식은 location.file 과 동일(projectRoot 기준 상대경로, rawFile 미부착)
   isUserCode: z.boolean(),           // Extension 휴리스틱 → 데몬 realpath(§6.2-3)로 최종 보정
 });
 
@@ -549,15 +549,17 @@ export const BridgeEnvelopeSchema = z.object({
 - 후보 파일 오류 처리는 후보 수와 무관하게 적용한다. 5MB 초과(`file-too-large`) 후보가 1개라도 있으면 검증 불가로 보고 `exact`·`anchored`로 확정하지 않으며 `ambiguous` + `file-too-large`(+`candidateFiles`)를 반환한다. `line-out-of-range`·`file-not-found` 후보는 확정 대상에서 제외하고, 검증 가능 후보가 0개일 때 사유 우선순위는 `file-too-large` > `line-out-of-range` > `file-not-found`로 정한다(구현 `code-anchor-verifier.ts:45-51,911-938` — 미커밋, Step 5 정합 확인).
 - **검증 결과 캐시 [확정: INT-20261206-130548 — 2026-12-07]**: 데몬은 앵커 검증 결과 LRU 캐시(최대 `1024` 엔트리)를 운용한다. 키는 `${realpath}\0${mtimeMs}\0${size}\0${ino}\0${locationKey}`(`locationKey`는 line·column·컴포넌트명·지문 등 검증 입력 결정 요소 직렬화)이며, 파일 메타(`mtimeMs`/`size`/`ino`) 변경 시 자연 무효화된다. 파일 내용·`maskCode` 결과는 별도 LRU(최대 `256` 엔트리·총 `50MiB`, 키 `${realpath}\0${mtimeMs}\0${size}\0${ino}`)로 캐시하고 동일 키 동시 요청은 in-flight `Promise`를 공유(Single-flight)한다. `stat.size > ANCHOR_MAX_FILE_BYTES`(5MiB)이면 읽지 않고 `file-too-large`로 처리한다.
 #### 6.6.5 `workspaceRoot` 격리 필터 (`GET /changes/pending` · `POST /changes/claim`)
-1. `workspaceRoot`를 `realpath`(+ WSL 동치 정규화) 후, `projectRoot` 확정 항목은 `projectRoot`가 `workspaceRoot`와 같거나 하위(`isWithinRoot(projectRoot, root)`)일 때만 반환·선점한다(상위 루트 포함 금지, 타 프로젝트 완전 제외 — 응답·선점 모두). 또한 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` 또는 확정 항목 중 `location.file`이 `projectRoot` 밖 절대경로)은 응답·선점에서 제외하며, `location.file`은 정상이나 보조 필드(`rawFile`·`componentChain[].location`)에만 루트 밖 절대경로가 섞인 경우 해당 보조 필드 경로만 strip/redact해 반환한다(스토어 원본 불변).
+1. `workspaceRoot`를 `realpath`(+ WSL 동치 정규화) 후, `projectRoot` 확정 항목은 `projectRoot`가 `workspaceRoot`와 같거나 하위(`isWithinRoot(projectRoot, root)`)일 때만 반환·선점한다(상위 루트 포함 금지, 타 프로젝트 완전 제외 — 응답·선점 모두). 또한 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` 또는 확정 항목 중 `location.file`이 `projectRoot` 밖 절대경로·`..` 탈출)은 응답·선점에서 제외하며, `location.file`은 정상이나 보조 필드(`rawFile`·`componentChain[].location`·`componentChain[].definitionLocation`·`verification.candidateFiles`)에만 루트 밖 경로(절대경로·`..` 탈출·symlink realpath 탈출)가 섞인 경우 해당 보조 필드 경로만 strip/redact해 반환한다(스토어 원본 불변).
+   - **응답 경로 재계산 [INT-20261206-190003 D-02]**: 위 조건을 통과한 항목의 응답 사본에서 `reactTarget.location.file`·`componentChain[].location.file`·`componentChain[].definitionLocation.file`·`verification.resolvedRelativeFile`을 `workspaceRoot` 기준 `/`-구분자 상대경로로 재계산한다(`prefix = relative(workspaceRoot, projectRoot)`). `verification.resolvedFile`(절대 realpath)은 재계산하지 않고 유지하며, 재계산은 응답 사본에만 적용해 스토어 원본(저장된 `projectRoot` 기준 상대경로)을 변이시키지 않는다.
+
 2. `projectRoot` 미확정 항목은 `workspaceRoot` 하위 실존 + 앵커 재검증 결과가 `exact`/`anchored`일 때만 교차 확정해 포함하고, 하위 미실존·`ambiguous`·비로컬 Origin(E-07)·경로 정규화 실패는 이 `workspaceRoot` 응답·선점에서 제외하며 스토어는 변경하지 않는다(미확정 유지 — 근거: FR-12 타 프로젝트 제외 우선, 추측 금지). 고아 방지: 제외되어 소비되지 않는 `pending` 항목은 Extension(사용자 Undo, §6.3)에서 `DELETE /changes/:id`로 삭제 정리할 수 있다(`claimed`는 `409`).
-3. `workspaceRoot` 생략 시에도 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` · 확정 항목의 루트 밖 절대경로 `location.file` · 미확정 항목의 절대경로 `location.file`)은 제외하고 보조 필드의 루트 밖 절대경로는 strip/redact한 뒤 반환·선점 대상 + `warning(code: 'workspace-root-not-provided')`.
+3. `workspaceRoot` 생략 시에도 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` · 확정 항목의 루트 밖 절대경로 `location.file` · 미확정 항목의 절대경로 `location.file`)은 제외하고 보조 필드의 루트 밖 경로(절대경로·`..` 탈출·symlink realpath 탈출)는 strip/redact한 뒤 반환·선점 대상 + `warning(code: 'workspace-root-not-provided')`. 이때 `workspaceRoot` 기준 재계산은 수행하지 않고 저장된 `projectRoot` 기준 `/`-구분자 상대경로를 그대로 반환한다.
 4. **차단 항목 TTL·큐 상한 우선 축출 [확정: INT-20261206-130548 D-04 — 2026-12-07]**: `path-outside-project-root` 차단 항목은 일반 종결 보존(1시간)과 별도로 `OUTSIDE_ROOT_TTL_MS`(`600_000`ms = 10분) 경과 시 스토어 `sweep()`에서 자동 정리한다(현행 저장·MCP 차단·사이드패널 Undo 안내 유지 — `INT-20261206-011544`). 활성(`pending`+`claimed`) 항목 총 상한은 `MAX_PENDING_QUEUE_SIZE`(`1_000`)이며, `POST /changes` 적재로 상한을 넘으면 차단 항목을 오래된 순(FIFO)으로 우선 축출한다. 축출 후에도 수용 불가하면 부분 삽입 없이 배치 전체를 `429 { error: 'too-many-requests', reason: 'queue-full', retryAfterMs }`로 원자적 거부한다.
 #### 6.6.6 `definitionLocation` 산출 · 앵커 검증 — [확정: D-21 ① 주체·필드 / 초안: 알고리즘]
 1. **대상**: `projectRoot` 확정 및 보호 영역 판정(§6.2-3) 후 `isUserCode === true`인 `componentChain` 노드.
 2. **후보 파일**: 해당 노드가 소유(owner)한 요소의 역매핑·정규화된 원본 좌표 파일(대상 사용자 컴포넌트 노드는 `reactTarget.location`의 파일), 없으면 Source Map `sources`·`names`에서 노드 `name`을 포함하는 원본 파일(§6.6.2 정규화·`projectRoot` 내부 한정).
 3. **선언 탐색**: 후보 파일에서 `function <name>`, `const|let <name> =`, `class <name>`, `export default function <name>` 선언을 탐색한다(소유 요소 좌표가 있으면 그 줄에서 위쪽으로 가장 가까운 선언 우선). 비코드 영역 마스킹은 §6.6.4 스캐너를 재사용한다.
-4. **앵커 검증**: 선언 줄에 `name`이 정확히 1회 유일 일치하면 `definitionLocation`(`file:line:column`, `source`는 원 좌표의 `source` 계승)으로 부착한다. 0건·복수 일치·익명/HOC(`memo`·`forwardRef` 래핑으로 선언명 불일치)·5MB 초과·`projectRoot` 밖이면 필드를 비우고 `warning(code: 'definition-location-unresolved')`를 부착한다(추측 금지, 크래시 금지).
+4. **앵커 검증**: 선언 줄에 `name`이 정확히 1회 유일 일치하면 `definitionLocation`(`file:line:column`, `source`는 원 좌표의 `source` 계승)으로 부착한다. 부착 전 `isWithinRoot(resolved.file, projectRoot)`를 재확인하고, `file`은 `projectRoot` 기준 `/`-구분자 상대경로로 저장하며 `rawFile`은 부착하지 않는다. 0건·복수 일치·익명/HOC(`memo`·`forwardRef` 래핑으로 선언명 불일치)·5MB 초과·`projectRoot` 밖이면 필드를 비우고 `warning(code: 'definition-location-unresolved')`를 부착한다(추측 금지, 크래시 금지).
 
 ### 6.7 Extension 코어 구조 (`packages/extension`, WXT) — [확정: D-18 / 초안: 패턴]
 - `wxt.config.ts` `manifest`: `permissions: ['sidePanel', 'activeTab', 'debugger', 'storage']`(`debugger`는 필수 권한 — A-11, `attach`/사용 로직은 ②; `storage`는 FR-07 페어링 저장 필수 — A-12), `optional_permissions` 미선언, `side_panel`(`entrypoints/sidepanel/`), `host_permissions`(**[초안]** `http://127.0.0.1/*`, `http://localhost/*`, `http://[::1]/*` — `lib/constants.ts:2-6`). `https://localhost:*` 페이지에서도 Extension은 `http://127.0.0.1:<port>` 루프백으로 데몬과 통신한다(D-20).

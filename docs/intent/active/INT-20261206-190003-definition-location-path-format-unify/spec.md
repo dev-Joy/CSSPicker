@@ -1,5 +1,5 @@
 # Spec: definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토
-- Intent: [INT-20261206-190003](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-190003](intent.md) | Status: active | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:48:28+09:00
 
 ## 1. 개요

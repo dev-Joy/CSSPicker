@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.70] - 2026-12-08
+
+### Changed
+
+- `POST /changes` 파이프라인의 `componentChain[].definitionLocation.file`을 `projectRoot` 기준 `/`-구분자 상대경로로 저장하도록 통일(`reactTarget.location.file`과 동일 기준, `rawFile` 미부착).
+- MCP 조회(`GET /changes/pending`·`POST /changes/claim`) 응답 사본에서 `reactTarget.location.file`·`componentChain[].location.file`·`definitionLocation.file`·`verification.resolvedRelativeFile`을 `workspaceRoot` 기준 상대경로로 재계산(스토어 원본 불변).
+
+### Fixed
+
+- `rawFile`·`verification.candidateFiles`·`definitionLocation` 등 보조 경로 필드의 `..` 탈출·symlink realpath 탈출 경계를 지정/생략/교차확정 3모드에서 일관되게 strip하도록 보강.
+- 공유 계약 문서(`INT-20261204-014556` spec §6.1.1·§6.1.2·§6.6.5·§6.6.6)에 저장/노출 기준을 명문화.
+
 ## [0.1.68] - 2026-12-08
 
 ### Changed

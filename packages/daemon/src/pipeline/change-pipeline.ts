@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import {
   isProtectedArea,
   normalizeOriginKey,
@@ -27,7 +27,8 @@ import {
   normalizeBundlerPath,
   type NormalizedBundlerPath,
 } from '../path/bundler-path-normalizer.js';
-import { canonicalizeWslUnc, resolveCandidates } from '../path/path-candidates.js';
+import { canonicalizeWslUnc, isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
+import { toPosixRelative } from '../path/path-relative.js';
 import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
 import type { ProjectRootResolution, ProjectRootResolver } from '../root/project-root-resolver.js';
 import {
@@ -269,9 +270,6 @@ const judgeProtection = async (
   return 'unknown';
 };
 
-const toRelative = (projectRoot: string, absolute: string): string =>
-  relative(canonicalizeWslUnc(projectRoot), canonicalizeWslUnc(absolute)).replace(/\\/g, '/');
-
 /** 정규화 결과를 location.file 에 반영(원시 경로는 rawFile 에 보존). */
 const withNormalizedFile = (
   location: SourceLocation,
@@ -285,7 +283,7 @@ const withNormalizedFile = (
   const only = candidates.length === 1 ? candidates[0] : undefined;
   const file =
     only !== undefined && projectRoot !== undefined && !isProtected(only, projectRoot)
-      ? toRelative(projectRoot, only)
+      ? toPosixRelative(projectRoot, only)
       : normalized.path;
   if (file === location.file) {
     return location;
@@ -415,7 +413,15 @@ const attachDefinitionLocation = async (
     appendWarning(warnings, DEFINITION_LOCATION_UNRESOLVED_WARNING);
     return;
   }
-  componentChain[index] = { ...node, definitionLocation: resolved };
+  // E-01 · NFR-05 2차 방어: 후보 수집 단계에서 차단되었어야 할 projectRoot 밖 경로를 재확인한다.
+  if (!isWithinRoot(resolved.file, projectRoot)) {
+    appendWarning(warnings, DEFINITION_LOCATION_UNRESOLVED_WARNING);
+    return;
+  }
+  componentChain[index] = {
+    ...node,
+    definitionLocation: { ...resolved, file: toPosixRelative(projectRoot, resolved.file) },
+  };
 };
 
 export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipeline => {

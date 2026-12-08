@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -593,6 +593,9 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
     return file;
   };
 
+  // Windows 드라이브·WSL UNC 표기 projectRoot 는 resolveCandidates 의 isAbsolute(플랫폼) 제약으로
+  // 파이프라인 레벨에서 실행 불가하므로 path-relative 단위 테스트로 검증한다.
+
   const createPipeline = (
     options: { readonly fs?: PipelineFs; readonly sources?: readonly string[] } = {},
   ): ChangePipeline =>
@@ -640,10 +643,10 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
   };
 
   it('attaches the unique declaration to the first user-code node (schema §6.1.2 passes)', async () => {
-    const file = write('src/components/Button.tsx', BUTTON_TSX);
+    write('src/components/Button.tsx', BUTTON_TSX);
     const change = await unresolved.process(inputAt('src/components/Button.tsx', 6));
     expect(change.reactTarget.componentChain[0]?.definitionLocation).toEqual({
-      file,
+      file: 'src/components/Button.tsx',
       line: 3,
       column: 8,
       source: 'debugSource',
@@ -653,7 +656,7 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
   });
 
   it('skips library nodes and uses the first isUserCode node (leaf → ancestor)', async () => {
-    const file = write('src/components/Button.tsx', BUTTON_TSX);
+    write('src/components/Button.tsx', BUTTON_TSX);
     const change = await unresolved.process(
       inputAt('src/components/Button.tsx', 6, [
         { name: 'Inner', isUserCode: false },
@@ -663,7 +666,10 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
     );
     const chain = change.reactTarget.componentChain;
     expect(chain[0]?.definitionLocation).toBeUndefined();
-    expect(chain[1]?.definitionLocation).toMatchObject({ file, line: 3 });
+    expect(chain[1]?.definitionLocation).toMatchObject({
+      file: 'src/components/Button.tsx',
+      line: 3,
+    });
     expect(chain[2]?.definitionLocation).toBeUndefined();
   });
 
@@ -759,11 +765,41 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
       }),
     );
     expect(change.reactTarget.componentChain[0]?.definitionLocation).toEqual({
-      file: declarationFile,
+      file: 'src/components/Button.tsx',
       line: 3,
       column: 8,
       source: 'debugSource',
     });
+  });
+
+  it('AC-05/E-07: stores a backslash-separated location as a "/"-relative definitionLocation', async () => {
+    write('src/components/Button.tsx', BUTTON_TSX);
+    const change = await unresolved.process(inputAt('src\\components\\Button.tsx', 6));
+    expect(change.reactTarget.location.file).toBe('src/components/Button.tsx');
+    const definition = change.reactTarget.componentChain[0]?.definitionLocation;
+    expect(definition?.file).toBe('src/components/Button.tsx');
+    expect(definition?.file).not.toContain('\\');
+    expect(definition?.file).not.toMatch(/^[A-Za-z]:/);
+  });
+
+  it('E-01/NFR-05: a candidate whose realpath escapes projectRoot is not attached and warns', async () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-definition-outside-')));
+    try {
+      writeFileSync(join(outside, 'Button.tsx'), BUTTON_TSX);
+      mkdirSync(join(projectRoot, 'src', 'components'), { recursive: true });
+      symlinkSync(
+        join(outside, 'Button.tsx'),
+        join(projectRoot, 'src', 'components', 'Linked.tsx'),
+      );
+      const change = await unresolved.process(inputAt('src/components/Linked.tsx', 1));
+      expect(change.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+      expect(change.warnings?.map((warning) => warning.code)).toContain(
+        'definition-location-unresolved',
+      );
+      expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('does not warn when projectRoot is unresolved (no candidate verification is possible)', async () => {

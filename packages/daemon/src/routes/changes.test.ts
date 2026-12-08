@@ -725,6 +725,54 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     expect(all.warnings?.map((w) => w.code)).toEqual(['workspace-root-not-provided']);
   });
 
+  it('AC-03: recalculates monorepo paths for pending/claim and keeps store originals for GET /changes?ids', async () => {
+    daemon = await setup();
+    const repoRoot = projectA;
+    const appRoot = join(repoRoot, 'apps', 'web');
+    mkdirSync(join(appRoot, 'src', 'components'), { recursive: true });
+    writeFileSync(join(appRoot, 'package.json'), JSON.stringify({ name: 'web' }));
+    writeFileSync(join(appRoot, 'src', 'components', 'Button.tsx'), BUTTON_TSX);
+    expect(
+      (
+        await daemon.json('PUT', '/project-roots', {
+          origin: 'http://localhost:3000',
+          projectRoot: appRoot,
+        })
+      ).status,
+    ).toBe(200);
+
+    const [change] = await post(daemon, [item('http://localhost:3000')]);
+    expect(change?.verification).toMatchObject({ projectRoot: appRoot });
+    expect(change?.reactTarget.location.file).toBe('src/components/Button.tsx');
+    expect(change?.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(
+      'src/components/Button.tsx',
+    );
+
+    const fromRepo = await pending(daemon, `?workspaceRoot=${encodeURIComponent(repoRoot)}`);
+    expect(fromRepo.changes[0]?.reactTarget.location.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+    expect(fromRepo.changes[0]?.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+    expect(fromRepo.changes[0]?.verification?.resolvedRelativeFile).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+
+    const claimed = await claim(daemon, { workspaceRoot: repoRoot });
+    expect(claimed.changes[0]?.reactTarget.location.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+
+    const stored = GetChangesResponseSchema.parse(
+      (await daemon.request({ path: `/changes?ids=${change?.id}` })).json(),
+    );
+    expect(stored.changes[0]?.reactTarget.location.file).toBe('src/components/Button.tsx');
+    expect(stored.changes[0]?.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(
+      'src/components/Button.tsx',
+    );
+  });
+
   it('FR-5: POST /changes/claim excludes outside-root items and returns sanitized copies while preserving store originals', async () => {
     daemon = await setup();
     const outsideSecret = join(base, 'secret.txt');

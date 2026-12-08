@@ -201,6 +201,533 @@ describe('createWorkspaceIsolationFilter', () => {
     );
   });
 
+  const nestedProject = (): { repo: string; app: string } => {
+    const app = join(projectA, 'apps', 'web');
+    write(join(app, 'package.json'), '{}');
+    write(join(app, 'src', 'components', 'Button.tsx'), BUTTON_TSX);
+    return { repo: projectA, app };
+  };
+
+  const monorepoItem = (app: string): PendingChange => {
+    const input = draftInput();
+    return pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: { file: 'src/components/Button.tsx', line: 4, column: 7, source: 'debugSource' },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: 'src/components/Button.tsx',
+              line: 4,
+              column: 7,
+              source: 'debugSource',
+            },
+            definitionLocation: {
+              file: 'src/components/Button.tsx',
+              line: 3,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: app,
+        rootResolutionSource: 'manual-binding',
+        resolvedFile: join(app, 'src', 'components', 'Button.tsx'),
+        resolvedRelativeFile: 'src/components/Button.tsx',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+      },
+    });
+  };
+
+  it('AC-03/E-02·E-03: rebases all location paths to workspaceRoot without mutating the store item', async () => {
+    const { repo, app } = nestedProject();
+    const item = monorepoItem(app);
+    const snapshot = structuredClone(item);
+
+    const fromRepo = await filter.apply([item], repo);
+    expect(fromRepo.included).toHaveLength(1);
+    const rebased = fromRepo.included[0];
+    expect(rebased?.reactTarget.location.file).toBe('apps/web/src/components/Button.tsx');
+    expect(rebased?.reactTarget.componentChain[0]?.location?.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+    expect(rebased?.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+    expect(rebased?.verification?.resolvedRelativeFile).toBe('apps/web/src/components/Button.tsx');
+    expect(rebased?.verification?.resolvedFile).toBe(join(app, 'src', 'components', 'Button.tsx'));
+
+    const fromApp = await filter.apply([item], app);
+    expect(fromApp.included[0]?.reactTarget.location.file).toBe('src/components/Button.tsx');
+    expect(fromApp.included[0]?.verification?.resolvedRelativeFile).toBe(
+      'src/components/Button.tsx',
+    );
+
+    // 연속 조회 후에도 스토어 원본(projectRoot 기준 상대경로)은 불변이다(FR-04).
+    expect(item).toEqual(snapshot);
+  });
+
+  it('AC-04/E-05: strips only outside auxiliary fields and keeps the item', async () => {
+    const { repo, app } = nestedProject();
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: { file: 'src/components/Button.tsx', line: 4, column: 7, source: 'debugSource' },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: { file: '../outside.tsx', line: 1, column: 1, source: 'debugSource' },
+            definitionLocation: { file: '/etc/passwd', line: 1, column: 1, source: 'debugSource' },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: app,
+        rootResolutionSource: 'manual-binding',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+      },
+    });
+    const snapshot = structuredClone(item);
+
+    const withRoot = await filter.apply([item], repo);
+    expect(withRoot.included).toHaveLength(1);
+    expect(withRoot.included[0]?.reactTarget.location.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+    expect(withRoot.included[0]?.reactTarget.componentChain[0]?.location).toBeUndefined();
+    expect(withRoot.included[0]?.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+
+    const omitted = await filter.apply([item]);
+    expect(omitted.included).toHaveLength(1);
+    expect(omitted.included[0]?.reactTarget.location.file).toBe('src/components/Button.tsx');
+    expect(omitted.included[0]?.reactTarget.componentChain[0]?.location).toBeUndefined();
+    expect(omitted.included[0]?.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+
+    expect(item).toEqual(snapshot);
+  });
+
+  it('E-06: excludes a main location with a parent segment in both modes', async () => {
+    const { repo, app } = nestedProject();
+    const input = draftInput();
+    const escape = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: { file: '../outside.tsx', line: 1, column: 1, source: 'debugSource' },
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: app,
+        rootResolutionSource: 'manual-binding',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 1,
+      },
+    });
+    expect((await filter.apply([escape], repo)).included).toEqual([]);
+    expect((await filter.apply([escape])).included).toEqual([]);
+  });
+
+  it('AC-04: strips a definitionLocation whose relative path realpaths outside workspaceRoot', async () => {
+    const { repo, app } = nestedProject();
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-isolation-outside-')));
+    try {
+      writeFileSync(join(outside, 'Real.tsx'), BUTTON_TSX);
+      symlinkSync(join(outside, 'Real.tsx'), join(app, 'src', 'components', 'Linked.tsx'));
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+          },
+          componentChain: [
+            {
+              name: 'Button',
+              isUserCode: true,
+              location: {
+                file: 'src/components/Button.tsx',
+                line: 4,
+                column: 7,
+                source: 'debugSource',
+              },
+              definitionLocation: {
+                file: 'src/components/Linked.tsx',
+                line: 1,
+                column: 1,
+                source: 'debugSource',
+              },
+            },
+          ],
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: app,
+          rootResolutionSource: 'manual-binding',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+        },
+      });
+
+      const result = await filter.apply([item], repo);
+      expect(result.included).toHaveLength(1);
+      expect(result.included[0]?.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+      expect(result.included[0]?.reactTarget.componentChain[0]?.location?.file).toBe(
+        'apps/web/src/components/Button.tsx',
+      );
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-04/D-01: strips a rawFile whose relative path realpaths outside workspaceRoot in designated mode', async () => {
+    const { repo, app } = nestedProject();
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-isolation-outside-')));
+    try {
+      writeFileSync(join(outside, 'Real.tsx'), BUTTON_TSX);
+      symlinkSync(join(outside, 'Real.tsx'), join(app, 'src', 'components', 'Linked.tsx'));
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            rawFile: 'src/components/Linked.tsx',
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: app,
+          rootResolutionSource: 'manual-binding',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+        },
+      });
+      const snapshot = structuredClone(item);
+
+      const result = await filter.apply([item], repo);
+      expect(result.included).toHaveLength(1);
+      expect(result.included[0]?.reactTarget.location.rawFile).toBeUndefined();
+      expect(result.included[0]?.reactTarget.location.file).toBe(
+        'apps/web/src/components/Button.tsx',
+      );
+      // 스토어 원본은 불변이다(FR-04).
+      expect(item).toEqual(snapshot);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-04/D-01: removes only the workspaceRoot-escaping symlink entry from candidateFiles in designated mode', async () => {
+    const { repo, app } = nestedProject();
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-isolation-outside-')));
+    try {
+      writeFileSync(join(outside, 'Real.tsx'), BUTTON_TSX);
+      symlinkSync(join(outside, 'Real.tsx'), join(app, 'src', 'components', 'Linked.tsx'));
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: app,
+          rootResolutionSource: 'manual-binding',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+          candidateFiles: ['src/components/Button.tsx', 'src/components/Linked.tsx'],
+        },
+      });
+      const snapshot = structuredClone(item);
+
+      const result = await filter.apply([item], repo);
+      expect(result.included).toHaveLength(1);
+      expect(result.included[0]?.verification?.candidateFiles).toEqual([
+        'src/components/Button.tsx',
+      ]);
+      // 스토어 원본은 불변이다(FR-04).
+      expect(item).toEqual(snapshot);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-04/D-01: keeps a relative symlink to a sibling package inside workspaceRoot (no false positive)', async () => {
+    const { repo, app } = nestedProject();
+    const sibling = join(repo, 'packages', 'shared', 'src', 'Shared.tsx');
+    write(sibling, BUTTON_TSX);
+    // 링크 디렉터리(app/src/components) 기준 상대 symlink — 모노레포 형제 패키지를 가리킨다.
+    symlinkSync(
+      '../../../../packages/shared/src/Shared.tsx',
+      join(app, 'src', 'components', 'SiblingLink.tsx'),
+    );
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: 'src/components/Button.tsx',
+          rawFile: 'src/components/SiblingLink.tsx',
+          line: 4,
+          column: 7,
+          source: 'debugSource',
+        },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: 'src/components/Button.tsx',
+              line: 4,
+              column: 7,
+              source: 'debugSource',
+            },
+            definitionLocation: {
+              file: 'src/components/SiblingLink.tsx',
+              line: 3,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: app,
+        rootResolutionSource: 'manual-binding',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+        candidateFiles: ['src/components/Button.tsx', 'src/components/SiblingLink.tsx'],
+      },
+    });
+
+    const result = await filter.apply([item], repo);
+    expect(result.included).toHaveLength(1);
+    expect(result.included[0]?.reactTarget.location.rawFile).toBe('src/components/SiblingLink.tsx');
+    expect(result.included[0]?.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(
+      'apps/web/src/components/SiblingLink.tsx',
+    );
+    expect(result.included[0]?.verification?.candidateFiles).toEqual([
+      'src/components/Button.tsx',
+      'src/components/SiblingLink.tsx',
+    ]);
+  });
+
+  it('AC-04/D-01: strips definitionLocation·rawFile·candidateFiles symlink escapes in omitted mode', async () => {
+    const { app } = nestedProject();
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-isolation-outside-')));
+    try {
+      writeFileSync(join(outside, 'Real.tsx'), BUTTON_TSX);
+      symlinkSync(join(outside, 'Real.tsx'), join(app, 'src', 'components', 'Linked.tsx'));
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+            rawFile: 'src/components/Linked.tsx',
+          },
+          componentChain: [
+            {
+              name: 'Button',
+              isUserCode: true,
+              location: {
+                file: 'src/components/Button.tsx',
+                line: 4,
+                column: 7,
+                source: 'debugSource',
+              },
+              definitionLocation: {
+                file: 'src/components/Linked.tsx',
+                line: 1,
+                column: 1,
+                source: 'debugSource',
+              },
+            },
+          ],
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: app,
+          rootResolutionSource: 'manual-binding',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+          candidateFiles: ['src/components/Button.tsx', 'src/components/Linked.tsx'],
+        },
+      });
+      const snapshot = structuredClone(item);
+
+      const result = await filter.apply([item]);
+      expect(result.included).toHaveLength(1);
+      const included = result.included[0];
+      expect(included?.reactTarget.location.file).toBe('src/components/Button.tsx');
+      expect(included?.reactTarget.location.rawFile).toBeUndefined();
+      expect(included?.reactTarget.componentChain[0]?.location?.file).toBe(
+        'src/components/Button.tsx',
+      );
+      expect(included?.reactTarget.componentChain[0]?.definitionLocation).toBeUndefined();
+      expect(included?.verification?.candidateFiles).toEqual(['src/components/Button.tsx']);
+      expect(result.warnings?.map((warning) => warning.code)).toEqual([
+        'workspace-root-not-provided',
+      ]);
+      // 스토어 원본은 불변이다(FR-04).
+      expect(item).toEqual(snapshot);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-04/D-01: excludes an item whose main location realpaths outside projectRoot in omitted mode', async () => {
+    const { app } = nestedProject();
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-isolation-outside-')));
+    try {
+      writeFileSync(join(outside, 'Real.tsx'), BUTTON_TSX);
+      symlinkSync(join(outside, 'Real.tsx'), join(app, 'src', 'components', 'Linked.tsx'));
+      const input = draftInput();
+      const item = pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Linked.tsx',
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: app,
+          rootResolutionSource: 'manual-binding',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 1,
+        },
+      });
+      expect((await filter.apply([item])).included).toEqual([]);
+      // 지정 모드에서도 동일하게 제외됨을 유지한다(회귀 방지).
+      expect((await filter.apply([item], projectA)).included).toEqual([]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-04/D-01: keeps projectRoot-internal symlinks in omitted mode (no false positive)', async () => {
+    const { app } = nestedProject();
+    symlinkSync(
+      join(app, 'src', 'components', 'Button.tsx'),
+      join(app, 'src', 'components', 'InsideLink.tsx'),
+    );
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: { file: 'src/components/Button.tsx', line: 4, column: 7, source: 'debugSource' },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: 'src/components/InsideLink.tsx',
+              line: 4,
+              column: 7,
+              source: 'debugSource',
+            },
+            definitionLocation: {
+              file: 'src/components/InsideLink.tsx',
+              line: 3,
+              column: 1,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: app,
+        rootResolutionSource: 'manual-binding',
+        resolvedFile: join(app, 'src', 'components', 'Button.tsx'),
+        resolvedRelativeFile: 'src/components/Button.tsx',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+      },
+    });
+
+    const result = await filter.apply([item]);
+    expect(result.included).toHaveLength(1);
+    expect(result.included[0]?.reactTarget.location.file).toBe('src/components/Button.tsx');
+    expect(result.included[0]?.reactTarget.componentChain[0]?.location?.file).toBe(
+      'src/components/InsideLink.tsx',
+    );
+    expect(result.included[0]?.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(
+      'src/components/InsideLink.tsx',
+    );
+    expect(result.included[0]?.verification?.resolvedRelativeFile).toBe(
+      'src/components/Button.tsx',
+    );
+  });
+
+  it('AC-06/E-08: keeps projectRoot-relative paths and the warning when workspaceRoot is omitted', async () => {
+    const { app } = nestedProject();
+    const item = monorepoItem(app);
+    const result = await filter.apply([item]);
+    expect(result.included).toHaveLength(1);
+    expect(result.included[0]?.reactTarget.location.file).toBe('src/components/Button.tsx');
+    expect(result.included[0]?.verification?.resolvedRelativeFile).toBe(
+      'src/components/Button.tsx',
+    );
+    expect(result.warnings?.map((warning) => warning.code)).toEqual([
+      'workspace-root-not-provided',
+    ]);
+  });
+
+  it('E-09: cross-confirms an unresolved nested path under workspaceRoot and keeps root-relative paths', async () => {
+    const { repo } = nestedProject();
+    const item = unresolved('apps/web/src/components/Button.tsx');
+    const result = await filter.apply([item], repo);
+    expect(result.included).toHaveLength(1);
+    expect(result.included[0]?.verification).toMatchObject({
+      confidence: 'exact',
+      projectRoot: repo,
+      rootResolutionSource: 'workspace-root-cross-check',
+      resolvedRelativeFile: 'apps/web/src/components/Button.tsx',
+    });
+    expect(result.included[0]?.reactTarget.location.file).toBe(
+      'apps/web/src/components/Button.tsx',
+    );
+  });
+
   it('normalizes a Windows-form workspaceRoot to the WSL runtime form before realpath (WSL equivalence)', async () => {
     const DRIVE = '/mnt/c/work';
     const toReal = (path: string): string =>
@@ -456,7 +983,7 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
         originalLine: 4,
         originalColumn: 7,
         matchCount: 0,
-        candidateFiles: [insideButton, sshConfig],
+        candidateFiles: [insideButton, sshConfig, '../outside.tsx'],
       },
     });
 
@@ -464,8 +991,9 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     expect(result.included).toHaveLength(1);
     const sanitized = result.included[0];
     expect(JSON.stringify(result)).not.toContain(sshConfig);
+    expect(JSON.stringify(result)).not.toContain('../outside.tsx');
     expect(sanitized?.reactTarget.componentChain[0]?.location).toEqual({
-      file: insideButton,
+      file: 'src/components/Button.tsx',
       line: 4,
       column: 7,
       source: 'debugSource',
@@ -476,7 +1004,99 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
     // 스토어 원본 불변 확인
     expect(item.reactTarget.componentChain[0]?.location?.rawFile).toBe(`file://${sshConfig}`);
     expect(item.reactTarget.componentChain[0]?.definitionLocation?.file).toBe(sshConfig);
-    expect(item.verification?.candidateFiles).toEqual([insideButton, sshConfig]);
+    expect(item.verification?.candidateFiles).toEqual([insideButton, sshConfig, '../outside.tsx']);
+  });
+
+  it('FR-5 / AC-04: strips relative `..` escapes in rawFile (main · chain) in both modes and keeps the item', async () => {
+    const input = draftInput();
+    const item = pendingChange({
+      reactTarget: {
+        ...input.reactTarget,
+        location: {
+          file: 'src/components/Button.tsx',
+          rawFile: '../.ssh/config',
+          line: 4,
+          column: 7,
+          source: 'debugSource',
+        },
+        componentChain: [
+          {
+            name: 'Button',
+            isUserCode: true,
+            location: {
+              file: 'src/components/Button.tsx',
+              rawFile: '../outside.tsx',
+              line: 4,
+              column: 7,
+              source: 'debugSource',
+            },
+          },
+        ],
+      },
+      verification: {
+        confidence: 'exact',
+        projectRoot: projRoot,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 4,
+        originalColumn: 7,
+        matchCount: 1,
+      },
+    });
+
+    for (const result of [await filter.apply([item], projRoot), await filter.apply([item])]) {
+      expect(result.included).toHaveLength(1);
+      const sanitized = result.included[0];
+      expect(sanitized?.reactTarget.location.rawFile).toBeUndefined();
+      expect(sanitized?.reactTarget.location.file).toBe('src/components/Button.tsx');
+      expect(sanitized?.reactTarget.componentChain[0]?.location).toEqual({
+        file: 'src/components/Button.tsx',
+        line: 4,
+        column: 7,
+        source: 'debugSource',
+      });
+      expect(JSON.stringify(result)).not.toContain('../outside.tsx');
+      expect(JSON.stringify(result)).not.toContain('../.ssh/config');
+    }
+
+    // 스토어 원본 불변 확인
+    expect(item.reactTarget.location.rawFile).toBe('../.ssh/config');
+    expect(item.reactTarget.componentChain[0]?.location?.rawFile).toBe('../outside.tsx');
+  });
+
+  it('FR-5 / AC-04: keeps parent-free rawFile and a `..hidden` directory name (no false positive)', async () => {
+    const withRawFile = (rawFile: string): PendingChange => {
+      const input = draftInput();
+      return pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            rawFile,
+            line: 4,
+            column: 7,
+            source: 'debugSource',
+          },
+        },
+        verification: {
+          confidence: 'exact',
+          projectRoot: projRoot,
+          rootResolutionSource: 'port-process-cwd',
+          originalLine: 4,
+          originalColumn: 7,
+          matchCount: 1,
+        },
+      });
+    };
+
+    for (const rawFile of ['src/components/Button.tsx', 'src/..hidden/x.ts']) {
+      for (const result of [
+        await filter.apply([withRawFile(rawFile)], projRoot),
+        await filter.apply([withRawFile(rawFile)]),
+      ]) {
+        expect(result.included).toHaveLength(1);
+        expect(result.included[0]?.reactTarget.location.rawFile).toBe(rawFile);
+      }
+    }
   });
 
   it('FR-5 / AC-4: fail-closes unnormalizable absolute paths (.next traversal via file:// and Windows drive) in location.file', async () => {

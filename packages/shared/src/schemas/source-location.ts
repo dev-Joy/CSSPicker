@@ -12,7 +12,7 @@ export const SourceResolutionSchema = z.enum([
 ]);
 
 export const SourceLocationSchema = z.object({
-  file: z.string(), // 프로젝트 기준 정규화 경로 (표기: file:line:column)
+  file: z.string(), // 저장: projectRoot 기준 '/'-구분자 상대경로(절대·'\'·'..' 금지) / MCP 조회: workspaceRoot 기준 재계산 상대경로 (표기: file:line:column)
   line: z.number().int().min(1), // 1-based
   column: z.number().int().min(1), // 1-based (미상 시 1)
   source: SourceResolutionSchema,
