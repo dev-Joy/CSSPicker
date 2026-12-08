@@ -2,6 +2,20 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.81] - 2026-12-08
+
+### Added
+
+- 데몬 `POST /changes/renew` 엔드포인트와 MCP `renew_changes` 도구 추가(도구 5종) — 장기 작업 중 claim 연장(heartbeat)
+- claim 응답에 32바이트 hex `claimToken` 발급, `list_pending_changes({ claim: true })` 결과에 `claimToken`·`claimedAt` 포함
+- shared 계약: `CLAIM_TOKEN_BYTES`, `RenewRequestSchema`·`RenewResponseSchema`·`RenewChangesArgsSchema`·`ClaimTokenMismatchErrorSchema`
+
+### Changed
+
+- `POST /changes/applied`·`/changes/release`·`/changes/renew`: claimed 항목은 `claimToken` 상수 시간 검증, 불일치·누락 시 `409 claim-token-mismatch`로 요청 전체 원자적 거부(Extension 강제 해제·pending 직접 처리는 토큰 불요)
+- claimed 상태 이탈 시 `claimToken` 즉시 폐기, 재선점 시 새 토큰 발급
+- core-contract spec §6, README MCP/HTTP 표, E2E 하네스를 신규 계약으로 동기화
+
 ## [0.1.78] - 2026-12-08
 
 ### Added
