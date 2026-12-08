@@ -1,11 +1,11 @@
 ---
 id: INT-20261208-014828
 title: driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거
-status: planned
+status: done
 priority: P3
 created: 2026-12-08
 updated: 2026-12-08
-updated_at: 2026-12-08T01:48:28+09:00
+updated_at: 2026-12-08T12:44:12+09:00
 ---
 
 # Intent: driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거
@@ -38,7 +38,15 @@ updated_at: 2026-12-08T01:48:28+09:00
 - 인계 지시: `z_skill_intent_to_specplan`으로 spec/plan 작성 후 `test.fail`·annotation 제거 → `pnpm test:e2e:core`(`--project next-webpack` 포함)에서 해당 테스트 일반 pass 확인 → README·cross-os-matrix 서술 정정 순으로 진행한다.
 
 ## 미해결 질문 (Open questions)
-- [ ] `INT-20261204-014558` T-07 문구의 "Next Webpack X-14(① F-1) 잔여"를 이번 intent 완료 시 함께 정정할지, 014558 착수 시 반영하도록 인계만 할지
+- [x] `INT-20261204-014558` T-07 문구의 "Next Webpack X-14(① F-1) 잔여"를 이번 intent 완료 시 함께 정정할지, 014558 착수 시 반영하도록 인계만 할지 → 답변: (b) 014558 착수 시 반영하도록 본 intent result.md에 인계만 기록(spec §10 Q1 확정, intent `- 범위 밖·전제:` 유지) (2026-12-08)
+
+## 결과
+- 완료일: 2026-12-08 — `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거, `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건).
+- 검증: `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed, "Expected to fail, but passed" 0건), AC-1~AC-7 충족, 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; 014558 X-14 잔여 서술은 인계(Q1 (b)).
+- 상세: [result.md](result.md)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P3] (착수 시 분해 예정)
+- [x] T-01 [P3] `driver.resolution.spec.ts` `test.fail`·`x14` annotation 제거 및 정적 검증(typecheck:e2e·lint) — plan S-01~S-03 (2026-12-08)
+- [x] T-02 [P3] next-webpack 단독·core·전체 E2E 실측(Expected to fail, but passed 0건) (depends: T-01) — plan S-04~S-06 (2026-12-08)
+- [x] T-03 [P3] `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 기대 실패 서술 정정 (depends: T-02) — plan S-07 (2026-12-08)
+- [x] T-04 [P3] 최종 정적·범위 검증 및 `INT-20261204-014558` X-14 잔여 서술 인계 기록(spec Q1 (b)) (depends: T-03) — plan S-08~S-09 (2026-12-08)

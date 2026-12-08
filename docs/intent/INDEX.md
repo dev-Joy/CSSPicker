@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 1 | 0 | 22 | 1 | **32** |
+| 건수 | 7 | 1 | 0 | 23 | 1 | **32** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -17,7 +17,6 @@
 | [INT-20261206-190003](planned/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/1 | 2026-12-06 |
 | [INT-20261208-014827](planned/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | P2 | 0/1 | 2026-12-08 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
-| [INT-20261208-014828](planned/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | P3 | 0/1 | 2026-12-08 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -53,6 +52,7 @@
 | [INT-20261207-165904](done/INT-20261207-165904-e2e-flaky-tracking-token-batch-hover-portal/intent.md) | E2E flaky 추적 — token-batch·hover-portal 3D 스냅샷 타임아웃 | 2026-12-07 | 기준선 `d46f39f` 분리 worktree 대조로 4건 분류(domirror-gaps E-9·hover-portal 3D는 계약 변경 미반영 테스트 노후화로 테스트만 수정, token-batch는 4회 전부 통과 flaky/미재현, `driver.resolution[next-webpack]`은 설계된 예상 실패), 제품 코드 변경 0건·e2e 2파일만 수정, spec §3 계약 서술 정정 및 `verify-docs` r4 11→0, `pnpm lint`/`format:check`/`typecheck:e2e` Exit 0 |
 | [INT-20261207-213138](done/INT-20261207-213138-hover-portal-pick-flake/intent.md) | hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명 | 2026-12-08 | M1(`:40`)을 하네스 레이스(hover 반영 전 click → overlay `cachedPoint` stale 좌표 pick)로 분류하고 `e2e/support/ui.ts` 비공개 `hoverPickTarget`(+36줄, `pickFromSidePanel` 시그니처 불변) 추가(커밋 `7e15bf5`, v0.1.61, `packages/` diff 0·retry/timeout 변경 0), 수정 후 전체 스위트 3회 hover-portal 3/3·단독 10/10, M2(`:70`)는 재현 0건 미확정(재개 조건 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 후속 `INT-20261208-014827`·`INT-20261208-014828` |
 | [INT-20261207-213139](done/INT-20261207-213139-e2e-build-freshness-preflight/intent.md) | E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정 | 2026-12-08 | `e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts` 빌드 산출물 최신성 preflight(4개 그룹 mtime 비교·stale 시 경로·빌드 명령 안내 후 중단, 테스트 전용 파일 제외·외부 확장 경로 skip)·`e2e/README.md` 측정/baseline 재측정 절차, baseline `d46f39f` 신규 빌드 3 passed로 "status 혼합 빌드 산출물" 가설 검증(커밋 `fb6dccf`, v0.1.59, `packages/`·의존성 변경 0건·`typecheck:e2e` Exit 0·`pnpm lint` Exit 1은 213140 사전 위반·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES) |
+| [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

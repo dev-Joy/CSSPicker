@@ -12,19 +12,8 @@ import { test, expect } from '../../fixtures/stack';
 const isInsideRoot = (root: string, file: string): boolean =>
   !relative(realpathSync(root), realpathSync(file)).startsWith('..');
 
-// ③ FR-04 소스 해석 계약. next-webpack은 ① F-1(webpack-internal eval map) 미구현으로
-// 기대 실패를 명시한다 — 단언 텍스트는 그대로 유지하고 제거 조건은 e2e/README.md 참조.
-test('reactTarget 위치·앵커·정의 위치가 Fixture 소스로 해석된다', async ({ stack }, testInfo) => {
-  test.fail(
-    testInfo.project.name === 'next-webpack',
-    'X-14: ① F-1 webpack-internal eval map (① spec §6.6.2)',
-  );
-  testInfo.annotations.push({
-    type: 'x14',
-    description:
-      'next-webpack: webpack-internal eval source map auto reverse mapping is deferred in ① (F-1, ① spec §6.6.2)',
-  });
-
+// ③ FR-04 소스 해석 계약(shadcn·next-turbopack·next-webpack 공통 단언).
+test('reactTarget 위치·앵커·정의 위치가 Fixture 소스로 해석된다', async ({ stack }) => {
   const target =
     stack.fixtureName === 'next16-react19-antd5'
       ? stack.page.getByRole('button', { name: '업그레이드' })

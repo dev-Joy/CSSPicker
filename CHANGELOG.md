@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.65] - 2026-12-08
+
+### Fixed
+
+- E2E `driver.resolution.spec.ts`의 next-webpack stale 기대 실패 표식(`test.fail`·`x14` annotation) 제거 — ① F-1 구현 이후 일반 단언으로 통과 확인(core 21 passed, 전체 36 passed), `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술을 해소 상태로 정정 (INT-20261208-014828)
+
 ## [0.1.63] - 2026-12-08
 
 ### Changed
