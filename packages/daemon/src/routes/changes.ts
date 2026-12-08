@@ -5,13 +5,16 @@ import {
   PendingQuerySchema,
   PostChangesRequestSchema,
   ReleaseRequestSchema,
+  RenewRequestSchema,
   type AppliedResponse,
   type ClaimResponse,
+  type ClaimTokenMismatchError,
   type DeleteChangeResponse,
   type GetChangesResponse,
   type PendingResponse,
   type PostChangesResponse,
   type ReleaseResponse,
+  type RenewResponse,
 } from '@csspicker/shared';
 import type { ServerResponse } from 'node:http';
 import type { ChangeStore } from '../change-store.js';
@@ -42,6 +45,12 @@ export type ChangesRouteDeps = {
   readonly isolation: WorkspaceIsolationFilter;
   /** §6.3 · FR-06 전역 in-flight 상한(429 concurrency-limit). */
   readonly limiter: InFlightLimiter;
+};
+
+/** INT-20261206-185959 Q3 — 409 고정 본문(토큰·id 미포함). */
+const CLAIM_TOKEN_MISMATCH_BODY: ClaimTokenMismatchError = {
+  error: 'claim-token-mismatch',
+  message: 'claimToken does not match the current claim for one or more ids; no changes were made',
 };
 
 const queryObject = (url: URL): Record<string, string> => Object.fromEntries(url.searchParams);
@@ -146,19 +155,19 @@ export const createChangesRoutes = ({
           });
         }
         const includedById = new Map(isolated.included.map((change) => [change.id, change]));
-        const claimed = store
-          .claim({
-            ...(ids === undefined ? {} : { ids }),
-            ...(limit === undefined ? {} : { limit }),
-            predicate: (change) => includedById.has(change.id),
-          })
-          .map((change) => {
-            const sanitized = includedById.get(change.id);
-            return sanitized === undefined ? change : { ...sanitized, status: change.status };
-          });
+        const { claimed: raw, claimToken } = store.claim({
+          ...(ids === undefined ? {} : { ids }),
+          ...(limit === undefined ? {} : { limit }),
+          predicate: (change) => includedById.has(change.id),
+        });
+        const claimed = raw.map((change) => {
+          const sanitized = includedById.get(change.id);
+          return sanitized === undefined ? change : { ...sanitized, status: change.status };
+        });
         const body: ClaimResponse = {
           claimed,
           claimedAt: new Date().toISOString(),
+          ...(claimToken === undefined ? {} : { claimToken }),
           ...(isolated.warnings === undefined ? {} : { warnings: isolated.warnings }),
         };
         sendJson(res, 200, body);
@@ -173,20 +182,58 @@ export const createChangesRoutes = ({
         sendZodError(res, parsed.error);
         return;
       }
-      const body: AppliedResponse = store.markApplied(parsed.data.ids, parsed.data.skipped ?? []);
+      const { ids, skipped, claimToken } = parsed.data;
+      const result = store.markApplied(ids, skipped ?? [], { claimToken });
+      if ('rejected' in result) {
+        sendJson(res, 409, CLAIM_TOKEN_MISMATCH_BODY);
+        return;
+      }
+      const body: AppliedResponse = result;
       sendJson(res, 200, body);
     },
   },
   {
     method: 'POST',
     path: '/changes/release',
-    handler: async ({ req, res }) => {
+    handler: async ({ req, res, client }) => {
       const parsed = ReleaseRequestSchema.safeParse(await readJson(req, CHANGES_BODY_LIMIT_BYTES));
       if (!parsed.success) {
         sendZodError(res, parsed.error);
         return;
       }
-      const body: ReleaseResponse = store.release(parsed.data.ids);
+      // Q1(D-22): Extension 출처는 사용자 [강제 해제]이므로 토큰 없이 허용, 그 외(mcp·null)는 엄격 검증.
+      const result = store.release(parsed.data.ids, {
+        claimToken: parsed.data.claimToken,
+        force: client === 'extension',
+      });
+      if ('rejected' in result) {
+        sendJson(res, 409, CLAIM_TOKEN_MISMATCH_BODY);
+        return;
+      }
+      const body: ReleaseResponse = result;
+      sendJson(res, 200, body);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/changes/renew',
+    handler: async ({ req, res }) => {
+      const parsed = RenewRequestSchema.safeParse(await readJson(req, CHANGES_BODY_LIMIT_BYTES));
+      if (!parsed.success) {
+        sendZodError(res, parsed.error);
+        return;
+      }
+      // INT-20261206-185959 FR-03: 상태 전이·WS 이벤트 없이 claimedAt 만 연장한다.
+      const result = store.renew(parsed.data.ids, parsed.data.claimToken);
+      if ('rejected' in result) {
+        sendJson(res, 409, CLAIM_TOKEN_MISMATCH_BODY);
+        return;
+      }
+      const body: RenewResponse = {
+        renewedIds: result.renewedIds,
+        notFoundIds: result.notFoundIds,
+        claimedAt: new Date(result.renewedAt).toISOString(),
+      };
       sendJson(res, 200, body);
     },
   },

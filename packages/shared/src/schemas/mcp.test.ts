@@ -3,6 +3,7 @@ import { samplePendingChange } from '../testing/fixtures.js';
 import {
   McpListPendingResultSchema,
   McpPendingChangeSchema,
+  RenewChangesArgsSchema,
   USER_DESIRED_VISUAL_RESULT_LABEL,
   UserDesiredVisualResultSchema,
 } from './mcp.js';
@@ -47,5 +48,28 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
   it('does not keep a raw styleRequest key after parsing', () => {
     const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleRequest: 'x' });
     expect('styleRequest' in parsed).toBe(false);
+  });
+});
+
+describe('claimToken MCP schemas (INT-20261206-185959)', () => {
+  it('validates renew_changes args', () => {
+    expect(RenewChangesArgsSchema.safeParse({ ids: ['a'], claimToken: 't' }).success).toBe(true);
+    expect(RenewChangesArgsSchema.safeParse({ ids: [], claimToken: 't' }).success).toBe(false);
+    expect(RenewChangesArgsSchema.safeParse({ ids: ['a'], claimToken: '' }).success).toBe(false);
+    expect(RenewChangesArgsSchema.safeParse({ ids: ['a'] }).success).toBe(false);
+  });
+
+  it('accepts list results with or without claimToken / claimedAt', () => {
+    expect(McpListPendingResultSchema.safeParse({ changes: [] }).success).toBe(true);
+    expect(
+      McpListPendingResultSchema.safeParse({
+        changes: [styleOnlyView()],
+        claimToken: 'a'.repeat(64),
+        claimedAt: '2026-12-04T01:02:03.000Z',
+      }).success,
+    ).toBe(true);
+    expect(
+      McpListPendingResultSchema.safeParse({ changes: [], claimedAt: 'yesterday' }).success,
+    ).toBe(false);
   });
 });

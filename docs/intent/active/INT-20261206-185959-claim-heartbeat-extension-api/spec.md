@@ -1,5 +1,5 @@
 # Spec: claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지)
-- Intent: [INT-20261206-185959](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-185959](intent.md) | Status: active | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:48:28+09:00
 
 ## 1. 개요

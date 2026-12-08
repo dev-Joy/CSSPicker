@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { AppliedResponse, PendingResponse } from '@csspicker/shared';
+import type { AppliedResponse, McpListPendingResult, PendingResponse } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
 import {
   openAdvancedOptions,
@@ -51,11 +51,15 @@ test('UI 프리뷰가 claim 중 유지되고 applied WS 후 제거된다', async
     )
     .toBe(true);
 
-  const claimed = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
+  const claimed = await stack.mcp.callTool<
+    PendingResponse & Pick<McpListPendingResult, 'claimToken'>
+  >('list_pending_changes', {
     workspaceRoot: stack.workspaceRoot,
     claim: true,
   });
   assert.equal(claimed.changes.length, 1);
+  const { claimToken } = claimed;
+  assert.ok(claimToken !== undefined, 'claim:true must return claimToken');
   const item = claimed.changes[0];
   assert.ok(item !== undefined);
   await stack.ws.waitFor('change:claimed', (event) => event.payload.ids.includes(item.id));
@@ -64,6 +68,7 @@ test('UI 프리뷰가 claim 중 유지되고 applied WS 후 제거된다', async
 
   const applied = await stack.mcp.callTool<AppliedResponse>('mark_changes_applied', {
     ids: [item.id],
+    claimToken,
   });
   expect(applied.appliedIds).toContain(item.id);
   await stack.ws.waitFor('change:applied', (event) => event.payload.ids.includes(item.id));

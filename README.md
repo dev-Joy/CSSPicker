@@ -70,7 +70,7 @@ Chrome (로컬 React 앱)
         Daemon 127.0.0.1:19520~    인증·큐·Source Map 역매핑·프로젝트 루트
                  │ stdio (JSON-RPC)
                  ▼
-          MCP server (csspicker)    도구 4종 프록시
+          MCP server (csspicker)    도구 5종 프록시
                  │
                  ▼
                Agent
@@ -82,7 +82,7 @@ Chrome (로컬 React 앱)
 | ISOLATED world content script | 세션 nonce로 MAIN world 메시지를 검증하고 Extension 런타임으로 중계합니다. |
 | SidePanel | 데몬과의 장수명 WebSocket 연결을 호스트하고, 연결 상태·재페어링 배너·Pick 토글·Breadcrumb·변경 범위(`scope`) 선택·CSS 편집·배치 큐·3D 레이어 뷰를 제공합니다. |
 | Daemon | `127.0.0.1`에 바인딩되어 인증, 변경 큐, Source Map 역매핑, 프로젝트 루트 확정을 담당합니다. |
-| MCP server | stdio로 에이전트에 도구 4종을 노출하고 데몬 HTTP API를 프록시합니다. |
+| MCP server | stdio로 에이전트에 도구 5종을 노출하고 데몬 HTTP API를 프록시합니다. |
 
 ## 4. 패키지 구성
 
@@ -168,10 +168,13 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 
 | 도구 | 용도 | 인자 요약 |
 | :--- | :--- | :--- |
-| `list_pending_changes` | 반영 대기 변경 목록 조회 (`GET /changes/pending`) | `limit?`, `workspaceRoot?`, `claim?` |
-| `mark_changes_applied` | 변경을 `applied`로 표시하고 필요 시 `skipped` 사유 전달 (`POST /changes/applied`) | `ids: string[]`, `skipped?: { id, reason }[]` |
+| `list_pending_changes` | 반영 대기 변경 목록 조회 (`GET /changes/pending`, `claim: true`면 `POST /changes/claim`으로 선점하고 `claimToken`·`claimedAt` 반환) | `limit?`, `workspaceRoot?`, `claim?` |
+| `mark_changes_applied` | 변경을 `applied`로 표시하고 필요 시 `skipped` 사유 전달 (`POST /changes/applied`) | `ids: string[]`, `skipped?: { id, reason }[]`, `claimToken?` |
 | `get_screenshot` | Extension이 업로드한 스크린샷 조회 (`GET /screenshots/:id`) | `screenshotId` |
-| `release_changes` | 선점(`claimed`)을 해제해 `pending`으로 되돌림 (`POST /changes/release`) | `ids: string[]` |
+| `release_changes` | 선점(`claimed`)을 해제해 `pending`으로 되돌림 (`POST /changes/release`) | `ids: string[]`, `claimToken?` |
+| `renew_changes` | 선점(`claimed`) 만료 연장(heartbeat) (`POST /changes/renew`) | `ids: string[]`, `claimToken` |
+
+`claimed` 항목에 대한 `mark_changes_applied`·`release_changes`·`renew_changes` 호출은 `list_pending_changes({ claim: true })`가 반환한 `claimToken`이 필요하며, 누락·불일치 시 요청 전체가 `409 claim-token-mismatch`로 거부됩니다(`pending` 항목을 직접 `applied`/`skipped` 처리할 때는 불필요). 선점 후 장기 작업 중에는 `CSSPICKER_CLAIM_TIMEOUT_MS`(기본 2시간)가 지나기 전에 `renew_changes`를 주기적으로 호출하세요.
 
 ### 5.4 HTTP API 요약
 
@@ -182,9 +185,10 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | `POST` | `/pair/code` | `csspicker-daemon pair` 전용 1회용 코드 발급 |
 | `POST` | `/changes` | 변경 초안 등록·파이프라인 처리 |
 | `GET` | `/changes/pending` | 대기 변경 **읽기 전용** 조회 (`?limit&workspaceRoot&includeClaimed`) |
-| `POST` | `/changes/claim` | `pending → claimed` 선점 (`{ ids?, limit?, workspaceRoot?, consumerId? }`) |
-| `POST` | `/changes/applied` | `applied`/`skipped` 표시 |
-| `POST` | `/changes/release` | 선점 해제 |
+| `POST` | `/changes/claim` | `pending → claimed` 선점 (`{ ids?, limit?, workspaceRoot?, consumerId? }`, 응답에 `claimToken`·`claimedAt`) |
+| `POST` | `/changes/applied` | `applied`/`skipped` 표시 (`claimed` 항목은 `claimToken` 필요) |
+| `POST` | `/changes/release` | 선점 해제 (`claimToken`, Extension 강제 해제는 생략 가능) |
+| `POST` | `/changes/renew` | 선점 만료 연장 (`{ ids, claimToken }`) |
 | `DELETE` | `/changes/:id` | `pending` 변경 삭제 |
 | `GET` | `/changes` | 변경 이력 조회 |
 | `POST` | `/screenshots` | 스크린샷 업로드 |
@@ -203,7 +207,7 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | 구현됨 | `@csspicker/shared` 계약·큐 상태 머신(`draft → pending → claimed → applied \| skipped`) |
 | 구현됨 | 데몬 HTTP/WS API, Host/Origin/토큰 인증, 포트 자동 할당, `runtime.json` `{ pid, port, version }` |
 | 구현됨 | 영속 토큰 `~/.csspicker/pairing-token`, `--rotate-token`, `csspicker-daemon pair`, 1회용 코드 `/pair?code=` |
-| 구현됨 | `POST /changes/claim`(읽기 전용 `GET /changes/pending`), MCP 도구 4종 |
+| 구현됨 | `POST /changes/claim`(읽기 전용 `GET /changes/pending`)·`claimToken` 선점 소유 검증·`POST /changes/renew`, MCP 도구 5종 |
 | 구현됨 | Source Map 역매핑, 프로젝트 루트 확정, `workspaceRoot` 격리, `definitionLocation`·앵커 검증, 변경 큐 |
 | 구현됨 | Extension MV3 manifest, background 라우팅, MAIN/ISOLATED 브리지, Fiber·스타일 수집 로직 |
 | 구현됨 | Extension 포트 프로브(`/health` `service` 확인)·백오프 재프로브·재동기화, 페어링 저장 모듈(`chrome.storage.local`) |

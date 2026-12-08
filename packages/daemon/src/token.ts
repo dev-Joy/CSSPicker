@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
-import { PAIRING_TOKEN_BYTES, PAIRING_TOKEN_FILE_NAME } from '@csspicker/shared';
+import { CLAIM_TOKEN_BYTES, PAIRING_TOKEN_BYTES, PAIRING_TOKEN_FILE_NAME } from '@csspicker/shared';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 import { runtimeDirPath, writePrivateFileAtomic } from './runtime-file.js';
 
@@ -10,6 +10,9 @@ export const pairingTokenFilePath = (homeDir: string): string =>
 
 /** CSPRNG 32바이트를 hex(64자)로 인코딩한다. */
 export const generatePairingToken = (): string => randomBytes(PAIRING_TOKEN_BYTES).toString('hex');
+
+/** INT-20261206-185959 — claim 배치 소유 토큰. CSPRNG 32바이트 hex(64자). */
+export const generateClaimToken = (): string => randomBytes(CLAIM_TOKEN_BYTES).toString('hex');
 
 /** 영속 토큰을 파일 생성·회전 없이 읽기만 한다. 부재·손상·빈 값이면 null. */
 export const readPairingToken = (homeDir: string, fs: FsDeps = nodeFsDeps): string | null => {

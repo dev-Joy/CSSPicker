@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
   GetChangesResponseSchema,
+  McpListPendingResultSchema,
   PendingResponseSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
@@ -145,6 +146,8 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
       [c!.id, 'claimed'],
     ]);
     expect(pending.warnings).toBeUndefined();
+    const { claimToken } = McpListPendingResultSchema.parse(listed.structuredContent);
+    expect(claimToken).toMatch(/^[0-9a-f]{64}$/);
     const claimed = await ws.waitFor((event) => event.type === 'change:claimed');
     expect(claimed.type === 'change:claimed' ? [...claimed.payload.ids].sort() : []).toEqual(
       [a!.id, b!.id, c!.id].sort(),
@@ -155,6 +158,7 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
     const marked = await mcp.call('mark_changes_applied', {
       ids: [a!.id],
       skipped: [{ id: b!.id, reason }],
+      claimToken,
     });
     expect(AppliedResponseSchema.parse(marked.structuredContent)).toEqual({
       appliedIds: [a!.id],
@@ -169,7 +173,7 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
     );
 
     // 6) release_changes — 선점(claimed) 해제 → pending + change:released, 재호출은 멱등(notFoundIds)
-    const released = await mcp.call('release_changes', { ids: [c!.id] });
+    const released = await mcp.call('release_changes', { ids: [c!.id], claimToken });
     expect(ReleaseResponseSchema.parse(released.structuredContent)).toEqual({
       releasedIds: [c!.id],
       notFoundIds: [],

@@ -11,6 +11,7 @@ import {
   AppliedResponseSchema,
   ClaimRequestSchema,
   ClaimResponseSchema,
+  ClaimTokenMismatchErrorSchema,
   ForbiddenErrorSchema,
   GetChangesQuerySchema,
   HealthResponseSchema,
@@ -23,6 +24,8 @@ import {
   PutProjectRootRequestSchema,
   ReleaseRequestSchema,
   ReleaseResponseSchema,
+  RenewRequestSchema,
+  RenewResponseSchema,
   TOO_MANY_REQUESTS_REASONS,
   TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
@@ -181,6 +184,27 @@ describe('POST /changes/claim schemas', () => {
     ).toBe(false);
   });
 
+  it('accepts a claim response with or without claimToken (INT-20261206-185959)', () => {
+    const change = samplePendingChange({ status: 'claimed' });
+    expect(
+      ClaimResponseSchema.safeParse({
+        claimed: [change],
+        claimedAt: '2026-12-04T01:02:03.000Z',
+        claimToken: 'a'.repeat(64),
+      }).success,
+    ).toBe(true);
+    expect(
+      ClaimResponseSchema.safeParse({ claimed: [], claimedAt: '2026-12-04T01:02:03.000Z' }).success,
+    ).toBe(true);
+    expect(
+      ClaimResponseSchema.safeParse({
+        claimed: [change],
+        claimedAt: '2026-12-04T01:02:03.000Z',
+        claimToken: '',
+      }).success,
+    ).toBe(false);
+  });
+
   it('validates the pair code response', () => {
     expect(
       PairCodeResponseSchema.safeParse({
@@ -208,6 +232,47 @@ describe('applied / release schemas', () => {
     expect(ReleaseResponseSchema.safeParse({ releasedIds: [], notFoundIds: [] }).success).toBe(
       true,
     );
+  });
+
+  it('accepts an optional claimToken on applied / release (INT-20261206-185959)', () => {
+    expect(AppliedRequestSchema.safeParse({ ids: ['a'] }).success).toBe(true);
+    expect(AppliedRequestSchema.safeParse({ ids: ['a'], claimToken: 't' }).success).toBe(true);
+    expect(AppliedRequestSchema.safeParse({ ids: ['a'], claimToken: '' }).success).toBe(false);
+    expect(ReleaseRequestSchema.safeParse({ ids: ['a'] }).success).toBe(true);
+    expect(ReleaseRequestSchema.safeParse({ ids: ['a'], claimToken: 't' }).success).toBe(true);
+    expect(ReleaseRequestSchema.safeParse({ ids: ['a'], claimToken: '' }).success).toBe(false);
+  });
+});
+
+describe('POST /changes/renew schemas (INT-20261206-185959)', () => {
+  it('requires at least one id and a non-empty claimToken', () => {
+    expect(RenewRequestSchema.safeParse({ ids: ['a'], claimToken: 't' }).success).toBe(true);
+    expect(RenewRequestSchema.safeParse({ ids: [], claimToken: 't' }).success).toBe(false);
+    expect(RenewRequestSchema.safeParse({ ids: ['a'], claimToken: '' }).success).toBe(false);
+    expect(RenewRequestSchema.safeParse({ ids: ['a'] }).success).toBe(false);
+  });
+
+  it('parses the renew response', () => {
+    expect(
+      RenewResponseSchema.safeParse({
+        renewedIds: ['a'],
+        notFoundIds: ['b'],
+        claimedAt: '2026-12-04T01:02:03.000Z',
+      }).success,
+    ).toBe(true);
+    expect(
+      RenewResponseSchema.safeParse({ renewedIds: [], notFoundIds: [], claimedAt: 'now' }).success,
+    ).toBe(false);
+  });
+
+  it('pins the claim-token-mismatch error literal', () => {
+    expect(
+      ClaimTokenMismatchErrorSchema.safeParse({ error: 'claim-token-mismatch', message: 'm' })
+        .success,
+    ).toBe(true);
+    expect(
+      ClaimTokenMismatchErrorSchema.safeParse({ error: 'forbidden', message: 'm' }).success,
+    ).toBe(false);
   });
 });
 

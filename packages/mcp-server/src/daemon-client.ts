@@ -1,9 +1,11 @@
 import {
   AppliedResponseSchema,
   ClaimResponseSchema,
+  ClaimTokenMismatchErrorSchema,
   DAEMON_HOST,
   PendingResponseSchema,
   ReleaseResponseSchema,
+  RenewResponseSchema,
   TOKEN_HEADER,
   TooManyRequestsErrorSchema,
   type AppliedResponse,
@@ -14,6 +16,8 @@ import {
   type PendingResponse,
   type ReleaseChangesArgs,
   type ReleaseResponse,
+  type RenewChangesArgs,
+  type RenewResponse,
   type RuntimeFile,
 } from '@csspicker/shared';
 import type { z } from 'zod';
@@ -35,10 +39,17 @@ export type ScreenshotPayload = {
   readonly data: string;
 };
 
+/** INT-20261206-185959 — claim: true 결과는 claimToken(선점 ≥ 1건)·claimedAt 을 함께 전달한다. */
+export type DaemonListPendingResult = PendingResponse & {
+  readonly claimToken?: string;
+  readonly claimedAt?: string;
+};
+
 export type DaemonClient = {
-  listPending(args: ListPendingChangesArgs): Promise<DaemonResult<PendingResponse>>;
+  listPending(args: ListPendingChangesArgs): Promise<DaemonResult<DaemonListPendingResult>>;
   markApplied(args: MarkChangesAppliedArgs): Promise<DaemonResult<AppliedResponse>>;
   release(args: ReleaseChangesArgs): Promise<DaemonResult<ReleaseResponse>>;
+  renew(args: RenewChangesArgs): Promise<DaemonResult<RenewResponse>>;
   getScreenshot(args: GetScreenshotArgs): Promise<DaemonResult<ScreenshotPayload>>;
 };
 
@@ -201,6 +212,21 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
     path: string,
     response: Extract<HttpOutcome, { kind: 'response' }>,
   ): DaemonRequestError => {
+    if (response.status === 409) {
+      // INT-20261206-185959 — claim-token-mismatch 는 고정 문구로 전파한다(본문 preview·토큰 미포함).
+      let body: unknown;
+      try {
+        body = JSON.parse(response.body.toString('utf8'));
+      } catch {
+        body = undefined;
+      }
+      if (ClaimTokenMismatchErrorSchema.safeParse(body).success) {
+        return new DaemonRequestError(
+          `CSSPicker daemon responded 409 to ${method} ${path.split('?')[0]} (claim-token-mismatch): claimToken does not match the current claim for one or more ids; no changes were made`,
+          response.status,
+        );
+      }
+    }
     if (response.status === 429) {
       // spec §6.4 — 429 는 reason·retryAfterMs 를 명시하고 자동 재시도하지 않는다(401 재시도 경로와 분리).
       let body: unknown;
@@ -268,9 +294,12 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
         if (!claimed.ok) {
           return claimed;
         }
-        const value: PendingResponse = {
+        const { claimToken } = claimed.value;
+        const value: DaemonListPendingResult = {
           changes: claimed.value.claimed,
           ...(claimed.value.warnings === undefined ? {} : { warnings: claimed.value.warnings }),
+          claimedAt: claimed.value.claimedAt,
+          ...(claimToken === undefined ? {} : { claimToken }),
         };
         return { ok: true, value };
       }
@@ -292,9 +321,18 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
       requestJson(AppliedResponseSchema, 'POST', '/changes/applied', {
         ids: args.ids,
         ...(args.skipped === undefined ? {} : { skipped: args.skipped }),
+        ...(args.claimToken === undefined ? {} : { claimToken: args.claimToken }),
       }),
     release: (args) =>
-      requestJson(ReleaseResponseSchema, 'POST', '/changes/release', { ids: args.ids }),
+      requestJson(ReleaseResponseSchema, 'POST', '/changes/release', {
+        ids: args.ids,
+        ...(args.claimToken === undefined ? {} : { claimToken: args.claimToken }),
+      }),
+    renew: (args) =>
+      requestJson(RenewResponseSchema, 'POST', '/changes/renew', {
+        ids: args.ids,
+        claimToken: args.claimToken,
+      }),
     getScreenshot: async (args) => {
       const path = `/screenshots/${encodeURIComponent(args.screenshotId)}`;
       const result = await send('GET', path);

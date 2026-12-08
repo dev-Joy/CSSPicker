@@ -19,11 +19,21 @@ export const ListPendingChangesArgsSchema = z.object({
 export const MarkChangesAppliedArgsSchema = z.object({
   ids: z.array(z.string()), // 최소 0개 — .min(1) 금지(§6.5-2)
   skipped: z.array(SkippedItemSchema).optional(),
+  claimToken: z.string().min(1).optional(), // list_pending_changes({ claim: true }) 발급 토큰
 });
 
 export const GetScreenshotArgsSchema = z.object({ screenshotId: z.string() });
 
-export const ReleaseChangesArgsSchema = z.object({ ids: z.array(z.string()) });
+export const ReleaseChangesArgsSchema = z.object({
+  ids: z.array(z.string()),
+  claimToken: z.string().min(1).optional(),
+});
+
+/** INT-20261206-185959 — renew_changes 도구 인자(POST /changes/renew). */
+export const RenewChangesArgsSchema = z.object({
+  ids: z.array(z.string()).min(1),
+  claimToken: z.string().min(1),
+});
 
 /** spec §6.5-5 구조화 오류 코드 ([초안] 코드명). */
 export const MCP_ERROR_CODES = [
@@ -42,6 +52,7 @@ export type ListPendingChangesArgs = z.infer<typeof ListPendingChangesArgsSchema
 export type MarkChangesAppliedArgs = z.infer<typeof MarkChangesAppliedArgsSchema>;
 export type GetScreenshotArgs = z.infer<typeof GetScreenshotArgsSchema>;
 export type ReleaseChangesArgs = z.infer<typeof ReleaseChangesArgsSchema>;
+export type RenewChangesArgs = z.infer<typeof RenewChangesArgsSchema>;
 export type McpErrorCode = (typeof MCP_ERROR_CODES)[number];
 export type McpToolError = z.infer<typeof McpToolErrorSchema>;
 
@@ -78,6 +89,8 @@ export const McpPendingChangeSchema = PendingChangeBaseSchema.omit({ styleReques
 export const McpListPendingResultSchema = z.object({
   changes: z.array(McpPendingChangeSchema),
   warnings: z.array(ChangeWarningSchema).optional(),
+  claimToken: z.string().optional(), // claim: true 이고 선점 ≥ 1건일 때만(INT-20261206-185959)
+  claimedAt: z.string().datetime().optional(), // claim: true 일 때만
 });
 
 export type UserDesiredVisualResult = z.infer<typeof UserDesiredVisualResultSchema>;

@@ -60,6 +60,7 @@ export const ClaimRequestSchema = z.object({
 export const ClaimResponseSchema = z.object({
   claimed: z.array(PendingChangeSchema),
   claimedAt: z.string().datetime(),
+  claimToken: z.string().min(1).optional(), // INT-20261206-185959 — claimed 0건이면 생략
   warnings: z.array(ChangeWarningSchema).optional(), // [초안] workspace-root-not-provided 등
 });
 
@@ -73,6 +74,7 @@ export const SkippedItemSchema = z.object({ id: z.string(), reason: z.string() }
 export const AppliedRequestSchema = z.object({
   ids: z.array(z.string()), // 최소 0개 — 빈 배열 허용(§6.5-2), .min(1) 금지
   skipped: z.array(SkippedItemSchema).optional(),
+  claimToken: z.string().min(1).optional(), // claimed 항목 포함 시 필수(INT-20261206-185959 Q2)
 });
 export const AppliedResponseSchema = z.object({
   appliedIds: z.array(z.string()),
@@ -80,10 +82,24 @@ export const AppliedResponseSchema = z.object({
   notFoundIds: z.array(z.string()),
 });
 
-export const ReleaseRequestSchema = z.object({ ids: z.array(z.string()) });
+export const ReleaseRequestSchema = z.object({
+  ids: z.array(z.string()),
+  claimToken: z.string().min(1).optional(), // MCP 필수, Extension 강제 해제는 생략 허용(INT-20261206-185959 Q1)
+});
 export const ReleaseResponseSchema = z.object({
   releasedIds: z.array(z.string()),
   notFoundIds: z.array(z.string()),
+});
+
+/** POST /changes/renew — claimed 항목 claimedAt 연장(heartbeat 겸용, INT-20261206-185959). */
+export const RenewRequestSchema = z.object({
+  ids: z.array(z.string()).min(1),
+  claimToken: z.string().min(1),
+});
+export const RenewResponseSchema = z.object({
+  renewedIds: z.array(z.string()),
+  notFoundIds: z.array(z.string()),
+  claimedAt: z.string().datetime(),
 });
 
 export const DeleteChangeResponseSchema = z.object({ deleted: z.boolean() });
@@ -119,6 +135,11 @@ export const UnauthorizedErrorSchema = z.object({
   repairRequired: z.literal(true),
 });
 export const ForbiddenErrorSchema = z.object({ error: z.literal('forbidden') });
+/** INT-20261206-185959 Q3 — claimToken 불일치·누락 409(토큰 원문 미포함). */
+export const ClaimTokenMismatchErrorSchema = z.object({
+  error: z.literal('claim-token-mismatch'),
+  message: z.string(),
+});
 
 /** INT-20261206-130548 §6.4.4 — 과부하·큐 초과 429(400 스키마 오류와 분리). */
 export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit'] as const;
@@ -141,6 +162,8 @@ export type AppliedRequest = z.infer<typeof AppliedRequestSchema>;
 export type AppliedResponse = z.infer<typeof AppliedResponseSchema>;
 export type ReleaseRequest = z.infer<typeof ReleaseRequestSchema>;
 export type ReleaseResponse = z.infer<typeof ReleaseResponseSchema>;
+export type RenewRequest = z.infer<typeof RenewRequestSchema>;
+export type RenewResponse = z.infer<typeof RenewResponseSchema>;
 export type DeleteChangeResponse = z.infer<typeof DeleteChangeResponseSchema>;
 export type GetChangesQuery = z.infer<typeof GetChangesQuerySchema>;
 export type GetChangesResponse = z.infer<typeof GetChangesResponseSchema>;
@@ -154,5 +177,6 @@ export type ScreenshotUploadResponse = z.infer<typeof ScreenshotUploadResponseSc
 export type InvalidRequestError = z.infer<typeof InvalidRequestErrorSchema>;
 export type UnauthorizedError = z.infer<typeof UnauthorizedErrorSchema>;
 export type ForbiddenError = z.infer<typeof ForbiddenErrorSchema>;
+export type ClaimTokenMismatchError = z.infer<typeof ClaimTokenMismatchErrorSchema>;
 export type TooManyRequestsReason = (typeof TOO_MANY_REQUESTS_REASONS)[number];
 export type TooManyRequestsError = z.infer<typeof TooManyRequestsErrorSchema>;

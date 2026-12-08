@@ -13,6 +13,8 @@ export const PAIRING_TOKEN_FILE_NAME = 'pairing-token' as const;
 export const CLAIM_TIMEOUT_MS_DEFAULT = 7_200_000 as const;
 export const PAIR_CODE_TTL_MS = 60_000 as const;
 export const PAIRING_TOKEN_BYTES = 32 as const;
+// INT-20261206-185959 — claimToken 바이트 수(64자 hex).
+export const CLAIM_TOKEN_BYTES = 32 as const;
 export const PAIR_CODE_BYTES = 24 as const;
 export const TERMINAL_RETENTION_MS = 3_600_000 as const;
 export const OS_QUERY_TIMEOUT_MS = 2_000 as const;

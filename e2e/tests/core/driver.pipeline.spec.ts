@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { AppliedResponse, PendingResponse } from '@csspicker/shared';
+import type { AppliedResponse, McpListPendingResult, PendingResponse } from '@csspicker/shared';
 import { createRealDraft } from '../../support/driver-flow';
 import { test, expect } from '../../fixtures/stack';
 
@@ -36,13 +36,17 @@ test('실제 클릭 → pending → claim → applied 파이프라인이 동작�
   expect(snapshot(secondRead)).toEqual(snapshot(firstRead));
   expect(firstRead.changes.find((change) => change.id === id)?.status).toBe('pending');
 
-  const claimed = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
+  const claimed = await stack.mcp.callTool<
+    PendingResponse & Pick<McpListPendingResult, 'claimToken'>
+  >('list_pending_changes', {
     workspaceRoot: stack.workspaceRoot,
     claim: true,
   });
   const claimedItem = claimed.changes.find((change) => change.id === id);
   assert.ok(claimedItem !== undefined, 'claim:true must return the pending change');
   expect(claimedItem.status).toBe('claimed');
+  const { claimToken } = claimed;
+  assert.ok(claimToken !== undefined, 'claim:true must return claimToken');
   expect((claimed.warnings ?? []).map((warning) => warning.code)).not.toContain(
     'workspace-root-not-provided',
   );
@@ -57,6 +61,7 @@ test('실제 클릭 → pending → claim → applied 파이프라인이 동작�
 
   const applied = await stack.mcp.callTool<AppliedResponse>('mark_changes_applied', {
     ids: [id],
+    claimToken,
   });
   expect(applied.appliedIds).toContain(id);
   expect(applied.notFoundIds).toEqual([]);

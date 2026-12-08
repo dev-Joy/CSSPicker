@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLAIM_TIMEOUT_MS_DEFAULT,
+  CLAIM_TOKEN_BYTES,
   MAX_CHANGES_PER_ITEM,
   MAX_ITEMS_PER_REQUEST,
   MAX_NOTE_LENGTH,
@@ -32,5 +33,9 @@ describe('shared constants (spec §6.1.10)', () => {
     expect(MAX_RAW_CSS_LENGTH).toBe(65_536);
     expect(MAX_PENDING_QUEUE_SIZE).toBe(1_000);
     expect(OUTSIDE_ROOT_TTL_MS).toBe(600_000);
+  });
+
+  it('pins the claim token size (INT-20261206-185959)', () => {
+    expect(CLAIM_TOKEN_BYTES).toBe(32);
   });
 });

@@ -62,11 +62,14 @@ describe('createDaemonClient', () => {
       'claimed',
       'claimed',
     ]);
-    expect(await client.release({ ids: [b!.id] })).toEqual({
+    const claimToken = pending.ok ? pending.value.claimToken : undefined;
+    expect(claimToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(pending.ok && pending.value.claimedAt).toEqual(expect.any(String));
+    expect(await client.release({ ids: [b!.id], claimToken })).toEqual({
       ok: true,
       value: { releasedIds: [b!.id], notFoundIds: [] },
     });
-    expect(await client.markApplied({ ids: [a!.id] })).toEqual({
+    expect(await client.markApplied({ ids: [a!.id], claimToken })).toEqual({
       ok: true,
       value: { appliedIds: [a!.id], skippedIds: [], notFoundIds: [] },
     });
@@ -116,6 +119,107 @@ describe('createDaemonClient', () => {
         headers: { 'x-csspicker-token': FAKE_TOKEN },
       },
     ]);
+  });
+
+  it('renew → POST /changes/renew and claimToken is forwarded only when given (INT-20261206-185959)', async () => {
+    writeRuntimeJson(home, { pid: process.pid, port: 45678, version: '0.1.0' });
+    writePairingToken(home, FAKE_TOKEN);
+    const claimToken = 'c'.repeat(64);
+    const seen: Array<{ url: string; method: string; body?: string }> = [];
+    const client = createDaemonClient({
+      homeDir: home,
+      fetchFn: async (input, init) => {
+        seen.push({
+          url: input,
+          method: init.method ?? 'GET',
+          ...(typeof init.body === 'string' ? { body: init.body } : {}),
+        });
+        if (input.endsWith('/changes/renew')) {
+          return new Response(
+            JSON.stringify({
+              renewedIds: ['a'],
+              notFoundIds: [],
+              claimedAt: '2026-12-04T01:02:03.000Z',
+            }),
+            { status: 200 },
+          );
+        }
+        if (input.endsWith('/changes/applied')) {
+          return new Response(JSON.stringify({ appliedIds: [], skippedIds: [], notFoundIds: [] }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ releasedIds: [], notFoundIds: [] }), {
+          status: 200,
+        });
+      },
+    });
+
+    expect(await client.renew({ ids: ['a'], claimToken })).toEqual({
+      ok: true,
+      value: { renewedIds: ['a'], notFoundIds: [], claimedAt: '2026-12-04T01:02:03.000Z' },
+    });
+    await client.markApplied({ ids: ['a'] });
+    await client.markApplied({ ids: ['a'], claimToken });
+    await client.release({ ids: ['a'] });
+    await client.release({ ids: ['a'], claimToken });
+    expect(seen).toEqual([
+      {
+        url: 'http://127.0.0.1:45678/changes/renew',
+        method: 'POST',
+        body: JSON.stringify({ ids: ['a'], claimToken }),
+      },
+      {
+        url: 'http://127.0.0.1:45678/changes/applied',
+        method: 'POST',
+        body: JSON.stringify({ ids: ['a'] }),
+      },
+      {
+        url: 'http://127.0.0.1:45678/changes/applied',
+        method: 'POST',
+        body: JSON.stringify({ ids: ['a'], claimToken }),
+      },
+      {
+        url: 'http://127.0.0.1:45678/changes/release',
+        method: 'POST',
+        body: JSON.stringify({ ids: ['a'] }),
+      },
+      {
+        url: 'http://127.0.0.1:45678/changes/release',
+        method: 'POST',
+        body: JSON.stringify({ ids: ['a'], claimToken }),
+      },
+    ]);
+  });
+
+  it('409 claim-token-mismatch → DaemonRequestError with a fixed message and no token (AC-07)', async () => {
+    const daemon = await start();
+    const res = await daemon.json('POST', '/changes', { items: [draftInput()] });
+    const [a] = PostChangesResponseSchema.parse(res.json()).changes;
+    const client = createDaemonClient({ homeDir: home, logger });
+    const pending = await client.listPending({ claim: true });
+    const claimToken = pending.ok ? (pending.value.claimToken ?? '') : '';
+    const wrong = 'd'.repeat(64);
+    for (const call of [
+      () => client.renew({ ids: [a!.id], claimToken: wrong }),
+      () => client.markApplied({ ids: [a!.id], claimToken: wrong }),
+      () => client.release({ ids: [a!.id] }),
+    ]) {
+      const error = await call().then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(DaemonRequestError);
+      const { message, status } = error as DaemonRequestError;
+      expect(status).toBe(409);
+      expect(message).toContain('409');
+      expect(message).toContain('claim-token-mismatch');
+      expect(message).not.toContain(wrong);
+      expect(message).not.toContain(claimToken);
+    }
+    const joined = logs.join('\n');
+    expect(joined).not.toContain(wrong);
+    expect(joined).not.toContain(claimToken);
   });
 
   it('401 after a token rotation → reloads runtime.json + pairing-token once and succeeds', async () => {

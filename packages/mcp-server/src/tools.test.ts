@@ -5,6 +5,7 @@ import {
   PendingResponseSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
+  RenewResponseSchema,
   ScreenshotUploadResponseSchema,
   type PendingChange,
 } from '@csspicker/shared';
@@ -71,7 +72,7 @@ describe('MCP tools (AC-10)', () => {
     return PostChangesResponseSchema.parse(res.json()).changes;
   };
 
-  it('lists exactly the 4 tools of spec §6.5', async () => {
+  it('lists exactly the 5 tools of spec §6.5', async () => {
     const { tools } = await mcp!.client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
     const markApplied = tools.find((tool) => tool.name === 'mark_changes_applied');
@@ -160,10 +161,13 @@ describe('MCP tools (AC-10)', () => {
     const d = await startDaemon();
     ws = await d.connectWs();
     const [a, b] = await seed(d, 2);
-    await mcp!.call('list_pending_changes', { claim: true });
+    const { claimToken } = McpListPendingResultSchema.parse(
+      (await mcp!.call('list_pending_changes', { claim: true })).structuredContent,
+    );
     const result = await mcp!.call('mark_changes_applied', {
       ids: [a!.id],
       skipped: [{ id: b!.id, reason: 'manual-review' }],
+      claimToken,
     });
     expect(AppliedResponseSchema.parse(result.structuredContent)).toEqual({
       appliedIds: [a!.id],
@@ -178,9 +182,11 @@ describe('MCP tools (AC-10)', () => {
     const d = await startDaemon();
     ws = await d.connectWs();
     const [a] = await seed(d, 1);
-    await mcp!.call('list_pending_changes', { claim: true });
+    const { claimToken } = McpListPendingResultSchema.parse(
+      (await mcp!.call('list_pending_changes', { claim: true })).structuredContent,
+    );
 
-    const first = await mcp!.call('release_changes', { ids: [a!.id] });
+    const first = await mcp!.call('release_changes', { ids: [a!.id], claimToken });
     expect(ReleaseResponseSchema.parse(first.structuredContent)).toEqual({
       releasedIds: [a!.id],
       notFoundIds: [],
@@ -196,6 +202,70 @@ describe('MCP tools (AC-10)', () => {
       releasedIds: [],
       notFoundIds: [],
     });
+  });
+
+  it('list_pending_changes({ claim: true }) returns claimToken + claimedAt, omitting the token on 0 claims (AC-06)', async () => {
+    const d = await startDaemon();
+    await seed(d, 1);
+    const first = McpListPendingResultSchema.parse(
+      (await mcp!.call('list_pending_changes', { claim: true })).structuredContent,
+    );
+    expect(first.claimToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(first.claimedAt).toEqual(expect.any(String));
+    const none = await mcp!.call('list_pending_changes', { claim: true });
+    expect(none.structuredContent).not.toHaveProperty('claimToken');
+    const listed = await mcp!.call('list_pending_changes');
+    expect(listed.structuredContent).not.toHaveProperty('claimToken');
+    expect(listed.structuredContent).not.toHaveProperty('claimedAt');
+  });
+
+  it('renew_changes extends the claim over HTTP (AC-06)', async () => {
+    const d = await startDaemon();
+    const [a] = await seed(d, 1);
+    const { claimToken } = McpListPendingResultSchema.parse(
+      (await mcp!.call('list_pending_changes', { claim: true })).structuredContent,
+    );
+    const result = await mcp!.call('renew_changes', { ids: [a!.id, 'missing'], claimToken });
+    expect(result.isError).toBeFalsy();
+    expect(RenewResponseSchema.parse(result.structuredContent)).toMatchObject({
+      renewedIds: [a!.id],
+      notFoundIds: ['missing'],
+    });
+    const { tools } = await mcp!.client.listTools();
+    const renew = tools.find((tool) => tool.name === 'renew_changes');
+    expect(renew?.inputSchema.required?.slice().sort()).toEqual(['claimToken', 'ids']);
+    expect(renew?.description).toContain('claimToken');
+    expect((await mcp!.call('renew_changes', { ids: [], claimToken })).isError).toBe(true);
+  });
+
+  it('a wrong claimToken fails renew/mark/release with 409 claim-token-mismatch and never leaks the token', async () => {
+    const d = await startDaemon();
+    const [a] = await seed(d, 1);
+    const { claimToken } = McpListPendingResultSchema.parse(
+      (await mcp!.call('list_pending_changes', { claim: true })).structuredContent,
+    );
+    const wrong = 'b'.repeat(64);
+    for (const [tool, args] of [
+      ['renew_changes', { ids: [a!.id], claimToken: wrong }],
+      ['mark_changes_applied', { ids: [a!.id], claimToken: wrong }],
+      ['release_changes', { ids: [a!.id], claimToken: wrong }],
+      ['release_changes', { ids: [a!.id] }],
+    ] as const) {
+      const result = await mcp!.call(tool, args);
+      expect(result.isError).toBe(true);
+      const text = firstText(result);
+      expect(text).toContain('409');
+      expect(text).toContain('claim-token-mismatch');
+      expect(text).not.toContain(wrong);
+      expect(text).not.toContain(claimToken);
+    }
+    const joined = logs.join('\n');
+    expect(joined).not.toContain(wrong);
+    expect(joined).not.toContain(claimToken);
+    const pending = PendingResponseSchema.parse(
+      (await mcp!.call('list_pending_changes', { claim: false })).structuredContent,
+    );
+    expect(pending.changes).toEqual([]);
   });
 
   it('get_screenshot returns the uploaded image', async () => {

@@ -12,6 +12,7 @@ import {
   type SkippedItem,
   type WsServerEvent,
 } from '@csspicker/shared';
+import { generateClaimToken, tokensEqual } from './token.js';
 
 // spec §6.3 큐 상태 머신 — 전이는 canTransition 판정만 허용, 메모리 저장
 export type ChangeStoreOptions = {
@@ -23,6 +24,8 @@ export type ChangeStoreOptions = {
   readonly outsideRootTtlMs?: number;
   /** 활성(pending+claimed) 큐 상한(기본 1000). */
   readonly maxPendingQueueSize?: number;
+  /** claim 배치 소유 토큰 생성기(기본 CSPRNG 64자 hex — 테스트 주입용). */
+  readonly generateClaimToken?: () => string;
 };
 
 export type ListPendingOptions = {
@@ -44,6 +47,23 @@ export type MarkAppliedResult = AppliedResponse;
 
 export type ReleaseResult = ReleaseResponse;
 
+/** INT-20261206-185959 — claim 결과. claimed ≥ 1건이면 배치 공용 claimToken 을 함께 반환한다. */
+export type ClaimResult = { readonly claimed: PendingChange[]; readonly claimToken?: string };
+
+/** claimed 항목의 claimToken 불일치·누락으로 요청 전체가 원자적으로 거부됨(Q3, 상태 변경 0건). */
+export type ClaimTokenRejected = { readonly rejected: 'claim-token-mismatch' };
+
+export type OwnershipOptions = { readonly claimToken?: string };
+
+/** `force: true` = Extension 강제 해제(D-22·Q1) — 토큰 검증 생략. */
+export type ReleaseOptions = OwnershipOptions & { readonly force?: boolean };
+
+export type RenewResult = {
+  readonly renewedIds: string[];
+  readonly notFoundIds: string[];
+  readonly renewedAt: number;
+};
+
 export type RemoveResult = 'deleted' | 'not-found' | 'conflict';
 
 /** `store.add` 결과 — 큐 상한 초과 시 부분 삽입 없이 원자적 거부(FR-05). */
@@ -59,12 +79,18 @@ export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verific
 export type ChangeStore = {
   add(changes: readonly PendingChange[]): AddResult;
   listPending(options?: ListPendingOptions): PendingChange[];
-  /** pending → claimed 전이 후 선점된 항목을 반환한다(원자적, change:claimed 발행). */
-  claim(options?: ClaimOptions): PendingChange[];
+  /** pending → claimed 전이 후 선점된 항목과 claimToken 을 반환한다(원자적, change:claimed 발행). */
+  claim(options?: ClaimOptions): ClaimResult;
   /** pending/claimed 항목의 reactTarget·verification 갱신. 대상 없음·종결이면 false. */
   updateResolution(id: string, patch: ChangeResolutionPatch): boolean;
-  markApplied(ids: readonly string[], skipped?: readonly SkippedItem[]): MarkAppliedResult;
-  release(ids: readonly string[]): ReleaseResult;
+  markApplied(
+    ids: readonly string[],
+    skipped?: readonly SkippedItem[],
+    options?: OwnershipOptions,
+  ): MarkAppliedResult | ClaimTokenRejected;
+  release(ids: readonly string[], options?: ReleaseOptions): ReleaseResult | ClaimTokenRejected;
+  /** claimed + claimToken 일치 항목의 claimedAt 갱신(상태 전이·이벤트 없음). */
+  renew(ids: readonly string[], claimToken: string): RenewResult | ClaimTokenRejected;
   remove(id: string): RemoveResult;
   getByIds(ids: readonly string[]): { changes: PendingChange[]; notFoundIds: string[] };
   counts(): { pendingCount: number; claimedCount: number };
@@ -78,6 +104,8 @@ type Entry = {
   /** 적재 시각 — `path-outside-project-root` 차단 항목 TTL·우선 축출(FIFO) 기준. */
   addedAt: number;
   claimedAt?: number;
+  /** claim 배치 소유 토큰 — claimed 상태에서만 유지, 스냅샷·이벤트에 미포함. */
+  claimToken?: string;
   terminalAt?: number;
 };
 
@@ -99,11 +127,14 @@ const groupIdsByTab = (
 
 const snapshot = (change: PendingChange): PendingChange => structuredClone(change);
 
+const CLAIM_TOKEN_REJECTED: ClaimTokenRejected = { rejected: 'claim-token-mismatch' };
+
 export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
   const now = options.now ?? Date.now;
   const retentionMs = options.retentionMs ?? TERMINAL_RETENTION_MS;
   const outsideRootTtlMs = options.outsideRootTtlMs ?? OUTSIDE_ROOT_TTL_MS;
   const maxPendingQueueSize = options.maxPendingQueueSize ?? MAX_PENDING_QUEUE_SIZE;
+  const createClaimToken = options.generateClaimToken ?? generateClaimToken;
   const entries = new Map<string, Entry>();
 
   const isOutsideRootBlocked = (entry: Entry): boolean =>
@@ -130,12 +161,26 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       entry.claimedAt = now();
     } else {
       delete entry.claimedAt;
+      delete entry.claimToken;
     }
     if (isTerminal(to)) {
       entry.terminalAt = now();
     }
     return true;
   };
+
+  /**
+   * claimed 항목이 모두 claimToken 과 일치하는지 사전 검증한다(Q3 원자성 — 전이 패스 이전).
+   * 미존재·비-claimed 항목은 검사 대상이 아니다(Q2 pending 직접 전이, 멱등 notFoundIds).
+   */
+  const ownsAll = (ids: readonly string[], claimToken: string | undefined): boolean =>
+    [...new Set(ids)].every((id) => {
+      const entry = entries.get(id);
+      if (entry === undefined || entry.change.status !== 'claimed') {
+        return true;
+      }
+      return entry.claimToken !== undefined && tokensEqual(entry.claimToken, claimToken);
+    });
 
   const emitGrouped = (
     type: 'change:pending' | 'change:claimed' | 'change:applied',
@@ -215,13 +260,21 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
         }
         selected.push(entry);
       }
-      const claimed = selected
-        .filter((entry) => transition(entry, 'claimed'))
-        .map((entry) => entry.change);
+      const claimToken = selected.length > 0 ? createClaimToken() : undefined;
+      const claimed: PendingChange[] = [];
+      for (const entry of selected) {
+        if (transition(entry, 'claimed')) {
+          entry.claimToken = claimToken;
+          claimed.push(entry.change);
+        }
+      }
       if (claimed.length > 0) {
         emitGrouped('change:claimed', claimed);
       }
-      return claimed.map((change) => snapshot(change));
+      const snapshots = claimed.map((change) => snapshot(change));
+      return claimed.length > 0 && claimToken !== undefined
+        ? { claimed: snapshots, claimToken }
+        : { claimed: snapshots };
     },
 
     updateResolution(id, patch) {
@@ -238,7 +291,10 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       return true;
     },
 
-    markApplied(ids, skipped = []) {
+    markApplied(ids, skipped = [], ownership = {}) {
+      if (!ownsAll([...ids, ...skipped.map((item) => item.id)], ownership.claimToken)) {
+        return CLAIM_TOKEN_REJECTED;
+      }
       const result: MarkAppliedResult = { appliedIds: [], skippedIds: [], notFoundIds: [] };
       const applied: PendingChange[] = [];
       const skippedItems: Array<{ id: string; reason: string; tabId?: number }> = [];
@@ -277,7 +333,10 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       return result;
     },
 
-    release(ids) {
+    release(ids, releaseOptions = {}) {
+      if (releaseOptions.force !== true && !ownsAll(ids, releaseOptions.claimToken)) {
+        return CLAIM_TOKEN_REJECTED;
+      }
       const result: ReleaseResult = { releasedIds: [], notFoundIds: [] };
       for (const id of new Set(ids)) {
         const entry = entries.get(id);
@@ -296,6 +355,26 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
         options.emit({ type: 'change:released', payload: { ids: [...result.releasedIds] } });
       }
       return result;
+    },
+
+    renew(ids, claimToken) {
+      if (!ownsAll(ids, claimToken)) {
+        return CLAIM_TOKEN_REJECTED;
+      }
+      const renewedAt = now();
+      const renewedIds: string[] = [];
+      const notFoundIds: string[] = [];
+      for (const id of new Set(ids)) {
+        const entry = entries.get(id);
+        // 만료 시각이 지났어도 sweep 전 아직 claimed 이면 연장을 허용한다(FR-03 문언 — claimed 상태 기준).
+        if (entry !== undefined && entry.change.status === 'claimed') {
+          entry.claimedAt = renewedAt;
+          renewedIds.push(id);
+        } else {
+          notFoundIds.push(id);
+        }
+      }
+      return { renewedIds, notFoundIds, renewedAt };
     },
 
     remove(id) {

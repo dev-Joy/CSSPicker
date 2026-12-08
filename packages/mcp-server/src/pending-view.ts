@@ -3,8 +3,8 @@ import {
   type McpListPendingResult,
   type McpPendingChange,
   type PendingChange,
-  type PendingResponse,
 } from '@csspicker/shared';
+import type { DaemonListPendingResult } from './daemon-client.js';
 
 // INT-20261206-005538 D-S6 — styleRequest 는 원본 키를 제거하고 라벨된 별도 JSON 필드로만 노출한다(단일 노출).
 // 값은 데이터로만 전달하며 도구 description·지시문 텍스트에 연결하지 않는다(D-06③).
@@ -18,7 +18,9 @@ export const toMcpPendingChange = (change: PendingChange): McpPendingChange => {
       };
 };
 
-export const toMcpListPendingResult = (value: PendingResponse): McpListPendingResult => ({
+export const toMcpListPendingResult = (value: DaemonListPendingResult): McpListPendingResult => ({
   changes: value.changes.map(toMcpPendingChange),
   ...(value.warnings === undefined ? {} : { warnings: value.warnings }),
+  ...(value.claimToken === undefined ? {} : { claimToken: value.claimToken }),
+  ...(value.claimedAt === undefined ? {} : { claimedAt: value.claimedAt }),
 });

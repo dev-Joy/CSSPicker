@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
   ClaimResponseSchema,
+  ClaimTokenMismatchErrorSchema,
   DeleteChangeResponseSchema,
   GetChangesResponseSchema,
   InvalidRequestErrorSchema,
@@ -19,6 +20,7 @@ import {
   PendingResponseSchema,
   PostChangesResponseSchema,
   ReleaseResponseSchema,
+  RenewResponseSchema,
   STYLE_REQUEST_MAX_LENGTH,
   TooManyRequestsErrorSchema,
   type PendingChange,
@@ -266,6 +268,7 @@ describe('/changes endpoints (AC-05)', () => {
     const claimed = ClaimResponseSchema.parse(claimRes.json());
     expect(claimed.claimed.map((x) => [x.id, x.status])).toEqual([[first?.id, 'claimed']]);
     expect(new Date(claimed.claimedAt).toISOString()).toBe(claimed.claimedAt);
+    expect(claimed.claimToken).toMatch(/^[0-9a-f]{64}$/);
     expect(claimed.warnings?.map((w) => w.code)).toEqual(['workspace-root-not-provided']);
     await expect(ws.waitFor((e) => e.type === 'change:claimed')).resolves.toEqual({
       type: 'change:claimed',
@@ -311,7 +314,9 @@ describe('/changes endpoints (AC-05)', () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();
     const [a, b] = await post(daemon, [draftInput({ tabId: 101 }), draftInput({ tabId: 102 })]);
-    await daemon.json('POST', '/changes/claim', { limit: 1 });
+    const { claimToken } = ClaimResponseSchema.parse(
+      (await daemon.json('POST', '/changes/claim', { limit: 1 })).json(),
+    );
 
     const noop = await daemon.json('POST', '/changes/applied', { ids: [] });
     expect(noop.status).toBe(200);
@@ -324,6 +329,7 @@ describe('/changes endpoints (AC-05)', () => {
     const res = await daemon.json('POST', '/changes/applied', {
       ids: [a?.id, 'missing'],
       skipped: [{ id: b?.id, reason: 'location ambiguous' }],
+      claimToken,
     });
     expect(AppliedResponseSchema.parse(res.json())).toEqual({
       appliedIds: [a?.id],
@@ -351,9 +357,11 @@ describe('/changes endpoints (AC-05)', () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();
     const [a] = await post(daemon, [draftInput()]);
-    await daemon.json('POST', '/changes/claim');
+    const { claimToken } = ClaimResponseSchema.parse(
+      (await daemon.json('POST', '/changes/claim')).json(),
+    );
     const first = ReleaseResponseSchema.parse(
-      (await daemon.json('POST', '/changes/release', { ids: [a?.id] })).json(),
+      (await daemon.json('POST', '/changes/release', { ids: [a?.id], claimToken })).json(),
     );
     expect(first).toEqual({ releasedIds: [a?.id], notFoundIds: [] });
     await expect(ws.waitFor((e) => e.type === 'change:released')).resolves.toEqual({
@@ -436,6 +444,146 @@ describe('/changes endpoints (AC-05)', () => {
     ]);
     expect(res.notFoundIds).toEqual(['gone']);
     expect((await daemon.request({ path: '/changes' })).status).toBe(400);
+  });
+});
+
+// INT-20261206-185959 — claimToken 발급·renew·소유 검증(FR-01~FR-04, AC-02~AC-04, AC-07)
+describe('claimToken ownership and POST /changes/renew', () => {
+  let daemon: TestDaemon | undefined;
+  let ws: WsClient | undefined;
+  afterEach(async () => {
+    ws?.close();
+    ws = undefined;
+    await daemon?.stop();
+    daemon = undefined;
+  });
+
+  const post = async (d: TestDaemon, items: unknown[]): Promise<PendingChange[]> => {
+    const res = await d.json('POST', '/changes', { items });
+    expect(res.status).toBe(200);
+    return PostChangesResponseSchema.parse(res.json()).changes;
+  };
+
+  const claimAll = async (d: TestDaemon, body?: Record<string, unknown>) =>
+    ClaimResponseSchema.parse((await d.json('POST', '/changes/claim', body)).json());
+
+  const statuses = async (d: TestDaemon, ids: readonly (string | undefined)[]) =>
+    GetChangesResponseSchema.parse(
+      (await d.request({ path: `/changes?ids=${ids.join(',')}` })).json(),
+    ).changes.map((x) => x.status);
+
+  it('issues a 64-char hex claimToken and omits it when nothing is claimed (AC-02)', async () => {
+    daemon = await startTestDaemon();
+    await post(daemon, [draftInput()]);
+    const first = await claimAll(daemon);
+    expect(first.claimToken).toMatch(/^[0-9a-f]{64}$/);
+    const none = await daemon.json('POST', '/changes/claim');
+    expect(none.status).toBe(200);
+    expect(none.json()).not.toHaveProperty('claimToken');
+  });
+
+  it('renews with the owning token (200) and validates the body (400)', async () => {
+    daemon = await startTestDaemon();
+    ws = await daemon.connectWs();
+    const [a] = await post(daemon, [draftInput()]);
+    const { claimToken } = await claimAll(daemon);
+    const res = await daemon.json('POST', '/changes/renew', {
+      ids: [a?.id, 'missing'],
+      claimToken,
+    });
+    expect(res.status).toBe(200);
+    const body = RenewResponseSchema.parse(res.json());
+    expect(body).toMatchObject({ renewedIds: [a?.id], notFoundIds: ['missing'] });
+    expect(new Date(body.claimedAt).toISOString()).toBe(body.claimedAt);
+    for (const invalid of [
+      { ids: [], claimToken },
+      { ids: [a?.id] },
+      { ids: [a?.id], claimToken: '' },
+    ]) {
+      expect((await daemon.json('POST', '/changes/renew', invalid)).status).toBe(400);
+    }
+    expect(await statuses(daemon, [a?.id])).toEqual(['claimed']);
+  });
+
+  it('rejects a wrong token with 409 on renew/applied/release and leaves state unchanged (AC-04)', async () => {
+    daemon = await startTestDaemon();
+    const [a, b] = await post(daemon, [draftInput(), draftInput()]);
+    const { claimToken } = await claimAll(daemon, { ids: [a?.id] });
+    const wrong = 'f'.repeat(64);
+    const attempts: Array<[string, unknown]> = [
+      ['/changes/renew', { ids: [a?.id], claimToken: wrong }],
+      ['/changes/applied', { ids: [a?.id], claimToken: wrong }],
+      ['/changes/applied', { ids: [b?.id, a?.id] }],
+      ['/changes/release', { ids: [a?.id], claimToken: wrong }],
+      ['/changes/release', { ids: [a?.id] }],
+    ];
+    for (const [path, body] of attempts) {
+      const res = await daemon.json('POST', path, body);
+      expect(res.status).toBe(409);
+      expect(ClaimTokenMismatchErrorSchema.parse(res.json()).error).toBe('claim-token-mismatch');
+      expect(res.text).not.toContain(wrong);
+      expect(res.text).not.toContain(claimToken);
+    }
+    // Q3: pending+claimed 혼합 요청도 전체 거부 — b 는 pending 그대로
+    expect(await statuses(daemon, [a?.id, b?.id])).toEqual(['claimed', 'pending']);
+  });
+
+  it('requires the token for MCP release but lets the Extension force-release (Q1)', async () => {
+    daemon = await startTestDaemon();
+    const [a] = await post(daemon, [draftInput()]);
+    await claimAll(daemon);
+    expect((await daemon.json('POST', '/changes/release', { ids: [a?.id] })).status).toBe(409);
+    const forced = await daemon.json(
+      'POST',
+      '/changes/release',
+      { ids: [a?.id] },
+      { origin: EXTENSION_ORIGIN },
+    );
+    expect(forced.status).toBe(200);
+    expect(ReleaseResponseSchema.parse(forced.json())).toEqual({
+      releasedIds: [a?.id],
+      notFoundIds: [],
+    });
+  });
+
+  it('keeps a renewed claim past the timeout and releases it once renew stops (AC-03)', async () => {
+    daemon = await startTestDaemon({ claimTimeoutMs: 200, deps: { sweepIntervalMs: 10 } });
+    ws = await daemon.connectWs();
+    const [a] = await post(daemon, [draftInput()]);
+    const { claimToken } = await claimAll(daemon);
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 600) {
+      const res = await daemon.json('POST', '/changes/renew', { ids: [a?.id], claimToken });
+      expect(RenewResponseSchema.parse(res.json()).renewedIds).toEqual([a?.id]);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    expect(await statuses(daemon, [a?.id])).toEqual(['claimed']);
+    await expect(ws.waitFor((e) => e.type === 'change:released', 2_000)).resolves.toEqual({
+      type: 'change:released',
+      payload: { ids: [a?.id] },
+    });
+    expect(await statuses(daemon, [a?.id])).toEqual(['pending']);
+  });
+
+  it('never echoes the claimToken in 400/409 bodies or daemon logs (AC-07)', async () => {
+    daemon = await startTestDaemon();
+    const [a] = await post(daemon, [draftInput()]);
+    const { claimToken } = await claimAll(daemon);
+    const leaked = 'e'.repeat(64);
+    const responses = [
+      await daemon.json('POST', '/changes/renew', { ids: [], claimToken: leaked }),
+      await daemon.json('POST', '/changes/renew', { ids: [a?.id], claimToken: leaked }),
+      await daemon.json('POST', '/changes/applied', { ids: 'x', claimToken: leaked }),
+      await daemon.json('POST', '/changes/release', { ids: [a?.id], claimToken: leaked }),
+    ];
+    expect(responses.map((res) => res.status)).toEqual([400, 409, 400, 409]);
+    for (const res of responses) {
+      expect(res.text).not.toContain(leaked);
+      expect(res.text).not.toContain(claimToken);
+    }
+    const logs = daemon.logs.join('\n');
+    expect(logs).not.toContain(leaked);
+    expect(logs).not.toContain(claimToken);
   });
 });
 

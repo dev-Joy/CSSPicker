@@ -42,7 +42,7 @@ describe('createChangeStore', () => {
     const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
     store.add([a, b, c]);
     events.length = 0;
-    const claimed = store.claim({ limit: 2 });
+    const { claimed } = store.claim({ limit: 2 });
     expect(claimed.map((x) => [x.id, x.status])).toEqual([
       [a.id, 'claimed'],
       [b.id, 'claimed'],
@@ -64,7 +64,9 @@ describe('createChangeStore', () => {
     const a = pendingChange({ tabId: 1 });
     const b = pendingChange({ tabId: 2 });
     store.add([a, b]);
-    expect(store.claim({ predicate: (x) => x.tabId === 2 }).map((x) => x.id)).toEqual([b.id]);
+    expect(store.claim({ predicate: (x) => x.tabId === 2 }).claimed.map((x) => x.id)).toEqual([
+      b.id,
+    ]);
     expect(store.getByIds([a.id]).changes[0]?.status).toBe('pending');
   });
 
@@ -73,13 +75,13 @@ describe('createChangeStore', () => {
     const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
     store.add([a, b, c]);
     events.length = 0;
-    expect(store.claim({ ids: [b.id, c.id, 'missing'], limit: 1 }).map((x) => x.id)).toEqual([
-      b.id,
-    ]);
-    expect(store.claim({ ids: [b.id, c.id] }).map((x) => x.id)).toEqual([c.id]);
+    expect(
+      store.claim({ ids: [b.id, c.id, 'missing'], limit: 1 }).claimed.map((x) => x.id),
+    ).toEqual([b.id]);
+    expect(store.claim({ ids: [b.id, c.id] }).claimed.map((x) => x.id)).toEqual([c.id]);
     expect(store.getByIds([a.id]).changes[0]?.status).toBe('pending');
-    expect(store.claim({ ids: [a.id] }).map((x) => x.id)).toEqual([a.id]);
-    expect(store.claim({ ids: [a.id] })).toEqual([]);
+    expect(store.claim({ ids: [a.id] }).claimed.map((x) => x.id)).toEqual([a.id]);
+    expect(store.claim({ ids: [a.id] })).toEqual({ claimed: [] });
   });
 
   it('listPending never transitions state', () => {
@@ -101,7 +103,7 @@ describe('createChangeStore', () => {
     const { store, events } = setup();
     const [a, b, c] = [pendingChange({ tabId: 7 }), pendingChange({ tabId: 8 }), pendingChange()];
     store.add([a, b, c]);
-    store.claim({ limit: 1 });
+    const { claimToken } = store.claim({ limit: 1 });
     events.length = 0;
     const result = store.markApplied(
       [a.id, 'missing', a.id],
@@ -109,6 +111,7 @@ describe('createChangeStore', () => {
         { id: b.id, reason: 'location ambiguous' },
         { id: a.id, reason: 'already applied' },
       ],
+      { claimToken },
     );
     expect(result).toEqual({ appliedIds: [a.id], skippedIds: [b.id], notFoundIds: ['missing'] });
     expect(store.getByIds([b.id]).changes[0]).toMatchObject({
@@ -140,9 +143,9 @@ describe('createChangeStore', () => {
     const { store, events } = setup();
     const [a, b] = [pendingChange(), pendingChange()];
     store.add([a, b]);
-    store.claim({ limit: 1 });
+    const { claimToken } = store.claim({ limit: 1 });
     events.length = 0;
-    expect(store.release([a.id, b.id, 'missing'])).toEqual({
+    expect(store.release([a.id, b.id, 'missing'], { claimToken })).toEqual({
       releasedIds: [a.id],
       notFoundIds: [b.id, 'missing'],
     });
@@ -203,5 +206,228 @@ describe('createChangeStore', () => {
     expect(store.getByIds([a.id]).changes[0]?.status).toBe('pending');
     store.dispose();
     expect(store.counts()).toEqual({ pendingCount: 0, claimedCount: 0 });
+  });
+});
+
+describe('claimToken ownership and renew (INT-20261206-185959)', () => {
+  const HEX_64 = /^[0-9a-f]{64}$/;
+
+  const setupWithTokens = (
+    options: { claimTimeoutMs?: number; maxPendingQueueSize?: number; realTokens?: boolean } = {},
+  ) => {
+    let clock = 0;
+    let seq = 0;
+    const events: WsServerEvent[] = [];
+    const store = createChangeStore({
+      claimTimeoutMs: options.claimTimeoutMs ?? 1_000,
+      now: () => clock,
+      emit: (event) => events.push(event),
+      ...(options.maxPendingQueueSize === undefined
+        ? {}
+        : { maxPendingQueueSize: options.maxPendingQueueSize }),
+      ...(options.realTokens === true
+        ? {}
+        : {
+            generateClaimToken: () => {
+              seq += 1;
+              return `token-${seq}`;
+            },
+          }),
+    });
+    return {
+      store,
+      events,
+      advance: (ms: number) => {
+        clock += ms;
+      },
+      now: () => clock,
+    };
+  };
+
+  it('issues a 64-char hex claimToken only when at least one item is claimed (AC-02)', () => {
+    const { store } = setupWithTokens({ realTokens: true });
+    store.add([pendingChange()]);
+    const first = store.claim();
+    expect(first.claimed).toHaveLength(1);
+    expect(first.claimToken).toMatch(HEX_64);
+    const empty = store.claim();
+    expect(empty).toEqual({ claimed: [] });
+    expect('claimToken' in empty).toBe(false);
+  });
+
+  it('does not expose the claimToken in snapshots or events', () => {
+    const { store, events } = setupWithTokens();
+    const a = pendingChange();
+    store.add([a]);
+    const { claimed, claimToken } = store.claim();
+    expect(claimToken).toBe('token-1');
+    expect(JSON.stringify(claimed)).not.toContain('token-1');
+    expect(JSON.stringify(store.getByIds([a.id]))).not.toContain('token-1');
+    expect(JSON.stringify(events)).not.toContain('token-1');
+  });
+
+  it('renew right before the timeout keeps the claim through sweep (AC-03)', () => {
+    const { store, events, advance } = setupWithTokens({ claimTimeoutMs: 1_000 });
+    const a = pendingChange();
+    store.add([a]);
+    const { claimToken } = store.claim();
+    events.length = 0;
+    advance(999);
+    expect(store.renew([a.id], claimToken ?? '')).toEqual({
+      renewedIds: [a.id],
+      notFoundIds: [],
+      renewedAt: 999,
+    });
+    advance(2);
+    store.sweep();
+    expect(events).toEqual([]);
+    expect(store.getByIds([a.id]).changes[0]?.status).toBe('claimed');
+    advance(998);
+    store.sweep();
+    expect(events).toEqual([{ type: 'change:released', payload: { ids: [a.id] } }]);
+    expect(store.getByIds([a.id]).changes[0]?.status).toBe('pending');
+  });
+
+  it('allows renew after the timeout elapsed while sweep has not yet run', () => {
+    const { store, advance } = setupWithTokens({ claimTimeoutMs: 1_000 });
+    const a = pendingChange();
+    store.add([a]);
+    const { claimToken } = store.claim();
+    advance(1_500);
+    expect(store.renew([a.id], claimToken ?? '')).toMatchObject({ renewedIds: [a.id] });
+    store.sweep();
+    expect(store.getByIds([a.id]).changes[0]?.status).toBe('claimed');
+  });
+
+  it('rejects a wrong token on renew/markApplied/release without changing state (AC-04)', () => {
+    const { store, events, advance } = setupWithTokens({ claimTimeoutMs: 1_000 });
+    const a = pendingChange();
+    store.add([a]);
+    store.claim();
+    events.length = 0;
+    advance(500);
+    const rejected = { rejected: 'claim-token-mismatch' };
+    expect(store.renew([a.id], 'wrong')).toEqual(rejected);
+    expect(store.markApplied([a.id], [], { claimToken: 'wrong' })).toEqual(rejected);
+    expect(store.markApplied([], [{ id: a.id, reason: 'r' }], { claimToken: 'wrong' })).toEqual(
+      rejected,
+    );
+    expect(store.release([a.id], { claimToken: 'wrong' })).toEqual(rejected);
+    expect(store.getByIds([a.id]).changes[0]?.status).toBe('claimed');
+    expect(events).toEqual([]);
+    // 실패한 renew 는 claimedAt 을 바꾸지 않으므로 원래 만료 시각에 해제된다.
+    advance(500);
+    store.sweep();
+    expect(events).toEqual([{ type: 'change:released', payload: { ids: [a.id] } }]);
+  });
+
+  it('treats a missing token as a mismatch for claimed items (FR-04)', () => {
+    const { store } = setupWithTokens();
+    const a = pendingChange();
+    store.add([a]);
+    store.claim();
+    expect(store.markApplied([a.id])).toEqual({ rejected: 'claim-token-mismatch' });
+    expect(store.release([a.id])).toEqual({ rejected: 'claim-token-mismatch' });
+    expect(store.getByIds([a.id]).changes[0]?.status).toBe('claimed');
+  });
+
+  it('rejects a batch mixing items of different claims atomically (Q3)', () => {
+    const { store, events } = setupWithTokens();
+    const [a, b] = [pendingChange(), pendingChange()];
+    store.add([a, b]);
+    const first = store.claim({ ids: [a.id] });
+    const second = store.claim({ ids: [b.id] });
+    expect(first.claimToken).not.toBe(second.claimToken);
+    events.length = 0;
+    const rejected = { rejected: 'claim-token-mismatch' };
+    expect(store.renew([a.id, b.id], first.claimToken ?? '')).toEqual(rejected);
+    expect(store.markApplied([a.id, b.id], [], { claimToken: first.claimToken })).toEqual(rejected);
+    expect(store.release([a.id, b.id], { claimToken: second.claimToken })).toEqual(rejected);
+    expect(store.counts()).toEqual({ pendingCount: 0, claimedCount: 2 });
+    expect(events).toEqual([]);
+  });
+
+  it('applies pending items without a token but rejects pending+claimed mixes (Q2)', () => {
+    const { store } = setupWithTokens();
+    const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
+    store.add([a, b, c]);
+    store.claim({ ids: [c.id] });
+    expect(store.markApplied([a.id])).toEqual({
+      appliedIds: [a.id],
+      skippedIds: [],
+      notFoundIds: [],
+    });
+    expect(store.markApplied([b.id, c.id])).toEqual({ rejected: 'claim-token-mismatch' });
+    expect(store.getByIds([b.id]).changes[0]?.status).toBe('pending');
+  });
+
+  it('force-releases claimed items without a token (Q1)', () => {
+    const { store, events } = setupWithTokens();
+    const a = pendingChange();
+    store.add([a]);
+    store.claim();
+    events.length = 0;
+    expect(store.release([a.id], { force: true })).toEqual({
+      releasedIds: [a.id],
+      notFoundIds: [],
+    });
+    expect(events).toEqual([{ type: 'change:released', payload: { ids: [a.id] } }]);
+  });
+
+  it('drops the token on every exit from claimed and issues a new one on re-claim (AC-05)', () => {
+    const { store, advance } = setupWithTokens({ claimTimeoutMs: 1_000 });
+    const [a, b] = [pendingChange(), pendingChange()];
+    store.add([a, b]);
+    const first = store.claim();
+    // release → 이전 토큰으로 renew 불가(pending 이므로 notFound)
+    expect(store.release([a.id], { claimToken: first.claimToken })).toMatchObject({
+      releasedIds: [a.id],
+    });
+    expect(store.renew([a.id], first.claimToken ?? '')).toMatchObject({ notFoundIds: [a.id] });
+    // sweep 만료
+    advance(1_000);
+    store.sweep();
+    const second = store.claim();
+    expect(second.claimToken).not.toBe(first.claimToken);
+    expect(second.claimed.map((x) => x.id)).toEqual([a.id, b.id]);
+    // 이전 토큰은 새 claim 에 대해 불일치
+    expect(store.renew([a.id], first.claimToken ?? '')).toEqual({
+      rejected: 'claim-token-mismatch',
+    });
+    expect(
+      store.markApplied([a.id], [{ id: b.id, reason: 'r' }], { claimToken: second.claimToken }),
+    ).toEqual({ appliedIds: [a.id], skippedIds: [b.id], notFoundIds: [] });
+    // 종결 항목은 어떤 토큰으로도 renew 대상이 아니다
+    expect(store.renew([a.id, b.id], second.claimToken ?? '')).toMatchObject({
+      renewedIds: [],
+      notFoundIds: [a.id, b.id],
+    });
+  });
+
+  it('reports missing, pending and terminal ids as notFoundIds on renew without events (§7)', () => {
+    const { store, events } = setupWithTokens();
+    const [a, b, c] = [pendingChange(), pendingChange(), pendingChange()];
+    store.add([a, b, c]);
+    const { claimToken } = store.claim({ ids: [a.id, c.id] });
+    store.markApplied([c.id], [], { claimToken });
+    events.length = 0;
+    expect(store.renew([a.id, a.id, b.id, c.id, 'missing'], claimToken ?? '')).toEqual({
+      renewedIds: [a.id],
+      notFoundIds: [b.id, c.id, 'missing'],
+      renewedAt: 0,
+    });
+    expect(events).toEqual([]);
+  });
+
+  it('renews at the active queue cap without changing counts (FR-06)', () => {
+    const { store } = setupWithTokens({ maxPendingQueueSize: 2 });
+    const [a, b] = [pendingChange(), pendingChange()];
+    expect(store.add([a, b])).toEqual({ added: true });
+    const { claimToken } = store.claim();
+    expect(store.add([pendingChange()])).toMatchObject({ added: false, reason: 'queue-full' });
+    expect(store.renew([a.id, b.id], claimToken ?? '')).toMatchObject({
+      renewedIds: [a.id, b.id],
+    });
+    expect(store.counts()).toEqual({ pendingCount: 0, claimedCount: 2 });
   });
 });

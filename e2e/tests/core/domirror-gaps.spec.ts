@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import type {
   AppliedResponse,
+  McpListPendingResult,
   PendingResponse,
   ReactTarget,
   ReleaseResponse,
+  RenewResponse,
 } from '@csspicker/shared';
 import { test, expect, type Stack } from '../../fixtures/stack';
 import { createRealDraft } from '../../support/driver-flow';
@@ -272,22 +274,39 @@ test('claim 잠금: DELETE 409 → release_changes → 재선점 성공', async 
   const id = (await stack.postDraft(draft)).changes[0]?.id;
   assert.ok(id !== undefined);
 
-  const claimed = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
+  const claimed = await stack.mcp.callTool<
+    PendingResponse & Pick<McpListPendingResult, 'claimToken'>
+  >('list_pending_changes', {
     workspaceRoot: stack.workspaceRoot,
     claim: true,
   });
   expect(claimed.changes.map((change) => change.id)).toContain(id);
+  const { claimToken } = claimed;
+  assert.ok(claimToken !== undefined, 'claim:true must return claimToken');
   await stack.ws.waitFor('change:claimed', (event) => event.payload.ids.includes(id));
+
+  const renewed = await stack.mcp.callTool<RenewResponse>('renew_changes', {
+    ids: [id],
+    claimToken,
+  });
+  expect(renewed.renewedIds).toContain(id);
+  expect(renewed.notFoundIds).toEqual([]);
 
   const deleted = await stack.deleteChange(id);
   expect(deleted.status).toBe(409);
 
-  const released = await stack.mcp.callTool<ReleaseResponse>('release_changes', { ids: [id] });
+  const released = await stack.mcp.callTool<ReleaseResponse>('release_changes', {
+    ids: [id],
+    claimToken,
+  });
   expect(released.releasedIds).toContain(id);
   expect(released.notFoundIds).toEqual([]);
   await stack.ws.waitFor('change:released', (event) => event.payload.ids.includes(id));
 
-  const second = await stack.mcp.callTool<ReleaseResponse>('release_changes', { ids: [id] });
+  const second = await stack.mcp.callTool<ReleaseResponse>('release_changes', {
+    ids: [id],
+    claimToken,
+  });
   expect(second.notFoundIds).toContain(id);
 
   const reclaimed = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
