@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-125716
 title: daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명
-status: active
+status: hold
 priority: P2
 created: 2026-12-08
 updated: 2026-12-08
@@ -40,6 +40,10 @@ updated_at: 2026-12-08T12:57:16+09:00
 - 환경·재현: macOS(darwin) Darwin 25.6.0, Playwright 1.65.2, headed Chromium, `pnpm test:e2e`; 회차 1~5 = 36/0, 36/0, 35/1, 34/2, 36/0 (passed/failed). 로그 `${TMPDIR}csspicker-flaky/obs/e2e-20261208-124758.log`(회차3)·`e2e-20261208-124917.log`(회차4), TMPDIR=/var/folders/wn/nwdc6w8s6jvdlddhdrgq9clw0000gn/T/ (재부팅 시 유실 가능). (공통 — INT-20261208-125714)
 - 인계 지시: 재발 시 아티팩트·로그 즉시 보존 → 원인 분류 → 수정 또는 quarantine 근거 기록(`e2e/README.md` token-batch 관측 절차 형식 재사용 가능).
 - 관련 intent: INT-20261208-125714, INT-20261208-125715, INT-20261207-213140, INT-20261207-213138
+
+## 보류 사유 (Hold)
+- 사유: 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`daemon-429-notices.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용.
+- 재개 조건: 차기 E2E 회차에서 `daemon-429-notices.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개.
 
 ## 미해결 질문 (Open questions)
 - 없음
