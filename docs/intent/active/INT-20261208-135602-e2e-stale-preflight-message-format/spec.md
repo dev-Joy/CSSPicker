@@ -21,7 +21,7 @@
 - 이 문서는 설계 산출물이며 구현 승인이 아니다.
 
 ## 3. 영향 시스템 · 모듈 · 데이터
-- `e2e/support/build-freshness.ts:131-146`: `formatStaleReport()`가 그룹별 stale 산출물 목록, `(built <시각>)`, 최신 입력, 빌드 명령 및 shared stale note를 조립하고 줄바꿈으로 결합한다.
+- `e2e/support/build-freshness.ts:131-146`: `formatStaleReport()`가 그룹별 stale 산출물 목록, `— built at <시각> (local)`, 최신 입력, 빌드 명령 및 shared stale note를 조립하고 줄바꿈으로 결합한다.
 - `e2e/support/build-freshness.ts:82-118`: `findStaleArtifacts()`가 stale 여부를 판정한다. `e2e/support/build-freshness.ts:105-106`: 입력 mtime이 산출물보다 엄격히 클 때만 stale이며 동률은 fresh다.
 - `e2e/support/build-freshness.ts:121-126`: 산출물 timestamp는 로컬 시각 `YYYY-MM-DDTHH:mm:ss`이며 시간대 표시는 없다. `e2e/support/build-freshness.ts:128-129`: 저장소 기준 상대경로와 `/` separator를 사용한다.
 - `e2e/global-setup.ts:4-5`: freshness 모듈을 import한다. `e2e/global-setup.ts:67-88`: prerequisite 존재를 검사한다. `e2e/global-setup.ts:93-95`: freshness 검사를 호출하며, `e2e/global-setup.ts:96-97`: 형식화된 결과를 Error에 넣어 throw한다. Missing prerequisites는 먼저 별도 오류(`e2e/global-setup.ts:76-87`)로 처리한다.
@@ -45,7 +45,7 @@
 
 ## 6. 인터페이스 · 데이터 스키마
 - 외부 인터페이스 및 데이터 스키마 변경 없음.
-- 영향받는 산출물은 `formatStaleReport()`가 만드는 사람이 읽는 stale 진단 문자열이다. 표기 초안은 `<상대경로> — built at <기존 시각>`처럼 timestamp가 괄호로 감싸이지 않고 명시적 레이블 뒤에 오도록 한다. 최종 구두점은 구현 전에 기존 출력 문맥에 맞춰 확정한다.
+- 영향받는 산출물은 `formatStaleReport()`가 만드는 사람이 읽는 stale 진단 문자열이다. 표기는 `<상대경로> — built at <기존 시각> (local)`로 확정되었으며, timestamp는 괄호로 감싸이지 않고 명시적 레이블 뒤에 온다. 말단 `(local)`은 Playwright 스택 프레임 파서가 `:숫자:숫자` 말단 줄을 프레임으로 오인하는 것을 막기 위한 표기이다.
 - 포맷터의 함수 시그니처, 입력 자료, 판정 결과는 변경하지 않는다.
 
 ## 7. 예외 · 엣지 케이스

@@ -135,7 +135,7 @@ export function formatStaleReport(entries: StaleEntry[], root: string): string {
   for (const entry of entries) {
     const artifacts = entry.artifacts.map((path) => toRepoRelative(root, path)).join(', ');
     lines.push(
-      `- ${artifacts} (built ${formatLocalIso(entry.artifactMtime)})`,
+      `- ${artifacts} — built at ${formatLocalIso(entry.artifactMtime)} (local)`,
       `  newer source: ${toRepoRelative(root, entry.newestInput)} (${formatLocalIso(entry.newestInputMtime)})`,
       `  build: ${entry.build}`,
     );
