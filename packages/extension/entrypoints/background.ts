@@ -15,11 +15,13 @@ import {
 } from '../lib/messages/background-router';
 import { createBackgroundFeatureRouter } from '../lib/background/feature-router';
 import { hardenPairingStorage } from '../lib/background/pairing-storage-init';
+import { enableActionOpensSidePanel } from '../lib/chrome/sidepanel-action';
 
 // spec §6.7·FR-07 — 단발 HTTP(토큰 첨부)·captureVisibleTab 라우팅·tab:removed. 장수명 연결은 SidePanel 이 호스트한다.
 // 이 파일은 chrome.* 를 lib 의 주입식 라우터에 연결하는 얇은 어댑터다.
 export default defineBackground(() => {
   void hardenPairingStorage(browser.storage.session, browser.storage.local);
+  void enableActionOpensSidePanel(browser.sidePanel);
 
   const deps: BackgroundDeps = {
     storage: {
