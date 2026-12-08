@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.78] - 2026-12-08
+
+### Added
+
+- E2E `symlink.spec.ts` confidence 단언 실패 시 실제 verification 응답(confidence·reason·candidateFiles 등)을 실패 메시지에 출력하는 테스트 전용 진단 계측을 추가했습니다.
+
+### Changed
+
+- E2E flaky 후속 3건(`isolation` resolvedFile, `symlink` confidence ambiguous, `daemon-429-notices` hover 대기)을 공유 관측 캠페인으로 통합해 monorepo 단독 5회 + 전체 스위트 5회 연속 관측 결과와 사전 기록을 각 intent의 `observation-log.md`에 기록했습니다.
+- `INT-20261208-125714` plan Step 1에 사용자 승인 공유 관측 캠페인을 정상/승인된 E2E 실행으로 간주하는 근거를 보강했습니다.
+- 제품 코드(`packages/*`)·E2E 설정·retry/timeout 변경은 없습니다. 관측 기간 대상 3종 재발은 0건이며 원인은 미분류로 유지했습니다.
+
 ## [0.1.76] - 2026-12-08
 
 ### Changed
