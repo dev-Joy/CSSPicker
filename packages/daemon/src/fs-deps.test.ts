@@ -46,5 +46,7 @@ describe('nodeFsDeps', () => {
     expect(typeof stat.ino).toBe('number');
     expect(await nodeFsDeps.realpath(file)).toBe(nodeFsDeps.realpathSync(file));
     expect(await nodeFsDeps.readdir(dir)).toEqual(['a.txt']);
+    symlinkSync(file, join(dir, 'link'));
+    expect(await nodeFsDeps.readlink(join(dir, 'link'))).toBe(file);
   });
 });

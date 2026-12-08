@@ -1,7 +1,7 @@
 # Plan: 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings)
 
 - Intent: [INT-20261208-235226](intent.md) | Tier: 3 | 작성일: 2026-12-09
-- Intent updated_at: 2026-12-08T23:55:26+09:00
+- Intent updated_at: 2026-12-09T02:45:00+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정

@@ -40,7 +40,7 @@ const SYNC_FS_SCAN_DIRS = ['packages/daemon/src'];
 const SYNC_FS_EXCLUDED_PREFIX = 'packages/daemon/src/testing/';
 const SYNC_FS_RE =
   /\b(?:readFile|writeFile|appendFile|readdir|mkdir|mkdtemp|realpath|readlink|lstat|stat|exists|access|open|rename|copyFile|rm|rmdir|unlink|chmod|chown|symlink)Sync\s*\(|\[\s*['"][A-Za-z]+Sync['"]\s*\]/;
-// 초기화·CLI·공통 래퍼만 예외(요청 경로 아님). 키: 저장소 상대 posix 경로.
+// 저장소 전역 공용 지점(초기화·CLI·공용 래퍼·영속 래퍼)만 예외 — runtime-file.ts는 PUT /project-roots 영속 경로에서도 동기 쓰기. 키: 저장소 상대 posix 경로.
 const SYNC_FS_ALLOWLIST = new Map([
   [
     'packages/daemon/src/fs-deps.ts',
@@ -48,7 +48,7 @@ const SYNC_FS_ALLOWLIST = new Map([
   ],
   [
     'packages/daemon/src/runtime-file.ts',
-    '부팅 시 runtime.json 1회 읽기·쓰기(INT-20261206-130548 잔여)',
+    '부팅 runtime.json 로드 및 set() 영속 쓰기(INT-20261206-130548 잔여)',
   ],
   [
     'packages/daemon/src/token.ts',
@@ -60,14 +60,6 @@ const SYNC_FS_ALLOWLIST = new Map([
   [
     'packages/daemon/src/path/wsl-path-bridge.ts',
     'WSL 경로 브리지 초기화 폴백(INT-20261206-130548 잔여)',
-  ],
-  [
-    'packages/daemon/src/root/os-adapters/linux.ts',
-    'OS 루트 해석 어댑터 초기화(INT-20261206-130548 잔여)',
-  ],
-  [
-    'packages/daemon/src/root/manual-bindings.ts',
-    '수동 루트 바인딩 파일 조회(부팅/CLI 경로, INT-20261206-130548 잔여)',
   ],
 ]);
 

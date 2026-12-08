@@ -13,21 +13,21 @@ const fsMock = (overrides: {
   dirs?: Record<string, string[]>;
   links?: Record<string, string>;
 }) => ({
-  readFileSync: (path: string) => {
+  readFile: async (path: string) => {
     const content = overrides.files?.[path];
     if (content === undefined) {
       throw errnoError('ENOENT');
     }
     return content;
   },
-  readdirSync: (path: string) => {
+  readdir: async (path: string) => {
     const entries = overrides.dirs?.[path];
     if (entries === undefined) {
       throw errnoError('EACCES');
     }
     return entries;
   },
-  readlinkSync: (path: string) => {
+  readlink: async (path: string) => {
     const target = overrides.links?.[path];
     if (target === undefined) {
       throw errnoError('EACCES');

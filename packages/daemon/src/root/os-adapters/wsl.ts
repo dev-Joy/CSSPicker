@@ -58,7 +58,7 @@ export const createWslBridgeCwdQuery = (deps: WslBridgeCwdQueryDeps): CwdQuery =
 
 export type WslDaemonCwdQueryDeps = {
   readonly execFile: ExecFileFn;
-  readonly fs: Pick<FsDeps, 'readFileSync' | 'readdirSync' | 'readlinkSync'>;
+  readonly fs: Pick<FsDeps, 'readFile' | 'readdir' | 'readlink'>;
   readonly timeoutMs?: number;
   readonly now?: () => number;
 };

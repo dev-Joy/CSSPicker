@@ -44,7 +44,7 @@ export const createProjectRootsRoutes = (deps: {
         sendJson(res, 400, invalid('origin', 'origin must be an http(s) origin'));
         return;
       }
-      const binding = deps.projectRoots.set(originKey, parsed.data.projectRoot);
+      const binding = await deps.projectRoots.set(originKey, parsed.data.projectRoot);
       if (binding === null) {
         sendJson(
           res,

@@ -1,11 +1,11 @@
 ---
 id: INT-20261208-235226
 title: 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings)
-status: planned
+status: active
 priority: P2
 created: 2026-12-08
-updated: 2026-12-08
-updated_at: 2026-12-08T23:55:26+09:00
+updated: 2026-12-09
+updated_at: 2026-12-09T02:45:00+09:00
 ---
 
 # Intent: 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings)
@@ -26,7 +26,7 @@ updated_at: 2026-12-08T23:55:26+09:00
 - 시스템: `packages/daemon/src/root/os-adapters/linux.ts`, `packages/daemon/src/root/manual-bindings.ts`, `scripts/verify-invariants.mjs`, `scripts/verify-invariants.test.mjs`, `packages/daemon/src/routes/project-roots.ts`, `packages/daemon/src/pipeline/change-pipeline.ts`.
 
 ## 제약 (Constraints)
-- `FsDeps`(`packages/daemon/src/fs-deps.ts`) 주입 경계를 유지한다 — 가드 allowlist에서 제거하되 동기 구현 래퍼 자체는 다른 부팅 경로 용도로 남는다(7건 유지).
+- `FsDeps`(`packages/daemon/src/fs-deps.ts`) 주입 경계를 유지한다 — 가드 allowlist에서 제거하되 동기 구현 래퍼 자체는 다른 부팅 경로 용도로 남는다(allowlist 7건 유지 — 단 `runtime-file.ts`는 `PUT /project-roots` 요청 경로에서도 동기 쓰기가 실행되는 범위 밖 잔여).
 - `packages/shared` 계약 변경 금지, 신규 의존성 금지, 보안 불변 규칙(경로 위조 방어 `INT-20261206-011544` 불변식) 유지.
 - 인코딩 UTF-8 No BOM·순수 LF·EOF 개행·2-space, Node 대상 패키지는 상대 경로 import에 `.js` 확장자.
 - 검증은 단일 패키지(`pnpm --filter @csspicker/daemon test`) + 루트 `pnpm lint`, core E2E 회귀 확인.
@@ -44,7 +44,7 @@ updated_at: 2026-12-08T23:55:26+09:00
 - 참조: `scripts/verify-invariants.test.mjs:41-53` 'allowlist 9개 …' 음성 테스트(기대값 9)
 - 참조: `docs/intent/done/INT-20261206-145500-automated-security-fuzzing-and-perf-guardrails/result.md` 잔여 리스크 및 후속 ①(원문)
 - 참조: `docs/intent/done/INT-20261206-130548-daemon-request-path-load-guard/` 선행 비동기 전환 intent(done)
-- 범위 밖·전제: 나머지 allowlist 7건(부팅·CLI·래퍼 경로)의 비동기화, `packages/shared` 계약 변경. 전제: 두 파일은 요청/부팅 경로에서 실제 호출되며 7건은 요청 경로가 아니다.
+- 범위 밖·전제: 나머지 allowlist 7건(부팅·CLI·래퍼 경로)의 비동기화, `packages/shared` 계약 변경. 전제: 두 파일은 요청/부팅 경로에서 실제 호출되고, 7건 중 `runtime-file.ts`는 `set()`→`persist()` 경유로 `PUT /project-roots` 요청 경로에서 동기 쓰기가 실행되는 본 범위 밖 잔여이며 `fs-deps.ts`는 전역 공용 어댑터다.
 - 환경·재현: macOS(darwin)·pnpm 워크스페이스, Node 내장 모듈(`node:fs`·`node:perf_hooks`)·vitest; 공통 검증 명령 `pnpm lint`·`pnpm typecheck`·`pnpm --filter @csspicker/daemon test` (공통 — INT-20261208-235225)
 - 인계 지시: `z_skill_intent_to_specplan`으로 spec.md·plan.md 산출 후 착수 — 첫 행동은 `FsDeps` 확장 범위 확정(시그니처), 그다음 linux.ts → manual-bindings.ts 순 전환, 마지막에 allowlist 9→7과 회귀 테스트 기대값 동기화. 가드 제거 전 두 파일 `*Sync(` 0건을 먼저 확인한다.
 - 관련 intent: INT-20261208-235225, INT-20261208-235227

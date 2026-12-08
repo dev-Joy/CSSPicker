@@ -20,9 +20,9 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
     return cwdResult;
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     tree = createProjectTree();
-    manual = createManualBindingStore({
+    manual = await createManualBindingStore({
       homeDir: join(tree.base, 'home'),
       fs: nodeFsDeps,
       logger: createLogger({ sink: () => {} }),
@@ -46,7 +46,7 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
     };
     cwdResult = { cwd: join(tree.root, 'apps', 'web'), source: 'port-process-cwd' };
 
-    manual.set('http://localhost:5173', tree.outside);
+    await manual.set('http://localhost:5173', tree.outside);
     expect(await resolver.resolve(input)).toEqual({
       projectRoot: tree.outside,
       source: 'manual-binding',
@@ -113,7 +113,7 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
       reason: 'non-local-origin',
     });
     expect(cwdCalls).toEqual([]);
-    manual.set('http://192.168.0.10:3000', tree.root);
+    await manual.set('http://192.168.0.10:3000', tree.root);
     expect(await resolver.resolve(input)).toEqual({
       projectRoot: tree.root,
       source: 'manual-binding',
@@ -133,7 +133,7 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
     await resolver.resolve({ origin: 'http://localhost:5173' });
     expect(cwdCalls).toEqual([5173, 3000, 5173]);
 
-    manual.set('http://localhost:5173', tree.root);
+    await manual.set('http://localhost:5173', tree.root);
     manual.delete('http://localhost:5173');
     await resolver.resolve({ origin: 'http://localhost:5173' });
     expect(cwdCalls).toEqual([5173, 3000, 5173, 5173]);
@@ -203,7 +203,7 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
   let manual: ManualBindingStore;
   let cwdResult: CwdQueryResult | null;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     base = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-root-attack-')));
     homeRoot = join(base, 'home');
     projRoot = join(homeRoot, 'proj');
@@ -217,7 +217,7 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
     mkdirSync(join(homeRoot, '.ssh'), { recursive: true });
     writeFileSync(sshConfig, 'Host *\n');
 
-    manual = createManualBindingStore({
+    manual = await createManualBindingStore({
       homeDir: join(base, 'daemon-home'),
       fs: nodeFsDeps,
       logger: createLogger({ sink: () => {} }),

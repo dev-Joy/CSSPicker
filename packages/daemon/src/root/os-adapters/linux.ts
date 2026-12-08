@@ -7,7 +7,7 @@ import { firstPid, isValidPort, parseSsPid, type CwdQuery, type ExecFileFn } fro
 
 export type LinuxCwdQueryDeps = {
   readonly execFile: ExecFileFn;
-  readonly fs: Pick<FsDeps, 'readFileSync' | 'readdirSync' | 'readlinkSync'>;
+  readonly fs: Pick<FsDeps, 'readFile' | 'readdir' | 'readlink'>;
   readonly timeoutMs?: number;
   /** /proc/*\/fd 스캔 시간 상한(ms). */
   readonly scanBudgetMs?: number;
@@ -49,12 +49,16 @@ const ssListeningPid = async (
   }
 };
 
-const procScanPid = (deps: LinuxCwdQueryDeps, port: number, budgetMs: number): number | null => {
+const procScanPid = async (
+  deps: LinuxCwdQueryDeps,
+  port: number,
+  budgetMs: number,
+): Promise<number | null> => {
   const now = deps.now ?? Date.now;
   const inodes = new Set<string>();
   for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
     try {
-      parseProcNetTcpInodes(deps.fs.readFileSync(file, 'utf8'), port).forEach((inode) =>
+      parseProcNetTcpInodes(await deps.fs.readFile(file, 'utf8'), port).forEach((inode) =>
         inodes.add(inode),
       );
     } catch {
@@ -68,7 +72,7 @@ const procScanPid = (deps: LinuxCwdQueryDeps, port: number, budgetMs: number): n
   const deadline = now() + budgetMs;
   let entries: string[];
   try {
-    entries = deps.fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name));
+    entries = (await deps.fs.readdir('/proc')).filter((name) => /^\d+$/.test(name));
   } catch {
     return null;
   }
@@ -78,13 +82,13 @@ const procScanPid = (deps: LinuxCwdQueryDeps, port: number, budgetMs: number): n
     }
     let fds: string[];
     try {
-      fds = deps.fs.readdirSync(`/proc/${entry}/fd`);
+      fds = await deps.fs.readdir(`/proc/${entry}/fd`);
     } catch {
       continue;
     }
     for (const fd of fds) {
       try {
-        if (targets.has(deps.fs.readlinkSync(`/proc/${entry}/fd/${fd}`))) {
+        if (targets.has(await deps.fs.readlink(`/proc/${entry}/fd/${fd}`))) {
           return firstPid([entry]);
         }
       } catch {
@@ -95,9 +99,12 @@ const procScanPid = (deps: LinuxCwdQueryDeps, port: number, budgetMs: number): n
   return null;
 };
 
-export const readProcCwd = (fs: Pick<FsDeps, 'readlinkSync'>, pid: number): string | null => {
+export const readProcCwd = async (
+  fs: Pick<FsDeps, 'readlink'>,
+  pid: number,
+): Promise<string | null> => {
   try {
-    const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+    const cwd = await fs.readlink(`/proc/${pid}/cwd`);
     return cwd.startsWith('/') ? cwd : null;
   } catch {
     return null;
@@ -114,11 +121,11 @@ export const createLinuxCwdQuery = (deps: LinuxCwdQueryDeps): CwdQuery => {
     const pid =
       (await lsofListeningPid(deps.execFile, port, timeoutMs)) ??
       (await ssListeningPid(deps.execFile, port, timeoutMs)) ??
-      procScanPid(deps, port, budgetMs);
+      (await procScanPid(deps, port, budgetMs));
     if (pid === null) {
       return null;
     }
-    const cwd = readProcCwd(deps.fs, pid);
+    const cwd = await readProcCwd(deps.fs, pid);
     return cwd === null ? null : { cwd, source: 'port-process-cwd' };
   };
 };

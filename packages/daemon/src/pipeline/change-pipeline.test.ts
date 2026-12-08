@@ -77,7 +77,7 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
   beforeEach(async () => {
     tree = createProjectTree();
     server = await startSourceMapServer();
-    manual = createManualBindingStore({
+    manual = await createManualBindingStore({
       homeDir: join(tree.base, 'home'),
       fs: nodeFsDeps,
       logger: createLogger({ sink: () => {} }),
@@ -284,7 +284,7 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
   });
 
   it('E-03: real node_modules → protected-area warning (no auto skip) and isUserCode corrected by realpath', async () => {
-    manual.set(server.origin, tree.root);
+    await manual.set(server.origin, tree.root);
     const libPath = join(tree.root, 'node_modules', 'lib', 'index.js');
     const uiViaSymlink = join(
       tree.root,
@@ -333,7 +333,7 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
   });
 
   it('E-14: ../ and external symlink paths are outside the project root', async () => {
-    manual.set(server.origin, tree.root);
+    await manual.set(server.origin, tree.root);
     for (const file of ['../outside/secret.tsx', 'linked-outside/secret.tsx']) {
       const change = await pipeline.process(
         withLocation({ file, line: 1, column: 1, source: 'debugSource' }),
@@ -352,7 +352,7 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
   });
 
   it('passes multiple same-name candidates to the anchor stub (candidateFiles)', async () => {
-    manual.set(server.origin, tree.root);
+    await manual.set(server.origin, tree.root);
     const change = await pipeline.process(
       withLocation({
         file: 'webpack://_N_E/./src/components/Button.tsx',
@@ -389,9 +389,9 @@ describe('createChangePipeline on a Windows daemon with a WSL dev server (§6.6.
   let tree: ProjectTree;
   let manual: ManualBindingStore;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     tree = createProjectTree();
-    manual = createManualBindingStore({
+    manual = await createManualBindingStore({
       homeDir: join(tree.base, 'home'),
       fs: nodeFsDeps,
       logger: createLogger({ sink: () => {} }),
@@ -511,7 +511,7 @@ describe('createChangePipeline on a Windows daemon with a WSL dev server (§6.6.
     expect(unresolved.verification).toMatchObject({ rootResolutionSource: 'unresolved' });
     expect(unresolved.reactTarget.location.file).toBe('/monorepo/src/App.tsx');
 
-    manual.set('http://localhost:5173', tree.root);
+    await manual.set('http://localhost:5173', tree.root);
     const nonUnc = await createWin32Pipeline(null).process(linuxRootInput());
     // 경로 미변환 → 후보 0건 → 앵커는 file-not-found(Step 5)
     expect(nonUnc.verification).toMatchObject({
@@ -847,7 +847,7 @@ describe('createChangePipeline FR-6 E2E attack reproduction (AC-1~AC-4)', () => 
   });
 
   it('prevents ancestor root escalation and blocks outside-root path from MCP isolation results', async () => {
-    const manual = createManualBindingStore({
+    const manual = await createManualBindingStore({
       homeDir: join(base, 'daemon-home'),
       fs: nodeFsDeps,
       logger: createLogger({ sink: () => {} }),

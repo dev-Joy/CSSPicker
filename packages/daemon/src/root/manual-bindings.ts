@@ -17,7 +17,7 @@ export type ManualBindingStore = {
   /** originKey 는 normalizeOriginKey 결과(또는 원시 Origin — 내부에서 정규화). */
   get(origin: string): ProjectRootBinding | undefined;
   /** 실존 절대 디렉터리만 허용(realpath 저장). Origin·경로가 유효하지 않으면 null. */
-  set(origin: string, projectRoot: string): ProjectRootBinding | null;
+  set(origin: string, projectRoot: string): Promise<ProjectRootBinding | null>;
   delete(origin: string): boolean;
   /** 바인딩 변경(set/delete) 구독 — resolver 캐시 무효화용. 해제 함수 반환. */
   onChange(listener: (originKey: string) => void): () => void;
@@ -31,18 +31,18 @@ export type ManualBindingStoreOptions = {
 };
 
 /** 절대경로·실존 디렉터리면 realpath, 아니면 null(상대경로는 cwd 기준 해석 금지 — NFR-03). */
-export const resolveExistingDirectory = (
-  fs: Pick<FsDeps, 'existsSync' | 'statSync' | 'realpathSync'>,
+export const resolveExistingDirectory = async (
+  fs: Pick<FsDeps, 'exists' | 'stat' | 'realpath'>,
   path: string,
-): string | null => {
+): Promise<string | null> => {
   if (!isAbsolute(path)) {
     return null;
   }
   try {
-    if (!fs.existsSync(path) || !fs.statSync(path).isDirectory()) {
+    if (!(await fs.exists(path)) || !(await fs.stat(path)).isDirectory()) {
       return null;
     }
-    return fs.realpathSync(path);
+    return await fs.realpath(path);
   } catch {
     return null;
   }
@@ -50,18 +50,18 @@ export const resolveExistingDirectory = (
 
 const keyOf = (origin: string): string | null => normalizeOriginKey(origin);
 
-export const createManualBindingStore = (
+export const createManualBindingStore = async (
   options: ManualBindingStoreOptions,
-): ManualBindingStore => {
+): Promise<ManualBindingStore> => {
   const now = options.now ?? Date.now;
   const filePath = join(runtimeDirPath(options.homeDir), PROJECT_ROOTS_FILE_NAME);
   const bindings = new Map<string, ProjectRootBinding>();
   const listeners = new Set<(originKey: string) => void>();
 
   try {
-    if (options.fs.existsSync(filePath)) {
+    if (await options.fs.exists(filePath)) {
       const parsed = ProjectRootsResponseSchema.safeParse(
-        JSON.parse(options.fs.readFileSync(filePath, 'utf8')),
+        JSON.parse(await options.fs.readFile(filePath, 'utf8')),
       );
       if (parsed.success) {
         for (const binding of parsed.data.bindings) {
@@ -106,9 +106,9 @@ export const createManualBindingStore = (
       const binding = key === null ? undefined : bindings.get(key);
       return binding === undefined ? undefined : { ...binding };
     },
-    set(origin, projectRoot) {
+    async set(origin, projectRoot) {
       const key = keyOf(origin);
-      const realRoot = resolveExistingDirectory(options.fs, projectRoot);
+      const realRoot = await resolveExistingDirectory(options.fs, projectRoot);
       if (key === null || realRoot === null) {
         return null;
       }

@@ -17,12 +17,12 @@ describe('createManualBindingStore (spec §6.6.1-3)', () => {
   });
   afterEach(() => tree.remove());
 
-  const create = () =>
+  const create = async () =>
     createManualBindingStore({ homeDir: tree.base, fs: nodeFsDeps, logger, now: () => 0 });
 
-  it('set/get/list/delete by normalized origin key and persists 0600', () => {
-    const store = create();
-    const binding = store.set('http://localhost:3000', join(tree.root, 'apps', '..'));
+  it('set/get/list/delete by normalized origin key and persists 0600', async () => {
+    const store = await create();
+    const binding = await store.set('http://localhost:3000', join(tree.root, 'apps', '..'));
     expect(binding).toEqual({
       origin: 'http://127.0.0.1:3000',
       projectRoot: tree.root,
@@ -38,38 +38,38 @@ describe('createManualBindingStore (spec §6.6.1-3)', () => {
       ProjectRootsResponseSchema.parse(JSON.parse(readFileSync(file, 'utf8'))).bindings,
     ).toEqual([binding]);
 
-    expect(create().get('http://127.0.0.1:3000')).toEqual(binding);
+    expect((await create()).get('http://127.0.0.1:3000')).toEqual(binding);
     expect(store.delete('http://localhost:3000')).toBe(true);
     expect(store.delete('http://localhost:3000')).toBe(false);
     expect(store.get('http://localhost:3000')).toBeUndefined();
   });
 
-  it('rejects relative, missing, file paths and invalid origins', () => {
-    const store = create();
-    expect(store.set('http://localhost:3000', 'monorepo')).toBeNull();
-    expect(store.set('http://localhost:3000', join(tree.base, 'missing'))).toBeNull();
-    expect(store.set('http://localhost:3000', tree.files.appTsx)).toBeNull();
-    expect(store.set('not an origin', tree.root)).toBeNull();
+  it('rejects relative, missing, file paths and invalid origins', async () => {
+    const store = await create();
+    expect(await store.set('http://localhost:3000', 'monorepo')).toBeNull();
+    expect(await store.set('http://localhost:3000', join(tree.base, 'missing'))).toBeNull();
+    expect(await store.set('http://localhost:3000', tree.files.appTsx)).toBeNull();
+    expect(await store.set('not an origin', tree.root)).toBeNull();
     expect(store.list()).toEqual([]);
   });
 
-  it('notifies change listeners with the origin key (cache invalidation hook)', () => {
-    const store = create();
+  it('notifies change listeners with the origin key (cache invalidation hook)', async () => {
+    const store = await create();
     const seen: string[] = [];
     const off = store.onChange((key) => seen.push(key));
-    store.set('http://localhost:5173', tree.root);
+    await store.set('http://localhost:5173', tree.root);
     store.delete('http://127.0.0.1:5173');
     store.delete('http://127.0.0.1:5173');
     off();
-    store.set('http://localhost:5173', tree.root);
+    await store.set('http://localhost:5173', tree.root);
     expect(seen).toEqual(['http://127.0.0.1:5173', 'http://127.0.0.1:5173']);
   });
 
-  it('ignores a corrupt project-roots.json', () => {
-    const first = create();
-    first.set('http://localhost:3000', tree.root);
+  it('ignores a corrupt project-roots.json', async () => {
+    const first = await create();
+    await first.set('http://localhost:3000', tree.root);
     writeFileSync(join(runtimeDirPath(tree.base), 'project-roots.json'), '{"bindings":[{"x":1}]}');
-    expect(create().list()).toEqual([]);
+    expect((await create()).list()).toEqual([]);
     expect(logs.some((line) => line.includes('invalid project-roots.json'))).toBe(true);
   });
 });

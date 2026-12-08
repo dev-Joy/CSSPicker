@@ -12,7 +12,7 @@ import { createWslBridgeCwdQuery, createWslDaemonCwdQuery } from './wsl.js';
 export type CreateCwdQueryOptions = {
   readonly runtime: RuntimeEnv;
   readonly execFile: ExecFileFn;
-  readonly fs: Pick<FsDeps, 'readFileSync' | 'readdirSync' | 'readlinkSync'>;
+  readonly fs: Pick<FsDeps, 'readFile' | 'readdir' | 'readlink'>;
   readonly timeoutMs?: number;
   readonly now?: () => number;
 };

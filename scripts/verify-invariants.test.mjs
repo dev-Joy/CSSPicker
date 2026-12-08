@@ -38,7 +38,7 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
     });
   });
 
-  it('allowlist 9개 초기화·CLI·래퍼 파일은 오탐 0건이다 (음성)', () => {
+  it('allowlist 7개 초기화·CLI·래퍼 파일은 오탐 0건이다 (음성)', () => {
     const allowlist = [
       'packages/daemon/src/fs-deps.ts',
       'packages/daemon/src/runtime-file.ts',
@@ -47,8 +47,6 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
       'packages/daemon/src/server.ts',
       'packages/daemon/src/file-permissions.ts',
       'packages/daemon/src/path/wsl-path-bridge.ts',
-      'packages/daemon/src/root/os-adapters/linux.ts',
-      'packages/daemon/src/root/manual-bindings.ts',
     ];
     for (const rel of allowlist) {
       assert.equal(

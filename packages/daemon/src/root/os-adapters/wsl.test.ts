@@ -3,13 +3,13 @@ import { errnoError, mockExecFile } from '../../testing/mock-exec-file.js';
 import { createWslBridgeCwdQuery, createWslDaemonCwdQuery } from './wsl.js';
 
 const noProcFs = {
-  readFileSync: () => {
+  readFile: async () => {
     throw errnoError('ENOENT');
   },
-  readdirSync: () => {
+  readdir: async () => {
     throw errnoError('ENOENT');
   },
-  readlinkSync: () => {
+  readlink: async () => {
     throw errnoError('EACCES');
   },
 };
@@ -65,7 +65,7 @@ describe('createWslDaemonCwdQuery (WSL daemon)', () => {
     const { execFile } = mockExecFile(() => 'p7\n');
     const query = createWslDaemonCwdQuery({
       execFile,
-      fs: { ...noProcFs, readlinkSync: () => '/home/dev/app' },
+      fs: { ...noProcFs, readlink: async () => '/home/dev/app' },
     });
     expect(await query(5173)).toEqual({ cwd: '/home/dev/app', source: 'port-process-cwd' });
   });

@@ -3,13 +3,13 @@ import { errnoError, mockExecFile } from '../../testing/mock-exec-file.js';
 import { createCwdQuery } from './index.js';
 
 const throwingFs = {
-  readFileSync: () => {
+  readFile: async () => {
     throw errnoError('EACCES');
   },
-  readdirSync: () => {
+  readdir: async () => {
     throw errnoError('EACCES');
   },
-  readlinkSync: () => {
+  readlink: async () => {
     throw errnoError('EACCES');
   },
 };

@@ -1,7 +1,7 @@
 # Spec: 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings)
 
 - Intent: [INT-20261208-235226](intent.md) | Status: planned | 작성일: 2026-12-09
-- Intent updated_at: 2026-12-08T23:55:26+09:00
+- Intent updated_at: 2026-12-09T02:45:00+09:00
 
 ## 1. 개요
 
@@ -26,7 +26,7 @@
 
 **제외**
 
-- 나머지 allowlist 7건(부팅·CLI·래퍼 경로)의 비동기화. `fs-deps.ts`의 동기 11종 표면 자체는 다른 부팅 경로 호환을 위해 유지한다.
+- 나머지 allowlist 7건(부팅·CLI·래퍼 경로)의 비동기화 — 단 `runtime-file.ts`는 `set()`→`persist()` 경유로 `PUT /project-roots` 요청 경로에서 동기 쓰기가 실행되며(§7), 본 intent 범위 밖 잔여다. `fs-deps.ts`는 전역 공용 어댑터이고, 동기 11종 표면 자체는 다른 부팅 경로 호환을 위해 유지한다.
 - `packages/shared` 계약 변경, 신규 의존성 도입, `writePrivateFileAtomic`(`runtime-file.ts`) 구현 변경.
 - 경로 위조 방어 로직(`resolveCandidates`·`isWithinRoot`·격리 필터)의 판정 규칙 변경 — 본 건은 호출 방식(async)만 바꾼다.
 - 성능 목표치 신설(측정·기록만 수행).
@@ -43,7 +43,7 @@
 - `packages/daemon/src/fs-deps.ts:41`: `AsyncFsDeps`는 위 비동기 5종 Pick이며, **비동기 `readlink`가 없다**.
 - `packages/daemon/src/root/manual-bindings.ts:34-49`: `resolveExistingDirectory`가 동기이며 `:42` `existsSync`·`statSync`, `:45` `realpathSync`를 호출한다(상대경로 거부 `:38`, 실패 시 null).
 - `packages/daemon/src/root/manual-bindings.ts:62`: 부팅 로드가 `existsSync`(`:62`)·`readFileSync`(`:64`)로 `~/.csspicker/project-roots.json`을 읽는다.
-- `packages/daemon/src/root/manual-bindings.ts:81-86`: 영속은 `writePrivateFileAtomic`(`runtime-file.ts`, allowlist 유지)에 위임한다 — 별도 동기 호출 없음.
+- `packages/daemon/src/root/manual-bindings.ts:81-86`: `persist()`가 영속을 `writePrivateFileAtomic`(`runtime-file.ts`, allowlist 유지)에 위임한다 — 이 파일 자체의 직접 동기 호출은 없고, 위임 대상 내부는 동기로 남는다(§7).
 - `packages/daemon/src/root/manual-bindings.ts:109-125`: `set()`이 `:111` `resolveExistingDirectory` 결과로 바인딩을 만들고 `persist()`·`notify()`를 동기 수행한다.
 - `packages/daemon/src/routes/project-roots.ts:32-33`: `PUT /project-roots` 핸들러는 이미 async이며 `:47`에서 `deps.projectRoots.set(...)`을 `await` 없이 호출한다.
 - `packages/daemon/src/server.ts:195`: `startDaemon`(async, `:153`) 내부에서 `createManualBindingStore(...)`를 호출한다 — `await` 추가가 시그니처 변경을 요구하지 않는다.
@@ -138,7 +138,7 @@ export const createManualBindingStore = (
 - `set()` 반환 타입이 Promise가 되므로, `null` 검사(`:48`)는 `await` 이후에 수행해야 한다(선행 await 누락 시 항상 truthy가 되어 400 분기가 죽는다).
 - `AsyncFsDeps` Pick 확장으로 기존 mock(`cache/file-content-cache.test.ts:30`)이 타입 오류를 내므로 `readlink`를 함께 채운다(미채우면 `pnpm typecheck` Fail).
 - 가드 정규식은 `*Sync(`와 `['…Sync']` 대괄호 표기 모두 탐지하므로, 주석에 `readFileSync` 같은 문자열을 남겨도 탐지된다 — 제거 대상 파일에는 해당 표기를 남기지 않는다.
-- `writePrivateFileAtomic`은 `runtime-file.ts`(allowlist 유지)에 있으므로 영속 경로는 동기로 남는다. 이는 요청 경로가 아니라 부팅/CLI 경로이며 본 건 범위 밖이다.
+- `writePrivateFileAtomic`은 `runtime-file.ts:38-55`(allowlist 유지)에서 `ensureRuntimeDir`(`mkdirSync`·`chmodSync`)·`writeFileSync`·`chmodSync`·`renameSync`(실패 시 `unlinkSync`)를 동기 실행하며, 영속은 `set()`(`manual-bindings.ts:122`)→`persist()`(`:78-90`) 경유로 호출된다. 따라서 `PUT /project-roots`(`routes/project-roots.ts:47`) **요청 경로에도 동기 쓰기가 그대로 남는다**(본 intent 범위 밖 잔여 — §2 Out-of-scope, 후속 후보).
 
 ## 8. 수용 기준 (AC-n)
 
@@ -151,7 +151,7 @@ export const createManualBindingStore = (
 
 ## 9. 가정과 리스크
 
-- 가정: 두 파일은 요청/부팅 경로에서 실제 호출되고, 나머지 7건은 요청 경로가 아니다(선행 intent 분류 계승).
+- 가정: 두 파일은 요청/부팅 경로에서 실제 호출된다(선행 intent 분류 계승). 나머지 allowlist 7건은 부팅·CLI·래퍼 경로가 대상이지만, 예외로 `runtime-file.ts`는 `set()`→`persist()` 경유로 `PUT /project-roots` 요청 경로에서 동기 쓰기가 실행되며(§7) 본 범위 밖 잔여다. `fs-deps.ts`는 전역 공용 어댑터다.
 - 리스크: `ManualBindingStore.set`이 async가 되면 인터페이스 소비처(라우트·테스트 7곳)가 모두 영향을 받는다. 구현 순서를 `fs-deps` → `linux` → `manual-bindings` → 라우트/서버 → 가드/테스트로 고정해 컴파일 오류 범위를 단계적으로 좁힌다.
 - 리스크: `AsyncFsDeps` Pick 확장은 `cache/file-content-cache.test.ts` mock을 즉시 깨뜨린다. FR-7에서 같은 커밋 단위로 처리한다.
 - 리스크: 가드는 라인 단위 정규식이므로 변수 별칭·개행 분리 호출은 여전히 미탐이다(spec §9 R-2 한계). allowlist 제거는 "해당 파일에 동기 호출이 없다"는 실측(AC-2)과 함께 판정한다.

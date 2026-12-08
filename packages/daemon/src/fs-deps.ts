@@ -35,10 +35,14 @@ export type FsDeps = {
   realpath(path: string): Promise<string>;
   readFile(path: string, encoding: 'utf8'): Promise<string>;
   readdir(path: string): Promise<string[]>;
+  readlink(path: string): Promise<string>;
 };
 
 /** 요청 경로 모듈이 실제로 쓰는 비동기 fs 표면. */
-export type AsyncFsDeps = Pick<FsDeps, 'exists' | 'stat' | 'realpath' | 'readFile' | 'readdir'>;
+export type AsyncFsDeps = Pick<
+  FsDeps,
+  'exists' | 'stat' | 'realpath' | 'readFile' | 'readdir' | 'readlink'
+>;
 
 export const nodeFsDeps: FsDeps = {
   existsSync: (path) => fs.existsSync(path),
@@ -66,4 +70,5 @@ export const nodeFsDeps: FsDeps = {
   realpath: (path) => fsp.realpath(path),
   readFile: (path, encoding) => fsp.readFile(path, encoding),
   readdir: (path) => fsp.readdir(path),
+  readlink: (path) => fsp.readlink(path),
 };

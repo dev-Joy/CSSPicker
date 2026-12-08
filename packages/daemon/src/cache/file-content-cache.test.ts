@@ -51,6 +51,12 @@ const createFakeFs = (initial: Record<string, FakeFile> = {}): FakeFs => {
       return file.content;
     },
     readdir: async () => [...files.keys()],
+    readlink: async (path) => {
+      if (!files.has(path)) {
+        throw missing(path);
+      }
+      return path;
+    },
   };
   return { deps, files, reads: () => reads };
 };

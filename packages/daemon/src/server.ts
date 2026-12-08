@@ -192,7 +192,12 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const files = createFileContentCache({ fs: deps.fs, mask: maskCode });
   const anchors = createAnchorResultCache();
   const screenshots = createScreenshotStore({ now: deps.now, randomUUID: deps.randomUUID });
-  const projectRoots = createManualBindingStore({ homeDir, fs: deps.fs, logger, now: deps.now });
+  const projectRoots = await createManualBindingStore({
+    homeDir,
+    fs: deps.fs,
+    logger,
+    now: deps.now,
+  });
   const rootResolver = createProjectRootResolver({
     manual: projectRoots,
     cwdQuery: deps.cwdQuery,
