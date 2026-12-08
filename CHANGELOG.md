@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.76] - 2026-12-08
+
+### Changed
+
+- E2E 최신성 preflight의 stale 안내 문구를 `(built <시각>)`에서 `— built at <시각> (local)`로 변경해 Playwright 출력에서 스택 프레임으로 오인되던 표기를 제거
+
 ## [0.1.72] - 2026-12-08
 
 ### Changed
