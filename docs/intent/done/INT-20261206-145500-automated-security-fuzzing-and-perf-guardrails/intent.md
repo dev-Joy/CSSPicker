@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-145500
 title: 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입
-status: planned
+status: done
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-08
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -53,10 +53,15 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 관련 intent: INT-20261206-011544, INT-20261206-130548, INT-20261206-005538, INT-20261204-014558, INT-20261206-005146
 
 ## 미해결 질문 (Open questions)
-- [ ] 정적 보안·성능 가드(데몬 요청 경로 `*Sync` fs 금지·`innerHTML` 금지·토큰/코드 `timingSafeEqual` 강제)의 구현 위치 — `oxlint` `no-restricted-syntax` vs `scripts/verify-invariants.mjs` AST/패턴 검사(spec에서 확정).
-- [ ] 데몬 이벤트 루프 지연 p99 임계값(ms)과 Playwright CDP `Performance.getMetrics` JSHeap/LayoutDuration 회귀 임계값 — 로컬/CI 기준 실측 후 spec에서 확정.
+- [x] 정적 보안·성능 가드(데몬 요청 경로 `*Sync` fs 금지·`innerHTML` 금지·토큰/코드 `timingSafeEqual` 강제)의 구현 위치 — `oxlint` `no-restricted-syntax` vs `scripts/verify-invariants.mjs` AST/패턴 검사(spec에서 확정). → 답변: spec §10 (2026-12-06)
+- [x] 데몬 이벤트 루프 지연 p99 임계값(ms)과 Playwright CDP `Performance.getMetrics` JSHeap/LayoutDuration 회귀 임계값 — 로컬/CI 기준 실측 후 spec에서 확정. → 답변: spec §10 (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] `fast-check` 도입(`THIRD_PARTY_NOTICES.md` 고지) 및 `isWithinRoot`·`bundler-path-normalizer`·`sanitizeStyleRequest` Property-based 퍼징 테스트 추가
-- [ ] T-02 [P2] 정적 보안·성능 가드 강화(요청 경로 `*Sync` fs 금지·`innerHTML` 금지·`timingSafeEqual` 강제)
-- [ ] T-03 [P2] 성능 회귀 계측 가드(데몬 `monitorEventLoopDelay()` p99 단언 + `014558` E2E 확장용 Playwright CDP `Performance.getMetrics` 계측)
+- [x] T-01 [P2] `fast-check` 도입(`THIRD_PARTY_NOTICES.md` 고지) 및 `isWithinRoot`·`bundler-path-normalizer`·`sanitizeStyleRequest` Property-based 퍼징 테스트 추가 (2026-12-08)
+- [x] T-02 [P2] 정적 보안·성능 가드 강화(요청 경로 `*Sync` fs 금지·`innerHTML` 금지·`timingSafeEqual` 강제) (2026-12-08)
+- [x] T-03 [P2] 성능 회귀 계측 가드(데몬 `monitorEventLoopDelay()` p99 단언 + `014558` E2E 확장용 Playwright CDP `Performance.getMetrics` 계측) (2026-12-08)
+
+## 결과
+- `fast-check@4.11.0`(MIT) 도입 + Property-based 퍼징 4종(대상당 1,000건·고정 시드 `20261206`)과 정적 가드 3종(`scripts/verify-invariants.mjs` 단일 확장, 가드 테스트 15건)을 `pnpm lint`에 연결.
+- 테스트 1,399건·퍼징 4,000건·E2E(core 31·ui-shadcn 13) 통과, 데몬 p99 `9.7~10.5ms`(예산 50ms)·CDP warn `heapDelta≈2.0MB`/`layoutDelta≈0.001s` 실측, 정합성 `필수(하드)` 2-pass `PASS_WITH_NOTES`(차단 결함 0건, 커밋 `6f83e64`).
+- 상세: [result.md](result.md)
