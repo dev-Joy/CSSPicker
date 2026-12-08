@@ -1,5 +1,5 @@
 # Spec: E2E stale preflight 메시지 형식 개선
-- Intent: [INT-20261208-135602](intent.md) | Status: planned | 작성일: 2026-12-08
+- Intent: [INT-20261208-135602](intent.md) | Status: done | 작성일: 2026-12-08
 - Intent updated_at: 2026-12-08T13:56:02+09:00
 
 ## 1. 개요

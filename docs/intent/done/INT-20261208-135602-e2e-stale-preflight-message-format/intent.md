@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-135602
 title: E2E stale preflight 메시지 형식 개선
-status: active
+status: done
 priority: P3
 created: 2026-12-08
 updated: 2026-12-08
@@ -33,7 +33,11 @@ updated_at: 2026-12-08T13:56:02+09:00
 - 인계 지시: 구현 전 미해결 제약 여부를 확인한 뒤 stale 안내 형식을 검토하고, `built at …` 예시를 포함해 가짜 스택 프레임 표시의 혼동을 줄이는 최소 변경안을 정한다. 코드 조사는 없음.
 
 ## 미해결 질문 (Open questions)
-- [ ] 구현 전에 확인: 특별 제약(기술·정책·일정·보안 등)이 있는가?
+- [x] 구현 전에 확인: 특별 제약(기술·정책·일정·보안 등)이 있는가? → 답변: 특별 제약 없음 (2026-12-08)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P3] stale preflight 안내 형식 개선을 검토하고 최소 변경안을 결정한다.
+- [x] T-01 [P3] stale preflight 안내 형식 개선을 검토하고 최소 변경안을 결정한다. (2026-12-08)
+
+## 결과 (Result)
+- stale 산출물 줄을 `— built at <시각> (local)`로 변경하고 검증 21 passed·typecheck exit 0, FR/AC/NFR 전부 PASS(게이트 `조건부-실행` PASS_WITH_NOTES).
+- 상세: [result.md](result.md)
