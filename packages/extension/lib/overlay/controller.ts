@@ -163,6 +163,24 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     return element === null || isExcluded(element) ? null : element;
   };
 
+  const buildChain = (x: number, y: number): CachedCandidate[] | null => {
+    const base = targetAt(x, y);
+    if (base === null) {
+      return null;
+    }
+
+    const candidates: CachedCandidate[] = [];
+    let current: Element | null = base;
+    while (current !== null && candidates.length < MAX_LAYER_SELECTION_INDEX) {
+      if (isExcluded(current)) {
+        break;
+      }
+      candidates.push({ element: current, rect: rectOf(current) });
+      current = current.parentElement;
+    }
+    return candidates;
+  };
+
   const closeMenu = (): void => {
     layerMenu.close();
     stackCandidates = [];
@@ -219,23 +237,13 @@ export const createPickController = (deps: PickControllerDeps): PickController =
       return;
     }
 
-    const base = targetAt(point.x, point.y);
-    if (base === null) {
+    const candidates = buildChain(point.x, point.y);
+    if (candidates === null) {
       cachedPoint = null;
       chainCandidates = [];
       currentChainIndex = 0;
       deps.highlight.hide();
       return;
-    }
-
-    const candidates: CachedCandidate[] = [];
-    let current: Element | null = base;
-    while (current !== null && candidates.length < MAX_LAYER_SELECTION_INDEX) {
-      if (isExcluded(current)) {
-        break;
-      }
-      candidates.push({ element: current, rect: rectOf(current) });
-      current = current.parentElement;
     }
 
     cachedPoint = point;
@@ -407,10 +415,24 @@ export const createPickController = (deps: PickControllerDeps): PickController =
       return;
     }
     if (chainCandidates.length > 0) {
-      const pickPoint: PickPoint = cachedPoint ?? { x: event.clientX, y: event.clientY };
-      const selection: LayerSelection = { source: 'chain', index: currentChainIndex };
+      if (
+        cachedPoint !== null &&
+        Math.hypot(event.clientX - cachedPoint.x, event.clientY - cachedPoint.y) <
+          POINTER_MOVE_THRESHOLD_PX
+      ) {
+        const pickPoint: PickPoint = cachedPoint;
+        const selection: LayerSelection = { source: 'chain', index: currentChainIndex };
+        controller.disable();
+        deps.onPick(pickPoint, selection);
+        return;
+      }
+      const candidates = buildChain(event.clientX, event.clientY);
+      if (candidates === null) {
+        return;
+      }
+      const point: PickPoint = { x: event.clientX, y: event.clientY };
       controller.disable();
-      deps.onPick(pickPoint, selection);
+      deps.onPick(point, { source: 'chain', index: 0 });
       return;
     }
     const element = targetAt(event.clientX, event.clientY);

@@ -975,4 +975,267 @@ describe('pick controller', () => {
 
     controller.destroy();
   });
+
+  it('re-resolves the chain at the click point when hover is not flushed yet (AC-1)', () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'anchor';
+    const far = document.createElement('button');
+    far.id = 'far';
+    document.body.append(anchor, far);
+    mockRect(anchor, { left: 10, top: 10, width: 40, height: 40 });
+    mockRect(far, { left: 490, top: 310, width: 40, height: 40 });
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      elementsAt: (x: number) => (x < 200 ? [anchor, document.body] : [far, document.body]),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+
+    controller.enable();
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 20, bubbles: true })),
+    );
+    frames.flushAll();
+
+    // rAF 미실행 상태에서 큰 이동 → 캐시는 이전 hover 좌표에 머문다.
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 500, clientY: 320, bubbles: true })),
+    );
+    expect(frames.pendingCount()).toBe(1);
+
+    document.dispatchEvent(
+      asTrusted(
+        new MouseEvent('click', { clientX: 500, clientY: 320, bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith({ x: 500, y: 320 }, { source: 'chain', index: 0 });
+    controller.destroy();
+  });
+
+  it('keeps the cached anchor point and index for a click within the move threshold (AC-2)', () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'anchor';
+    const stray = document.createElement('button');
+    stray.id = 'stray';
+    document.body.append(anchor, stray);
+    mockRect(anchor, { left: 10, top: 10, width: 40, height: 40 });
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const elementsAt = vi.fn((_x: number, y: number) =>
+      y === 22 ? [stray, document.body] : [anchor, document.body],
+    );
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      elementsAt,
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+
+    controller.enable();
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 20, bubbles: true })),
+    );
+    frames.flushAll();
+    const callsAfterFlush = elementsAt.mock.calls.length;
+
+    // 클릭 좌표가 다른 요소를 매핑하더라도 4px 미만이면 캐시 체인을 유지한다.
+    document.dispatchEvent(
+      asTrusted(
+        new MouseEvent('click', { clientX: 20, clientY: 22, bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(onPick).toHaveBeenCalledWith({ x: 20, y: 20 }, { source: 'chain', index: 0 });
+    expect(elementsAt).toHaveBeenCalledTimes(callsAfterFlush);
+    controller.destroy();
+  });
+
+  it('preserves the cycled layer index for a click within the move threshold (AC-3)', () => {
+    const outer = document.createElement('section');
+    outer.id = 'outer';
+    const middle = document.createElement('div');
+    middle.id = 'middle';
+    const leaf = document.createElement('button');
+    leaf.id = 'leaf';
+    outer.append(middle);
+    middle.append(leaf);
+    document.body.append(outer);
+    mockRect(leaf, { left: 10, top: 10, width: 80, height: 30 });
+    mockRect(middle, { left: 5, top: 5, width: 200, height: 120 });
+    mockRect(outer, { left: 0, top: 0, width: 400, height: 300 });
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      elementsAt: () => [leaf, middle, outer],
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+
+    controller.enable();
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 20, bubbles: true })),
+    );
+    frames.flushAll();
+    document.dispatchEvent(
+      asTrusted(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })),
+    );
+
+    document.dispatchEvent(
+      asTrusted(
+        new MouseEvent('click', { clientX: 21, clientY: 21, bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(onPick).toHaveBeenCalledWith({ x: 20, y: 20 }, { source: 'chain', index: 1 });
+    controller.destroy();
+  });
+
+  it('re-resolves the chain and resets the index when the click moves beyond the threshold (AC-4)', () => {
+    const outer = document.createElement('section');
+    outer.id = 'outer';
+    const middle = document.createElement('div');
+    middle.id = 'middle';
+    const leaf = document.createElement('button');
+    leaf.id = 'leaf';
+    outer.append(middle);
+    middle.append(leaf);
+    document.body.append(outer);
+    const far = document.createElement('button');
+    far.id = 'far';
+    document.body.append(far);
+    mockRect(leaf, { left: 10, top: 10, width: 80, height: 30 });
+    mockRect(middle, { left: 5, top: 5, width: 200, height: 120 });
+    mockRect(outer, { left: 0, top: 0, width: 400, height: 300 });
+    mockRect(far, { left: 90, top: 90, width: 60, height: 60 });
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      elementsAt: (x: number) => (x >= 100 ? [far, document.body] : [leaf, middle, outer]),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+
+    controller.enable();
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 20, bubbles: true })),
+    );
+    frames.flushAll();
+    document.dispatchEvent(
+      asTrusted(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })),
+    );
+
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 100, clientY: 100, bubbles: true })),
+    );
+    expect(frames.pendingCount()).toBe(1);
+    document.dispatchEvent(
+      asTrusted(
+        new MouseEvent('click', { clientX: 100, clientY: 100, bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(onPick).toHaveBeenCalledWith({ x: 100, y: 100 }, { source: 'chain', index: 0 });
+    controller.destroy();
+  });
+
+  it('treats a click at exactly the threshold distance as beyond it (AC-5 · E-1)', () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'anchor';
+    const boundary = document.createElement('button');
+    boundary.id = 'boundary';
+    document.body.append(anchor, boundary);
+    mockRect(anchor, { left: 10, top: 10, width: 40, height: 40 });
+    mockRect(boundary, { left: 24, top: 10, width: 40, height: 40 });
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      elementsAt: (x: number) => (x >= 24 ? [boundary, document.body] : [anchor, document.body]),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+
+    controller.enable();
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 20, bubbles: true })),
+    );
+    frames.flushAll();
+
+    // 정확히 4px — strict `<` 불성립이므로 클릭 좌표로 재해석한다.
+    document.dispatchEvent(
+      asTrusted(
+        new MouseEvent('click', { clientX: 24, clientY: 20, bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(onPick).toHaveBeenCalledWith({ x: 24, y: 20 }, { source: 'chain', index: 0 });
+    controller.destroy();
+  });
+
+  it('skips the pick but stays active when re-resolving finds no candidate (AC-5 · E-2)', () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'anchor';
+    document.body.append(anchor);
+    mockRect(anchor, { left: 10, top: 10, width: 40, height: 40 });
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      elementsAt: (x: number) => (x < 200 ? [anchor, document.body] : []),
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+
+    controller.enable();
+    document.dispatchEvent(
+      asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 20, bubbles: true })),
+    );
+    frames.flushAll();
+
+    const click = asTrusted(
+      new MouseEvent('click', { clientX: 500, clientY: 500, bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(click);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(controller.isActive()).toBe(true);
+    expect(click.defaultPrevented).toBe(true);
+    controller.destroy();
+  });
 });

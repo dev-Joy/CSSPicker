@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.67] - 2026-12-08
+
+### Fixed
+
+- overlay Pick 시 hover 반영 전 클릭하면 이전 위치 요소가 선택되던 레이스 수정
+
 ## [0.1.66] - 2026-12-08
 
 ### Changed
