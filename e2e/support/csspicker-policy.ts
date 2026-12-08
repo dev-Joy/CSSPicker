@@ -1,6 +1,7 @@
 import {
   formatSourceLocation,
   isProtectedArea,
+  type McpPendingChange,
   type PendingChange,
   type SourceLocation,
 } from '@csspicker/shared';
@@ -22,7 +23,7 @@ export type PolicyVerdict = {
   readonly resolvedLocation?: string;
 };
 
-const REASON = {
+export const REASON = {
   protectedArea: '판단 필요 — 보호 영역',
   multipleMatches: '위치 검증 실패 — multiple-matches',
   beforeNull: '판단 필요 — before null·전략 불충분',
@@ -59,7 +60,7 @@ const locationText = (change: PendingChange): string => {
   });
 };
 
-const resolvedKey = (change: PendingChange): string => {
+export const resolvedKey = (change: PendingChange): string => {
   const verification = change.verification;
   return [
     verification?.resolvedFile ?? change.reactTarget.location.file,
@@ -154,9 +155,38 @@ const classifyOne = (change: PendingChange, ctx: PolicyContext): PolicyVerdict =
   };
 };
 
-/** §6.3.3 #1~#5 → #6 중복(위치·property) → #7 적용 순서로 전체 항목을 분류한다. */
+type CandidateKind = 'properties' | 'styleRequestOnly' | 'other';
+
+/** 데몬 원본(PendingChange.styleRequest)과 MCP view(McpPendingChange.userDesiredVisualResult)를 모두 입력으로 받는다(D-S6). */
+type PolicyChange = PendingChange | McpPendingChange;
+
+/** MCP view 는 styleRequest 를 userDesiredVisualResult 로만 노출한다(D-S6) — 두 표현을 모두 읽는다. */
+const styleRequestText = (change: PolicyChange): string => {
+  if ('styleRequest' in change && change.styleRequest !== undefined) {
+    return change.styleRequest;
+  }
+  if ('userDesiredVisualResult' in change) {
+    return change.userDesiredVisualResult?.text ?? '';
+  }
+  return '';
+};
+
+const kindOf = (change: PolicyChange): CandidateKind => {
+  if (change.changes.length > 0) {
+    return 'properties';
+  }
+  if (change.rawCss !== undefined && change.rawCss.length > 0) {
+    return 'other';
+  }
+  if (styleRequestText(change).trim() !== '') {
+    return 'styleRequestOnly';
+  }
+  return 'other';
+};
+
+/** §6.3.3 #1~#5 → #6 중복(위치·property·styleRequest) → #7 적용 순서로 전체 항목을 분류한다. */
 export const classifyAll = (
-  changes: readonly PendingChange[],
+  changes: readonly PolicyChange[],
   ctx: PolicyContext,
 ): PolicyVerdict[] => {
   const base = new Map<string, PolicyVerdict>();
@@ -164,8 +194,17 @@ export const classifyAll = (
     base.set(change.id, classifyOne(change, ctx));
   }
 
-  // #6 동일 resolved 위치·동일 property 중복: createdAt 최신이 해당 property 를 대체한다.
-  const candidates = changes.filter((change) => base.get(change.id)?.action === 'apply');
+  // #6 동일 resolved 위치 중복: createdAt 최신 항목이 이전 항목을 대체한다.
+  // 대체 판정은 동일 위치 내 교차 항목까지 적용한다(최신 styleRequest 단독 → 이전 property 대체,
+  // 최신 property → 이전 styleRequest 단독은 대체하지 않음 — 비대칭).
+  // groups 대상에서 'other'(changes·styleRequest 전무 — rawCss 단독 항목 포함)를 제외하는 이유는
+  // changes 가 빈 항목이 props.every(...) 공허참으로 '중복' 오판되는 것을 막기 위함이다.
+  // rawCss 단독 항목은 styleRequest 보다 우선해 'other' 로 판정되어 #6 그룹화에서 제외된다.
+  // INT-20261206-005538 D-03·FR-10 의 changes 우선순위는 동일 항목 내 필드 우선순위라
+  // #6 의 교차 항목 대체 근거가 아니다.
+  const candidates = changes.filter(
+    (change) => base.get(change.id)?.action === 'apply' && kindOf(change) !== 'other',
+  );
   const groups = new Map<string, PendingChange[]>();
   for (const change of candidates) {
     const key = resolvedKey(change);
@@ -178,24 +217,36 @@ export const classifyAll = (
     if (group.length < 2) {
       continue;
     }
-    const ordered = [...group].sort((left, right) => {
-      const delta = right.createdAt.localeCompare(left.createdAt);
-      return delta !== 0 ? delta : right.id.localeCompare(left.id);
-    });
-    const supersededProperties = new Set<string>();
+    // 동일 createdAt 은 입력 순서상 뒤 항목을 우선한다(reverse 후 안정 정렬).
+    const ordered = [...group]
+      .reverse()
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const supersededProps = new Set<string>();
+    let newerStyleRequestSeen = false;
     for (const change of ordered) {
-      const properties = change.changes.map((item) => item.property);
-      const allSuperseded = properties.every((property) => supersededProperties.has(property));
+      const kind = kindOf(change);
+      if (kind === 'styleRequestOnly') {
+        if (newerStyleRequestSeen) {
+          base.set(change.id, { id: change.id, action: 'skip', reason: REASON.duplicate });
+        } else {
+          newerStyleRequestSeen = true;
+        }
+        continue;
+      }
+      const props = [...new Set(change.changes.map((item) => item.property))];
+      const allSuperseded =
+        newerStyleRequestSeen ||
+        props.every((prop) => supersededProps.has(prop));
       if (allSuperseded) {
         base.set(change.id, { id: change.id, action: 'skip', reason: REASON.duplicate });
         continue;
       }
-      const overlaps = properties.some((property) => supersededProperties.has(property));
+      const overlaps = props.some((prop) => supersededProps.has(prop));
       if (overlaps) {
         base.set(change.id, { id: change.id, action: 'skip', reason: REASON.partialDuplicate });
       }
-      for (const property of properties) {
-        supersededProperties.add(property);
+      for (const prop of props) {
+        supersededProps.add(prop);
       }
     }
   }
@@ -205,5 +256,5 @@ export const classifyAll = (
   );
 };
 
-export const classifyChange = (change: PendingChange, ctx: PolicyContext): PolicyVerdict =>
+export const classifyChange = (change: PolicyChange, ctx: PolicyContext): PolicyVerdict =>
   classifyAll([change], ctx)[0] ?? { id: change.id, action: 'skip', reason: '미분류' };

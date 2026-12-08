@@ -24,6 +24,10 @@ export type BuildDriverDraftOptions = {
   readonly after?: string;
   /** E-3 재현: authored 값이 있어도 before 를 null 로 고정한다. */
   readonly forceBeforeNull?: boolean;
+  /** INT-20261206-005538 FR-4·FR-5: changes 없이 styleRequest 단독 드래프트를 만든다. */
+  readonly styleRequest?: string;
+  /** 혼합 드래프트 재현: styleRequest 와 함께 changes 1건도 전달한다(기본값 false = 단독). */
+  readonly mixedWithChanges?: boolean;
 };
 
 const DEFAULT_AFTER: Record<string, string> = {
@@ -86,8 +90,11 @@ export const buildDriverDraft = (options: BuildDriverDraftOptions): PendingChang
       scope: options.scope ?? options.pick.reactTarget.scope,
     },
     styleContext: mergeStyleContext(options.pick.styleContext, options.editContext),
-    changes: [change],
+    // styleRequest 단독은 changes: [] 로 보내 refine 이 styleRequest 만 계수하게 한다(005538 FR-2).
+    changes:
+      options.styleRequest === undefined || options.mixedWithChanges === true ? [change] : [],
     instanceCount: options.editContext.instanceCount,
+    ...(options.styleRequest === undefined ? {} : { styleRequest: options.styleRequest }),
     ...(options.pick.warnings.length === 0 ? {} : { warnings: [...options.pick.warnings] }),
   });
 };
@@ -102,6 +109,8 @@ export type SyntheticDraftOptions = {
   readonly note?: string;
   /** E-9 격리 재현: pageUrl 과 다른 origin(비루프백 등)을 강제한다. */
   readonly origin?: string;
+  /** rawCss 단독(#6 그룹 제외 'other') 재현용 사용자 직접 작성 CSS. */
+  readonly rawCss?: string;
 };
 
 /** E-5·E-9·E-10 주입용 합성 드래프트(X-08). 실제 파일을 가리키는 위치·지문을 호출부가 제공한다. */
@@ -114,6 +123,7 @@ export const syntheticDraft = (options: SyntheticDraftOptions): PendingChangeDra
     reactTarget: options.reactTarget,
     styleContext: options.styleContext,
     changes: options.changes,
+    ...(options.rawCss === undefined ? {} : { rawCss: options.rawCss }),
     ...(options.instanceCount === undefined ? {} : { instanceCount: options.instanceCount }),
     ...(options.note === undefined ? {} : { note: options.note }),
   });
