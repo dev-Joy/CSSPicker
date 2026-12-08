@@ -1,16 +1,15 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 7 | 1 | 3 | 30 | 1 | **42** |
+| 건수 | 6 | 1 | 3 | 31 | 1 | **42** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261208-210352](planned/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | P1 | 0/3 | 2026-12-08 |
 | [INT-20261208-235225](planned/INT-20261208-235225-perf-guard-flaky-sample-hardening/intent.md) | perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99) | P1 | 0/4 | 2026-12-08 |
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261208-232345](planned/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | P2 | 0/1 | 2026-12-08 |
@@ -33,6 +32,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261208-210352](done/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | 2026-12-09 | `SKILL.md`에 `claimToken` 전달·`renew_changes`(위임 경계)·E-13(`409 claim-token-mismatch`)·토큰 비노출 반영(+17/−14, 커밋 `20e3048`), tester Pass·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 배포(`./update.sh`) 미실행(AC-10)·211542 개편 후 최종본 재검증 |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |

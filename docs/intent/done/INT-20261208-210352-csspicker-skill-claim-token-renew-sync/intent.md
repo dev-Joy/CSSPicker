@@ -1,10 +1,10 @@
 ---
 id: INT-20261208-210352
 title: z_skill_csspicker claimToken·renew_changes 계약 동기화
-status: planned
+status: done
 priority: P1
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-09
 updated_at: 2026-12-08T21:31:49+09:00
 ---
 
@@ -46,6 +46,11 @@ updated_at: 2026-12-08T21:31:49+09:00
 - [x] INT-20261206-190000(z_skill_csspicker 에이전트 편집 권한 안내, active)과 범위를 병합할지, 별도 intent로 진행할지. → 답변: 별도 진행(190000은 커밋·done 전이 완료로 병합 대상 없음) (2026-12-08)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] 스킬 §1 도구 표에 `claimToken` 입력·`renew_changes` 도구 반영
-- [ ] T-02 [P1] S2 `claimToken` 보관 → S5·E-7·중단 시 해제에서 `mark_changes_applied`·`release_changes`에 전달 (depends: T-01)
-- [ ] T-03 [P1] 장기 작업 시 `renew_changes` 주기 호출 안내 및 409 `claim-token-mismatch` 오류 처리 추가 (depends: T-01)
+- [x] T-01 [P1] 스킬 §1 도구 표에 `claimToken` 입력·`renew_changes` 도구 반영 (2026-12-09)
+- [x] T-02 [P1] S2 `claimToken` 보관 → S5·E-7·중단 시 해제에서 `mark_changes_applied`·`release_changes`에 전달 (depends: T-01) (2026-12-09)
+- [x] T-03 [P1] 장기 작업 시 `renew_changes` 주기 호출 안내 및 409 `claim-token-mismatch` 오류 처리 추가 (depends: T-01) (2026-12-09)
+
+## 결과 (Result)
+- `claimToken` 전달·`renew_changes`·E-13·토큰 비노출을 `z_skill_csspicker/SKILL.md`에 반영(커밋 `20e3048`), tester Pass·conformance 2-pass `PASS_WITH_NOTES`.
+- 배포(AC-10) 미실행·211542 개편 후 최종본 재검증이 잔여.
+- 상세: [result.md](result.md)
