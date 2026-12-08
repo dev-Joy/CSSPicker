@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-185959
 title: claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지)
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-08
@@ -45,9 +45,14 @@ updated_at: 2026-12-06T19:48:28+09:00
 - [x] claim 유지 방식 — heartbeat 엔드포인트와 연장 엔드포인트 중 어느 방식(또는 병행)으로 도입할지(IDEA 원문 "heartbeat/연장 엔드포인트 검토"). → 답변: 단일 연장(renew) 엔드포인트 1개 도입·heartbeat 용도 겸용(주기 호출), MCP 도구 1개 추가 (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] `core-contract` spec §6(§6.1.10·§6.4.4·§6.5) 선 갱신 — `POST /changes/renew`·`claimToken` 필드·에러 계약·`renew_changes` 도구·활성 큐 상한 정합화(Step 1)
-- [ ] T-02 [P2] `packages/shared` 상수·스키마·테스트 갱신 — `CLAIM_TOKEN_BYTES`·Claim/Applied/Release 스키마 확장·Renew 스키마·`RenewChangesArgsSchema`·re-export(Step 2) (depends: T-01)
-- [ ] T-03 [P2] `packages/daemon` `ChangeStore` `claimToken` 발급·정리·`renew()`·`tokensEqual` 소유 검증 및 시계 주입 단위 테스트(Step 3) (depends: T-02)
-- [ ] T-04 [P2] `packages/daemon` HTTP 라우트·보안 — `POST /changes/renew`·claim 응답 토큰·applied/release 검증·토큰 비노출 통합 테스트(Step 4) (depends: T-03)
-- [ ] T-05 [P2] `packages/mcp-server` `DaemonClient.renew()`·`claimToken` 전달·`renew_changes` 도구 등록·토큰 비노출 테스트(Step 5) (depends: T-04)
-- [ ] T-06 [P2] Extension 강제 해제 하위 호환 확인 및 모노레포 전수 검증(lint·format:check·typecheck·test·build)(Step 6) (depends: T-05)
+- [x] T-01 [P2] `core-contract` spec §6(§6.1.10·§6.4.4·§6.5) 선 갱신 — `POST /changes/renew`·`claimToken` 필드·에러 계약·`renew_changes` 도구·활성 큐 상한 정합화(Step 1) (2026-12-08)
+- [x] T-02 [P2] `packages/shared` 상수·스키마·테스트 갱신 — `CLAIM_TOKEN_BYTES`·Claim/Applied/Release 스키마 확장·Renew 스키마·`RenewChangesArgsSchema`·re-export(Step 2) (depends: T-01) (2026-12-08)
+- [x] T-03 [P2] `packages/daemon` `ChangeStore` `claimToken` 발급·정리·`renew()`·`tokensEqual` 소유 검증 및 시계 주입 단위 테스트(Step 3) (depends: T-02) (2026-12-08)
+- [x] T-04 [P2] `packages/daemon` HTTP 라우트·보안 — `POST /changes/renew`·claim 응답 토큰·applied/release 검증·토큰 비노출 통합 테스트(Step 4) (depends: T-03) (2026-12-08)
+- [x] T-05 [P2] `packages/mcp-server` `DaemonClient.renew()`·`claimToken` 전달·`renew_changes` 도구 등록·토큰 비노출 테스트(Step 5) (depends: T-04) (2026-12-08)
+- [x] T-06 [P2] Extension 강제 해제 하위 호환 확인 및 모노레포 전수 검증(lint·format:check·typecheck·test·build)(Step 6) (depends: T-05) (2026-12-08)
+
+## 결과 (Result)
+- 완료일: 2026-12-08 · Tier 3 · 커밋 `ca341c5` → 릴리스 `f901925`(v0.1.81) — `claimToken` 발급·상수 시간 소유 검증, `POST /changes/renew`·MCP `renew_changes` 도입, 불일치·누락 `409 claim-token-mismatch` 원자 거부.
+- 검증: lint·format:check·typecheck·test·build exit 0, E2E core 21/21·ui-shadcn 11/11·mui+monorepo 4/4, 게이트 `필수(하드)` 2-pass + 재판정 1회 PASS_WITH_NOTES.
+- 상세: [result.md](result.md)

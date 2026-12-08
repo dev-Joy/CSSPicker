@@ -5,11 +5,12 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 3 | 2 | 3 | 27 | 1 | **36** |
+| 건수 | 4 | 1 | 3 | 28 | 1 | **37** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261208-210352](planned/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | P1 | 0/3 | 2026-12-08 |
 | [INT-20261204-014558](planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-06 |
 | [INT-20261206-145500](planned/INT-20261206-145500-automated-security-fuzzing-and-perf-guardrails/intent.md) | 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입 | P2 | 0/3 | 2026-12-06 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
@@ -17,7 +18,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261206-185959](active/INT-20261206-185959-claim-heartbeat-extension-api/intent.md) | claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지) | P2 | 0/6 | 2026-12-08 |
 | [INT-20261206-190000](active/INT-20261206-190000-csspicker-skill-permission-guidance/intent.md) | z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가 | P2 | 3/4 | 2026-12-08 |
 
 ## Hold (보류)
@@ -43,6 +43,7 @@
 | [INT-20261206-185956](done/INT-20261206-185956-note-first-edit-panel-ux/intent.md) | 편집 패널 자연어 스타일 요청(styleRequest) 입력란 중심 UX 개편·메모 보조 입력·CSS 속성 편집 고급 옵션화 | 2026-12-07 | `EditPanel` `styleRequest` 중심 배치·CSS 편집 기본 접힘 고급 옵션화 및 `AdvancedOptions`(접힘 토글·`변경 N건` 배지)·`NoteInput` 보조 정리(T-02), 접힘/펼침·재접힘 회귀 테스트와 E2E 헬퍼 4종 갱신(T-03·T-04), lint·format·typecheck·test·build Exit 0 및 정합성 `조건부-실행` 재판정 PASS_WITH_NOTES(`d46f39f`) |
 | [INT-20261206-185957](done/INT-20261206-185957-pairing-token-storage-hardening/intent.md) | 페어링 토큰 chrome.storage.local 저장·setAccessLevel 미호출 보강 | 2026-12-07 | 페어링 토큰 저장소 `browser.storage.session` 전환·`hardenPairingStorage`(`setAccessLevel('TRUSTED_CONTEXTS')`·레거시 `storage.local` 1회 정리)·코어 E2E 하네스(D-09) 및 주석/테스트 정합화(`@csspicker/extension` test 89/567·`typecheck`·`build`·`oxlint` 0 errors·Playwright `pairing.spec.ts` 1 passed·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-185958](done/INT-20261206-185958-overlay-hover-pointermove-throttle/intent.md) | 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle | 2026-12-07 | `controller.ts` 단일 rAF 루프 코얼레싱(`pendingPoint`·`frameScheduled`·`cancelPendingFrame`·`updateHover`·`flushHover`·`scheduleHoverFrame`·`setTimeout(0)` 폴백·`disable()` 취소/`active` 이중 가드·`requestFrame?`/`cancelFrame?` 주입) 및 `controller.test.ts` 14건 통과(`@csspicker/extension` test 89/577·`typecheck`·`build`·`oxlint`·`verify-invariants`·대상 2파일 `oxfmt --check` Exit 0·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
+| [INT-20261206-185959](done/INT-20261206-185959-claim-heartbeat-extension-api/intent.md) | claim heartbeat·연장 API 도입 검토(장기 작업 중복 claim 방지) | 2026-12-08 | claim 응답 `claimToken`(32바이트 hex) 발급·`tokensEqual` 상수 시간 소유 검증, `POST /changes/renew`·MCP `renew_changes`(도구 5종) 도입, claimed 이탈 시 토큰 폐기·불일치·누락 `409 claim-token-mismatch` 원자 거부(Q1 extension 강제 해제·Q2 pending 직접 전이 토큰 불요), core-contract spec §6·README·E2E 하네스 동기화(커밋 `ca341c5`, v0.1.81, test shared 155·daemon 497·extension 682·mcp-server 45·E2E core 21/21·ui-shadcn 11/11·mui+monorepo 4/4·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES); 후속 `INT-20261208-210352` |
 | [INT-20261206-190001](done/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | 2026-12-06 | 구버전 `output/chrome-mv3/` 8개 삭제(`oxlint` 2,494건 경고 0건 해소)·clean build Tailwind v4 유틸리티 생성 확인·`verify-manifest.mjs` 회귀 가드 및 13개 단위 테스트 추가(테스트 88/558·typecheck·build·게이트 PASS_WITH_NOTES) |
 | [INT-20261206-190002](done/INT-20261206-190002-verify-docs-endpoint-method-check/intent.md) | verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강 | 2026-12-06 | `scripts/verify-docs.mjs` 규칙 5 `METHOD /path` 비교 보강·순수 헬퍼 4종 export·`main()` CLI 진입 가드 적용 및 `scripts/verify-docs.test.mjs` 회귀 테스트 5건 추가(`node --test` 5/5·`r5=0`·`oxlint` 0 errors·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190003](done/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | 2026-12-08 | `definitionLocation.file`을 `projectRoot` 기준 `/` 상대경로로 저장(`packages/daemon/src/path/path-relative.ts` `toPosixRelative`·`hasParentSegment`, `attachDefinitionLocation` `isWithinRoot` 2차 방어)하고, MCP 응답(`GET /changes/pending`·`POST /changes/claim`)에서 `reactLocation.location.file`·`componentChain[].location.file`·`definitionLocation.file`·`verification.resolvedRelativeFile`을 `workspaceRoot` 기준 재계산(`rebaseForWorkspaceRoot`·`sanitizeForMcp`, 스토어 원본 불변), 절대경로·`..` 탈출·symlink realpath 탈출 보조 필드 strip(`isAuxiliaryFileOutside`·`shouldExclude` 강화), core-contract §6.1.1·§6.1.2·§6.6.5·§6.6.6 및 `packages/shared` 주석 3건 갱신(커밋 `68a44ad`, v0.1.70, 테스트 168파일/1,348건·`test:e2e:core` 21 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
