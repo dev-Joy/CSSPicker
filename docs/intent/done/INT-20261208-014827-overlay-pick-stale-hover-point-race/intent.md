@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-014827
 title: overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정
-status: planned
+status: done
 priority: P2
 created: 2026-12-08
 updated: 2026-12-08
@@ -48,4 +48,14 @@ updated_at: 2026-12-08T12:12:58+09:00
 - [x] 검증 범위: 단위 테스트(`controller.test.ts`)만으로 충분한지, 하네스 대기를 끈 E2E 재현 시나리오를 추가할지 → 답변: `controller.test.ts` 단위 테스트(임계값 이내·초과, pending hover 미반영 click, 층 인덱스 보존·리셋) + 기존 E2E 전체 회귀, 신규 E2E 재현 시나리오는 추가하지 않음 (2026-12-08)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 선행 확인 — spec §10 Q1~Q3 확정(`[x]` 3건)·기준 `git rev-parse --short HEAD`·`git status --short` 기록 (S-01 / FR·AC 없음 — 착수 전제) (2026-12-08)
+- [x] T-02 [P2] 실패 테스트 선행 추가 — `controller.test.ts`에 `elementsAt` 좌표별 분기 주입 + "A hover flush → B 큰 이동(rAF 미실행) → B click" 케이스, 수정 전 실패 확인 (S-02 / FR-6 / AC-1) (2026-12-08 — red 실측 `Tests 4 failed | 678 passed (682)`)
+- [x] T-03 [P2] 체인 빌드 헬퍼 추출 — `updateHover` `:222-243` 인라인 체인 계산을 하이라이트 표시와 분리한 비 export 헬퍼로 추출, hover 관측 동작 불변 (S-03 / FR-4 / AC-6) (2026-12-08 — `buildChain` `controller.ts:166`)
+- [x] T-04 [P2] onClick 거리 분기 구현 — `Math.hypot` 거리 strict `<` `POINTER_MOVE_THRESHOLD_PX`: 이내는 `cachedPoint`·`currentChainIndex` 유지, 초과는 클릭 좌표 재해석·index 0·`{ source: 'chain', index: 0 }`, 재해석 base null은 pick 생략(return) (S-04 / FR-1~FR-3 / AC-1·AC-2·AC-4) (2026-12-08 — `onClick` `:417-437`)
+- [x] T-05 [P2] 단위 테스트 보강 — 임계 이내 유지·ArrowUp/Alt+wheel 후 인덱스 보존·임계 초과 index 0 리셋·경계값 4px·base null 케이스 (S-05 / AC-2~AC-5) (2026-12-08 — 신규 6건 `:979`~, 682 passed)
+- [x] T-06 [P2] 정적 검증 — `pnpm --filter @csspicker/extension typecheck`·`pnpm format:check`·루트 `pnpm lint`(기존 verify-docs r4 결함 제외) (S-06 / AC-7) (2026-12-08 — typecheck·format:check·lint Exit 0)
+- [x] T-07 [P2] E2E 전체 회귀 — `pnpm --filter @csspicker/extension build` 후 `pnpm test:e2e` 신규 실패 0건, `git diff -- e2e/ packages/shared/` 0줄 확인 (S-07 / AC-8) (2026-12-08 — E2E 36 passed·0 failed, diff 0줄)
+- 참고: plan.md §3은 `T-01 [P2] (착수 시 분해 예정)` → S-01~S-07 단일 매핑으로 기재되어 있으나, 착수 시 본 7건으로 분해 반영(T-01 분해 지시 준수, plan.md 본문 무변경).
+
+## 결과
+- 상세: [result.md](result.md)

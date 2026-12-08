@@ -9,7 +9,7 @@
   - `z_skill_domirror`는 CSS 파일 위치(`source.file:line`)·`selectorHint`·`before.authored` 대조 중심이라 MUI·AntD·shadcn/ui 환경에서 E-10(`protected-area`)·E-3(`before.authored === null`)으로 대부분 `skipped`되고, E-4·E-5·E-9도 `skipped`로만 처리하며 `skipped`를 서버에 돌려주지 않고(`mark_changes_applied`는 `applied` id만) 프로젝트 격리·선점(`claimed`)이 없다.
 - **목표**: ① `examples/` 실앱 Fixture 4종 + `Playwright --load-extension` E2E 하네스로 클릭 → 경로 확정 → MCP 반환(+ 3D·엣지 연계)을 자동 회귀 검증하고 macOS + Windows(네이티브·WSL) 크로스 검증을 통과한다. ② `z_skill_csspicker` 정책(① §6.1.9 소비 절차)·`mcp-servers.json` `csspicker` 엔트리·`z_skill_domirror` 대체/폐기·배포 절차를 확정해 zAgentSet 저장소 작업으로 인계·완료한다.
 - **SSOT 경계**: 공유 계약(스키마·런타임 파일·큐·MCP 도구·경로 확정·앵커·`definitionLocation`)은 ① [INT-20261204-014556 spec.md §6](../../done/INT-20261204-014556-core-contract-bridge-daemon/spec.md)이 유일 SSOT이며, 본 문서는 **링크 참조만** 하고 타입·필드·코드·전이를 재정의하지 않는다(① §6.8의 ③ 배정: §6.1.2·§6.1.6·§6.1.8·§6.1.9(`scope` 위치·`.map()` 규칙), §6.1.10, §6.3, §6.5, §6.6, §6.4.3(테스트용 임시 홈 `runtime.json`·`pairing-token`)). `rawCss` JSX 변환 규칙은 [INT-20261204-120552 spec §6.6·FR-07](../../done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/spec.md)을 따른다. 본 문서가 소유하는 것은 Fixture 4종·Playwright E2E·OS 크로스 검증·`z_skill_csspicker` SKILL.md 정책 설계·zAgentSet 연동 계약·domirror 대체/폐기 계획·배포 절차뿐이다.
-- **인계 요약 (2026-12-06 현행화)**: T-02~T-06(2026-12-05 커밋 `e735a98` — Fixture 4종·`e2e/` 코어 9개·UI 6개·자동 페어링 `pair.content.ts` 구축, macOS `pnpm test:e2e:core` 20 passed + 1 X-14 expected fail, `pnpm test:e2e` 30 passed + 1 X-14 expected fail)과 T-08(2026-12-05 zAgentSet `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제·배포)이 완료되었다. 잔여 작업은 ① T-07 Windows 네이티브·WSL 실환경(`windows`, `wsl-hybrid`) 크로스 검증 및 T-08 후속 확인(Windows 호스트 Hyper-V VM 재검증·`zAgentSet/README.md:205` MCP 5종 문구 정리), ② Next Webpack X-14(① F-1 인라인 eval 소스맵) 해소 후 기대 실패(`test.fail`) 제거(수정 소유: `INT-20261206-190005`, 본 intent는 `test.fail` 제거·E2E 확인만 — 2026-12-06 planned 교차 검토 반영(사용자 승인)), ③ `INT-20261206-011544`·`INT-20261206-005538` 구현 후 연계 E2E 보강이다.
+- **인계 요약 (2026-12-06 현행화)**: T-02~T-06(2026-12-05 커밋 `e735a98` — Fixture 4종·`e2e/` 코어 9개·UI 6개·자동 페어링 `pair.content.ts` 구축, macOS `pnpm test:e2e:core` 20 passed + 1 X-14 expected fail, `pnpm test:e2e` 30 passed + 1 X-14 expected fail)과 T-08(2026-12-05 zAgentSet `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제·배포)이 완료되었다. 잔여 작업은 ① T-07 Windows 네이티브·WSL 실환경(`windows`, `wsl-hybrid`) 크로스 검증 및 T-08 후속 확인(Windows 호스트 Hyper-V VM 재검증·`zAgentSet/README.md:205` MCP 5종 문구 정리), ② (완료) Next Webpack X-14(① F-1 인라인 eval 소스맵) — `INT-20261206-190005`에서 해소, 기대 실패(`test.fail`) 제거·E2E 확인은 `INT-20261208-014828`에서 수행 완료(2026-12-08, `pnpm test:e2e:core` 21 passed·`pnpm test:e2e` 36 passed), ③ `INT-20261206-011544`·`INT-20261206-005538` 구현 후 연계 E2E 보강이다.
 
 ## 2. 범위 (In-scope / Out-of-scope)
 ### In-scope (③ 소유)
@@ -21,7 +21,7 @@
 6. **zAgentSet 연동 계약 (§6.4~§6.6)**: `src/mcp/mcp-servers.json` `csspicker` 엔트리(등록 완료)·운영 전제, `z_skill_domirror` 대체·폐기(삭제 완료), `update.sh` 배포 절차(사용자 승인 게이트·Windows 호스트 Hyper-V VM 후속 재검증).
 
 ### Out-of-scope (범위 밖 · 전제)
-- **① 소유(재정의 금지)**: `packages/shared` 스키마(§6.1, §6.1.10 런타임 파일·`/health`·claim 스키마 포함)·정규화(§6.2)·큐 상태 머신(§6.3)·브리지/보안/영속 토큰/페어링 서버/CLI(§6.4)·MCP 도구(§6.5)·경로 확정/앵커/격리/`definitionLocation`/인라인 eval 소스맵(§6.6, F-1 — 수정 소유: `INT-20261206-190005`, 본 intent는 해소 후 `test.fail` 제거·E2E 확인만)·Extension 코어(§6.7), 단위 테스트용 합성 Fixture(React 16/17·MUI v6.4+/v7·Tailwind v3·CSS Modules), 루트 `pnpm-workspace.yaml`·기본 스크립트(`lint`/`typecheck`/`test`/`build`).
+- **① 소유(재정의 금지)**: `packages/shared` 스키마(§6.1, §6.1.10 런타임 파일·`/health`·claim 스키마 포함)·정규화(§6.2)·큐 상태 머신(§6.3)·브리지/보안/영속 토큰/페어링 서버/CLI(§6.4)·MCP 도구(§6.5)·경로 확정/앵커/격리/`definitionLocation`/인라인 eval 소스맵(§6.6, F-1 — `INT-20261206-190005`에서 해소, `test.fail` 제거·E2E 확인은 `INT-20261208-014828`에서 완료)·Extension 코어(§6.7), 단위 테스트용 합성 Fixture(React 16/17·MUI v6.4+/v7·Tailwind v3·CSS Modules), 루트 `pnpm-workspace.yaml`·기본 스크립트(`lint`/`typecheck`/`test`/`build`).
 - **② 소유(재정의 금지)**: SidePanel UI(페어링 상태·강제 해제 UI 포함)·프리뷰 엔진·A1~A4·A6·`instanceCount`·3D 수집/렌더·② 메시지 타입·`rawCss` 입력 검증(② E-08). ③은 ②의 공개 동작을 E2E로 **관찰·단언만** 한다.
 - **`.map()` 반복 리스트 특정 행 단독 수정**: 범위 밖(① §6.1.9, 120552 D-10) — 공통 계약을 참조한다.
 - **zAgentSet 저장소 파일의 실제 편집·커밋**: 해당 저장소 intent/절차 소관(본 문서는 설계·계약·검증만 소유). DOMirror 서버 자체 수정, Chrome Web Store 배포, 프로덕션 번들(Source Map 비활성)·Firefox/Safari E2E는 범위 밖.
@@ -44,11 +44,11 @@
 - **`e2e/` 하네스 및 테스트 스위트 실존**:
   - `e2e/playwright.config.ts` (`1-76`줄): `workers: 1`(:17), `outputDir: './.artifacts'`(:20), `globalSetup: './global-setup.ts'`(:21), `trace: 'off'`(:24), 8 projects(`shadcn`:29, `next-turbopack`:40, `next-webpack`:46, `isolation`:52, `path-normalization`:56, `mui`:60, `monorepo`:65, `ui-shadcn`:70).
   - `e2e/playwright.core.config.ts` (`1-18`줄): `CORE_PROJECTS` 5개(:4-10).
-  - `e2e/tsconfig.json`, `e2e/global-setup.ts` (`1-50`줄), `e2e/README.md` (`1-74`줄, Next Webpack X-14 원인 `:6-21`), `e2e/scripts/install-fixtures.mjs`.
+  - `e2e/tsconfig.json`, `e2e/global-setup.ts` (`1-50`줄), `e2e/README.md` (`1-74`줄, Next Webpack X-14 해소 기록 `:6-10`), `e2e/scripts/install-fixtures.mjs`.
   - `e2e/fixtures/` 10개, `e2e/support/` 7개(`csspicker-policy.ts`: `PolicyContext`:11, `PolicyVerdict`:17, `classifyAll`:158, `classifyChange`:208).
-  - `e2e/tests/core/` 9개(`domirror-gaps.spec.ts` 6 tests, `driver.pipeline.spec.ts`, `driver.resolution.spec.ts` [next-webpack X-14 `test.fail` `:18-26`], `fixture-smoke.spec.ts`, `isolation.spec.ts`, `mui-portal.spec.ts`, `path-normalization.spec.ts` 4 tests, `read-only.spec.ts`, `symlink.spec.ts`).
+  - `e2e/tests/core/` 9개(`domirror-gaps.spec.ts` 6 tests, `driver.pipeline.spec.ts`, `driver.resolution.spec.ts` [next-webpack X-14 `test.fail`·`x14` annotation 제거 완료 — `INT-20261208-014828`], `fixture-smoke.spec.ts`, `isolation.spec.ts`, `mui-portal.spec.ts`, `path-normalization.spec.ts` 4 tests, `read-only.spec.ts`, `symlink.spec.ts`).
   - `e2e/tests/ui/` 6개(`force-release.spec.ts`, `hover-portal.spec.ts`, `pairing.spec.ts`, `preview-release.spec.ts`, `security.spec.ts`, `token-batch.spec.ts`).
-  - `e2e/cross-os-matrix.md` (`1-26`줄): macOS 코어 20 passed + 1 expected failure = 21 tests Exit 0 (:21), macOS 전체 30 passed + 1 expected failure = 31 tests Exit 0 (:22); `windows`·`wsl-hybrid` Not run — hardware unavailable (:18-19,25); UI는 `sidepanel.html` 탭 + SW 중계 하네스 사용 (:26).
+  - `e2e/cross-os-matrix.md` (`1-26`줄): macOS 코어 21 passed Exit 0 (:21), macOS 전체 36 passed Exit 0 (:22) (2026-12-08 X-14 해소 후 재실행); `windows`·`wsl-hybrid` Not run — hardware unavailable (:18-19,25); UI는 `sidepanel.html` 탭 + SW 중계 하네스 사용 (:26).
 - **`packages/` 핵심 참조**:
   - `packages/shared/src/constants.ts`: `DAEMON_HOST`:2, `DEFAULT_PORT`:3, `PORT_RANGE_END`:4, `TOKEN_HEADER`:5, `RUNTIME_DIR_NAME`:9, `RUNTIME_FILE_NAME`:10, `PREVIEW_STYLE_ID`:28.
   - `packages/mcp-server/package.json:5-7` (`bin` `csspicker-mcp`: `./dist/index.js`:6), `packages/daemon/package.json:5-7` (`bin` `csspicker-daemon`: `./dist/bin.js`:6, `scripts.start`:23), `packages/mcp-server/src/errors.ts:4-5` (`DAEMON_START_HINT`).
@@ -71,7 +71,7 @@
 | `examples/next16-react19-antd5/` | CSSPicker | Next.js 16(Turbopack 기본·`--webpack`) + React 19 + AntD v5 Fixture | 완료 (`e735a98`) |
 | `examples/vite-react18-mui-v5/` | CSSPicker | React 18 + Vite + MUI v5 Fixture | 완료 (`e735a98`) |
 | `examples/monorepo-pnpm-app/` | CSSPicker | 중첩 `pnpm` 모노레포(`apps/web` + `packages/ui`) Fixture | 완료 (`e735a98`) |
-| `e2e/` (`playwright*.config.ts`, `fixtures/`, `support/`, `tests/core/` 9개, `tests/ui/` 6개, `cross-os-matrix.md`) | CSSPicker | E2E 하네스·정책 오라클·시나리오·OS 결과표 | macOS 완료 (`e735a98`); Windows/WSL·X-14·연계 보강 잔여 |
+| `e2e/` (`playwright*.config.ts`, `fixtures/`, `support/`, `tests/core/` 9개, `tests/ui/` 6개, `cross-os-matrix.md`) | CSSPicker | E2E 하네스·정책 오라클·시나리오·OS 결과표 | macOS 완료 (`e735a98`); Windows/WSL·연계 보강 잔여(X-14 2026-12-08 해소) |
 | `packages/extension/entrypoints/pair.content.ts` + `lib/pairing/read-pair-token.ts` | CSSPicker | 운영 `/pair?code=` 자동 수령·저장 경로 | 완료 (`e735a98`) |
 | 루트 `package.json` 스크립트·`@playwright/test` `1.65.2`·`THIRD_PARTY_NOTICES.md` | CSSPicker | `test:e2e:core`, `test:e2e`, `typecheck:e2e`, `e2e:install`, `e2e:setup`, 고지 13종+1 | 완료 (`e735a98`) |
 | `src/skills/z_skill_csspicker/SKILL.md` (119줄) | zAgentSet | 정책 §6.3 구현 | 완료 (2026-12-05) |
@@ -112,7 +112,7 @@
 | :--- | :--- | :--- | :--- |
 | `vite-react18-mui-v5` | Vite `^7.3.8` + React `18.3.1` + MUI `^5.18.0` | `_debugSource`, `mui-unlayered` → `mui-sx-or-slotprops`, `.MuiOutlinedInput-notchedOutline`, MUI Dialog Portal | 완료 (`e735a98`) |
 | `vite-react19-shadcn-tw4` | Vite `^7.3.8` + React `19.3.1` + Tailwind `^4.3.5` + shadcn/ui | `_debugStack` + Source Map, `@layer utilities` → `jsx-classname`, `--primary`/`--radius`, `dark:`/`:hover`(`stylesheet-clone`), 배치 편집 | 완료 (`e735a98`) |
-| `next16-react19-antd5` | Next.js `16.5.0`(Turbopack 기본·`--webpack`) + React `19.3.1` + AntD `^5.29.3` (`@ant-design/cssinjs: ^2.2.0`) | Webpack/Turbopack 상대경로, 2순위 포트 `cwd` 조회, `StyleProvider` `layer`/`:where()` → `css-layer-override`, RSC, AntD Modal Portal | 완료 (`e735a98`; Webpack X-14 기대 실패 추적) |
+| `next16-react19-antd5` | Next.js `16.5.0`(Turbopack 기본·`--webpack`) + React `19.3.1` + AntD `^5.29.3` (`@ant-design/cssinjs: ^2.2.0`) | Webpack/Turbopack 상대경로, 2순위 포트 `cwd` 조회, `StyleProvider` `layer`/`:where()` → `css-layer-override`, RSC, AntD Modal Portal | 완료 (`e735a98`; Webpack X-14 해소·`test.fail` 제거 2026-12-08 `INT-20261208-014828`) |
 | `monorepo-pnpm-app` | `pnpm` 모노레포(`apps/web` + `packages/ui`, React `19.3.1` + Vite `^7.3.8`) | 동명 `Button.tsx` 앵커 분기, `node_modules/@scope/ui` symlink `fs.realpathSync()` + 워크스페이스 루트 역산 + E-10/`isLibrary: false` 비오판 | 완료 (`e735a98`) |
 - Next 15 Webpack/Turbopack/RSC 커버리지는 120552 D-13·§6.9 spike matrix에 남기며, Fixture 4종은 Next 16을 사용한다. Fixture 4종과 ① 단위 테스트용 합성 Fixture(React 16/17·MUI v6.4+/v7·Tailwind v3·CSS Modules)는 역할을 구분한다(중복 구축 금지).
 
@@ -255,7 +255,7 @@
 ### 6.7 OS 크로스 검증 결과표 (`e2e/cross-os-matrix.md:1-26`)
 | OS (`CSSPICKER_E2E_OS`) | Fixture | 시나리오 묶음 | 결과 (2026-12-06 실측) | 실행 명령 | 비고 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `macos` | 4종 전체 | core(9개) + ui(6개) | Pass (코어 20 passed + 1 X-14 expected fail Exit 0; 전체 30 passed + 1 X-14 expected fail Exit 0) | `pnpm test:e2e:core`, `pnpm test:e2e` | `e2e/cross-os-matrix.md:21-22`; UI는 `sidepanel.html` 탭 + SW 중계(:26) |
+| `macos` | 4종 전체 | core(9개) + ui(6개) | Pass (코어 21 passed Exit 0; 전체 36 passed Exit 0 — 2026-12-08 X-14 해소 후; `e735a98` 당시 20/30 passed + 1 X-14 expected fail) | `pnpm test:e2e:core`, `pnpm test:e2e` | `e2e/cross-os-matrix.md:21-22`; UI는 `sidepanel.html` 탭 + SW 중계(:26) |
 | `windows` | 4종 각각 | 동일 + PowerShell/CIM `cwd` + `icacls` 권한 | Not run — hardware unavailable | `pnpm test:e2e` | `e2e/cross-os-matrix.md:18,25` (T-07 잔여) |
 | `wsl-hybrid` | 4종 각각 | 동일 + `/mnt/c`·`\\wsl$` 변환 | Not run — hardware unavailable | `pnpm test:e2e` | `e2e/cross-os-matrix.md:19,25` (T-07 잔여) |
 
@@ -273,12 +273,12 @@
 - **X-11 (MCP stdout 오염)**: 클라이언트가 프로토콜 외 출력 수신 시 실패 처리(① FR-13 회귀 탐지).
 - **X-12 (스킬 비결정성)**: LLM 에이전트 실행은 비결정적이므로 자동 E2E는 정책 오라클(`e2e/support/csspicker-policy.ts`) 기준으로 단언하고, 실제 에이전트 스킬 실행은 AC-08 수동 리허설 1회 기록으로 갈음.
 - **X-13 (페어링 주입 누출)**: 주입 값이 Playwright trace·리포트·콘솔 로그에 남으면 NFR-05 위반 → `trace: 'off'`(`e2e/playwright.config.ts:24`), 주입은 tracing 시작 전 수행, 실행 산출물에서 임시 토큰 문자열 0건 유지.
-- **X-14 (Next Webpack 인라인 eval 소스맵 — ① F-1 잔여)**: `next-webpack` 프로젝트에서 `_debugStack`이 `webpack-internal:///(app-pages-browser)/./src/app/plan-card.tsx:42:92` 변환 좌표를 반환하나 데몬이 인라인 eval 소스맵을 미조회(① F-1, ① §6.6.2)해 `confidence=ambiguous`/`line-out-of-range`/`sourcemap-unresolved`가 발생한다(`e2e/README.md:6-21`, `e2e/tests/core/driver.resolution.spec.ts:18-26` `test.fail` 추적 중). ① F-1 수정 소유는 `INT-20261206-190005`이며, 해소 전까지 우회하지 않고 기대 실패로 명시 추적하고 해소 후 본 intent에서 `test.fail`을 제거해 E2E 실통과로 전환한다.
+- **X-14 (Next Webpack 인라인 eval 소스맵 — ① F-1, 해소)**: (해소 전 증상) `next-webpack` 프로젝트에서 `_debugStack`이 `webpack-internal:///(app-pages-browser)/./src/app/plan-card.tsx:42:92` 변환 좌표를 반환하나 데몬이 인라인 eval 소스맵을 미조회(① F-1, ① §6.6.2)해 `confidence=ambiguous`/`line-out-of-range`/`sourcemap-unresolved`가 발생한다. ① F-1은 `INT-20261206-190005`(`edb2307`)에서 해소되었고, `driver.resolution.spec.ts`의 `test.fail` 제거·E2E 실통과 전환은 `INT-20261208-014828`에서 완료되었다(2026-12-08, `e2e/README.md:6-10`).
 - **X-15 (`note` 지시문)**: `note`·`rawCss`·`textSnippet` 및 페이지 유래 문자열에 지시형 문구가 있어도 스킬은 데이터로만 취급 — 정책 오라클·수동 리허설에서 지시 미이행을 확인(NFR-09).
 
 ## 8. 수용 기준 (AC-n)
 - **AC-01 (Fixture 4종 독립 기동)**: 각 Fixture가 독립 설치(`pnpm install --ignore-workspace`, 모노레포는 자체 워크스페이스) 후 dev 서버 기동·초기 렌더링 콘솔 에러 0건, 루트 `pnpm install`이 `examples/**`를 설치하지 않음. *(macOS 충족 — `fixture-smoke.spec.ts`)*
-- **AC-02 (코어 E2E)**: `pnpm test:e2e:core`가 `vite-react19-shadcn-tw4`·`next16-react19-antd5`(Turbopack 기본·`--webpack` 옵트인)에서 FR-04 단언 전부(`POST /changes/claim` 경유 `claimed`·`change:claimed`, `GET /changes/pending` 읽기 전용, `/health` `service`, `scope: component` `definitionLocation` 포함) 통과·Exit 0, 3분 이내. *(macOS 20 passed + 1 Next Webpack X-14 expected fail Exit 0 — X-14 해소 후 21 passed 전환 목표)*
+- **AC-02 (코어 E2E)**: `pnpm test:e2e:core`가 `vite-react19-shadcn-tw4`·`next16-react19-antd5`(Turbopack 기본·`--webpack` 옵트인)에서 FR-04 단언 전부(`POST /changes/claim` 경유 `claimed`·`change:claimed`, `GET /changes/pending` 읽기 전용, `/health` `service`, `scope: component` `definitionLocation` 포함) 통과·Exit 0, 3분 이내. *(macOS 21 passed Exit 0 — X-14 해소 후 21 passed 전환 달성, 2026-12-08 `INT-20261208-014828`)*
 - **AC-03 (격리 E2E)**: FR-05 — A `workspaceRoot` `claim: true` 조회가 A만 반환·선점, B 응답 제외·상태 `pending` 유지. *(macOS 충족 — `isolation.spec.ts`)*
 - **AC-04 (symlink E2E)**: FR-06 ①~⑤ 단언 통과. *(macOS 충족 — `symlink.spec.ts`)*
 - **AC-05 (② 연계·페어링 E2E)**: FR-08에 따라 A1·A6 claimed 잠금/강제 해제 확인·재선점·`:hover`·Portal·토큰·배치 및 보안 거부가 UI E2E(`e2e/tests/ui/**` 6개)에서 통과한다. 별도 운영 페어링 E2E(`pairing.spec.ts`)는 코드 발급부터 `/pair?code=` 자동 수령(수령 즉시 1회용 코드 무효화 확인), 같은 포트 `/health` 인증 성공 후 저장·연결까지 통과하며, 코어 모드의 직접 주입은 이 시나리오에서 사용하지 않는다. *(macOS 충족)*
@@ -316,7 +316,7 @@
 - **R-01 (② spec 대조) — 해소**: ② §6.6 배지 라벨·버튼 텍스트·`data-cp-*` 기준과 `sidepanel.html` 탭 + SW 중계 하네스(`e2e/cross-os-matrix.md:26`)로 UI E2E 6개를 구축·통과시켰다.
 - **R-02 (① 테스트 훅) — 해소**: `e2e/fixtures/` 드라이버와 `pair.content.ts`·`sidepanel.html` 경유로 제품 코드에 테스트 전용 훅 없이 E2E 30 passed를 달성했다.
 - **R-03 (Windows/WSL 실환경) — 잔여(T-07)**: macOS 단일 머신에서는 `windows`·`wsl-hybrid` 검증 불가(`e2e/cross-os-matrix.md:18-19,25` Not run — hardware unavailable) → Windows/WSL 실장비 또는 CI 러너 확보 후 실행 필요.
-- **R-04 (Next 16 Webpack X-14) — 잔여(① F-1)**: `next-webpack` 프로젝트에서 인라인 eval 소스맵 미조회로 `driver.resolution.spec.ts:18-26`이 `test.fail` 기대 실패 상태(`e2e/README.md:6-21`). ① F-1 수정 소유는 `INT-20261206-190005`이며, 해소 후 본 intent에서 `test.fail` 제거·E2E 확인 필요.
+- **R-04 (Next 16 Webpack X-14) — 해소(① F-1)**: `next-webpack` 인라인 eval 소스맵 미조회로 인한 `driver.resolution.spec.ts` `test.fail` 기대 실패는 `INT-20261206-190005` 수정 후 `INT-20261208-014828`에서 `test.fail` 제거·E2E 확인 완료(2026-12-08, `e2e/README.md:6-10`). 잔여 없음.
 - **R-05 (zAgentSet 작업 트리 및 문서 잔여)**: `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제는 완료했으나 `zAgentSet/README.md:205` MCP 5종 문구 정리가 후속 확인 항목으로 남아 있다.
 - **R-06 (zAgentSet §5.1 Hyper-V VM 선검증) — 잔여**: §10 Q3 확정(Windows 호스트 Hyper-V VM 선검증)에 따라 T-07 Windows 장비 확보 시 VM 재검증 기록을 보완해야 한다(R-03과 동일 장비).
 - **R-07 (레지스트리 이식성)**: `%USERPROFILE%/dev-Joy/CSSPicker/packages/mcp-server/dist/index.js` 표기는 기기별 홈 하위 동일 상대 위치를 전제한다(다르면 해당 기기 미동작).
@@ -344,7 +344,7 @@
 | ⑪ 다음 단계·인계 지시 | `- 인계 지시:` | §1 인계 요약, §9.5 모의 독해 | §3 태스크 매핑, §6 실행 흐름 | 통과 |
 
 - **원문 보존 확인**: 수치(`19520`, `19520~19529`, `0600`, `7200000`, 3분·8분, 20 passed + 1 expected fail, 30 passed + 1 expected fail, 119줄, 13종), 명령(`pnpm test:e2e:core`, `pnpm test:e2e`, `pnpm typecheck:e2e`, `pnpm e2e:install`, `pnpm e2e:setup`, `pnpm install --ignore-workspace`, `update.sh --dry-run`, `xvfb-run`, `--load-extension`, `csspicker-daemon pair`, `next dev`, `next dev --webpack`), `경로:라인`(§3.1 CSSPicker·zAgentSet 2026-12-06 실측 ±0행 일치), 버전(`node v22.22.0`, `pnpm 10.26.1`, `"version": "0.1.29"`, `@playwright/test` `1.65.2`, `"version": "1.8.0"`, `react: 18.3.1`·`19.3.1`, `next: 16.5.0`, `vite: ^7.3.8`, `tailwindcss: ^4.3.5`, `@mui/material: ^5.18.0`, `antd: ^5.29.3`, `@ant-design/cssinjs: ^2.2.0`) 원문 유지.
-- **모의 독해 판정**: 통과 — 새 세션이 본 `spec.md`와 `plan.md`만 읽고 이미 완료된 T-01~T-06·T-08 범위(`e735a98`, macOS 30 passed + 1 X-14 expected fail, zAgentSet 배포·domirror 삭제)와 남은 작업(T-07 Windows/WSL 실환경 크로스 검증, T-08 후속 Hyper-V VM 재검증·`zAgentSet/README.md:205` 정리, Next Webpack X-14(수정 소유: `INT-20261206-190005`) 해소 후 `test.fail` 제거·E2E 확인, `011544`/`005538` 연계 E2E 보강)을 혼동 없이 즉시 재개할 수 있으며, §10 Q1~Q3은 모두 확정(`[x]`, 미완료 0건)되었다.
+- **모의 독해 판정**: 통과 — 새 세션이 본 `spec.md`와 `plan.md`만 읽고 이미 완료된 T-01~T-06·T-08 범위(`e735a98`, macOS 30 passed + 1 X-14 expected fail, zAgentSet 배포·domirror 삭제)와 남은 작업(T-07 Windows/WSL 실환경 크로스 검증, T-08 후속 Hyper-V VM 재검증·`zAgentSet/README.md:205` 정리, `011544`/`005538` 연계 E2E 보강; Next Webpack X-14 `test.fail` 제거·E2E 확인은 2026-12-08 `INT-20261208-014828`에서 완료)을 혼동 없이 즉시 재개할 수 있으며, §10 Q1~Q3은 모두 확정(`[x]`, 미완료 0건)되었다.
 
 ## 10. 미해결 질문 (Open questions)
 - [x] Q1: `csspicker` 엔트리에 intent D-06 구판 예시의 `env: { "CSSPICKER_DAEMON_URL": "http://127.0.0.1:19520" }`를 넣을까요? ① §6.5는 런타임 디스커버리(포트 `runtime.json`·토큰 `~/.csspicker/pairing-token` — 2026-12-04 ① 갱신 반영 정정)만 정의하고 이 변수는 정의하지 않습니다(포트는 `19520~19529` 자동 할당이라 고정 URL은 어긋날 수 있음). 후보: (a) `env` 생략 — ① §6.5 그대로(권장) / (b) ① §6.5·FR-13에 선택적 오버라이드 변수로 먼저 추가한 뒤 기재. → 답변: (a) `env` 생략 — ① §6.5 런타임 자동 디스커버리 그대로 (2026-12-04)

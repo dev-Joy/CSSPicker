@@ -13,7 +13,7 @@
 
 ## 2. 실행 순서 (Steps)
 > 공통 환경: macOS(zsh), `node v22.22.0`, `pnpm 10.26.1`, CSSPicker 루트 검증 명령 `AGENTS.md:5-15`(`pnpm lint`/`pnpm typecheck`/`pnpm typecheck:e2e`/`pnpm test`/`pnpm build`/`pnpm test:e2e:core`/`pnpm test:e2e`). 공통 롤백: Step별 독립 커밋 단위, 실패 시 해당 Step 변경분 `git restore`/`git revert`(intent 문서 무변경). zAgentSet 측 Step은 zAgentSet 저장소 절차로 수행한다.
-> **진행 현황 (2026-12-06 현행화)**: ① `INT-20261204-014556`·② `INT-20261204-014557`·`INT-20261204-120552` 모두 `done` 완료. 본 intent는 **Step 1~5(`e735a98`, 2026-12-05) 및 Step 7 본배포(2026-12-05) 완료**, **Step 6(T-07 Windows/WSL 크로스 검증)·Step 7 후속 확인(Windows 호스트 Hyper-V VM 재검증·`zAgentSet/README.md:205` 정리)·Step 8(완료 정리 + X-14(`INT-20261206-190005` 수정 소유) 해소 후 `test.fail` 제거·E2E 확인 + `011544`/`005538` 연계 E2E 보강)**이 잔여 작업이다.
+> **진행 현황 (2026-12-06 현행화)**: ① `INT-20261204-014556`·② `INT-20261204-014557`·`INT-20261204-120552` 모두 `done` 완료. 본 intent는 **Step 1~5(`e735a98`, 2026-12-05) 및 Step 7 본배포(2026-12-05) 완료**, **Step 6(T-07 Windows/WSL 크로스 검증)·Step 7 후속 확인(Windows 호스트 Hyper-V VM 재검증·`zAgentSet/README.md:205` 정리)·Step 8(완료 정리 + `011544`/`005538` 연계 E2E 보강; X-14 `test.fail` 제거·E2E 확인은 2026-12-08 `INT-20261208-014828`에서 완료)**이 잔여 작업이다.
 
 - **Step 1 — [완료: 2026-12-05, `e735a98`] Fixture 2종 스캐폴딩 (T-02)**
   - 대상: `examples/vite-react19-shadcn-tw4/`(React `19.3.1`·Tailwind `^4.3.5`·Vite `^7.3.8`), `examples/next16-react19-antd5/`(Next.js `16.5.0` `dev`/`dev:webpack`·React `19.3.1`·AntD `^5.29.3`).
@@ -21,7 +21,7 @@
   - 롤백: 두 디렉터리 제거(`git revert e735a98`).
 - **Step 2 — [완료: 2026-12-05, `e735a98`] E2E 하네스 + `pnpm test:e2e:core` (T-03)**
   - 대상: `e2e/playwright.config.ts`(`1-76`줄, 8 projects)·`e2e/playwright.core.config.ts`(`1-18`줄, `CORE_PROJECTS` 5개)·`e2e/global-setup.ts`·`e2e/fixtures/`(10개)·`e2e/support/`(7개, `csspicker-policy.ts` 포함)·`e2e/tests/core/`(9개), 루트 `package.json:19-23` 스크립트 5종·`@playwright/test` `1.65.2`(:28)·`THIRD_PARTY_NOTICES.md:22,36-54`.
-  - 검증: macOS `pnpm test:e2e:core` 20 passed + 1 Next Webpack X-14 expected fail = 21 tests Exit 0 (`e2e/cross-os-matrix.md:21`), `pnpm typecheck:e2e` Exit 0.
+  - 검증: macOS `pnpm test:e2e:core` 20 passed + 1 Next Webpack X-14 expected fail = 21 tests Exit 0 (`e735a98` 당시; 2026-12-08 X-14 해소 후 현행 21 passed — `e2e/cross-os-matrix.md:21`), `pnpm typecheck:e2e` Exit 0.
   - 롤백: `e2e/` 및 루트 스크립트·devDependency 되돌림.
 - **Step 3 — [완료: 2026-12-05, `e735a98`] `z_skill_csspicker` 설계·연동 계약 확정 및 zAgentSet 인계 (T-04)**
   - 대상: spec §6.3~§6.6 정책·엔트리·폐기·배포 계약 확정 및 zAgentSet `src/skills/z_skill_csspicker/SKILL.md`(119줄)·`src/mcp/mcp-servers.json:40-45`(`csspicker` 엔트리, 기존 5개 `:4-39` 무변경) 반영 완료.
@@ -33,7 +33,7 @@
   - 롤백: 해당 테스트·자동 페어링 커밋 되돌림.
 - **Step 5 — [완료: 2026-12-05, `e735a98`] Fixture 2종 추가 + `pnpm test:e2e` 전체 (T-06)**
   - 대상: `examples/vite-react18-mui-v5/`(React `18.3.1`·MUI `^5.18.0`·Vite `^7.3.8`), `examples/monorepo-pnpm-app/`(`pnpm-workspace.yaml:1-3`, `apps/web` + `packages/ui`), `e2e/tests/core/symlink.spec.ts`·`mui-portal.spec.ts`, `e2e/tests/ui/`(`hover-portal.spec.ts`, `token-batch.spec.ts`, `security.spec.ts`).
-  - 검증: macOS `pnpm test:e2e` 30 passed + 1 Next Webpack X-14 expected fail = 31 tests Exit 0 (`e2e/cross-os-matrix.md:22`).
+  - 검증: macOS `pnpm test:e2e` 30 passed + 1 Next Webpack X-14 expected fail = 31 tests Exit 0 (`e735a98` 당시; 2026-12-08 X-14 해소 후 현행 36 passed — `e2e/cross-os-matrix.md:22`).
   - 롤백: 두 Fixture·추가 테스트 되돌림.
 - **Step 6 — [잔여: 진행 필요] macOS·Windows(네이티브/WSL) 실환경 크로스 검증 (T-07, depends: Step 5)**
   - 대상: `e2e/cross-os-matrix.md`(`1-26`줄). macOS는 Pass 완료(:21-22). Windows 네이티브(`CSSPICKER_E2E_OS=windows`)·WSL 혼합(`CSSPICKER_E2E_OS=wsl-hybrid`, `CSSPICKER_E2E_WSL_DISTRO` 선택) 실장비에서 `pnpm e2e:setup && pnpm test:e2e` 실행, Windows symlink `realpath` 사전 검증(X-04)·임시 홈 `pairing-token`/`runtime.json` `icacls` 권한 확인, 결과를 `e2e/cross-os-matrix.md`에 갱신.
@@ -44,9 +44,9 @@
   - 후속 확인: ① T-07 Windows 호스트 장비 확보 시 zAgentSet §5.1 Hyper-V VM 재검증 기록 보완(spec §10 Q3 정합) ② `zAgentSet/README.md:205` MCP 5종 문구를 6종으로 정리 ③ `update.sh --dry-run` 및 `~/.zAgentSet/skills/z_skill_domirror/` 잔존 여부 최종 점검.
   - 검증: spec AC-10(후속 확인 포함), `zAgentSet/README.md:205` 갱신 완료.
   - 롤백: zAgentSet `git revert` 후 `update.sh` 재배포.
-- **Step 8 — [잔여: 최종 정리] X-14 해소·연계 E2E 보강 및 완료 정리**
-  - 대상: ① `INT-20261206-190005`의 ① F-1(인라인 eval 소스맵) 해소 후 본 intent에서 `e2e/tests/core/driver.resolution.spec.ts:18-26`의 `next-webpack` X-14 `test.fail` 제거 및 E2E 실통과 확인 ② `INT-20261206-011544`(E-9 `path-outside-project-root` 데몬 사전 차단) 및 `INT-20261206-005538`(`styleRequest` 단독 항목·페이지 유래 문자열 순수 데이터 확장) 구현 후 연계 E2E 보강 ③ `THIRD_PARTY_NOTICES.md` 최종 대조 및 `result.md` 생성 후 `active` → `done` 전이 준비.
-  - 검증: `pnpm lint`·`pnpm typecheck`·`pnpm typecheck:e2e`·`pnpm test`·`pnpm build`·`pnpm test:e2e` 전수 통과(X-14 expected fail 0건), spec AC-01~AC-11 전부 충족.
+- **Step 8 — [잔여: 최종 정리] 연계 E2E 보강 및 완료 정리 (X-14 항목 완료)**
+  - 대상: ① [완료: 2026-12-08, `INT-20261208-014828`] `INT-20261206-190005`의 ① F-1 해소 후 `e2e/tests/core/driver.resolution.spec.ts`의 `next-webpack` X-14 `test.fail` 제거 및 E2E 실통과 확인(`pnpm test:e2e:core` 21 passed·`pnpm test:e2e` 36 passed) — 본 intent 추가 조치 불요 ② `INT-20261206-011544`(E-9 `path-outside-project-root` 데몬 사전 차단) 및 `INT-20261206-005538`(`styleRequest` 단독 항목·페이지 유래 문자열 순수 데이터 확장) 구현 후 연계 E2E 보강 ③ `THIRD_PARTY_NOTICES.md` 최종 대조 및 `result.md` 생성 후 `active` → `done` 전이 준비.
+  - 검증: `pnpm lint`·`pnpm typecheck`·`pnpm typecheck:e2e`·`pnpm test`·`pnpm build`·`pnpm test:e2e` 전수 통과(X-14 expected fail 0건 — 2026-12-08 충족), spec AC-01~AC-11 전부 충족.
   - 롤백: 해당 Step 커밋 되돌림.
 
 ## 3. Intent 태스크 매핑
@@ -58,14 +58,14 @@
 | T-04 | `z_skill_csspicker` 설계·연동 계약 확정 + zAgentSet 인계 | `[x]` (2026-12-05, `e735a98`) | Step 3 | FR-10·FR-11, §6.3~§6.6, AC-08·AC-09 | 완료 |
 | T-05 | 2D Pick → 데몬 → MCP → 스킬 반영 E2E + 운영 페어링·강제 해제 UI E2E | `[x]` (2026-12-05, `e735a98`) | Step 4 | FR-07·FR-08, §6.3.7, AC-05·AC-06 | `pair.content.ts` 포함 완료 |
 | T-06 | Fixture 2종 추가 + `pnpm test:e2e` 전체 | `[x]` (2026-12-05, `e735a98`) | Step 5 | FR-06·FR-08, AC-01·AC-04·AC-05 | macOS 30 passed + 1 X-14 expected fail |
-| T-07 | macOS·Windows(네이티브/WSL) 크로스 검증 | `[ ]` (진행 중 — macOS Pass, Windows/WSL Not run) | Step 6 | FR-09, §6.7, AC-07 | 잔여 핵심 태스크 + X-14(① F-1, 수정 소유 `INT-20261206-190005`) |
+| T-07 | macOS·Windows(네이티브/WSL) 크로스 검증 | `[ ]` (진행 중 — macOS Pass, Windows/WSL Not run) | Step 6 | FR-09, §6.7, AC-07 | 잔여 핵심 태스크 (X-14는 2026-12-08 해소·`test.fail` 제거 완료 — `INT-20261208-014828`) |
 | T-08 | 사용자 승인 후 domirror 폐기 + `update.sh` 배포 | `[x]` (2026-12-05) | Step 7 (+ Step 8 정리) | FR-12·FR-13, §6.5·§6.6, AC-10·AC-11 | 본배포 완료; Hyper-V VM 재검증·`README.md:205` 후속 확인 |
 - **집계**: 7/8 완료(`intent.md`·`INDEX.md` 동일). 의존: T-01 → {T-02 → T-03, T-04} → T-05 → T-06 → T-07(잔여) / T-08(본배포 완료, 후속 확인은 T-07 Windows 장비 연동).
 
 ## 4. 검증 계획 (DoD)
 - **Tier 3 전수 확인 (CSSPicker)**: `pnpm lint`(`e2e/` 포함, `verify-invariants.mjs`·`verify-docs.mjs` 포함), `pnpm typecheck`, `pnpm typecheck:e2e`, `pnpm test`, `pnpm build` Exit 0 + `pnpm test:e2e:core`(3분 이내)·`pnpm test:e2e`(8분 이내) Exit 0 + spec AC-01~AC-11.
-- **F-E 브라우저 검증**: 본 intent의 E2E 자체가 `Playwright --load-extension` 실브라우저 검증(코어 9개 + UI 6개 `sidepanel.html` 탭 + SW 중계)이며, macOS 30 passed + 1 X-14 expected fail Exit 0 달성.
-- **OS 크로스 (잔여)**: `e2e/cross-os-matrix.md` 3 OS(`macos`, `windows`, `wsl-hybrid`) × 4 Fixture 전부 Pass(AC-07) + X-14(① F-1, 수정 소유 `INT-20261206-190005`) 해소 후 `test.fail` 제거·E2E 확인.
+- **F-E 브라우저 검증**: 본 intent의 E2E 자체가 `Playwright --load-extension` 실브라우저 검증(코어 9개 + UI 6개 `sidepanel.html` 탭 + SW 중계)이며, macOS 36 passed Exit 0 달성(2026-12-08 X-14 해소 후; `e735a98` 당시 30 passed + 1 X-14 expected fail).
+- **OS 크로스 (잔여)**: `e2e/cross-os-matrix.md` 3 OS(`macos`, `windows`, `wsl-hybrid`) × 4 Fixture 전부 Pass(AC-07) (X-14 `test.fail` 제거·E2E 확인은 2026-12-08 `INT-20261208-014828`에서 완료).
 - **zAgentSet 측**: SKILL.md 정적 대조(119줄, AC-08)·`mcp-servers.json` JSON 파싱·키 6개·비밀값 0건(AC-09)·`z_skill_domirror` 삭제·참조 3곳 치환 완료 + 후속 Windows 호스트 Hyper-V VM 재검증 및 `zAgentSet/README.md:205` 문구 정리(AC-10).
 - **정적 불변식**: 테스트 로그·trace(`trace: 'off'`)·리포트 임시 토큰 문자열 0건, `rg -n "agents/code-" src/skills/z_skill_csspicker`(zAgentSet) 0건, `e2e/`에서 ① 스키마 필드 재정의 0건(`@csspicker/shared` import만), 본 `spec.md`·`plan.md` 대상 120552 spec AC-13 금지 패턴 0건(`pnpm lint:docs` Exit 0).
 - **인코딩**: 변경 텍스트 파일 BOM 0건·CR 0건·파일 끝 개행(UTF-8 No BOM, 순수 LF).
@@ -77,7 +77,7 @@
 - **결정(⑥)·기각 접근(⑧)**: D-03(병행·레거시 유지 기각), D-04(CSS 위치 대조 이식 기각), D-05(`exact`만 자동 반영 기각), D-06(CSSPicker에서 zAgentSet 직접 수정 기각), D-08(고정 포트·고정 Extension ID 기각), D-09(pty CLI 코드 캡처 기각) 위반 시 FAIL.
 - **범위 밖(⑦)**: zAgentSet 파일 실제 편집·커밋(해당 저장소), DOMirror 서버 수정, Chrome Web Store, ①② 계약·UI 재정의, `.map()` 특정 행 단독 수정.
 - **미확정·가정(⑩)**: spec §10 Q1~Q3은 2026-12-04 답변으로 확정(Q1 `env` 생략, Q2 `%USERPROFILE%` 경로, Q3 Windows 호스트 Hyper-V VM 선검증) — 미해결 0건. B-02·B-04·B-05·B-08은 연계 spec 확정 참조, B-09(`rawCss` 혼합 항목 단위 표시)는 [초안].
-- **잔여 기술 리스크**: Windows/WSL 장비 미가용(R-03·R-06 — T-07 및 Hyper-V VM 재검증 공통 병목), Next Webpack X-14(R-04 — ① F-1 인라인 eval 소스맵 수정 소유 `INT-20261206-190005`, 본 intent는 `test.fail` 제거·E2E 확인), `zAgentSet/README.md:205` MCP 5종 문구 잔존(R-05), `%USERPROFILE%` 동일 상대 위치 전제(R-07), 배포본 잔존 점검(R-08), 스킬 비결정성(R-09), 후속 연계 intent(`011544`·`005538`) 구현 후 E2E 보강(R-10), 프롬프트 인젝션 방어(R-11).
+- **잔여 기술 리스크**: Windows/WSL 장비 미가용(R-03·R-06 — T-07 및 Hyper-V VM 재검증 공통 병목), `zAgentSet/README.md:205` MCP 5종 문구 잔존(R-05), `%USERPROFILE%` 동일 상대 위치 전제(R-07), 배포본 잔존 점검(R-08), 스킬 비결정성(R-09), 후속 연계 intent(`011544`·`005538`) 구현 후 E2E 보강(R-10), 프롬프트 인젝션 방어(R-11). Next Webpack X-14(R-04)는 해소(`INT-20261206-190005` 수정·`INT-20261208-014828` `test.fail` 제거, 2026-12-08)되어 잔여 리스크에서 제외.
 - **파급 범위**: CSSPicker(`examples/` 4종, `e2e/`, `packages/extension/entrypoints/pair.content.ts`, 루트 `package.json`, `THIRD_PARTY_NOTICES.md`) 및 zAgentSet(`src/skills/z_skill_csspicker/`, `src/mcp/mcp-servers.json:40-45`, `src/skills/z_skill_domirror/` 삭제, `README.md:184,205`·`AGENTS.md:67`·`src/skills/README.md:79`, 배포 시 `~/.zAgentSet`).
 
 ## 6. 실행 흐름
@@ -87,7 +87,7 @@ flowchart TD
   G --> DONE2["완료: Step 7 본배포 (T-08 — z_skill_csspicker·csspicker MCP 등록, z_skill_domirror 삭제)"]
   DONE1 --> S6["잔여: Step 6 (T-07 Windows/WSL 실환경 크로스 검증)"]
   DONE2 --> VM["잔여: Step 7 후속 (Windows 호스트 Hyper-V VM 재검증 · zAgentSet README:205 정리)"]
-  S6 --> X14["잔여: Step 8-1 (INT-20261206-190005 해소 후 Next Webpack X-14 test.fail 제거·E2E 확인)"]
+  S6 --> X14["완료: Step 8-1 (2026-12-08 INT-20261208-014828 — Next Webpack X-14 test.fail 제거·E2E 21/36 passed)"]
   S6 --> LINK["잔여: Step 8-2 (011544 · 005538 구현 후 연계 E2E 보강)"]
   VM --> C["정합성 게이트 필수(하드) 2-pass"]
   X14 --> C
