@@ -1,6 +1,6 @@
 # Spec: driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거
 - Intent: [INT-20261208-014828](intent.md) | Status: planned | 작성일: 2026-12-08
-- Intent updated_at: 2026-12-08T01:48:28+09:00
+- Intent updated_at: 2026-12-08T12:44:12+09:00
 
 ## 1. 개요
 - 원 요구(intent `- 원 요구:`): `e2e/tests/core/driver.resolution.spec.ts:17` next-webpack 프로젝트 `test.fail`(X-14, :18-21) 표기가 `edb2307`(Next Webpack eval 역매핑 구현) 이후 낡아 최신 빌드에서 "Expected to fail, but passed"로 `pnpm test:e2e:core` 실패 — `test.fail`·`x14` annotation 제거로 테스트 계약 갱신(`e2e/README.md:14-16`·`e2e/cross-os-matrix.md:21` 기대 실패 서술 동반 정정). 출처: `IDEA-20261208-011216` 승격, `INT-20261207-213139` 회귀 `test:e2e:core` 20 passed/1 failed, `INT-20261207-213138` result.md 「기존 실패 분리」, 사용자 결정 2026-12-08.

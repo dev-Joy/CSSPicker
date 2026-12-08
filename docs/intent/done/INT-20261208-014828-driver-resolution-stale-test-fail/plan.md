@@ -1,6 +1,6 @@
 # Plan: driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거
 - Intent: [INT-20261208-014828](intent.md) | Tier: 2 | 작성일: 2026-12-08
-- Intent updated_at: 2026-12-08T01:48:28+09:00
+- Intent updated_at: 2026-12-08T12:44:12+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정

@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 0 | 0 | 26 | 1 | **36** |
+| 건수 | 8 | 1 | 0 | 26 | 1 | **36** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,11 +18,11 @@
 | [INT-20261208-125715](planned/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
 | [INT-20261208-125716](planned/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
-| [INT-20261208-135602](planned/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | P3 | 0/1 | 2026-12-08 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261208-135602](active/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | P3 | 0/1 | 2026-12-08 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -46,6 +46,7 @@
 | [INT-20261206-185958](done/INT-20261206-185958-overlay-hover-pointermove-throttle/intent.md) | 오버레이 hover pointermove 핸들러 requestAnimationFrame 단위 throttle | 2026-12-07 | `controller.ts` 단일 rAF 루프 코얼레싱(`pendingPoint`·`frameScheduled`·`cancelPendingFrame`·`updateHover`·`flushHover`·`scheduleHoverFrame`·`setTimeout(0)` 폴백·`disable()` 취소/`active` 이중 가드·`requestFrame?`/`cancelFrame?` 주입) 및 `controller.test.ts` 14건 통과(`@csspicker/extension` test 89/577·`typecheck`·`build`·`oxlint`·`verify-invariants`·대상 2파일 `oxfmt --check` Exit 0·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190001](done/INT-20261206-190001-extension-tailwind-utility-build-cleanup/intent.md) | Extension 빌드 CSS Tailwind v4 유틸리티 미생성 점검·수정 및 구버전 output 정리 | 2026-12-06 | 구버전 `output/chrome-mv3/` 8개 삭제(`oxlint` 2,494건 경고 0건 해소)·clean build Tailwind v4 유틸리티 생성 확인·`verify-manifest.mjs` 회귀 가드 및 13개 단위 테스트 추가(테스트 88/558·typecheck·build·게이트 PASS_WITH_NOTES) |
 | [INT-20261206-190002](done/INT-20261206-190002-verify-docs-endpoint-method-check/intent.md) | verify-docs 규칙 5(endpoint-registry) METHOD /path 비교 보강 | 2026-12-06 | `scripts/verify-docs.mjs` 규칙 5 `METHOD /path` 비교 보강·순수 헬퍼 4종 export·`main()` CLI 진입 가드 적용 및 `scripts/verify-docs.test.mjs` 회귀 테스트 5건 추가(`node --test` 5/5·`r5=0`·`oxlint` 0 errors·게이트 `필수(하드)` `2-pass` PASS_WITH_NOTES) |
+| [INT-20261206-190003](done/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | 2026-12-08 | `definitionLocation.file`을 `projectRoot` 기준 `/` 상대경로로 저장(`packages/daemon/src/path/path-relative.ts` `toPosixRelative`·`hasParentSegment`, `attachDefinitionLocation` `isWithinRoot` 2차 방어)하고, MCP 응답(`GET /changes/pending`·`POST /changes/claim`)에서 `reactLocation.location.file`·`componentChain[].location.file`·`definitionLocation.file`·`verification.resolvedRelativeFile`을 `workspaceRoot` 기준 재계산(`rebaseForWorkspaceRoot`·`sanitizeForMcp`, 스토어 원본 불변), 절대경로·`..` 탈출·symlink realpath 탈출 보조 필드 strip(`isAuxiliaryFileOutside`·`shouldExclude` 강화), core-contract §6.1.1·§6.1.2·§6.6.5·§6.6.6 및 `packages/shared` 주석 3건 갱신(커밋 `68a44ad`, v0.1.70, 테스트 168파일/1,348건·`test:e2e:core` 21 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 | [INT-20261206-190004](done/INT-20261206-190004-effects-tabid-filter-parity/intent.md) | edit-store effects.ts change:applied·change:skipped 프리뷰 제거 tabId 필터 reducer.ts 일치화 | 2026-12-07 | `effects.ts`에 `matches`·`findMatching` 추가 및 `change:applied`·`change:skipped` 전수 `tabId` 필터 대조 적용(`reducer.ts` diff 0줄), `effects.test.ts` 다중 탭 단위 테스트 5건 추가(`@csspicker/extension` test 88/563·typecheck·`oxlint` 0 errors·`verify-invariants` 0건·게이트 `조건부-실행` `1-pass` PASS_WITH_NOTES) |
 | [INT-20261206-190005](done/INT-20261206-190005-next-webpack-eval-rsc-sourcemap-remap/intent.md) | Next Webpack 인라인 eval 소스맵 자동 역매핑 및 RSC 서버 원본 라인 좌표 역매핑 | 2026-12-07 | 데몬 `next-eval-sourcemap-resolver` 신설(Next eval·Webpack/Turbopack RSC `.next` 로컬 역매핑·projectRoot 탈출/symlink 차단·공유 스캔 예산)·`change-pipeline` 2차 로컬 역매핑·extension 서버 프레임 폴백·`014556` §6.6.2 표 동기화, 실 fixture 클라이언트·RSC 좌표 일치(커밋 `edb2307`, v0.1.56, daemon 47/458·extension 98/676·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; X-14 `test.fail` 제거는 014558 인계) |
 | [INT-20261207-165902](done/INT-20261207-165902-190001-ac-build-output-path/intent.md) | 빌드 출력 경로 변경 반영 — INT-20261206-190001 AC 개정 | 2026-12-07 | `190001`(done) spec §1 목표·§2 In-scope 3항을 현행 파이프라인(`outDir: 'output'`·`output/chrome-mv3` 검증·구버전 `output/` 가드 부재) 기준으로 정정하고 `## 개정 이력` 1줄(`1e006da`) 추가(커밋 `eb19c6c`, 소스·설정·스크립트 변경 0건·`verify-invariants` Exit 0, `verify-docs` 기존 r4=11·draft=18만 잔존 비차단) |
@@ -56,7 +57,6 @@
 | [INT-20261208-014827](done/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | 2026-12-08 | `buildChain` 헬퍼 추출·`onClick` 거리 분기(strict `<` `POINTER_MOVE_THRESHOLD_PX`(4), 초과 시 클릭 좌표 재해석·index 0, 재해석 null 시 pick 생략·컨트롤러 활성 유지, pending rAF flush 미수행) 및 신규 테스트 6건(AC-1~AC-5) — extension 98 files/682 passed·E2E 36 passed·0 failed, typecheck/format/lint/build Exit 0, 게이트 `조건부-실행` 1-pass PASS(요구 19/19) |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
-| [INT-20261206-190003](done/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | 2026-12-08 | `definitionLocation.file`을 `projectRoot` 기준 `/` 상대경로로 저장(`packages/daemon/src/path/path-relative.ts` `toPosixRelative`·`hasParentSegment`, `attachDefinitionLocation` `isWithinRoot` 2차 방어)하고, MCP 응답(`GET /changes/pending`·`POST /changes/claim`)에서 `reactLocation.location.file`·`componentChain[].location.file`·`definitionLocation.file`·`verification.resolvedRelativeFile`을 `workspaceRoot` 기준 재계산(`rebaseForWorkspaceRoot`·`sanitizeForMcp`, 스토어 원본 불변), 절대경로·`..` 탈출·symlink realpath 탈출 보조 필드 strip(`isAuxiliaryFileOutside`·`shouldExclude` 강화), core-contract §6.1.1·§6.1.2·§6.6.5·§6.6.6 및 `packages/shared` 주석 3건 갱신(커밋 `68a44ad`, v0.1.70, 테스트 168파일/1,348건·`test:e2e:core` 21 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

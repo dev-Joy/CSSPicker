@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-135602
 title: E2E stale preflight 메시지 형식 개선
-status: planned
+status: active
 priority: P3
 created: 2026-12-08
 updated: 2026-12-08

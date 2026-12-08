@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.72] - 2026-12-08
+
+### Changed
+
+- 완료 intent 문서 표기 정리: INT-20261206-190003 spec §6.2·§6.3·§6.6 초안 라벨 확정화, plan §3·§5 완료 상태 반영, INT-20261208-014828 `Intent updated_at` 정렬.
+
 ## [0.1.71] - 2026-12-08
 
 ### Changed

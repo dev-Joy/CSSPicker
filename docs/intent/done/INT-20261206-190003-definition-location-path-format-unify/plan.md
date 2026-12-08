@@ -23,7 +23,7 @@
 | **Step 6** | **전역 검증 및 2-pass 정합성 리뷰**: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` 전수 통과 후 `zAgent-conformance-reviewer` 2-pass 검증 수행 | 저장소 전체 | DoD §4 전 항목 Pass + `zAgent-conformance-reviewer` `PASS` | 결함 발견 시 해당 Step으로 회귀(합산 상한 3회) |
 
 ## 3. Intent 태스크 매핑
-- 현재 `intent.md`에는 `- [ ] T-01 [P2] (착수 시 분해 예정)`만 존재한다(구현 착수 시 `planned` → `active` 전이와 함께 아래 Step 단위로 `T-01`~`T-06` 분해 예정).
+- `intent.md`의 `T-01`~`T-06`은 아래 Plan Step 단위로 분해되어 완료(`done`, 2026-12-08)되었으며, 각 태스크는 대응 Step·FR/AC와 함께 아래 표에 매핑되어 있다.
 
 | 예정 Intent 태스크 | 대응 Plan Step | 대응 Spec FR / AC |
 | :--- | :--- | :--- |
@@ -52,7 +52,7 @@
 - **스토어 변이 파급**: `GET /changes/pending`과 `POST /changes/claim`이 반환한 객체가 스토어 내부 참조를 공유하면 후속 `GET /changes?ids=...`(Extension)나 다른 `workspaceRoot` 요청이 오염된다 → `workspace-isolation-filter.ts`의 불변 업데이트와 `change-store.ts:85`(`structuredClone`) 경계를 테스트로 고정.
 - **기존 테스트 및 소비자 파급**: `change-pipeline.test.ts`, `workspace-isolation-filter.test.ts`, `batch.test.ts`, `QueueItemRow.test.tsx`, `e2e/support/csspicker-policy.ts`가 `definitionLocation.file` 절대경로나 `resolvedRelativeFile` 기준을 전제할 수 있다 → Step 5에서 전수 확인.
 - **폐기 대안 재도입 방지**: 저장 시점 `workspaceRoot` 고정(호출 시점 파라미터라 `POST /changes`에서 알 수 없음) 및 루트 밖 파일 일괄 제외(D-05 보조 필드 strip과 충돌)는 D-02로 폐기되었으므로 구현 시 재도입하지 않는다.
-- **미해결 질문 의존**: `spec.md §10` 2건(`projectRoot` 보존 위치, `verification.resolvedRelativeFile` 재계산 여부)이 미확정인 상태에서는 Step 2·Step 4의 세부 스키마가 유동적이므로 `z_skill_grill_me` 확정 후 착수한다.
+- **미해결 질문 확정**: `spec.md §10` 2건(`projectRoot` 보존 위치, `verification.resolvedRelativeFile` 재계산 여부)은 2026-12-06 확정(각 권장안 채택 — `verification.projectRoot` SSOT 재사용, `resolvedRelativeFile` 동반 재계산)되어 Step 2·Step 4의 세부 스키마가 고정된 상태로 착수했다.
 
 ## 6. 실행 흐름
 ```mermaid

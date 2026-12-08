@@ -76,12 +76,12 @@
 | **MCP 조회·선점 (`GET /changes/pending` · `POST /changes/claim`) — `workspaceRoot` 지정 시** | `reactTarget.location.file`, `componentChain[].location.file`, `componentChain[].definitionLocation.file` | **`workspaceRoot` 기준 `/`-구분자 상대경로**(예: `apps/web/src/components/Button.tsx`). 소비 측은 `path.join(workspaceRoot, file)`로 절대경로 복원. |
 | **MCP 조회·선점 — `workspaceRoot` 생략 시** | 위와 동일 | 저장된 `projectRoot` 기준 `/`-구분자 상대경로 + `warning(code: 'workspace-root-not-provided')`. |
 
-### 6.2 `projectRoot` 보존 위치 — [초안: 권장안 / §10 확인 대상]
+### 6.2 `projectRoot` 보존 위치 — [확정: §10 답변 반영]
 - **권장안**: 기존 `PendingChange.verification.projectRoot`(`packages/shared/src/schemas/verification.ts:16`, `string | undefined`)를 단일 진실 공급원(SSOT)으로 유지한다.
   - 근거: `verifyAnchor`가 `projectRoot` 확정 시 항상 `verification.projectRoot`를 기록하고, `workspace-isolation-filter.ts:144-148,319,338-342`가 이미 이를 기준으로 격리·교차 확정을 수행한다. 최상위 `PendingChange.projectRoot`를 추가하면 중복 필드로 인한 불일치 리스크와 `PendingChangeDraftInputSchema` omit 변경이 발생한다.
 - **대안(§10 확인)**: `PendingChangeBaseSchema` 최상위에 `projectRoot: z.string().optional()`을 추가하고 `PendingChangeDraftInputSchema`에서 `omit`하는 방식.
 
-### 6.3 `verification.resolvedRelativeFile` 처리 — [초안: 권장안 / §10 확인 대상]
+### 6.3 `verification.resolvedRelativeFile` 처리 — [확정: §10 답변 반영]
 - **권장안**: MCP 응답에서 `workspaceRoot` 기준으로 경로를 재계산할 때, `verification.resolvedRelativeFile`도 동일하게 `workspaceRoot` 기준 `/`-구분자 상대경로로 동기화한다(단, `verification.resolvedFile`은 기존대로 realpath 절대경로 유지 또는 정책 확인 — `e2e/support/csspicker-policy.ts:56,92,98`에서 `resolvedRelativeFile`과 `location.file`을 함께 참조).
 - **대안(§10 확인)**: `verification` 객체는 `projectRoot` 기준 원본 검증 메타데이터로 불변 보존하고 `reactTarget` 내부 위치 필드만 `workspaceRoot` 기준으로 재계산.
 
@@ -109,7 +109,7 @@ type RebaseOutcome =
   - `file: toRelative(projectRoot, resolved.file)`로 변환해 `componentChain[index].definitionLocation`에 저장한다.
   - `definitionLocation.rawFile`은 설정하지 않는다(내부 절대경로 노출 방지, NFR-02).
 
-### 6.6 `crossConfirm` 시 `definitionLocation` 동작 — [초안]
+### 6.6 `crossConfirm` 시 `definitionLocation` 동작 — [확정]
 - `workspace-isolation-filter.ts:266-308`(`crossConfirm`)은 동기 함수이며 `POST /changes` 시점의 비동기 Source Map 조회를 수행할 수 없다. 따라서 `crossConfirm`에서는 기존대로 `reactTarget.location`과 `verification`만 교차 확정하며(`definitionLocation` 재산출은 생략), 확정된 `location.file`은 `root`(=`workspaceRoot`) 기준 상대경로가 된다.
 
 ## 7. 예외 · 엣지 케이스
