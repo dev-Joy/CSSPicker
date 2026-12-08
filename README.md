@@ -1,6 +1,6 @@
 # CSSPicker
 
-CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 현재 코어 브리지(데몬·공유 계약·MCP)와 SidePanel의 Pick·편집·프리뷰 UI·3D 레이어 뷰(`docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/`)가 구현되어 있고, Fixture 4종·Playwright E2E 하네스가 추가되었습니다. `z_skill_csspicker` 연동, Windows/WSL 크로스 검증, `z_skill_domirror` 대체 배포는 `docs/intent/planned/INT-20261204-014558-fixture-e2e-and-csspicker-skill/` 계획입니다.
+CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 현재 코어 브리지(데몬·공유 계약·MCP)와 SidePanel의 Pick·편집·프리뷰 UI·3D 레이어 뷰(`docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/`)가 구현되어 있고, Fixture 4종·Playwright E2E 하네스도 동작합니다. `z_skill_csspicker` 연동, Windows/WSL 크로스 검증, `z_skill_domirror` 대체 배포는 `docs/intent/active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`에서 진행 중입니다.
 
 ## 1. 요구사항
 
@@ -8,7 +8,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 | :--- | :--- | :--- |
 | Node.js | `>=22.12` | 루트 `package.json` `engines.node` |
 | pnpm | `10.26.1` | 루트 `package.json` `packageManager` |
-| 브라우저 | Chrome (Manifest V3) | `packages/extension/wxt.config.ts` |
+| 브라우저 | Chrome 114+ (Manifest V3, Side Panel API) | `packages/extension/wxt.config.ts` |
 | 대상 앱 | 로컬 개발 서버의 React 앱 | Extension `host_permissions`·content script `matches` |
 
 워크스페이스는 `pnpm-workspace.yaml`의 `packages/*`, `apps/*` 글롭을 사용하며, 현재 패키지는 `packages/` 아래 4개입니다(`apps/` 디렉터리는 아직 없습니다). Fixture 4종(`examples/`)과 Playwright E2E 하네스(`e2e/`)는 루트 워크스페이스 밖에 있으며 `pnpm e2e:setup`으로 별도 설치합니다(`e2e/README.md` 참조).
@@ -35,13 +35,17 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
    pnpm --filter @csspicker/daemon start
    ```
 
-4. Extension 빌드 후 Chrome에 로드하고 페어링
+4. Extension 로드·페어링·SidePanel 열기
+
+   `pnpm build`에 Extension 빌드가 포함되어 있으므로 보통은 다시 빌드하지 않아도 됩니다. Extension만 다시 빌드하려면 다음을 실행합니다.
 
    ```bash
    pnpm --filter @csspicker/extension build
    ```
 
-   `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/output/chrome-mv3`를 선택합니다. 페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `csspicker-daemon pair`를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. Extension은 `/pair` 페이지에서 토큰을 자동 수령해 데몬에 연결하며, SidePanel에는 토큰 수동 입력 UI가 없습니다.
+   `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/output/chrome-mv3`를 선택합니다. 로드 후 툴바의 **CSSPicker 아이콘**을 클릭하면 SidePanel이 열립니다(아이콘이 보이지 않으면 퍼즐 조각 메뉴에서 고정). 코드를 다시 빌드했다면 `chrome://extensions`의 CSSPicker 카드를 새로고침하고, 대상 앱 탭도 새로고침해야 새 content script가 적용됩니다.
+
+   페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `csspicker-daemon pair`(PATH에 없으면 `node packages/daemon/dist/bin.js pair`)를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. Extension은 `/pair` 페이지에서 토큰을 자동 수령해 데몬에 연결하며, SidePanel에는 토큰 수동 입력 UI가 없습니다.
 
 5. MCP 서버 등록 (에이전트 설정)
 
@@ -132,7 +136,7 @@ pnpm --filter @csspicker/extension build
 
 빌드 산출물은 `packages/extension/output/chrome-mv3`입니다. Chrome `chrome://extensions`의 개발자 모드에서 "압축해제된 확장 프로그램을 로드"로 이 디렉터리를 선택합니다.
 
-페어링은 데몬이 발급한 60초 1회용 코드 URL(`http://127.0.0.1:<port>/pair?code=<one-time>`, 또는 `csspicker-daemon pair`)을 여는 방식입니다. Extension의 `/pair` 전용 content script가 페이지가 표시한 토큰을 Service Worker로 전달하고, SW는 메시지 출처가 같은 포트의 `http://127.0.0.1:<port>/pair`인지 확인한 뒤 같은 포트 `GET /health`가 `200` + `service: "csspicker-daemon"`일 때만 `{ port, token }`을 `chrome.storage.local` 키 `csspicker.pairing`에 저장합니다. 검증에 실패하면(다른 로컬 서버의 위조 `/pair`, `401`, `service` 불일치, 네트워크 오류) 저장하지 않고 기존 페어링을 유지하며, 페이지의 1회 복사 버튼으로 토큰을 복사해 수동으로 페어링할 수 있습니다. 연결 시 Extension은 마지막 성공 포트 → `19520~19529` 순서로 `GET /health`를 프로브해 `service: "csspicker-daemon"`인 포트를 찾고, `401`이면 `pairing: 'required'` 상태로 전환합니다. SidePanel(`entrypoints/sidepanel/App.tsx`)은 `pairing: 'required'`이거나 배치 전송이 재페어링을 요구하면 `PairingBanner`로 자동 페어링 대기(60초)·성공·실패를 표시하고, 실패 시에만 재시도 안내(복사 폴백)를 노출합니다. 토큰 수동 입력 UI는 없으며 토큰 원문은 표시하지 않습니다.
+페어링은 데몬이 발급한 60초 1회용 코드 URL(`http://127.0.0.1:<port>/pair?code=<one-time>`, 또는 `csspicker-daemon pair`)을 여는 방식입니다. Extension의 `/pair` 전용 content script가 페이지가 표시한 토큰을 Service Worker로 전달하고, SW는 메시지 출처가 같은 포트의 `http://127.0.0.1:<port>/pair`인지 확인한 뒤 같은 포트 `GET /health`가 `200` + `service: "csspicker-daemon"`일 때만 `{ port, token }`을 `chrome.storage.session` 키 `csspicker.pairing`에 저장합니다(이전 버전의 `chrome.storage.local` 값은 기동 시 best-effort로 정리). 검증에 실패하면(다른 로컬 서버의 위조 `/pair`, `401`, `service` 불일치, 네트워크 오류) 저장하지 않고 기존 페어링을 유지하며, SidePanel의 재페어링 배너가 실패를 알리고 재시도 안내를 표시합니다. **`chrome.storage.session`은 브라우저 세션 단위**이므로 Chrome을 재시작하면 다시 페어링해야 합니다(아래 5.3 참조). 연결 시 Extension은 마지막 성공 포트 → `19520~19529` 순서로 `GET /health`를 프로브해 `service: "csspicker-daemon"`인 포트를 찾고, `401`이면 `pairing: 'required'` 상태로 전환합니다. SidePanel(`entrypoints/sidepanel/App.tsx`)은 `pairing: 'required'`이거나 배치 전송이 재페어링을 요구하면 `PairingBanner`로 자동 페어링 대기(60초)·성공·실패를 표시하고, 실패 시에만 재시도 안내(`/pair` 페이지 다시 열기·`csspicker-daemon pair` 재실행)를 노출합니다. 토큰 수동 입력 UI는 없으며 토큰 원문은 표시하지 않습니다.
 
 대상 앱 제약: `host_permissions`와 content script `matches`는 다음 로컬 Origin만 허용합니다.
 
@@ -142,9 +146,23 @@ pnpm --filter @csspicker/extension build
 
 따라서 대상 React 앱은 위 Origin 중 하나로 뜬 로컬 개발 서버여야 합니다.
 
-필수 권한은 `sidePanel`, `activeTab`, `debugger`, `storage`이며 `optional_permissions`는 없습니다.
+필수 권한은 `sidePanel`, `activeTab`, `debugger`, `storage`이며 `optional_permissions`는 없습니다. 툴바 `action` 아이콘은 `sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`로 SidePanel 열기에 연결됩니다.
 
-### 5.3 MCP 서버
+### 5.3 확장 사용 흐름
+
+툴바의 CSSPicker 아이콘으로 SidePanel을 열고, 데몬이 켜져 있으며 연결 상태가 `연결됨`일 때 다음 순서로 사용합니다. 연결 상태가 `재페어링 필요`이면 먼저 새 `/pair` URL로 페어링하세요.
+
+1. **요소 선택** — `Pick 시작`을 누르고 페이지에서 요소를 클릭합니다(`Escape`로 취소). React Fiber를 찾지 못한 페이지는 컴포넌트 편집 대신 Raw CSS만 사용할 수 있다는 안내가 표시됩니다.
+2. **범위 선택** — Breadcrumb에서 컴포넌트 계층을 확인하고 `이 요소만`·`같은 컴포넌트 전부`·`안쪽 세부 영역` 중 하나를 고릅니다. 함께 바뀌는 요소가 2개 이상이면 영향 확인 체크가 필요합니다.
+3. **변경 입력** — 상단의 `스타일 변경 요청(자연어)`에 "배경색을 토마토색으로"처럼 작성하거나 `참고 메모`를 남깁니다. 세부 조정은 `고급 옵션 (CSS 속성 편집)`을 펼쳐 상태(`:hover` 등)·CSS 선언·단위·Raw CSS로 입력합니다.
+4. **프리뷰 확인** — `프리뷰` 체크로 페이지에 즉시 적용해 확인합니다. 선택을 바꾸면 초안은 배치 큐에 남습니다.
+5. **전송** — `Pending 일괄 전송`을 누르면 현재 탭의 전송 가능한 초안이 데몬으로 전송되고 상태가 `초안 → 대기`로 바뀝니다. 큐에서 `프리뷰`·`Undo`·`강제 해제`·`동기화 불확실` 재전송을 관리하고, `전체 탭 보기`로 다른 탭 초안까지 볼 수 있습니다.
+6. **에이전트 반영** — 에이전트가 MCP `list_pending_changes({ claim: true })`로 항목을 선점하고 소스에 반영한 뒤 `mark_changes_applied`로 종료합니다. 장기 작업은 `renew_changes`로 선점을 연장합니다(5.4 참조).
+7. **3D 레이어 뷰(선택)** — Pick 후 캡처된 스냅샷에서 층을 골라 `이 층 편집`으로 같은 편집 흐름을 이어갑니다. 레이아웃이 바뀌면 `[스냅샷 갱신]`으로 다시 캡처합니다.
+
+> **팁**: 데몬을 재시작해도 토큰은 `~/.csspicker/pairing-token`에 유지되므로 Extension 재페어링 없이 다시 연결됩니다. 반대로 Chrome을 재시작하면 `chrome.storage.session`이 비워지므로 재페어링이 필요합니다.
+
+### 5.4 MCP 서버
 
 ```bash
 pnpm --filter @csspicker/mcp-server build
@@ -176,7 +194,7 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 
 `claimed` 항목에 대한 `mark_changes_applied`·`release_changes`·`renew_changes` 호출은 `list_pending_changes({ claim: true })`가 반환한 `claimToken`이 필요하며, 누락·불일치 시 요청 전체가 `409 claim-token-mismatch`로 거부됩니다(`pending` 항목을 직접 `applied`/`skipped` 처리할 때는 불필요). 선점 후 장기 작업 중에는 `CSSPICKER_CLAIM_TIMEOUT_MS`(기본 2시간)가 지나기 전에 `renew_changes`를 주기적으로 호출하세요.
 
-### 5.4 HTTP API 요약
+### 5.5 HTTP API 요약
 
 | 메서드 | 경로 | 용도 |
 | :--- | :--- | :--- |
@@ -210,12 +228,13 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | 구현됨 | `POST /changes/claim`(읽기 전용 `GET /changes/pending`)·`claimToken` 선점 소유 검증·`POST /changes/renew`, MCP 도구 5종 |
 | 구현됨 | Source Map 역매핑, 프로젝트 루트 확정, `workspaceRoot` 격리, `definitionLocation`·앵커 검증, 변경 큐 |
 | 구현됨 | Extension MV3 manifest, background 라우팅, MAIN/ISOLATED 브리지, Fiber·스타일 수집 로직 |
-| 구현됨 | Extension 포트 프로브(`/health` `service` 확인)·백오프 재프로브·재동기화, 페어링 저장 모듈(`chrome.storage.local`) |
-| 구현됨 | SidePanel 2D Pick 트리거·Breadcrumb·`scope` 선택·CSS 편집(Diff·단위·Raw CSS·메모)·배치 전송 큐 |
+| 구현됨 | Extension 포트 프로브(`/health` `service` 확인)·백오프 재프로브·재동기화, 페어링 저장 모듈(`chrome.storage.session` + `TRUSTED_CONTEXTS`) |
+| 구현됨 | SidePanel 2D Pick 트리거·Breadcrumb·`scope` 선택·자연어 스타일 요청(`styleRequest`)·CSS 편집(Diff·단위·Raw CSS·메모·고급 옵션)·배치 전송 큐 |
 | 구현됨 | 프리뷰 엔진·Shadow DOM Overlay·`:hover` 고정·3D 레이어 뷰 |
 | 구현됨 | SidePanel 자동 페어링 대기·재페어링 배너(`PairingBanner`, 토큰 수동 입력 UI 없음) |
+| 구현됨 | 툴바 `action` 아이콘 클릭 → SidePanel 열기(`openPanelOnActionClick`) |
 | 구현됨 | Fixture 4종(`examples/`)·Playwright E2E 하네스(`e2e/`, `test:e2e:core`·`test:e2e`) |
-| 미구현 (③ 계획) | `z_skill_csspicker` 연동, Windows(네이티브·WSL) 실환경 크로스 검증, `z_skill_domirror` 대체 배포 |
+| 진행 중 (`active`) | `z_skill_csspicker` 연동, Windows(네이티브·WSL) 실환경 크로스 검증, `z_skill_domirror` 대체 배포 (`docs/intent/active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`) |
 
 `runtime.json`에는 토큰이 기록되지 않으며, 토큰은 `~/.csspicker/pairing-token`에서만 관리합니다.
 
@@ -224,6 +243,8 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | 목적 | 명령 |
 | :--- | :--- |
 | 린트 | `pnpm lint` (`oxlint` + `scripts/verify-invariants.mjs` + `scripts/verify-docs.mjs`) |
+| 불변식만 검사 | `pnpm lint:invariants` |
+| 문서만 검사 | `pnpm lint:docs` |
 | 포맷 검사 | `pnpm format:check` |
 | 포맷 적용 | `pnpm format` |
 | 타입 검사 | `pnpm typecheck` |
@@ -270,6 +291,18 @@ pnpm --filter @csspicker/daemon start
 ### `401` 또는 재페어링 필요
 
 `--rotate-token`으로 토큰을 재발급했거나 저장된 페어링이 오래된 경우 `401`이 발생합니다. `csspicker-daemon pair`로 새 1회용 코드 URL을 받아 다시 페어링하세요. Extension 연결은 `401`을 받으면 `pairing: 'required'` 상태로 전환하고, SidePanel에 재페어링 배너를 표시합니다.
+
+### SidePanel이 보이지 않음
+
+툴바의 CSSPicker 아이콘이 보이지 않으면 Chrome 우측 상단의 퍼즐 조각(확장 프로그램) 메뉴에서 CSSPicker를 고정하세요. 아이콘을 클릭하면 SidePanel이 열리며, Chrome 사이드 패널 버튼의 패널 목록에서도 선택할 수 있습니다. 개발자 모드에서 로드한 Extension은 `chrome://extensions` 카드에서 ID를 확인할 수 있습니다.
+
+### Extension을 새로 빌드했는데 변경이 반영되지 않음
+
+`pnpm build`(또는 `pnpm --filter @csspicker/extension build`) 후에는 `chrome://extensions`에서 CSSPicker 카드의 새로고침을 누르고, 대상 앱 탭도 새로고침해야 새 content script가 주입됩니다. SidePanel은 닫았다 다시 열면 새 빌드가 로드됩니다.
+
+### Chrome 재시작 후 `재페어링 필요`
+
+페어링 정보는 보안을 위해 `chrome.storage.session`에만 저장되므로 Chrome을 재시작하면 사라집니다. 데몬은 계속 실행 중이므로 `csspicker-daemon pair`(PATH에 없으면 `node packages/daemon/dist/bin.js pair`)로 새 1회용 코드 URL을 발급받아 다시 페어링하세요.
 
 ### `localhost`가 아닌 도메인에서 동작하지 않음
 
