@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-145500
 title: 자동화 보안 퍼징·정적 가드 및 성능 회귀 계측 가드레일 도입
-status: planned
+status: active
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-08
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -53,8 +53,8 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 관련 intent: INT-20261206-011544, INT-20261206-130548, INT-20261206-005538, INT-20261204-014558, INT-20261206-005146
 
 ## 미해결 질문 (Open questions)
-- [ ] 정적 보안·성능 가드(데몬 요청 경로 `*Sync` fs 금지·`innerHTML` 금지·토큰/코드 `timingSafeEqual` 강제)의 구현 위치 — `oxlint` `no-restricted-syntax` vs `scripts/verify-invariants.mjs` AST/패턴 검사(spec에서 확정).
-- [ ] 데몬 이벤트 루프 지연 p99 임계값(ms)과 Playwright CDP `Performance.getMetrics` JSHeap/LayoutDuration 회귀 임계값 — 로컬/CI 기준 실측 후 spec에서 확정.
+- [x] 정적 보안·성능 가드(데몬 요청 경로 `*Sync` fs 금지·`innerHTML` 금지·토큰/코드 `timingSafeEqual` 강제)의 구현 위치 — `oxlint` `no-restricted-syntax` vs `scripts/verify-invariants.mjs` AST/패턴 검사(spec에서 확정). → 답변: spec §10 (2026-12-06)
+- [x] 데몬 이벤트 루프 지연 p99 임계값(ms)과 Playwright CDP `Performance.getMetrics` JSHeap/LayoutDuration 회귀 임계값 — 로컬/CI 기준 실측 후 spec에서 확정. → 답변: spec §10 (2026-12-06)
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] `fast-check` 도입(`THIRD_PARTY_NOTICES.md` 고지) 및 `isWithinRoot`·`bundler-path-normalizer`·`sanitizeStyleRequest` Property-based 퍼징 테스트 추가

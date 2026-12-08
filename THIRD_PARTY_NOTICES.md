@@ -32,6 +32,7 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@types/react` | `^19.3.3` | 19.3.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
 | `@types/react-dom` | `^19.3.0` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
 | `happy-dom` | `^21.0.4` | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | `@csspicker/extension` |
+| `fast-check` | `^4.11.0` | 4.11.0 | MIT | https://github.com/dubzzz/fast-check | 루트 (Property-based 퍼징 테스트) |
 
 ## E2E Fixture 의존성 (examples/)
 
