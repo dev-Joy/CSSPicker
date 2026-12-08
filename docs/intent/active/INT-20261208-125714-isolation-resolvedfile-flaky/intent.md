@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-125714
 title: isolation.spec.ts 교차 루트 claim 후 resolvedFile 미설정 간헐 실패 원인 규명
-status: planned
+status: active
 priority: P2
 created: 2026-12-08
 updated: 2026-12-08

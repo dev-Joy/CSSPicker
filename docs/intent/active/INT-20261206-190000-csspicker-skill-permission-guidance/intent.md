@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-190000
 title: z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가
-status: planned
+status: active
 priority: P2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-08
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -41,4 +41,7 @@ updated_at: 2026-12-06T19:48:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] `zAgentSet/src/skills/z_skill_csspicker/SKILL.md` 운영 보안 안내 추가 (Plan Step 1~2)
+- [ ] T-02 [P2] `zAgentSet` 워크로그(`WORKS.md`·`WORKS_HISTORY.md`) 기록 (Plan Step 3)
+- [ ] T-03 [P2] 인코딩·`update.sh --dry-run`·`verify-docs.mjs`·정합성 2-pass 검증 (Plan Step 4)
+- [ ] T-04 [P2] 전역 배포 안내 및 완료 전이(사용자 확인 후) (Plan Step 5)

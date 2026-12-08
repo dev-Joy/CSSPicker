@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-125716
 title: daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명
-status: planned
+status: active
 priority: P2
 created: 2026-12-08
 updated: 2026-12-08
