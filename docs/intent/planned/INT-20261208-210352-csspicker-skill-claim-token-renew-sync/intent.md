@@ -5,7 +5,7 @@ status: planned
 priority: P1
 created: 2026-12-08
 updated: 2026-12-08
-updated_at: 2026-12-08T21:03:52+09:00
+updated_at: 2026-12-08T21:31:49+09:00
 ---
 
 # Intent: z_skill_csspicker claimToken·renew_changes 계약 동기화
@@ -43,7 +43,7 @@ updated_at: 2026-12-08T21:03:52+09:00
 - 관련 intent: INT-20261206-185959, INT-20261206-190000
 
 ## 미해결 질문 (Open questions)
-- [ ] INT-20261206-190000(z_skill_csspicker 에이전트 편집 권한 안내, active)과 범위를 병합할지, 별도 intent로 진행할지.
+- [x] INT-20261206-190000(z_skill_csspicker 에이전트 편집 권한 안내, active)과 범위를 병합할지, 별도 intent로 진행할지. → 답변: 별도 진행(190000은 커밋·done 전이 완료로 병합 대상 없음) (2026-12-08)
 
 ## 작업 (Tasks)
 - [ ] T-01 [P1] 스킬 §1 도구 표에 `claimToken` 입력·`renew_changes` 도구 반영
