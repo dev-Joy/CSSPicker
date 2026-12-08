@@ -1,10 +1,10 @@
 ---
 id: INT-20261207-213140
 title: token-batch E2E flaky 재분류(재발 관측 기반)
-status: planned
+status: active
 priority: P3
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-08
 updated_at: 2026-12-07T21:31:40+09:00
 ---
 

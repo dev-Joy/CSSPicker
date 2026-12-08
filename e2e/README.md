@@ -120,3 +120,46 @@ cd - && git worktree remove ../csspicker-baseline
 - `pnpm test:e2e:core`/`test:e2e`는 Next 프로젝트를 순차 실행한다(`workers:1`). Next dev 서버를 병렬로
   띄우면 `.next` 캐시 경합으로 준비 타임아웃이 날 수 있다.
 - 산출물은 `e2e/.artifacts/`(gitignored)에만 쓰며 trace는 off다. 페어링 토큰은 로그·리포트에 남기지 않는다.
+
+## token-batch flaky 재발 관측 (INT-20261207-213140)
+
+- 원칙: retry 도입·`--retries`·timeout/`expect.timeout`/`expect.poll` timeout 상향으로 실패를 숨기지 않으며, 관측 없이 원인을 추정하지 않는다.
+- 대상: `e2e/tests/ui/token-batch.spec.ts:17` `토큰 힌트와 2건 배치 전송이 동작한다`(project `ui-shadcn`). 기존 설정(`workers: 1`, `fullyParallel: false`, headed) 그대로 실행한다.
+
+### 수집 항목 (회차마다)
+
+1. 실행 명령 원문과 전체 stdout(list reporter) 파일: `pnpm test:e2e 2>&1 | tee <보관 경로>/e2e-<YYYYMMDD-HHMMSS>.log`
+2. 결과 요약 줄(`N passed`/`N failed`/소요)과 token-batch 행(`✘|✓ … token-batch.spec.ts:17:1 … (소요)`)·실행 번호
+3. 실패 시 실패 지점 `token-batch.spec.ts:<line>:<col>`, `Error:` 줄, `Received string:` 원문(있을 때), `locator resolved to` 원문(있을 때)
+4. 아티팩트 디렉터리 `e2e/.artifacts/ui-token-batch-토큰-힌트와-2건-배치-전송이-동작한다-ui-shadcn/`(`test-failed-*.png`, `error-context.md`) 사본
+5. 코드·빌드 상태: `git rev-parse --short HEAD`, `git status --porcelain` 변경 파일 수(경로 요약), 산출물 mtime
+   (`packages/extension/output/chrome-mv3/manifest.json`·`background.js`, `packages/shared/dist/index.js`,
+   `packages/daemon/dist/bin.js`, `packages/mcp-server/dist/index.js`) — 위 「빌드 최신성 preflight」 통과 여부로 갈음 가능
+6. 실행 맥락: 전체 스위트/단독 구분, 직전에 실행된 테스트(list 출력상 이전 번호 행), 동반 실패 목록, 실행 일시
+7. 환경: OS(`uname -sr`), Playwright 버전(`pnpm exec playwright --version`), headed Chromium(`e2e/fixtures/browser.ts`)
+
+### 재발 즉시 보존 (다음 Playwright 실행 전)
+
+token-batch가 ✘이면 **다음 Playwright 실행 전에** 4번 아티팩트 디렉터리 전체와 1번 로그를 저장소 밖 보관 경로로 복사한다.
+아티팩트 경로는 테스트명 고정이라 다음 실행에서 덮어써진다.
+
+```bash
+ts=$(date +%Y%m%d-%H%M%S); dst="${TMPDIR}csspicker-flaky/$ts"; mkdir -p "$dst"
+cp -R "e2e/.artifacts/ui-token-batch-토큰-힌트와-2건-배치-전송이-동작한다-ui-shadcn" "$dst/"
+cp <1번 로그 파일> "$dst/"
+```
+
+- `${TMPDIR}`는 재부팅 시 정리될 수 있으므로 분류 완료 전까지 유지하고, 소실 시 기록에 `증거 소실`을 표기한다.
+
+### 기록 위치·형식
+
+- 회차 기록: `docs/intent/active/INT-20261207-213140-token-batch-flaky-reclassify/observation-log.md`에 회차별 1행 추가.
+  열: `| 회차 | 일시 | 명령(전체/단독) | HEAD·dirty | 빌드 최신성 | token-batch 결과(소요) | 실패 지점·Received | 증거 보관 경로 | 카운트 |`
+- `카운트` 값: `카운트 n/N` | `무효(stale)` | `참고(단독)` | `재발`. 원시 로그·스크린샷은 커밋하지 않고 보관 경로와 2·3번 발췌만 옮긴다(페어링 토큰 유사 문자열 부재 확인).
+
+### 종료 조건
+
+- 전체 스위트(`pnpm test:e2e`) 회차에서 token-batch가 **연속 5회(N=5)** 통과하면 관측을 종료하고 intent `result.md`에
+  "flaky 미재현 종료(5회 연속 통과, 회차 범위·증거)"를 기록한다.
+- 단독 실행(`--project ui-shadcn`·파일 지정)은 `참고(단독)`, stale 빌드 회차는 `무효(stale)`로 기록하고 카운트하지 않는다.
+- 연속 카운트 도중 재발하면 카운트를 0으로 초기화하고 위 보존 절차 후 원인 분류(intent spec FR-6·FR-7)로 진입한다.
