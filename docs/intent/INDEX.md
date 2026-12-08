@@ -5,14 +5,17 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 1 | 3 | 30 | 1 | **39** |
+| 건수 | 7 | 1 | 3 | 30 | 1 | **42** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261208-210352](planned/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | P1 | 0/3 | 2026-12-08 |
+| [INT-20261208-235225](planned/INT-20261208-235225-perf-guard-flaky-sample-hardening/intent.md) | perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99) | P1 | 0/4 | 2026-12-08 |
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261208-232345](planned/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | P2 | 0/1 | 2026-12-08 |
+| [INT-20261208-235226](planned/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md) | 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings) | P2 | 0/4 | 2026-12-08 |
+| [INT-20261208-235227](planned/INT-20261208-235227-path-verdict-hardening-dotdot-realpath-nul/intent.md) | 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부 | P2 | 0/4 | 2026-12-08 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 
 ## Active (작업 중)
