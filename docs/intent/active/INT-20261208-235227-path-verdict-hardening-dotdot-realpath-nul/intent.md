@@ -1,10 +1,10 @@
 ---
 id: INT-20261208-235227
 title: 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부
-status: planned
+status: active
 priority: P2
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-09
 updated_at: 2026-12-08T23:55:27+09:00
 ---
 

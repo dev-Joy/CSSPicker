@@ -35,6 +35,9 @@ const safeDecode = (value: string): string => {
 const stripQueryAndHash = (value: string): string => value.replace(/[?#].*$/s, '');
 
 const classify = (value: string): NormalizedBundlerPath | null => {
+  if (value.includes('\u0000')) {
+    return null;
+  }
   let path = value.replace(/\\/g, '/');
   if (path.startsWith('//')) {
     // UNC: 선행 `//` 유지, 나머지 중복 구분자만 축약
@@ -67,6 +70,9 @@ const classify = (value: string): NormalizedBundlerPath | null => {
  */
 export const normalizeBundlerPath = (raw: string): NormalizedBundlerPath | null => {
   let value = raw.trim();
+  if (value.includes('\u0000')) {
+    return null;
+  }
   if (value === '') {
     return null;
   }
@@ -86,7 +92,9 @@ export const normalizeBundlerPath = (raw: string): NormalizedBundlerPath | null 
       return classify(pathname.slice('/@fs'.length));
     }
     const relative = pathname.replace(/^\/+/, '');
-    return relative === '' ? null : { path: relative, kind: 'project-relative' };
+    return relative === '' || relative.includes('\u0000')
+      ? null
+      : { path: relative, kind: 'project-relative' };
   }
 
   // RSC 서버 프레임: `about://`·`rsc://React/Server/` 뒤에 `webpack-internal://`·`file://`·`about://`·`rsc://`가

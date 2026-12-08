@@ -80,15 +80,29 @@ const normalizeForCompare = (path: string, caseInsensitive?: boolean): string =>
   return unified;
 };
 
+declare const realPathBrand: unique symbol;
+
+/** realpath 또는 정규화(posix.normalize·path.resolve) 완료 절대경로. 원문 문자열을 그대로 넘길 수 없도록 좁힌다. */
+export type RealPath = string & { readonly [realPathBrand]: true };
+
+/** realpath·정규화 산출 지점에서만 사용한다(항등 캐스팅). */
+export const asRealPath = (value: string): RealPath => value as RealPath;
+
+/** 정규화 결과('/' 구분자)에 상위 이동 세그먼트가 있는지. `..`을 해석하지 않고 거부 판정에만 쓴다. */
+const hasParentSegment = (normalized: string): boolean => normalized.split('/').includes('..');
+
 /** realPath 가 realRoot 와 같거나 그 하위인지(문자열 비교 — 두 값 모두 realpath 결과여야 한다). */
 export const isWithinRoot = (
-  realPath: string,
-  realRoot: string,
+  realPath: RealPath,
+  realRoot: RealPath,
   options?: IsWithinRootOptions,
 ): boolean => {
   const target = normalizeForCompare(realPath, options?.caseInsensitive);
   const root = normalizeForCompare(realRoot, options?.caseInsensitive);
   if (target === '' || root === '') {
+    return false;
+  }
+  if (hasParentSegment(target) || hasParentSegment(root)) {
     return false;
   }
   if (target === root) {
@@ -198,7 +212,9 @@ const existingRealpathWithin = async (
       return null;
     }
     const real = await fs.realpath(path);
-    return isWithinRoot(real, realRoot) && !(await isDirectory(fs, real)) ? real : null;
+    return isWithinRoot(asRealPath(real), asRealPath(realRoot)) && !(await isDirectory(fs, real))
+      ? real
+      : null;
   } catch {
     return null;
   }

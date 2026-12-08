@@ -1,12 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { readFuzzConfig } from '../../../shared/src/testing/fuzz.js';
-import { isWithinRoot } from './path-candidates.js';
+import { asRealPath, isWithinRoot } from './path-candidates.js';
 
 // INT-20261206-145500 FR-2a — `isWithinRoot` 문자열 비교 계약 퍼징.
-// 계약: 두 인자는 이미 realpath 결과라는 전제이며, realpath 를 거치지 않은 `..` 포함 입력은 계약 위반으로
-// 결과가 정의되지 않는다(모듈 주석 :83). 따라서 접두사 유사 형제 디렉터리(`/proj-evil`)만 탈출로 단언하고,
-// `..` 해석·NUL 거부 등 계약 밖 입력 하드닝은 후속 과제로 둔다(spec §9 R-4).
+// 계약: 두 인자는 이미 realpath 결과이며, `..` 포함 입력은 해석 없이 `false`로 거부한다(FR-1).
+// 그 외 계약 밖 입력(유니코드 정규화 등)은 후속 과제로 둔다(spec §9 R-4).
 
 const { numRuns, seed } = readFuzzConfig();
 
@@ -59,7 +58,7 @@ describe('isWithinRoot property-based fuzzing', () => {
     fc.assert(
       fc.property(HOSTILE, HOSTILE, (a, b) => {
         try {
-          isWithinRoot(a, b);
+          isWithinRoot(asRealPath(a), asRealPath(b));
           return true;
         } catch {
           return false;
@@ -73,11 +72,13 @@ describe('isWithinRoot property-based fuzzing', () => {
     fc.assert(
       fc.property(SEGMENTS, SEGMENT, ([a, b], child) => {
         const root = `/${a}/${b}`;
-        expect(isWithinRoot(root, root)).toBe(true);
-        expect(isWithinRoot(`${root}/${child}`, root)).toBe(true);
-        expect(isWithinRoot(`${root}-evil/${child}`, root)).toBe(false);
-        expect(isWithinRoot(`${root}-evil/../${child}`, root)).toBe(false);
-        expect(isWithinRoot(`${root.replace(/\//g, '\\')}\\${child}`, root)).toBe(true);
+        expect(isWithinRoot(asRealPath(root), asRealPath(root))).toBe(true);
+        expect(isWithinRoot(asRealPath(`${root}/${child}`), asRealPath(root))).toBe(true);
+        expect(isWithinRoot(asRealPath(`${root}-evil/${child}`), asRealPath(root))).toBe(false);
+        expect(isWithinRoot(asRealPath(`${root}-evil/../${child}`), asRealPath(root))).toBe(false);
+        expect(
+          isWithinRoot(asRealPath(`${root.replace(/\//g, '\\')}\\${child}`), asRealPath(root)),
+        ).toBe(true);
       }),
       { numRuns, seed, verbose: true },
     );
@@ -91,8 +92,8 @@ describe('isWithinRoot property-based fuzzing', () => {
         const root = `\\\\wsl$\\${name}\\home\\me`;
         const upperPath = `\\\\wsl$\\${name.toUpperCase()}\\home\\me\\${child}`;
         const lowerPath = `\\\\wsl$\\${name.toLowerCase()}\\home\\me\\${child}`;
-        expect(isWithinRoot(upperPath, root)).toBe(true);
-        expect(isWithinRoot(lowerPath, root)).toBe(true);
+        expect(isWithinRoot(asRealPath(upperPath), asRealPath(root))).toBe(true);
+        expect(isWithinRoot(asRealPath(lowerPath), asRealPath(root))).toBe(true);
       }),
       { numRuns, seed, verbose: true },
     );
@@ -106,25 +107,74 @@ describe('isWithinRoot property-based fuzzing', () => {
         const mixedPath = `/${a.toUpperCase()}/${b.toUpperCase()}/${child}`;
         const mixedRoot = `/${a.toUpperCase()}/${b.toUpperCase()}`;
         if (!caseSensitivePlatform) {
-          expect(isWithinRoot(mixedPath, lowerRoot)).toBe(true);
+          expect(isWithinRoot(asRealPath(mixedPath), asRealPath(lowerRoot))).toBe(true);
         } else {
-          expect(isWithinRoot(mixedPath, lowerRoot)).toBe(false);
+          expect(isWithinRoot(asRealPath(mixedPath), asRealPath(lowerRoot))).toBe(false);
         }
-        expect(isWithinRoot(mixedPath, lowerRoot, { caseInsensitive: true })).toBe(true);
-        expect(isWithinRoot(mixedPath, mixedRoot, { caseInsensitive: false })).toBe(true);
-        expect(isWithinRoot(mixedPath, lowerRoot, { caseInsensitive: false })).toBe(false);
+        expect(
+          isWithinRoot(asRealPath(mixedPath), asRealPath(lowerRoot), { caseInsensitive: true }),
+        ).toBe(true);
+        expect(
+          isWithinRoot(asRealPath(mixedPath), asRealPath(mixedRoot), { caseInsensitive: false }),
+        ).toBe(true);
+        expect(
+          isWithinRoot(asRealPath(mixedPath), asRealPath(lowerRoot), { caseInsensitive: false }),
+        ).toBe(false);
+      }),
+      { numRuns, seed, verbose: true },
+    );
+  });
+
+  it('상위 세그먼트(..)를 거부한다 (FR-1 · AC-1)', () => {
+    fc.assert(
+      fc.property(SEGMENTS, SEGMENT, ([a, b], child) => {
+        const root = `/${a}/${b}`;
+        expect(isWithinRoot(asRealPath(`${root}/${child}/..`), asRealPath(root))).toBe(false);
+        expect(isWithinRoot(asRealPath(`${root}/../${child}`), asRealPath(root))).toBe(false);
+        expect(
+          isWithinRoot(asRealPath(`${root.replace(/\//g, '\\')}\\..\\${child}`), asRealPath(root)),
+        ).toBe(false);
+      }),
+      { numRuns, seed, verbose: true },
+    );
+  });
+
+  it('.. 미포함 입력의 접두 판정은 불변이다 (FR-5)', () => {
+    fc.assert(
+      fc.property(SEGMENTS, SEGMENT, ([a, b], child) => {
+        const root = `/${a}/${b}`;
+        const opts = { caseInsensitive: false };
+        expect(isWithinRoot(asRealPath(`${root}/${child}`), asRealPath(root), opts)).toBe(true);
+        expect(isWithinRoot(asRealPath(`${root}/x/${child}`), asRealPath(root), opts)).toBe(true);
+        expect(isWithinRoot(asRealPath(`${root}-evil/${child}`), asRealPath(root), opts)).toBe(
+          false,
+        );
       }),
       { numRuns, seed, verbose: true },
     );
   });
 
   it('고정 경로 회귀 케이스(접두사 유사·상위 탈출·UNC 경계)', () => {
-    expect(isWithinRoot('/root/proj', '/root/proj')).toBe(true);
-    expect(isWithinRoot('/root/proj-evil/src/a.ts', '/root/proj')).toBe(false);
-    expect(isWithinRoot('/root/proj-evil/../../root/proj-other', '/root/proj')).toBe(false);
-    expect(isWithinRoot('\\\\wsl$\\Ubuntu\\home\\me\\a', '\\\\wsl$\\ubuntu\\home\\me')).toBe(true);
-    expect(isWithinRoot('\\\\wsl$\\Ubuntu\\home\\other', '\\\\wsl$\\ubuntu\\home\\me')).toBe(false);
-    expect(isWithinRoot(`${FIXED_DIR}2/x`, FIXED_DIR)).toBe(false);
-    expect(isWithinRoot('', '')).toBe(false);
+    expect(isWithinRoot(asRealPath('/root/proj'), asRealPath('/root/proj'))).toBe(true);
+    expect(isWithinRoot(asRealPath('/root/proj-evil/src/a.ts'), asRealPath('/root/proj'))).toBe(
+      false,
+    );
+    expect(
+      isWithinRoot(asRealPath('/root/proj-evil/../../root/proj-other'), asRealPath('/root/proj')),
+    ).toBe(false);
+    expect(
+      isWithinRoot(
+        asRealPath('\\\\wsl$\\Ubuntu\\home\\me\\a'),
+        asRealPath('\\\\wsl$\\ubuntu\\home\\me'),
+      ),
+    ).toBe(true);
+    expect(
+      isWithinRoot(
+        asRealPath('\\\\wsl$\\Ubuntu\\home\\other'),
+        asRealPath('\\\\wsl$\\ubuntu\\home\\me'),
+      ),
+    ).toBe(false);
+    expect(isWithinRoot(asRealPath(`${FIXED_DIR}2/x`), asRealPath(FIXED_DIR))).toBe(false);
+    expect(isWithinRoot(asRealPath(''), asRealPath(''))).toBe(false);
   });
 });

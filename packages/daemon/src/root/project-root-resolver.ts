@@ -6,7 +6,7 @@ import {
   type VerificationReason,
 } from '@csspicker/shared';
 import type { FsDeps } from '../fs-deps.js';
-import { isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
+import { asRealPath, isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
 import type { ManualBindingStore } from './manual-bindings.js';
 import type { CwdQuery } from './os-adapters/types.js';
 import { findWorkspaceRoot } from './workspace-root.js';
@@ -121,11 +121,11 @@ export const createProjectRootResolver = (
           continue;
         }
         const real = await fs.realpath(hint);
-        if (!isWithinRoot(real, baseRoot)) {
+        if (!isWithinRoot(asRealPath(real), asRealPath(baseRoot))) {
           continue;
         }
         const root = await findWorkspaceRoot(real, fs);
-        if (root !== null && isWithinRoot(root, baseRoot)) {
+        if (root !== null && isWithinRoot(asRealPath(root), asRealPath(baseRoot))) {
           return { projectRoot: root, source: 'absolute-path-walkup' };
         }
       } catch {

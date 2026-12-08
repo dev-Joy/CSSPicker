@@ -27,7 +27,12 @@ import {
   normalizeBundlerPath,
   type NormalizedBundlerPath,
 } from '../path/bundler-path-normalizer.js';
-import { canonicalizeWslUnc, isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
+import {
+  asRealPath,
+  canonicalizeWslUnc,
+  isWithinRoot,
+  resolveCandidates,
+} from '../path/path-candidates.js';
 import { toPosixRelative } from '../path/path-relative.js';
 import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
 import type { ProjectRootResolution, ProjectRootResolver } from '../root/project-root-resolver.js';
@@ -414,7 +419,7 @@ const attachDefinitionLocation = async (
     return;
   }
   // E-01 · NFR-05 2차 방어: 후보 수집 단계에서 차단되었어야 할 projectRoot 밖 경로를 재확인한다.
-  if (!isWithinRoot(resolved.file, projectRoot)) {
+  if (!isWithinRoot(asRealPath(resolved.file), asRealPath(projectRoot))) {
     appendWarning(warnings, DEFINITION_LOCATION_UNRESOLVED_WARNING);
     return;
   }

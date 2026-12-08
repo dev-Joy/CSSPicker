@@ -8,7 +8,7 @@ import type {
 import { syncLocationWithVerification } from '../anchor/code-anchor-verifier.js';
 import type { FsDeps } from '../fs-deps.js';
 import { normalizeBundlerPath } from '../path/bundler-path-normalizer.js';
-import { isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
+import { asRealPath, isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
 import { hasParentSegment, toPosixRelative } from '../path/path-relative.js';
 import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
 import type { AnchorVerifier } from '../pipeline/change-pipeline.js';
@@ -164,7 +164,7 @@ export const createWorkspaceIsolationFilter = (
     if (baseRoot === undefined || parsed.runtimePath === null) {
       return true;
     }
-    return !isWithinRoot(parsed.runtimePath, baseRoot);
+    return !isWithinRoot(asRealPath(parsed.runtimePath), asRealPath(baseRoot));
   };
 
   type RebaseContext = {
@@ -202,7 +202,8 @@ export const createWorkspaceIsolationFilter = (
     const reparsed = await ctx.parse(posix.join(projectRoot, file), projectRoot);
     return (
       reparsed.isAbsolute &&
-      (reparsed.runtimePath === null || !isWithinRoot(reparsed.runtimePath, boundary))
+      (reparsed.runtimePath === null ||
+        !isWithinRoot(asRealPath(reparsed.runtimePath), asRealPath(boundary)))
     );
   };
 
@@ -222,7 +223,10 @@ export const createWorkspaceIsolationFilter = (
       if (ctx.workspaceRoot === undefined) {
         return { kind: 'unchanged', file };
       }
-      if (parsed.runtimePath === null || !isWithinRoot(parsed.runtimePath, ctx.workspaceRoot)) {
+      if (
+        parsed.runtimePath === null ||
+        !isWithinRoot(asRealPath(parsed.runtimePath), asRealPath(ctx.workspaceRoot))
+      ) {
         return { kind: 'outside' };
       }
       const rebased = toPosixRelative(ctx.workspaceRoot, parsed.runtimePath);
@@ -241,13 +245,14 @@ export const createWorkspaceIsolationFilter = (
       const reparsed = await ctx.parse(join(projectRoot, file), projectRoot);
       if (
         reparsed.isAbsolute &&
-        (reparsed.runtimePath === null || !isWithinRoot(reparsed.runtimePath, projectRoot))
+        (reparsed.runtimePath === null ||
+          !isWithinRoot(asRealPath(reparsed.runtimePath), asRealPath(projectRoot)))
       ) {
         return { kind: 'outside' };
       }
       return { kind: 'unchanged', file };
     }
-    if (!isWithinRoot(projectRoot, workspaceRoot)) {
+    if (!isWithinRoot(asRealPath(projectRoot), asRealPath(workspaceRoot))) {
       return { kind: 'outside' };
     }
     const prefix = toPosixRelative(workspaceRoot, projectRoot);
@@ -262,7 +267,8 @@ export const createWorkspaceIsolationFilter = (
     const reparsed = await ctx.parse(join(workspaceRoot, candidate), workspaceRoot);
     if (
       reparsed.isAbsolute &&
-      (reparsed.runtimePath === null || !isWithinRoot(reparsed.runtimePath, workspaceRoot))
+      (reparsed.runtimePath === null ||
+        !isWithinRoot(asRealPath(reparsed.runtimePath), asRealPath(workspaceRoot)))
     ) {
       return { kind: 'outside' };
     }
@@ -520,7 +526,7 @@ export const createWorkspaceIsolationFilter = (
         if (isConfirmed(change)) {
           const projectRoot = change.verification.projectRoot;
           // 동일 또는 하위 포함 관계만(상위 루트·타 프로젝트 완전 제외)
-          if (isWithinRoot(projectRoot, root)) {
+          if (isWithinRoot(asRealPath(projectRoot), asRealPath(root))) {
             const sanitized = await sanitizeForMcp(change, {
               projectRoot,
               workspaceRoot: root,

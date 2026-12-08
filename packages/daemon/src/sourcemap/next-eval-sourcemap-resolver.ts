@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { originalPositionFor, type TraceMap } from '@jridgewell/trace-mapping';
 import { nodeFsDeps, type FsDeps, type FsStatsLike } from '../fs-deps.js';
 import { normalizeBundlerPath } from '../path/bundler-path-normalizer.js';
-import { isWithinRoot, readWorkspacePackageDirs } from '../path/path-candidates.js';
+import { asRealPath, isWithinRoot, readWorkspacePackageDirs } from '../path/path-candidates.js';
 import {
   MAX_TEXT_BYTES,
   decodeDataUrl,
@@ -247,7 +247,7 @@ export const createNextLocalSourceMapResolver = (
   const realWithin = async (path: string, root: string): Promise<string | null> => {
     try {
       const real = await fs.realpath(path);
-      return isWithinRoot(real, root) ? real : null;
+      return isWithinRoot(asRealPath(real), asRealPath(root)) ? real : null;
     } catch {
       return null;
     }
@@ -495,7 +495,10 @@ export const createNextLocalSourceMapResolver = (
   ): Promise<LoadedLocalMap | null> => {
     // 어휘적 선검사(NFR-01·E-05): 루트 밖 브라우저 입력 경로는 파일시스템 접근 없이 거부. realpath 재검증은 아래에서 유지.
     const lexical = resolvePath(frame.path);
-    if (!isWithinRoot(lexical, projectRoot) && !isWithinRoot(lexical, realRoot)) {
+    if (
+      !isWithinRoot(asRealPath(lexical), asRealPath(projectRoot)) &&
+      !isWithinRoot(asRealPath(lexical), asRealPath(realRoot))
+    ) {
       return null;
     }
     const posix = lexical.replace(/\\/g, '/');
