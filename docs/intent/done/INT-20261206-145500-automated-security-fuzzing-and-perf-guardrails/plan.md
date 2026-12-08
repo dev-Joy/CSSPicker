@@ -33,7 +33,7 @@
 - 정적 가드·문서: `pnpm lint:invariants` · `pnpm lint:docs` (`node scripts/verify-docs.mjs`) · `pnpm lint`
 - 전수(Tier 3): `pnpm format:check` · `pnpm typecheck` · `pnpm test` · `pnpm build`
 - E2E·브라우저 검증(FR-7): `pnpm exec playwright test --config=e2e/playwright.config.ts --project=ui-shadcn e2e/tests/ui/cdp-perf-guard.spec.ts` (Chromium CDP `Performance.getMetrics` 2단계 실행 — 경고 모드는 기본, `CSSPICKER_CDP_PERF_ENFORCE=1` 재실행으로 차단 모드 확인. `test:e2e:core`는 이 스펙을 0건 수집하므로 AC-7 증거가 될 수 없다. 환경 제약 시 `ego-browser` → `Aside MCP` → `Playwright` 폴백 규칙 준수 및 미수행 사유 보고).
-- 가드 자체 검증(AC-3~AC-5): `node --test scripts/verify-invariants.test.mjs`(14 tests, 약 0.04s)는 `pnpm lint:invariants`에 포함되어 `pnpm lint` 실행 시 자동 수행된다.
+- 가드 자체 검증(AC-3~AC-5): `node --test scripts/verify-invariants.test.mjs`(15 tests, 약 0.04s)는 `pnpm lint:invariants`에 포함되어 `pnpm lint` 실행 시 자동 수행된다.
 - 재현 증거: `fast-check` 시드·반복 횟수 출력, 정적 가드 양성/음성 테스트 결과(`005146` 예외 경로 포함), 데몬 p99(ms)·CDP JSHeap/LayoutDuration 실측치를 `zAgent-code-tester` 원시 출력으로 보존한다.
 
 ## 5. 리스크 · 파급

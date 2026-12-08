@@ -95,7 +95,7 @@ export interface FuzzConfig {
     - **allowlist 사유 문자열 규약**: allowlist 는 `Map<경로, 사유>` 로 유지하고 각 항목 값에 ① 호출 시점(부팅·CLI·1회 초기화) ② 요청 경로 미호출 근거 ③ 선행 intent ID(`INT-20261206-130548`)를 한 줄로 명시한다. 사유 없는 항목 추가는 금지한다(§7 잔여 부채 표 참조).
   - `no-inner-html`: 스캔 대상 `packages/extension/{components,entrypoints,lib}` + `packages/{shared,daemon,mcp-server}/src`(테스트 `*.test.ts(x)` 및 `packages/extension/lib/testing/**` 제외). 정규식 `\.(?:innerHTML|outerHTML)\b|\bdangerouslySetInnerHTML\b|\binsertAdjacentHTML\s*\(` 탐지. **예외 경로(D-04)**: `INT-20261206-005146` `srcdoc`(HTML 문자열) 복제 DOM용 단일 직렬화 진입점(`packages/extension/lib/layer-3d/stage-srcdoc.ts` 1건 고정)만 허용하며, allowlist 항목에는 사유 주석과 `INT-20261206-005146` 근거를 명시한다.
   - `require-timing-safe-token-compare`: 스캔 대상 `packages/daemon/src` + `packages/mcp-server/src`(테스트 제외). ① 토큰/코드 비교 핵심 파일(`token.ts`, `security.ts`, `pair-code.ts`, `routes/pair.ts`) 및 ② 식별자에 `token`/`pairCode`/`pairingCode`/`secret`가 포함된 직접 동등 비교(`===`/`!==` 대상이 문자열 리터럴·`undefined`·`null`·`''`·`.length`가 아닌 경우)를 탐지하되 `timingSafeEqual`/`tokensEqual` 사용 시 통과.
-  - 근거: `.oxlintrc.json:1-97`에 `packages/extension/components/**` override가 없고 `oxlint@1.96.0`은 ESLint `no-restricted-syntax` 커스텀 셀렉터 지원이 제한적이므로, 이미 `pnpm lint`에 연결된 `scripts/verify-invariants.mjs` 단일 지점에서 일관되게 관리하는 편이 오탐·유지보수 비용이 낮다.
+  - 근거: `.oxlintrc.json:1-98`에 `packages/extension/components/**` override가 없고 `oxlint@1.96.0`은 ESLint `no-restricted-syntax` 커스텀 셀렉터 지원이 제한적이므로, 이미 `pnpm lint`에 연결된 `scripts/verify-invariants.mjs` 단일 지점에서 일관되게 관리하는 편이 오탐·유지보수 비용이 낮다.
 - **폐기 대안**: 별도 ESLint 도입(D-03 폐기 대안), `.oxlintrc.json` 하이브리드 분리(§10 질문 #1 미채택), `innerHTML` 예외 없는 전면 금지(D-04 폐기 대안).
 
 ### 6.3 성능 회귀 계측 계약 및 임계값 — [확정: §10 질문 #2 답변 (2026-12-06) · D-04]
