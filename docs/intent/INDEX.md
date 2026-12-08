@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 0 | 0 | 25 | 1 | **35** |
+| 건수 | 10 | 0 | 0 | 25 | 1 | **36** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -19,6 +19,7 @@
 | [INT-20261208-125715](planned/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
 | [INT-20261208-125716](planned/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | P2 | 0/2 | 2026-12-08 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
+| [INT-20261208-135602](planned/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | P3 | 0/1 | 2026-12-08 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
