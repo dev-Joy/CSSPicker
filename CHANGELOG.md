@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.71] - 2026-12-08
+
+### Changed
+
+- INT-20261206-190003(definitionLocation 경로 표기 통일) 완료 전이: `result.md` 추가, 태스크 T-01~T-06 완료 처리, `INDEX.md` 상태 갱신.
+
 ## [0.1.70] - 2026-12-08
 
 ### Changed

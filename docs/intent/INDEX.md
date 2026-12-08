@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 1 | 0 | 25 | 1 | **36** |
+| 건수 | 9 | 0 | 0 | 26 | 1 | **36** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -23,7 +23,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261206-190003](active/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | P2 | 0/6 | 2026-12-08 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -57,6 +56,7 @@
 | [INT-20261208-014827](done/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | 2026-12-08 | `buildChain` 헬퍼 추출·`onClick` 거리 분기(strict `<` `POINTER_MOVE_THRESHOLD_PX`(4), 초과 시 클릭 좌표 재해석·index 0, 재해석 null 시 pick 생략·컨트롤러 활성 유지, pending rAF flush 미수행) 및 신규 테스트 6건(AC-1~AC-5) — extension 98 files/682 passed·E2E 36 passed·0 failed, typecheck/format/lint/build Exit 0, 게이트 `조건부-실행` 1-pass PASS(요구 19/19) |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
+| [INT-20261206-190003](done/INT-20261206-190003-definition-location-path-format-unify/intent.md) | definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토 | 2026-12-08 | `definitionLocation.file`을 `projectRoot` 기준 `/` 상대경로로 저장(`packages/daemon/src/path/path-relative.ts` `toPosixRelative`·`hasParentSegment`, `attachDefinitionLocation` `isWithinRoot` 2차 방어)하고, MCP 응답(`GET /changes/pending`·`POST /changes/claim`)에서 `reactLocation.location.file`·`componentChain[].location.file`·`definitionLocation.file`·`verification.resolvedRelativeFile`을 `workspaceRoot` 기준 재계산(`rebaseForWorkspaceRoot`·`sanitizeForMcp`, 스토어 원본 불변), 절대경로·`..` 탈출·symlink realpath 탈출 보조 필드 strip(`isAuxiliaryFileOutside`·`shouldExclude` 강화), core-contract §6.1.1·§6.1.2·§6.6.5·§6.6.6 및 `packages/shared` 주석 3건 갱신(커밋 `68a44ad`, v0.1.70, 테스트 168파일/1,348건·`test:e2e:core` 21 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

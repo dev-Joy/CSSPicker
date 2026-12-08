@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-190003
 title: definitionLocation.file(절대)·reactTarget.location.file(상대) 경로 표기 통일 검토
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-08
@@ -41,9 +41,14 @@ updated_at: 2026-12-06T19:48:28+09:00
   - → 재결정(2026-12-06, D-02): workspaceRoot는 MCP 조회 시점 파라미터라 `POST /changes` 시점 데몬이 알 수 없음 → 저장은 projectRoot 기준 상대경로(`/` 구분자) + 항목에 projectRoot 보존, MCP 응답 시점에 workspaceRoot 기준으로 재계산해 노출. 루트 밖 파일 처리는 일괄 "반영 제외"가 아니라 INT-20261206-011544 D-05(보조 필드 strip/redact)·INT-20261204-014558 D-04(모노레포 형제 패키지·E-10 realpath)와 정합.
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 공유 계약 SSOT 선 갱신 — `INT-20261204-014556` spec §6.1.1·§6.1.2·§6.6.5·§6.6.6 정합 (Step 1 / FR-07, AC-01)
-- [ ] T-02 [P2] `packages/shared` 스키마·주석·단위 테스트 반영 (Step 2 / FR-02, AC-01·AC-07)
-- [ ] T-03 [P2] `change-pipeline.ts` `definitionLocation.file` 상대경로 저장 (Step 3 / FR-01·FR-02, AC-02·AC-05)
-- [ ] T-04 [P2] `workspace-isolation-filter.ts` `workspaceRoot` 기준 재계산·D-05/realpath 경계 (Step 4 / FR-03~FR-06, AC-03~AC-06)
-- [ ] T-05 [P2] `packages/extension`·`e2e/` 회귀 정합 확인 (Step 5 / FR-01·FR-03, AC-07)
-- [ ] T-06 [P2] 전역 빌드·테스트 및 2-pass 정합성 리뷰 (Step 6 / 전체 FR, AC-01~AC-07)
+- [x] T-01 [P2] 공유 계약 SSOT 선 갱신 — `INT-20261204-014556` spec §6.1.1·§6.1.2·§6.6.5·§6.6.6 정합 (Step 1 / FR-07, AC-01) (2026-12-08)
+- [x] T-02 [P2] `packages/shared` 스키마·주석·단위 테스트 반영 (Step 2 / FR-02, AC-01·AC-07) (2026-12-08)
+- [x] T-03 [P2] `change-pipeline.ts` `definitionLocation.file` 상대경로 저장 (Step 3 / FR-01·FR-02, AC-02·AC-05) (2026-12-08)
+- [x] T-04 [P2] `workspace-isolation-filter.ts` `workspaceRoot` 기준 재계산·D-05/realpath 경계 (Step 4 / FR-03~FR-06, AC-03~AC-06) (2026-12-08)
+- [x] T-05 [P2] `packages/extension`·`e2e/` 회귀 정합 확인 (Step 5 / FR-01·FR-03, AC-07) (2026-12-08)
+- [x] T-06 [P2] 전역 빌드·테스트 및 2-pass 정합성 리뷰 (Step 6 / 전체 FR, AC-01~AC-07) (2026-12-08)
+
+## 결과 (Result)
+- 완료일: 2026-12-08 · Tier 3 · 커밋 `68a44ad`(VERSION 0.1.70) — `definitionLocation.file` 저장을 `projectRoot` 기준 상대경로로 통일하고 MCP 응답에서 `workspaceRoot` 기준 재계산·루트 밖 보조 필드 strip 적용.
+- 검증: `pnpm lint`·`format:check`·`typecheck`·`test`(168파일/1,348테스트)·`build`·`typecheck:e2e`·`test:e2e:core`(21 passed) Exit 0.
+- 상세: [result.md](result.md)
