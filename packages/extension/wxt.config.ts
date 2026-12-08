@@ -9,6 +9,7 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'CSSPicker',
+    action: { default_title: 'CSSPicker' },
     permissions: ['sidePanel', 'activeTab', 'debugger', 'storage'],
     host_permissions: [...LOCAL_MATCHES],
   },
