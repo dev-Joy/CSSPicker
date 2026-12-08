@@ -6,7 +6,7 @@ import {
   type SourceResolution,
 } from '@csspicker/shared';
 import { createFileContentCache, type FileContentCache } from '../cache/file-content-cache.js';
-import { maskCode, type AnchorFs } from './code-anchor-verifier.js';
+import { escapeRegExp, maskCode, type AnchorFs } from './code-anchor-verifier.js';
 
 // spec §6.6.6 · FR-15 · AC-14 · E-30 — ComponentNode.definitionLocation 산출.
 // 후보 파일(realpath 검증 완료 projectRoot 내부 절대경로)에서 컴포넌트 선언(`function <name>`·
@@ -41,8 +41,6 @@ type ScanOutcome =
   | { readonly kind: 'declaration'; readonly line: number; readonly column: number }
   | { readonly kind: 'none' }
   | { readonly kind: 'unreadable' };
-
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** `function <name>`·`class <name>`·`const|let <name> =`(spec §6.6.6-3). `export default function <name>` 포함. */
 const declarationPattern = (name: string): RegExp => {

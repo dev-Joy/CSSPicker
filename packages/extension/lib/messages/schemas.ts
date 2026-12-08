@@ -44,6 +44,7 @@ import {
 } from './types';
 import { parseAndSanitizeCloneBundle } from '../layer-3d/dom-sanitizer';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
+import { isRecord } from '../is-record';
 
 // spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
 // @csspicker/shared 의 zod 스키마를 재사용하고, 나머지 필드는 수기 타입가드로 검사한다.
@@ -53,9 +54,6 @@ export type ParseResult<T> = { readonly ok: true; readonly value: T } | { readon
 
 const ok = <T>(value: T): ParseResult<T> => ({ ok: true, value });
 const fail = <T>(): ParseResult<T> => ({ ok: false });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);

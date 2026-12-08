@@ -52,6 +52,7 @@ export type ChromeDebuggerApi = {
 
 export type ChromeSidePanelApi = {
   open(options: { readonly tabId?: number; readonly windowId?: number }): Promise<void>;
+  setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
 };
 
 export type ChromeLike = {

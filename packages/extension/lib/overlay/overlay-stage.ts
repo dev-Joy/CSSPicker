@@ -24,6 +24,8 @@ export const OVERLAY_CSP_FALLBACK_TEXT =
   '대상 페이지 CSP로 복제 층이 차단되어 색 박스 모드로 표시합니다. SidePanel에서 전체 뷰를 확인하세요.' as const;
 
 const DEFAULT_CSP_LOAD_TIMEOUT_MS = 1200;
+/** 휠 줌 종료 후 srcdoc 재생성까지 대기(연속 휠 이벤트마다 iframe 재로드 방지). */
+const WHEEL_REFRESH_IDLE_MS = 150;
 
 export type OverlayStageInput = {
   readonly snapshot: Layer3DSnapshot;
@@ -121,12 +123,20 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
   let cspBlocked = false;
   let iframeLoaded = false;
   let cspLoadTimer: unknown = null;
+  let wheelRefreshTimer: unknown = null;
   let cspListenerActive = false;
 
   const clearCspTimer = (): void => {
     if (cspLoadTimer !== null) {
       timers.clearTimeout(cspLoadTimer);
       cspLoadTimer = null;
+    }
+  };
+
+  const clearWheelRefreshTimer = (): void => {
+    if (wheelRefreshTimer !== null) {
+      timers.clearTimeout(wheelRefreshTimer);
+      wheelRefreshTimer = null;
     }
   };
 
@@ -366,6 +376,7 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
       return;
     }
     clearCspTimer();
+    clearWheelRefreshTimer();
     cloneIframe = null;
     cspBannerEl = null;
     sceneEl = null;
@@ -511,7 +522,11 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
     const handleWheel = (event: WheelEvent): void => {
       zoom = Math.min(2.5, Math.max(0.4, zoom - event.deltaY * 0.001));
       syncTransformDuringInteraction();
-      refreshIframeSrcdoc();
+      clearWheelRefreshTimer();
+      wheelRefreshTimer = timers.setTimeout(() => {
+        wheelRefreshTimer = null;
+        refreshIframeSrcdoc();
+      }, WHEEL_REFRESH_IDLE_MS);
     };
 
     body.addEventListener('pointerdown', handlePointerDown);
@@ -786,6 +801,7 @@ export const createOverlayStage = (deps: OverlayStageDeps): OverlayStage => {
     },
     unmount() {
       clearCspTimer();
+      clearWheelRefreshTimer();
       detachCspListener();
       deps.doc.removeEventListener('keydown', onKeyDown, true);
       cloneIframe?.remove();

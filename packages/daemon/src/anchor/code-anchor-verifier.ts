@@ -61,7 +61,7 @@ type FileOutcome =
     }
   | { readonly kind: 'unreadable'; readonly reason: 'file-too-large' };
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const normalizeWhitespace = (value: string): string => value.replace(/\s+/g, ' ').trim();
 

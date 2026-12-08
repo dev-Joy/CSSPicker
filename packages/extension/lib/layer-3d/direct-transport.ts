@@ -2,6 +2,7 @@ import type { Capture3DSnapshotPayload, Snapshot3DResultPayload } from '../messa
 import { parseSnapshot3DResult } from '../messages/schemas';
 import { CLONE_LIMITS, type Layer3DCloneBundle } from './dom-clone-types';
 import { parseAndSanitizeCloneBundle } from './dom-sanitizer';
+import { isRecord } from '../is-record';
 
 // INT-20261206-005146 FR-07·D-11 — 확장 페이지 ↔ content script 직접 통신 래퍼.
 // SW 3중 직렬화·메모리 피크를 우회하며, 1MB 초과 시 단회성 Port 청킹으로 수신한다.
@@ -79,9 +80,6 @@ export type DirectTabsTransport = {
     connectInfo: { readonly name: string; readonly frameId?: number },
   ): PortLike;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 /** 복제 번들이 폴백 없이 유효한 평면 DOM을 1개 이상 포함하는지 판정한다. */
 export const hasUsableCloneBundle = (

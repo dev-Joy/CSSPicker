@@ -1,3 +1,5 @@
+import { isRecord } from '../is-record';
+
 // FR-09·E-05·NFR-05 — chrome.debugger 기반 `:hover` 고정(고급 옵션).
 // 필수 `debugger` 권한은 설치 시 부여되므로 런타임 권한 요청 코드를 두지 않는다(AC-06).
 // attach 실패·CDP 충돌·노드 미탐지 시 예외를 삼키고 안전 detach 후 폴백 사유만 돌려준다.
@@ -43,9 +45,6 @@ export type ForceHoverSession = {
   activeTabIds(): number[];
   dispose(): void;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 const nodeIdOfDocument = (result: unknown): number | null => {
   if (!isRecord(result) || !isRecord(result['root'])) {

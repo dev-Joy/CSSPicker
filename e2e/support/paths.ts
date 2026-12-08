@@ -1,4 +1,5 @@
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProtectedArea } from '@csspicker/shared';
 
@@ -7,7 +8,6 @@ const supportDir = dirname(fileURLToPath(import.meta.url));
 
 export const repoRoot = resolve(supportDir, '..', '..');
 export const e2eRoot = resolve(supportDir, '..');
-export const artifactsDir = resolve(e2eRoot, '.artifacts');
 
 const defaultExtensionPath = resolve(repoRoot, 'packages/extension/output/chrome-mv3');
 
@@ -45,6 +45,10 @@ export const isWindowsPlatform = (platform: NodeJS.Platform = process.platform):
   platform === 'win32';
 
 export const isWindows = (): boolean => isWindowsPlatform();
+
+/** realpath 기준 root 내부 여부(테스트 단언용). */
+export const isInsideRoot = (root: string, file: string): boolean =>
+  !relative(realpathSync(root), realpathSync(file)).startsWith('..');
 
 export const isPosixLike = (): boolean => !isWindows();
 

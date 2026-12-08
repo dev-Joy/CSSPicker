@@ -1,3 +1,5 @@
+import { isRecord } from '../is-record';
+
 // ISOLATED(content) 수신 디스패처. 핸들러 맵을 주입식으로 등록해 이후 배치(preview·hover·3D)가
 // 같은 리스너에 타입만 추가할 수 있게 한다.
 
@@ -8,9 +10,6 @@ export type ContentRouter = {
   /** `{ type, payload }` 형식을 검사해 등록 핸들러로 전달. 처리했으면 true. */
   dispatch(message: unknown): boolean;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 export const createContentRouter = (
   handlers: Readonly<Record<string, ContentMessageHandler>> = {},
