@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.88] - 2026-12-08
+
+### Changed
+
+- 3D 레이어 뷰 휠 확대·축소 시 iframe srcdoc 재생성을 매 이벤트가 아닌 150ms 유휴 후 1회로 디바운스(깜빡임·재파싱 비용 감소)
+- CSS 변수 수집 시 `--*` 선언이 없는 규칙은 선택자 매칭을 생략
+- extension `isRecord`·`isOwnInjectedSheet`·`sheetsOf`, daemon `escapeRegExp`, e2e `isInsideRoot` 중복 정의를 단일 모듈로 통합
+- `ChromeSidePanelApi`에 `setPanelBehavior` 타입 추가, mcp-server `DaemonListPendingResult`를 shared `ClaimResponse`에서 파생
+
+### Removed
+
+- 미사용 코드 제거: `fake-chrome.ts`, `createTabsActivity`, `resolveViewerContainer`, `MCP_SERVER_PACKAGE_NAME`, e2e `artifactsDir`
+
 ## [0.1.81] - 2026-12-08
 
 ### Added
