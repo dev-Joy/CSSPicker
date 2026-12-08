@@ -38,3 +38,14 @@
 - 검증 명령·결과: `pnpm typecheck:e2e` exit 0(1s) / `pnpm lint` exit 0(4s) / `npx oxlint e2e/tests/core/symlink.spec.ts` exit 0 / `git diff --stat -- packages/ e2e/playwright.config.ts package.json scripts/` 빈 출력
 - 잔여 불확실성: 유효 B 5회 무재발. `isolation` 프로젝트의 교차 루트 claim 시나리오가 5회 모두 정상 경로로 수렴했을 뿐, 악조건(claim 경합) 재현은 보장되지 않는다.
 - 다음 조치: 후속 E2E 회차에서 `isolation.spec.ts` 재발 감시, 실패 시 `verification` 객체 계측값으로 원인 분류
+
+## 5. 재관측 obs2 (2026-12-08)
+
+- 환경: HEAD `f901925`(캠페인 중 `ca341c5`→`f901925` v0.1.81 외부 커밋 유입), package 0.1.81, Playwright 1.65.2, workers 1. `pnpm test:e2e` 5회, retry·timeout 변경 없음.
+- 무효 사전 시도: 첫 5회는 `e2e/global-setup.ts:97` `CSSPicker E2E build artifacts are stale`로 테스트 전 중단 → `pnpm build`(rc=0, gitignore 산출물만) 후 재실행. 무효 로그 `${TMPDIR}csspicker-flaky/obs2/aborted-stale/`, 빌드 로그 `${TMPDIR}csspicker-flaky/obs2/build.log`.
+- 유효 회차: r1~r5 모두 `36 passed`(1.1~1.2m); 로그 `${TMPDIR}csspicker-flaky/obs2/e2e-20261208-184011.log`, `-184119`, `-184226`, `-184333`, `-184443`; 요약 `${TMPDIR}csspicker-flaky/obs2/summary.txt`. 대상 외 실패 0건, 보존 아티팩트 없음(실패 0).
+- 분류: 미분류 유지(재발 0/5)
+- 근거 인용: obs2 r1~r5 `✓ 17 [isolation] › e2e/tests/core/isolation.spec.ts:9:1` (3.2~3.3s) ×5 — `resolvedFile` 미설정 AssertionError 미재발
+- 결정: 수정·quarantine 미적용, hold 유지(재개 조건 미충족). 누적 유효 무재발 10회(B 5회 + obs2 5회)
+- 잔여 불확실성: 무재발은 원인 증거가 아니며 저빈도 재발 배제 불가(claim 경합 악조건 재현 미보장).
+- 다음 조치: 후속 E2E 회차에서 `isolation.spec.ts` 재발 감시 지속, 실패 시 `verification` 객체 계측값으로 원인 분류

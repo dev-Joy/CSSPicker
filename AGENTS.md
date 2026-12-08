@@ -2,18 +2,6 @@
 
 > 본 문서는 `CSSPicker` pnpm 모노레포의 **최소 검증·운영 규약**만 정의합니다. 전역 `AGENTS.md`의 공통 절차는 재서술하지 않으며 그대로 따릅니다.
 
-## 1. 검증 명령 (저장소 루트 기준)
-
-| 목적 | 명령 | 실행 대상 |
-| :--- | :--- | :--- |
-| 린트 | `pnpm lint` | `oxlint` (`.oxlintrc.json`) |
-| 포맷 | `pnpm format` / `pnpm format:check` | `oxfmt` |
-| 타입 | `pnpm typecheck` | `pnpm -r typecheck` (`tsconfig.base.json`) |
-| 테스트 | `pnpm test` | `pnpm -r test` (`vitest`, E2E는 `Playwright`) |
-| 빌드 | `pnpm build` | `pnpm -r build` |
-
-- 참고: 모노레포 초기화 시 루트 `package.json`의 `devDependencies`에 `oxlint`·`oxfmt`를 추가합니다.
-
 ## 2. 파일 인코딩 및 줄바꿈 규칙
 
 - 모든 텍스트 파일은 **UTF-8 (No BOM)**·**순수 LF**·파일 끝 개행·2-space 들여쓰기를 사용합니다(`.editorconfig`·`.gitattributes`가 SSOT).
