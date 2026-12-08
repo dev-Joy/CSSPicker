@@ -1,7 +1,7 @@
 ---
 id: INT-20261206-190000
 title: z_skill_csspicker 에이전트 편집 권한 확인 모드 권장·허용 경로 프로젝트 한정 안내 추가
-status: active
+status: done
 priority: P2
 created: 2026-12-06
 updated: 2026-12-08
@@ -47,4 +47,9 @@ updated_at: 2026-12-08T18:55:00+09:00
 - [x] T-01 [P2] `zAgentSet/src/skills/z_skill_csspicker/SKILL.md` 운영 보안 안내 추가 (Plan Step 1~2) (2026-12-08)
 - [x] T-02 [P2] `zAgentSet` 워크로그(`WORKS.md`·`WORKS_HISTORY.md`) 기록 (Plan Step 3) (2026-12-08)
 - [x] T-03 [P2] 인코딩·`update.sh --dry-run`·`verify-docs.mjs`·정합성 2-pass 검증 (Plan Step 4) (2026-12-08)
-- [ ] T-04 [P2] 전역 배포 안내 및 완료 전이(사용자 확인 후) (Plan Step 5)
+- [x] T-04 [P2] 전역 배포 안내 및 완료 전이(사용자 확인 후) (Plan Step 5) (2026-12-08)
+
+## 결과
+- `z_skill_csspicker/SKILL.md` `## 1. 핵심 정책`에 운영 보안 안내 bullet(`:28`) + 하위 3줄(`:29`~`:31`, 편집 권한 확인 모드 권장·`HITL 없음`(`:33`)과의 계층 구분·권한 확인 생략 모드 경고·허용 경로 프로젝트 한정)을 추가해 175 → 179줄이 되었고, `scripts/sync.sh` 실행 비트를 복구(`update.sh --dry-run` exit 0)했다.
+- 검증: UTF-8 No BOM·CR 0·`ruby -ryaml` exit 0, `verify-docs.mjs` `r1~r5=0`, 정합성 `필수(하드)` 2-pass 최종 PASS_WITH_NOTES(차단 결함 0건). 수정 요청 3/3 소진(모두 실결함 보정). 커밋: zAgentSet `78a79c3`(v0.2.193)·CSSPicker `ba82ebb`.
+- 상세: [result.md](result.md)
