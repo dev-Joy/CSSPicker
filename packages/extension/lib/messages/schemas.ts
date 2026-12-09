@@ -195,6 +195,26 @@ const isAuthoredDeclaration = (
 const isCssVariableEntry = (value: unknown): boolean =>
   CssVariableEntrySchema.safeParse(value).success;
 
+/** INT-20261209-152451 — 카탈로그 computed 값 키 상한(전방 호환을 위해 키 화이트리스트는 두지 않는다). */
+export const MAX_CATALOG_COMPUTED_KEYS = 16;
+
+const parseCatalogComputed = (value: unknown): Record<string, string> | undefined | null => {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    return null;
+  }
+  const entries = Object.entries(value);
+  if (entries.length > MAX_CATALOG_COMPUTED_KEYS) {
+    return null;
+  }
+  if (!entries.every(([, entryValue]) => typeof entryValue === 'string')) {
+    return null;
+  }
+  return Object.fromEntries(entries) as Record<string, string>;
+};
+
 export const parseEditContextResult = (value: unknown): ParseResult<EditContextResult> => {
   if (!isRecord(value)) {
     return fail();
@@ -252,6 +272,10 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
   if (viewportHeight !== undefined && (!isInteger(viewportHeight) || viewportHeight < 1)) {
     return fail();
   }
+  const catalogComputed = parseCatalogComputed(value['catalogComputed']);
+  if (catalogComputed === null) {
+    return fail();
+  }
   return ok({
     pickId: value['pickId'],
     viewportWidth: value['viewportWidth'],
@@ -266,6 +290,7 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
     targetKeySet: value['targetKeySet'] as string[],
     ...(parsedTarget === undefined ? {} : { reactTarget: parsedTarget }),
     ...(parsedRect === undefined ? {} : { rect: parsedRect }),
+    ...(catalogComputed === undefined ? {} : { catalogComputed }),
   });
 };
 

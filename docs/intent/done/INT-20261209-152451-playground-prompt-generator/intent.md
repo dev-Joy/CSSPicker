@@ -1,7 +1,7 @@
 ---
 id: INT-20261209-152451
 title: 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성
-status: planned
+status: done
 priority: P2
 created: 2026-12-09
 updated: 2026-12-09
@@ -74,4 +74,16 @@ updated_at: 2026-12-09T15:28:24+09:00
 - [x] INT-20261208-232345(인라인 슬라이더, 프리셋 제외·계약 불변 전제)와의 관계: 본 intent로 흡수(해당 intent cancel) vs 병행(선후 의존) vs 본 intent 보류? → 답변: 병행 — 독립 진행, 슬라이더·세그먼트 UI 부품 중복 시 선구현 쪽 재사용 (2026-12-09)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Step 0 — 착수 전 확인: `ValueSlider`·`KeywordSegment` 존재 재확인 후 재사용/최소 신설 판정 (FR-2 / AC-2 선행) (2026-12-09)
+- [x] T-02 [P2] Step 1 — 카탈로그·프리셋 정의: 신규 `lib/playground/catalog.ts`·`presets.ts`(+tests), 프리셋 5종 수치표 (FR-2·FR-3 / AC-2·AC-3) (2026-12-09)
+- [x] T-03 [P2] Step 2 — hue→hex 유틸: 신규 `lib/playground/hue-to-hex.ts`(+test), 기본 S=75%·L=59% (FR-6 / AC-7) (2026-12-09)
+- [x] T-04 [P2] Step 3 — 프롬프트 생성 순수 함수: 신규 `generate-prompt.ts`(+test)·도입/3그룹/제약 문단·previewState 미포함·FR-9 정제 (FR-5·FR-9 / AC-5·AC-6·AC-10) (2026-12-09)
+- [x] T-05 [P2] Step 4·4a — 초기값 도출: 신규 `initial-values.ts`(+test), `Selection`·baseline·cssVariables → `PlaygroundTarget`·`PlaygroundValues` (FR-4 / AC-4) + main-world 계산값 수집 확장(edit-context·messages types, Tier 재산정) (2026-12-09)
+- [x] T-06 [P2] Step 5 — Playground UI: 신규 `components/PlaygroundPanel.tsx`(+test), 4그룹 컨트롤·프리셋·"기본값" 표시·읽기 전용 미리보기·"프롬프트 복사" 폴백 (FR-2·FR-3·FR-7·FR-8 / AC-2·AC-3·AC-4·AC-8) (2026-12-09)
+- [x] T-07 [P2] Step 6 — SidePanel 모드 전환 통합: `entrypoints/sidepanel/App.tsx` 모드 state·분기, 기존 편집 트리 불변 (FR-1 / AC-1·AC-9) (2026-12-09)
+- [x] T-08 [P2] Step 7 — E2E(브라우저): 신규 `e2e/tests/ui/playground-prompt.spec.ts`, 모드 전환·프리셋·복사·클립보드 가정 실측 (AC-1·AC-3·AC-8 / NFR-6) (2026-12-09)
+- [x] T-09 [P2] Step 8 — 전체 검증: extension test·typecheck·루트 lint/format·`packages/shared`·`daemon`·`mcp-server` diff 0줄 (AC-9·AC-11 / NFR-1) (2026-12-09)
+
+## 결과 (Result)
+- SidePanel "Playground" 모드·카탈로그 4그룹·프리셋 5종·프롬프트 미리보기/클립보드 복사 구현 완료(Tier 2, 테스트 110 files/767 pass·E2E `ui-shadcn` 통과·정합성 재판정 PASS).
+- 상세: [result.md](result.md)

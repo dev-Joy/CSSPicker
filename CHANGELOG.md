@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.115] - 2026-12-09
+
+### Added
+
+- feat(extension): SidePanel Playground 모드 — 화면 단위 컨트롤로 자연어 구현 프롬프트 생성
+
 ## [0.1.111] - 2026-12-09
 
 ### Added

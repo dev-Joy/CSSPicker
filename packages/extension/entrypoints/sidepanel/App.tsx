@@ -70,10 +70,15 @@ import { Breadcrumb } from '../../components/Breadcrumb';
 import { ScopeSelector } from '../../components/ScopeSelector';
 import { EditPanel } from '../../components/EditPanel';
 import { BatchQueue } from '../../components/BatchQueue';
+import { PlaygroundPanel } from '../../components/PlaygroundPanel';
 
 // T-02~T-05 화면 통합 — 연결 상태·페어링·Pick·Breadcrumb·scope·편집 패널·배치 큐.
 // 편집 상태는 EditStoreProvider(lib/edit-store)가 소유하고, 이 파일은 브라우저·데몬 어댑터만 연결한다.
 // 보안: 페어링 토큰 원문은 화면·console 어디에도 노출하지 않는다(NFR-05).
+
+/** INT-20261209-152451 — SidePanel 상단 모드 전환(기본 "편집"). */
+const PANEL_MODES = ['edit', 'playground'] as const;
+type PanelMode = (typeof PANEL_MODES)[number];
 
 type Selection = {
   readonly pickId: string;
@@ -333,9 +338,13 @@ function SidePanel() {
   const store = useEditStore();
   const [daemon, setDaemon] = useState<DaemonConnectionState>({ ws: 'closed', pairing: 'ok' });
   const [pickActive, setPickActive] = useState(false);
+  const [mode, setMode] = useState<PanelMode>('edit');
   const [selection, setSelection] = useState<Selection | null>(null);
   const [scope, setScope] = useState<ChangeScope>('instance');
   const [activeChainIndex, setActiveChainIndex] = useState<number | null>(null);
+  const [catalogComputed, setCatalogComputed] = useState<Readonly<Record<string, string>> | null>(
+    null,
+  );
   const [portalBoundaryIndexes, setPortalBoundaryIndexes] = useState<readonly number[]>([]);
   const [pairingAuto, setPairingAuto] = useState<PairingAutoStatus>('waiting');
   const [repairRequired, setRepairRequired] = useState(false);
@@ -716,6 +725,7 @@ function SidePanel() {
       setSelectedId(null);
       // E-15 — Fiber 미탐지 시 활성 체인 없이 instance·Raw CSS 로 제한한다.
       setActiveChainIndex(fiberMissing ? null : 0);
+      setCatalogComputed(null);
       setPortalBoundaryIndexes([]);
       scopeRef.current = 'instance';
       setScope('instance');
@@ -787,6 +797,7 @@ function SidePanel() {
         if (!parsed.ok) {
           return false;
         }
+        setCatalogComputed(parsed.value.catalogComputed ?? null);
         const pending3D = pending3DEditRef.current;
         if (pending3D !== null && parsed.value.pickId === pending3D.pickId) {
           pending3DEditRef.current = null;
@@ -1494,11 +1505,29 @@ function SidePanel() {
   const windowOpen3D = windowTabId !== null && windowTabs.has(windowTabId);
 
   return (
-    <main className="space-y-3 p-3 text-sm">
+    <main className="space-y-3 p-3 text-sm" data-mode={mode}>
       <header className="flex items-center justify-between">
         <h1 className="font-semibold">CSSPicker</h1>
         <ConnectionStatus state={daemon} />
       </header>
+
+      <div role="group" aria-label="모드 전환" className="flex items-center gap-1">
+        {PANEL_MODES.map((panelMode) => (
+          <button
+            key={panelMode}
+            type="button"
+            aria-pressed={mode === panelMode}
+            onClick={() => setMode(panelMode)}
+            className={
+              mode === panelMode
+                ? 'bg-slate-900 px-2 py-0.5 text-xs text-white'
+                : 'border border-slate-300 px-2 py-0.5 text-xs text-slate-700'
+            }
+          >
+            {panelMode === 'edit' ? '편집' : 'Playground'}
+          </button>
+        ))}
+      </div>
 
       {daemon.pairing === 'required' || repairRequired ? (
         <PairingBanner
@@ -1513,197 +1542,214 @@ function SidePanel() {
 
       <PickToolbar active={pickActive} onToggle={() => void togglePick()} />
 
-      {selection === null ? (
-        <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>
+      {mode === 'playground' ? (
+        <PlaygroundPanel
+          selection={selection}
+          activeChainIndex={activeChainIndex}
+          catalogComputed={catalogComputed}
+          onNotice={setNotice}
+        />
       ) : (
-        <section className="space-y-2" aria-label="선택한 요소">
-          {reactFiberMissing ? (
-            <p
-              data-fiber-missing=""
-              className="rounded bg-amber-50 p-2 text-xs text-amber-800"
-              role="status"
-            >
-              React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만 사용할
-              수 있습니다.
+        <>
+          {selection === null ? (
+            <p className="text-xs text-slate-400">
+              Pick을 시작해 페이지에서 수정할 요소를 선택하세요.
             </p>
-          ) : null}
-          <Breadcrumb
-            chain={selection.reactTarget.componentChain}
-            portalBoundaryIndexes={portalBoundaryIndexes}
-            activeIndex={activeChainIndex}
-            onSelect={handleChainSelect}
-          />
-          <ScopeSelector
-            value={scope}
-            onChange={handleScopeChange}
-            slotSelector={selection.reactTarget.slotSelector}
-            instanceCount={selectedDraft?.instanceCount ?? null}
-            instanceCountTruncated={selectedDraft?.instanceCountTruncated ?? false}
-            fiberMissing={reactFiberMissing}
-          />
-          {selectedDraft === null ? (
-            <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>
           ) : (
-            <EditPanel
-              item={selectedDraft}
-              {...(activeLayer === undefined ? {} : { selectionLabel: activeLayer.name })}
-              onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
-              onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
-              onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
-              onSend={() => void handleSend()}
-              hoverPinActive={hoverPin.active}
-              hoverPinMode={hoverPin.mode}
-              {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) === undefined
-                ? {}
-                : {
-                    hoverPinFallback:
-                      selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason,
-                  })}
-              onHoverPinToggle={handleHoverPinToggle}
-              hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
-            />
+            <section className="space-y-2" aria-label="선택한 요소">
+              {reactFiberMissing ? (
+                <p
+                  data-fiber-missing=""
+                  className="rounded bg-amber-50 p-2 text-xs text-amber-800"
+                  role="status"
+                >
+                  React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만
+                  사용할 수 있습니다.
+                </p>
+              ) : null}
+              <Breadcrumb
+                chain={selection.reactTarget.componentChain}
+                portalBoundaryIndexes={portalBoundaryIndexes}
+                activeIndex={activeChainIndex}
+                onSelect={handleChainSelect}
+              />
+              <ScopeSelector
+                value={scope}
+                onChange={handleScopeChange}
+                slotSelector={selection.reactTarget.slotSelector}
+                instanceCount={selectedDraft?.instanceCount ?? null}
+                instanceCountTruncated={selectedDraft?.instanceCountTruncated ?? false}
+                fiberMissing={reactFiberMissing}
+              />
+              {selectedDraft === null ? (
+                <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>
+              ) : (
+                <EditPanel
+                  item={selectedDraft}
+                  {...(activeLayer === undefined ? {} : { selectionLabel: activeLayer.name })}
+                  onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
+                  onPreviewToggle={(enabled) =>
+                    store.togglePreview(selectedDraft.changeId, enabled)
+                  }
+                  onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
+                  onSend={() => void handleSend()}
+                  hoverPinActive={hoverPin.active}
+                  hoverPinMode={hoverPin.mode}
+                  {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) ===
+                  undefined
+                    ? {}
+                    : {
+                        hoverPinFallback:
+                          selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason,
+                      })}
+                  onHoverPinToggle={handleHoverPinToggle}
+                  hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
+                />
+              )}
+            </section>
           )}
-        </section>
+
+          <BatchQueue
+            items={store.state.items}
+            activeTabId={store.state.activeTabId}
+            showAllTabs={store.state.showAllTabs}
+            onToggleAllTabs={store.toggleAllTabs}
+            onSend={() => void handleSend()}
+            onReset={() => store.resetTab()}
+            onTogglePreview={store.togglePreview}
+            onConfirmInstance={store.confirmInstance}
+            onUndo={(item) => void store.undo(item)}
+            onRemove={(item) => store.removeItem(item.changeId)}
+            onForceRelease={(item) => void store.forceReleaseClaimed(item)}
+            onResendUnknown={store.resendUnknown}
+          />
+
+          <section
+            aria-label="3D 레이어 뷰"
+            className="space-y-2 border-t border-slate-200 pt-3"
+            data-layer3d-section=""
+          >
+            <h2 className="text-xs font-semibold text-slate-600">3D 레이어 뷰</h2>
+
+            {reactFiberMissing ? (
+              <p
+                data-no-react-fiber=""
+                className="rounded bg-amber-50 p-2 text-xs text-amber-800"
+                role="status"
+              >
+                React 16.8+ 앱이 감지되지 않았습니다 — 3D 뷰를 사용할 수 없습니다.
+              </p>
+            ) : null}
+
+            {windowMode3D ? (
+              <div
+                data-layer3d-window-placeholder=""
+                className="space-y-2 rounded bg-slate-50 p-2 text-xs text-slate-600"
+                role="status"
+              >
+                <p>별도 창에서 표시 중</p>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    data-focus-window=""
+                    className="rounded border border-slate-300 px-2 py-1 text-[11px]"
+                    onClick={handleFocusWindow}
+                  >
+                    창으로 이동
+                  </button>
+                  <button
+                    type="button"
+                    data-close-window=""
+                    className="rounded border border-slate-300 px-2 py-1 text-[11px]"
+                    onClick={handleCloseWindow}
+                  >
+                    SidePanel로 복귀
+                  </button>
+                </div>
+              </div>
+            ) : layer3d === null || layer3d.snapshot === null ? (
+              <p className="text-xs text-slate-400">
+                {reactFiberMissing
+                  ? 'React 앱에서 3D 레이어를 수집할 수 없습니다.'
+                  : 'Pick 후 3D 스냅샷을 수집하면 이 영역에서 층을 확인할 수 있습니다.'}
+              </p>
+            ) : (
+              <Scene3DStage
+                snapshot={layer3d.snapshot}
+                viewState={layer3d.viewState}
+                cloneBundle={layer3d.cloneBundle}
+                isDragging={isDragging3D}
+                spotlight={spotlight}
+                zoom={zoom}
+                pan={pan}
+                extraRotation={rotation}
+                onSelectNode={(nodeId) => select3DNodeById(nodeId)}
+                onFocusNode={handle3DFocusNode}
+                {...(layer3d.baseScreenshotError === null ||
+                layer3d.baseScreenshotError === undefined
+                  ? {}
+                  : { baseScreenshotError: layer3d.baseScreenshotError })}
+              />
+            )}
+
+            {!windowMode3D && layer3d?.snapshotDirty === true ? (
+              <p
+                data-dirty-banner=""
+                className="rounded bg-amber-50 p-2 text-xs text-amber-800"
+                role="status"
+              >
+                {DIRTY_BANNER_TEXT}{' '}
+                <button type="button" className="underline" onClick={handle3DRefresh}>
+                  [스냅샷 갱신]
+                </button>
+              </p>
+            ) : null}
+
+            {windowMode3D ? null : (
+              <CameraControls
+                viewState={layer3d?.viewState ?? DEFAULT_3D_VIEW_STATE}
+                onChangeView={(patch) => layer3dRef.current?.updateView(patch)}
+                spotlight={spotlight}
+                onToggleSpotlight={() => setSpotlight((value) => !value)}
+                onRotate={(delta) =>
+                  setRotation((current) => ({
+                    rotateX: current.rotateX + delta.dy * 0.3,
+                    rotateZ: current.rotateZ + delta.dx * 0.3,
+                  }))
+                }
+                onZoom={(delta) =>
+                  setZoom((current) => Math.min(2.5, Math.max(0.4, current - delta * 0.001)))
+                }
+                onPan={(delta) =>
+                  setPan((current) => ({ x: current.x + delta.dx, y: current.y + delta.dy }))
+                }
+                onDragStateChange={setIsDragging3D}
+                onResetView={handle3DResetView}
+                onFrontView={handle3DFrontView}
+                onFocusSelected={handle3DFocusSelected}
+                onRefresh={handle3DRefresh}
+                onToggleFullPage={handle3DFullPageToggle}
+                fullPage={fullPage3D}
+                onOpenOverlay={handleOpenOverlay}
+                overlayOpen={layer3d?.overlayOpen ?? false}
+                overlayFallback={!sidePanelAvailable()}
+                onOpenWindow={handleOpenWindow}
+                windowOpen={windowOpen3D}
+              />
+            )}
+
+            {windowMode3D || layer3d === null ? null : (
+              <LayerInspectorPanel
+                node={selected3DNode}
+                snapshot={layer3d.snapshot}
+                truncated={layer3d.truncated}
+                onHighlight={(node) => select3DNodeById(node.nodeId)}
+                onEdit={handle3DEdit}
+              />
+            )}
+          </section>
+        </>
       )}
-
-      <BatchQueue
-        items={store.state.items}
-        activeTabId={store.state.activeTabId}
-        showAllTabs={store.state.showAllTabs}
-        onToggleAllTabs={store.toggleAllTabs}
-        onSend={() => void handleSend()}
-        onReset={() => store.resetTab()}
-        onTogglePreview={store.togglePreview}
-        onConfirmInstance={store.confirmInstance}
-        onUndo={(item) => void store.undo(item)}
-        onRemove={(item) => store.removeItem(item.changeId)}
-        onForceRelease={(item) => void store.forceReleaseClaimed(item)}
-        onResendUnknown={store.resendUnknown}
-      />
-
-      <section
-        aria-label="3D 레이어 뷰"
-        className="space-y-2 border-t border-slate-200 pt-3"
-        data-layer3d-section=""
-      >
-        <h2 className="text-xs font-semibold text-slate-600">3D 레이어 뷰</h2>
-
-        {reactFiberMissing ? (
-          <p
-            data-no-react-fiber=""
-            className="rounded bg-amber-50 p-2 text-xs text-amber-800"
-            role="status"
-          >
-            React 16.8+ 앱이 감지되지 않았습니다 — 3D 뷰를 사용할 수 없습니다.
-          </p>
-        ) : null}
-
-        {windowMode3D ? (
-          <div
-            data-layer3d-window-placeholder=""
-            className="space-y-2 rounded bg-slate-50 p-2 text-xs text-slate-600"
-            role="status"
-          >
-            <p>별도 창에서 표시 중</p>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                data-focus-window=""
-                className="rounded border border-slate-300 px-2 py-1 text-[11px]"
-                onClick={handleFocusWindow}
-              >
-                창으로 이동
-              </button>
-              <button
-                type="button"
-                data-close-window=""
-                className="rounded border border-slate-300 px-2 py-1 text-[11px]"
-                onClick={handleCloseWindow}
-              >
-                SidePanel로 복귀
-              </button>
-            </div>
-          </div>
-        ) : layer3d === null || layer3d.snapshot === null ? (
-          <p className="text-xs text-slate-400">
-            {reactFiberMissing
-              ? 'React 앱에서 3D 레이어를 수집할 수 없습니다.'
-              : 'Pick 후 3D 스냅샷을 수집하면 이 영역에서 층을 확인할 수 있습니다.'}
-          </p>
-        ) : (
-          <Scene3DStage
-            snapshot={layer3d.snapshot}
-            viewState={layer3d.viewState}
-            cloneBundle={layer3d.cloneBundle}
-            isDragging={isDragging3D}
-            spotlight={spotlight}
-            zoom={zoom}
-            pan={pan}
-            extraRotation={rotation}
-            onSelectNode={(nodeId) => select3DNodeById(nodeId)}
-            onFocusNode={handle3DFocusNode}
-            {...(layer3d.baseScreenshotError === null || layer3d.baseScreenshotError === undefined
-              ? {}
-              : { baseScreenshotError: layer3d.baseScreenshotError })}
-          />
-        )}
-
-        {!windowMode3D && layer3d?.snapshotDirty === true ? (
-          <p
-            data-dirty-banner=""
-            className="rounded bg-amber-50 p-2 text-xs text-amber-800"
-            role="status"
-          >
-            {DIRTY_BANNER_TEXT}{' '}
-            <button type="button" className="underline" onClick={handle3DRefresh}>
-              [스냅샷 갱신]
-            </button>
-          </p>
-        ) : null}
-
-        {windowMode3D ? null : (
-          <CameraControls
-            viewState={layer3d?.viewState ?? DEFAULT_3D_VIEW_STATE}
-            onChangeView={(patch) => layer3dRef.current?.updateView(patch)}
-            spotlight={spotlight}
-            onToggleSpotlight={() => setSpotlight((value) => !value)}
-            onRotate={(delta) =>
-              setRotation((current) => ({
-                rotateX: current.rotateX + delta.dy * 0.3,
-                rotateZ: current.rotateZ + delta.dx * 0.3,
-              }))
-            }
-            onZoom={(delta) =>
-              setZoom((current) => Math.min(2.5, Math.max(0.4, current - delta * 0.001)))
-            }
-            onPan={(delta) =>
-              setPan((current) => ({ x: current.x + delta.dx, y: current.y + delta.dy }))
-            }
-            onDragStateChange={setIsDragging3D}
-            onResetView={handle3DResetView}
-            onFrontView={handle3DFrontView}
-            onFocusSelected={handle3DFocusSelected}
-            onRefresh={handle3DRefresh}
-            onToggleFullPage={handle3DFullPageToggle}
-            fullPage={fullPage3D}
-            onOpenOverlay={handleOpenOverlay}
-            overlayOpen={layer3d?.overlayOpen ?? false}
-            overlayFallback={!sidePanelAvailable()}
-            onOpenWindow={handleOpenWindow}
-            windowOpen={windowOpen3D}
-          />
-        )}
-
-        {windowMode3D || layer3d === null ? null : (
-          <LayerInspectorPanel
-            node={selected3DNode}
-            snapshot={layer3d.snapshot}
-            truncated={layer3d.truncated}
-            onHighlight={(node) => select3DNodeById(node.nodeId)}
-            onEdit={handle3DEdit}
-          />
-        )}
-      </section>
 
       {notice === null ? null : (
         <p className="rounded bg-slate-100 p-2 text-xs text-slate-600" role="status">
