@@ -23,4 +23,10 @@ describe('overlaySyncSignatureOf (F-05)', () => {
       overlaySyncSignatureOf('draft-b', base),
     );
   });
+
+  it('changes when the container mode changes', () => {
+    expect(viewStateSignatureOf({ ...base, containerMode: 'window' })).not.toBe(
+      viewStateSignatureOf(base),
+    );
+  });
 });

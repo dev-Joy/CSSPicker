@@ -7,6 +7,8 @@ import { loadPairing, savePairing, type StorageLike } from '../daemon-client/pai
 // chrome.* 접근은 entrypoints/background.ts 어댑터가 주입한다.
 
 export type MessageSenderLike = {
+  /** INT-20261206-005147 — 발신 확장 ID(외부 확장 거부용). */
+  readonly id?: string;
   readonly tab?: { readonly id?: number; readonly windowId?: number };
   readonly frameId?: number;
   /** D-23 — `/pair` content script 출처 검증용. */
@@ -40,11 +42,36 @@ export type BackgroundDeps = {
   /** 확장 페이지(SidePanel 등)로 내부 이벤트 발행. */
   readonly broadcast: (message: unknown) => Promise<void>;
   readonly sessions: TabSessionRegistry;
+  /**
+   * INT-20261206-005147 FR-04 — 캡처 직전 대상 탭의 활성 여부·최신 windowId 조회(`tabs.get`).
+   * 미주입 시 기존 동작(sender 창 캡처)을 유지한다.
+   */
+  readonly getTab?: (
+    tabId: number,
+  ) => Promise<{ readonly active?: boolean; readonly windowId?: number }>;
 };
+
+/** INT-20261206-005147 FR-04·D-05 — 캡처 실패 분류 코드. */
+export const CAPTURE_ERROR_CODES = {
+  TARGET_TAB_NOT_ACTIVE: 'TARGET_TAB_NOT_ACTIVE',
+  ACTIVE_TAB_PERMISSION_EXPIRED: 'ACTIVE_TAB_PERMISSION_EXPIRED',
+} as const;
+
+export type CaptureErrorCode = (typeof CAPTURE_ERROR_CODES)[keyof typeof CAPTURE_ERROR_CODES];
 
 export type CaptureResult =
   | { readonly kind: 'ok'; readonly dataUrl: string }
-  | { readonly kind: 'error' };
+  | { readonly kind: 'error'; readonly code?: CaptureErrorCode };
+
+/**
+ * captureVisibleTab 권한 오류(activeTab 소멸 등) 판정. Chrome 버전별 문구 차이가 있어
+ * 'activeTab'·'<all_urls>'·'permission' 키워드로 판정하고, 불일치 시 일반 실패로 강등된다.
+ */
+export const isActiveTabPermissionError = (cause: unknown): boolean => {
+  const message =
+    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : undefined;
+  return message !== undefined && /activeTab|<all_urls>|permission/i.test(message);
+};
 
 /** 1..65535 정수 여부(§6.4.3-3). */
 const isPort = (value: unknown): value is number =>
@@ -139,11 +166,33 @@ const handleCapture = async (
   sender: MessageSenderLike,
   deps: BackgroundDeps,
 ): Promise<CaptureResult> => {
-  const windowId = typeof record.windowId === 'number' ? record.windowId : sender.tab?.windowId;
+  // content 발신(sender.tab 존재)은 record.windowId 를 신뢰하지 않는다(하드닝).
+  let windowId =
+    sender.tab !== undefined
+      ? sender.tab.windowId
+      : typeof record.windowId === 'number'
+        ? record.windowId
+        : undefined;
+  const targetTabId = sender.tab?.id;
+  if (deps.getTab !== undefined && targetTabId !== undefined) {
+    try {
+      const tab = await deps.getTab(targetTabId);
+      if (tab.active !== true) {
+        // E-02 — 대상 탭이 비활성이면 타 탭 오캡처를 막기 위해 캡처하지 않는다.
+        return { kind: 'error', code: CAPTURE_ERROR_CODES.TARGET_TAB_NOT_ACTIVE };
+      }
+      // E-01 — 탭이 다른 창으로 이동했으면 최신 windowId 로 캡처한다.
+      windowId = tab.windowId ?? windowId;
+    } catch {
+      return { kind: 'error' };
+    }
+  }
   try {
     return { kind: 'ok', dataUrl: await deps.captureVisibleTab(windowId) };
-  } catch {
-    return { kind: 'error' };
+  } catch (cause) {
+    return isActiveTabPermissionError(cause)
+      ? { kind: 'error', code: CAPTURE_ERROR_CODES.ACTIVE_TAB_PERMISSION_EXPIRED }
+      : { kind: 'error' };
   }
 };
 

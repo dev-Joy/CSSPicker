@@ -11,6 +11,7 @@ import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import {
   DIRECT_CLONE_MESSAGE_TYPE,
   DIRECT_CLONE_PORT_NAME,
+  PORT_TARGET_INVALIDATED,
   type PortLike,
 } from '../layer-3d/direct-transport';
 import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
@@ -722,6 +723,46 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
 
     features.destroy();
   });
+
+  it.each([
+    ['TARGET_TAB_NOT_ACTIVE', 'target-tab-not-active'],
+    ['ACTIVE_TAB_PERMISSION_EXPIRED', 'permission-expired'],
+  ])(
+    'propagates the SW capture code %s as baseScreenshotError %s (INT-20261206-005147)',
+    async (code, expected) => {
+      const win = createBridgeWindow();
+      const sendRuntime = vi.fn((message: unknown) => {
+        const record = message as { type?: string };
+        if (record.type === 'csspicker:capture-visible-tab') {
+          return Promise.resolve({ kind: 'error', code });
+        }
+        return undefined;
+      });
+      const features = installContentFeatures({
+        win,
+        doc: document,
+        nonce: NONCE,
+        requestPick: vi.fn(),
+        sendRuntime,
+        isTopFrame: true,
+      });
+
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'SNAPSHOT_3D_RESULT',
+        payload: { snapshot: snapshot3dOf() },
+      });
+      await features.whenIdle();
+
+      const result = sendRuntime.mock.calls.find(
+        ([message]) => (message as { type?: string }).type === 'SNAPSHOT_3D_RESULT',
+      )?.[0] as { payload?: { baseScreenshotError?: string } } | undefined;
+      expect(result?.payload?.baseScreenshotError).toBe(expected);
+
+      features.destroy();
+    },
+  );
 
   it('shows and clears the 2D highlight for HIGHLIGHT_2D_NODE (FR-15)', () => {
     const win = createBridgeWindow();
@@ -1533,5 +1574,87 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     expect(iframe?.srcdoc).toContain('Focused Overlay Card');
 
     features.destroy();
+  });
+
+  describe('layer3d window lifecycle port (INT-20261206-005147)', () => {
+    const createPort = (name: string) => {
+      const posted: unknown[] = [];
+      const disconnectListeners = new Set<() => void>();
+      let disconnected = false;
+      const port: PortLike = {
+        name,
+        postMessage(message) {
+          posted.push(message);
+        },
+        disconnect() {
+          disconnected = true;
+        },
+        onMessage: { addListener() {}, removeListener() {} },
+        onDisconnect: {
+          addListener(listener) {
+            disconnectListeners.add(listener);
+          },
+          removeListener(listener) {
+            disconnectListeners.delete(listener);
+          },
+        },
+      };
+      return {
+        port,
+        posted,
+        isDisconnected: () => disconnected,
+        fireDisconnect: () => {
+          for (const listener of [...disconnectListeners]) {
+            listener();
+          }
+        },
+      };
+    };
+    const install = (isTopFrame: boolean) =>
+      installContentFeatures({
+        win: createBridgeWindow(),
+        doc: document,
+        nonce: NONCE,
+        requestPick: vi.fn(),
+        sendRuntime: vi.fn(),
+        isTopFrame,
+      });
+
+    it('accepts the lifecycle port in the top frame and invalidates it on destroy', () => {
+      const features = install(true);
+      const lifecycle = createPort('csspicker-layer3d:12');
+      expect(features.handleDirectPort(lifecycle.port)).toBe(true);
+      expect(lifecycle.posted).toEqual([]);
+
+      features.destroy();
+      expect(lifecycle.posted).toEqual([{ kind: PORT_TARGET_INVALIDATED }]);
+      expect(lifecycle.isDisconnected()).toBe(true);
+    });
+
+    it('rejects lifecycle ports in sub frames and malformed names', () => {
+      const subFrame = install(false);
+      expect(subFrame.handleDirectPort(createPort('csspicker-layer3d:12').port)).toBe(false);
+      subFrame.destroy();
+
+      const top = install(true);
+      expect(top.handleDirectPort(createPort('csspicker-layer3d:abc').port)).toBe(false);
+      expect(top.handleDirectPort(createPort('csspicker-layer3d:0').port)).toBe(false);
+      top.destroy();
+    });
+
+    it('forgets ports disconnected by the window before destroy', () => {
+      const features = install(true);
+      const lifecycle = createPort('csspicker-layer3d:12');
+      features.handleDirectPort(lifecycle.port);
+      lifecycle.fireDisconnect();
+      features.destroy();
+      expect(lifecycle.posted).toEqual([]);
+    });
+
+    it('still accepts the clone port', () => {
+      const features = install(true);
+      expect(features.handleDirectPort(createPort(DIRECT_CLONE_PORT_NAME).port)).toBe(true);
+      features.destroy();
+    });
   });
 });

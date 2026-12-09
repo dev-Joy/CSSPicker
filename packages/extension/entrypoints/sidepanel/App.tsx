@@ -23,10 +23,12 @@ import { isPickResultPayload } from '../../lib/pick/run-pick';
 import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
 import { fireAndForget, type TimerApi } from '../../lib/messages/runtime';
 import {
+  parseDetached3DWindowStatus,
   parseEditContextErrorResult,
   parseEditContextResult,
   parseLayer3DOverlayClosed,
   parseLayer3DOverlaySelected,
+  parseLayer3DWindowSelected,
   parsePickState,
   parsePreviewSetResult,
   parseSetHoverPinResult,
@@ -46,6 +48,8 @@ import {
   type DirectTabsTransport,
 } from '../../lib/layer-3d/direct-transport';
 import { hasSidePanel } from '../../lib/chrome/sidepanel-api';
+import { shouldConsumeSnapshot } from '../../lib/layer-3d/active-view';
+import { isRecord } from '../../lib/is-record';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
 import { overlaySyncSignatureOf } from '../../lib/layer-3d/overlay-sync';
 import { Scene3DStage } from '../../components/layer-3d/Scene3DStage';
@@ -138,6 +142,32 @@ const originOf = (url: string): string => {
   } catch {
     return '';
   }
+};
+
+/** INT-20261206-005147 FR-07 — SW 에는 window.screen 이 없으므로 SidePanel 의 가용 화면 영역을 전달한다. */
+const screenWorkArea = ():
+  | { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
+  | undefined => {
+  const screen = (
+    globalThis as {
+      screen?: { availLeft?: number; availTop?: number; availWidth?: number; availHeight?: number };
+    }
+  ).screen;
+  const width = screen?.availWidth;
+  const height = screen?.availHeight;
+  if (
+    typeof width !== 'number' ||
+    typeof height !== 'number' ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined;
+  }
+  const left = Number.isInteger(screen?.availLeft) ? (screen?.availLeft as number) : 0;
+  const top = Number.isInteger(screen?.availTop) ? (screen?.availTop as number) : 0;
+  return { left, top, width, height };
 };
 
 /** B5 — Overlay 동기화 재전송 여부 판단용 초안 서명(changes·rawCss 변화 감지). */
@@ -290,8 +320,10 @@ const noticeOfSend = (result: SendDraftsResult): string => {
 
 export function App() {
   // B1 — WXT auto-import `browser` 를 명시 주입한다(globalThis.browser 미설정 대응).
+  // INT-20261206-005147 — 호스트 창 조회(windows.getCurrent)를 1회만 하도록 브리지를 고정한다.
+  const [bridges] = useState(() => createEditStoreProviderBridges(browser));
   return (
-    <EditStoreProvider {...createEditStoreProviderBridges(browser)}>
+    <EditStoreProvider {...bridges}>
       <SidePanel />
     </EditStoreProvider>
   );
@@ -323,6 +355,11 @@ function SidePanel() {
   const connectionRef = useRef<DaemonConnection | null>(null);
   const layer3dRef = useRef<Layer3DController | null>(null);
   const overlaySyncedSignatureRef = useRef<string | null>(null);
+  /** INT-20261206-005147 — 별도 3D 창이 열린 대상 탭(탭별 'window' 모드 기준). */
+  const [windowTabs, setWindowTabs] = useState<ReadonlySet<number>>(() => new Set());
+  const windowTabsRef = useRef<ReadonlySet<number>>(windowTabs);
+  /** 메시지 리스너(마운트 1회 등록)에서 최신 3D 편집 핸들러를 호출하기 위한 참조. */
+  const handle3DEditRef = useRef<(node: Layer3DNode) => void>(() => undefined);
 
   const storeRef = useRef(store);
   const selectionRef = useRef<Selection | null>(selection);
@@ -379,6 +416,30 @@ function SidePanel() {
   const currentTabId = (): number | null =>
     selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
 
+  /** INT-20261206-005147 FR-05 — 탭별 별도 창 여부를 기록하고 현재 탭이면 컨테이너 모드를 맞춘다. */
+  const markWindowTab = (tabId: number, open: boolean): void => {
+    const current = windowTabsRef.current;
+    if (current.has(tabId) !== open) {
+      const next = new Set(current);
+      if (open) {
+        next.add(tabId);
+      } else {
+        next.delete(tabId);
+      }
+      windowTabsRef.current = next;
+      setWindowTabs(next);
+    }
+    const controller = layer3dRef.current;
+    if (controller === null || tabId !== currentTabId()) {
+      return;
+    }
+    if (open) {
+      controller.setContainerMode('window');
+    } else if (controller.getState().viewState.containerMode === 'window') {
+      controller.setContainerMode('sidepanel');
+    }
+  };
+
   /**
    * F1·F-4 — 탭 전환·네비게이션 시 인플라이트 요청 상태를 폐기하고 전역 선택 UI 를 초기화한다.
    * `clearHoverMeta` 가 true 면 선택 항목의 hover 폴백 메타도 지운다.
@@ -419,7 +480,55 @@ function SidePanel() {
       // F1 — 탭 전환 시 이전 탭의 인플라이트 결과를 폐기하고 전역 선택 UI 를 초기화한다.
       resetSelection(previous, true);
       layer3dRef.current?.reset();
+      // INT-20261206-005147 — reset 은 'window' 모드를 보존하므로 새 탭 기준으로 다시 맞춘다.
+      const nextTabId = store.state.activeTabId;
+      if (nextTabId !== null) {
+        layer3dRef.current?.setContainerMode(
+          windowTabsRef.current.has(nextTabId) ? 'window' : 'sidepanel',
+        );
+      }
     }
+  }, [store.state.activeTabId]);
+
+  useEffect(() => {
+    // E-10 — SidePanel 재오픈·탭 전환 시 별도 창 열림 상태를 SW 에 조회해 중복 구독을 막는다.
+    const tabId = store.state.activeTabId;
+    if (tabId === null) {
+      return;
+    }
+    let cancelled = false;
+    const query = (): void => {
+      void Promise.resolve()
+        .then(() =>
+          browser.runtime.sendMessage({
+            type: FEATURE_MESSAGE_TYPES.QUERY_DETACHED_3D_WINDOW,
+            payload: { tabId },
+          }),
+        )
+        .then(
+          (response) => {
+            if (!cancelled && isRecord(response) && response['kind'] === 'ok') {
+              markWindowTab(tabId, response['open'] === true);
+            }
+          },
+          () => undefined,
+        );
+    };
+    query();
+    // D1 — SW 유휴 중 별도 창이 닫히면 'closed' 통지가 유실되므로, window 모드인 동안
+    // SidePanel 이 다시 보이거나 포커스될 때 열림 상태를 재확인해 sidepanel 모드로 복귀한다.
+    const recheck = (): void => {
+      if (windowTabsRef.current.has(tabId) && document.visibilityState !== 'hidden') {
+        query();
+      }
+    };
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
   }, [store.state.activeTabId]);
 
   useEffect(() => {
@@ -618,7 +727,11 @@ function SidePanel() {
       }
     };
 
-    const listener = (message: unknown): boolean => {
+    const listener = (
+      message: unknown,
+      _sender?: unknown,
+      sendResponse?: (response: unknown) => void,
+    ): boolean => {
       if (typeof message !== 'object' || message === null) {
         return false;
       }
@@ -768,7 +881,10 @@ function SidePanel() {
         );
         storeRef.current.dispatch({ type: 'draft/add', item });
         setSelectedId(item.changeId);
-        if (!nextSelection.warnings.some((warning) => warning.code === 'react-fiber-not-found')) {
+        if (
+          !nextSelection.warnings.some((warning) => warning.code === 'react-fiber-not-found') &&
+          layer3dRef.current?.getState().viewState.containerMode !== 'window'
+        ) {
           layer3dRef.current?.requestCapture('subtree-focus');
         }
         return false;
@@ -801,9 +917,18 @@ function SidePanel() {
         return false;
       }
 
+      // INT-20261206-005147 FR-05 — 현재 탭이 별도 창에 표시 중이면 SidePanel 은 구독하지 않는다.
+      const boundTabId = expectedTabId ?? tabId;
+      const consumes3D = shouldConsumeSnapshot(
+        'sidepanel',
+        layer3dRef.current?.getState().viewState.containerMode ?? 'sidepanel',
+        tabId ?? boundTabId,
+        boundTabId,
+      );
+
       if (record.type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
         const parsed = parseSnapshot3DResult(record.payload);
-        if (!parsed.ok || fromOtherTab) {
+        if (!parsed.ok || fromOtherTab || !consumes3D) {
           return false;
         }
         layer3dRef.current?.applySnapshot(parsed.value);
@@ -812,7 +937,7 @@ function SidePanel() {
 
       if (record.type === FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY) {
         const parsed = parseSnapshotDirty(record.payload);
-        if (!parsed.ok || fromOtherTab) {
+        if (!parsed.ok || fromOtherTab || !consumes3D) {
           return false;
         }
         layer3dRef.current?.applyDirty(parsed.value.reason);
@@ -833,6 +958,59 @@ function SidePanel() {
           return false;
         }
         select3DNodeById(parsed.value.nodeId);
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.DETACHED_3D_WINDOW_STATUS) {
+        const parsed = parseDetached3DWindowStatus(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        if (parsed.value.status === 'open') {
+          markWindowTab(parsed.value.tabId, true);
+        } else if (parsed.value.status === 'closed' || parsed.value.status === 'target-closed') {
+          markWindowTab(parsed.value.tabId, false);
+        }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.LAYER3D_WINDOW_SELECTED) {
+        // 별도 창(popup) 직접 발신 — envelope tabId 가 없으므로 payload.tabId 로 탭 일치를 검사한다.
+        const parsed = parseLayer3DWindowSelected(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const windowTabId = parsed.value.tabId;
+        if (
+          expectedTabId !== null &&
+          expectedTabId !== undefined &&
+          windowTabId !== expectedTabId
+        ) {
+          sendResponse?.({ kind: 'error' });
+          return false;
+        }
+        const controller = layer3dRef.current;
+        if (parsed.value.snapshot !== undefined) {
+          // D-12 — 편집 큐는 SidePanel 단일 소유이므로 창의 층 구조·바인딩을 받아 초안을 만든다.
+          controller?.applySnapshot({
+            snapshot: parsed.value.snapshot,
+            ...(parsed.value.snapshotId === undefined
+              ? {}
+              : { snapshotId: parsed.value.snapshotId }),
+          });
+        }
+        controller?.selectNode(parsed.value.nodeId);
+        if (parsed.value.edit === true) {
+          const node = controller
+            ?.getState()
+            .snapshot?.nodes.find((candidate) => candidate.nodeId === parsed.value.nodeId);
+          if (node === undefined) {
+            sendResponse?.({ kind: 'error' });
+            return false;
+          }
+          handle3DEditRef.current(node);
+        }
+        sendResponse?.({ kind: 'ok' });
         return false;
       }
 
@@ -1074,6 +1252,10 @@ function SidePanel() {
     }
   };
 
+  useEffect(() => {
+    handle3DEditRef.current = handle3DEdit;
+  });
+
   const handleOpenOverlay = (): void => {
     const current = layer3d;
     if (current === null || current.snapshot === null) {
@@ -1124,6 +1306,82 @@ function SidePanel() {
         '[안내] chrome.sidePanel을 사용할 수 없어 Overlay로 표시합니다 — Escape로 복귀합니다.',
       );
     }
+  };
+
+  /** INT-20261206-005147 FR-01·E-11 — Overlay 를 먼저 닫고 별도 3D 창을 연다(기존 창이면 포커스). */
+  const handleOpenWindow = (): void => {
+    const tabId = currentTabId();
+    if (tabId === null) {
+      setNotice('활성 탭을 찾지 못했습니다.');
+      return;
+    }
+    if (windowTabsRef.current.has(tabId)) {
+      handleFocusWindow();
+      return;
+    }
+    if (layer3d?.overlayOpen === true) {
+      handleOpenOverlay();
+    }
+    const viewState = layer3dRef.current?.getState().viewState ?? DEFAULT_3D_VIEW_STATE;
+    const workArea = screenWorkArea();
+    void Promise.resolve()
+      .then(() =>
+        browser.runtime.sendMessage({
+          type: FEATURE_MESSAGE_TYPES.OPEN_DETACHED_3D_WINDOW,
+          payload: {
+            tabId,
+            ...(workArea === undefined ? {} : { workArea }),
+            initialViewState: { ...viewState, containerMode: 'window' },
+          },
+        }),
+      )
+      .then(
+        (response) => {
+          if (isRecord(response) && response['kind'] === 'ok') {
+            markWindowTab(tabId, true);
+            return;
+          }
+          setNotice('별도 3D 창을 열지 못했습니다 — 로컬 개발 페이지 탭에서 다시 시도하세요.');
+        },
+        () => setNotice('별도 3D 창을 열지 못했습니다.'),
+      );
+  };
+
+  const handleFocusWindow = (): void => {
+    const tabId = currentTabId();
+    if (tabId === null) {
+      return;
+    }
+    void Promise.resolve()
+      .then(() =>
+        browser.runtime.sendMessage({
+          type: FEATURE_MESSAGE_TYPES.FOCUS_DETACHED_3D_WINDOW,
+          payload: { tabId },
+        }),
+      )
+      .then(
+        (response) => {
+          if (!isRecord(response) || response['kind'] !== 'ok') {
+            markWindowTab(tabId, false);
+            setNotice('별도 3D 창을 찾지 못해 SidePanel로 복귀했습니다.');
+          }
+        },
+        () => undefined,
+      );
+  };
+
+  const handleCloseWindow = (): void => {
+    const tabId = currentTabId();
+    if (tabId === null) {
+      return;
+    }
+    markWindowTab(tabId, false);
+    fireAndForget(() =>
+      browser.runtime.sendMessage({
+        type: FEATURE_MESSAGE_TYPES.CLOSE_DETACHED_3D_WINDOW,
+        payload: { tabId },
+      }),
+    );
   };
 
   useEffect(() => {
@@ -1231,6 +1489,9 @@ function SidePanel() {
   const reactFiberMissing =
     selection?.warnings.some((warning) => warning.code === 'react-fiber-not-found') ?? false;
   const fullPage3D = (layer3d?.snapshot?.mode ?? layer3d?.lastMode) === 'full-page';
+  const windowMode3D = layer3d?.viewState.containerMode === 'window';
+  const windowTabId = selection?.tabId ?? store.state.activeTabId;
+  const windowOpen3D = windowTabId !== null && windowTabs.has(windowTabId);
 
   return (
     <main className="space-y-3 p-3 text-sm">
@@ -1337,7 +1598,33 @@ function SidePanel() {
           </p>
         ) : null}
 
-        {layer3d === null || layer3d.snapshot === null ? (
+        {windowMode3D ? (
+          <div
+            data-layer3d-window-placeholder=""
+            className="space-y-2 rounded bg-slate-50 p-2 text-xs text-slate-600"
+            role="status"
+          >
+            <p>별도 창에서 표시 중</p>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                data-focus-window=""
+                className="rounded border border-slate-300 px-2 py-1 text-[11px]"
+                onClick={handleFocusWindow}
+              >
+                창으로 이동
+              </button>
+              <button
+                type="button"
+                data-close-window=""
+                className="rounded border border-slate-300 px-2 py-1 text-[11px]"
+                onClick={handleCloseWindow}
+              >
+                SidePanel로 복귀
+              </button>
+            </div>
+          </div>
+        ) : layer3d === null || layer3d.snapshot === null ? (
           <p className="text-xs text-slate-400">
             {reactFiberMissing
               ? 'React 앱에서 3D 레이어를 수집할 수 없습니다.'
@@ -1361,7 +1648,7 @@ function SidePanel() {
           />
         )}
 
-        {layer3d?.snapshotDirty === true ? (
+        {!windowMode3D && layer3d?.snapshotDirty === true ? (
           <p
             data-dirty-banner=""
             className="rounded bg-amber-50 p-2 text-xs text-amber-800"
@@ -1374,36 +1661,40 @@ function SidePanel() {
           </p>
         ) : null}
 
-        <CameraControls
-          viewState={layer3d?.viewState ?? DEFAULT_3D_VIEW_STATE}
-          onChangeView={(patch) => layer3dRef.current?.updateView(patch)}
-          spotlight={spotlight}
-          onToggleSpotlight={() => setSpotlight((value) => !value)}
-          onRotate={(delta) =>
-            setRotation((current) => ({
-              rotateX: current.rotateX + delta.dy * 0.3,
-              rotateZ: current.rotateZ + delta.dx * 0.3,
-            }))
-          }
-          onZoom={(delta) =>
-            setZoom((current) => Math.min(2.5, Math.max(0.4, current - delta * 0.001)))
-          }
-          onPan={(delta) =>
-            setPan((current) => ({ x: current.x + delta.dx, y: current.y + delta.dy }))
-          }
-          onDragStateChange={setIsDragging3D}
-          onResetView={handle3DResetView}
-          onFrontView={handle3DFrontView}
-          onFocusSelected={handle3DFocusSelected}
-          onRefresh={handle3DRefresh}
-          onToggleFullPage={handle3DFullPageToggle}
-          fullPage={fullPage3D}
-          onOpenOverlay={handleOpenOverlay}
-          overlayOpen={layer3d?.overlayOpen ?? false}
-          overlayFallback={!sidePanelAvailable()}
-        />
+        {windowMode3D ? null : (
+          <CameraControls
+            viewState={layer3d?.viewState ?? DEFAULT_3D_VIEW_STATE}
+            onChangeView={(patch) => layer3dRef.current?.updateView(patch)}
+            spotlight={spotlight}
+            onToggleSpotlight={() => setSpotlight((value) => !value)}
+            onRotate={(delta) =>
+              setRotation((current) => ({
+                rotateX: current.rotateX + delta.dy * 0.3,
+                rotateZ: current.rotateZ + delta.dx * 0.3,
+              }))
+            }
+            onZoom={(delta) =>
+              setZoom((current) => Math.min(2.5, Math.max(0.4, current - delta * 0.001)))
+            }
+            onPan={(delta) =>
+              setPan((current) => ({ x: current.x + delta.dx, y: current.y + delta.dy }))
+            }
+            onDragStateChange={setIsDragging3D}
+            onResetView={handle3DResetView}
+            onFrontView={handle3DFrontView}
+            onFocusSelected={handle3DFocusSelected}
+            onRefresh={handle3DRefresh}
+            onToggleFullPage={handle3DFullPageToggle}
+            fullPage={fullPage3D}
+            onOpenOverlay={handleOpenOverlay}
+            overlayOpen={layer3d?.overlayOpen ?? false}
+            overlayFallback={!sidePanelAvailable()}
+            onOpenWindow={handleOpenWindow}
+            windowOpen={windowOpen3D}
+          />
+        )}
 
-        {layer3d === null ? null : (
+        {windowMode3D || layer3d === null ? null : (
           <LayerInspectorPanel
             node={selected3DNode}
             snapshot={layer3d.snapshot}

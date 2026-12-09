@@ -13,6 +13,9 @@ export type BackgroundFeatureRouterDeps = {
   readonly tabs: FeatureRouterDeps['tabs'];
   readonly broadcast: FeatureRouterDeps['broadcast'];
   readonly hover?: ForceHoverSession;
+  /** INT-20261206-005147 — 별도 3D 창(popup) 발신을 확장 페이지로 판정하기 위한 값. */
+  readonly runtimeId?: string;
+  readonly extensionOrigin?: string;
 };
 
 export const createBackgroundFeatureRouter = (deps: BackgroundFeatureRouterDeps): FeatureRouter =>
@@ -20,6 +23,8 @@ export const createBackgroundFeatureRouter = (deps: BackgroundFeatureRouterDeps)
     tabs: deps.tabs,
     broadcast: deps.broadcast,
     ...(deps.hover === undefined ? {} : { hover: deps.hover }),
+    ...(deps.runtimeId === undefined ? {} : { runtimeId: deps.runtimeId }),
+    ...(deps.extensionOrigin === undefined ? {} : { extensionOrigin: deps.extensionOrigin }),
     clearTabState: (tabId) => {
       // idempotent — 라우터의 기본 release 와 중복되어도 세션은 이미 제거되어 무해하다.
       void deps.hover?.release(tabId);

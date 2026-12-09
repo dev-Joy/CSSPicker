@@ -7,6 +7,8 @@ import { UUID_A, createEditItem } from '../../lib/testing/edit-item';
 import { cleanupDom, render } from '../../lib/testing/render';
 import { createEditStoreProviderBridges } from './provider-bridges';
 
+type FilteredActivated = (info: { readonly tabId: number; readonly windowId?: number }) => void;
+
 type ActivatedListener = (info: { readonly tabId: number }) => void;
 type RemovedListener = (tabId: number) => void;
 
@@ -73,5 +75,36 @@ describe('createEditStoreProviderBridges (B1)', () => {
     act(() => store?.dispatch({ type: 'draft/add', item: createEditItem({ changeId: UUID_A }) }));
 
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'PREVIEW_SET' }));
+  });
+
+  it('ignores tab activations outside the SidePanel host window (INT-20261206-005147 E-07)', async () => {
+    const registered = new Set<FilteredActivated>();
+    const onActivated = {
+      addListener: (listener: FilteredActivated) => registered.add(listener),
+      removeListener: (listener: FilteredActivated) => registered.delete(listener),
+    };
+    const bridges = createEditStoreProviderBridges({
+      runtime: { sendMessage: async () => undefined },
+      tabs: { onActivated, onRemoved: eventOf<RemovedListener>() },
+      windows: { getCurrent: async () => ({ id: 1 }) },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const received: number[] = [];
+    const listener = (info: { readonly tabId: number }) => received.push(info.tabId);
+    bridges.tabs.onActivated.addListener(listener);
+    const fire = (info: { tabId: number; windowId?: number }) => {
+      for (const registeredListener of registered) {
+        registeredListener(info);
+      }
+    };
+
+    fire({ tabId: 900, windowId: 2 }); // 별도 3D popup 창 포커스
+    fire({ tabId: 8, windowId: 1 });
+    fire({ tabId: 9 });
+    expect(received).toEqual([8, 9]);
+
+    bridges.tabs.onActivated.removeListener?.(listener);
+    expect(registered.size).toBe(0);
   });
 });

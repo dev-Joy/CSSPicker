@@ -5,6 +5,7 @@ import type { Layer3DViewState } from '@csspicker/shared';
 
 export const viewStateSignatureOf = (viewState: Layer3DViewState): string =>
   [
+    viewState.containerMode,
     viewState.cameraPreset,
     viewState.explodeGap,
     viewState.depthRange[0],

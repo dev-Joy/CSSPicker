@@ -19,8 +19,12 @@ export type ChromeTabsApi = {
     options?: { readonly frameId?: number },
   ): Promise<unknown>;
   onActivated: {
-    addListener(listener: (info: { readonly tabId: number }) => void): void;
-    removeListener?(listener: (info: { readonly tabId: number }) => void): void;
+    addListener(
+      listener: (info: { readonly tabId: number; readonly windowId?: number }) => void,
+    ): void;
+    removeListener?(
+      listener: (info: { readonly tabId: number; readonly windowId?: number }) => void,
+    ): void;
   };
   onRemoved: {
     addListener(listener: (tabId: number) => void): void;

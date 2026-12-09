@@ -19,7 +19,9 @@ import {
   DIRECT_CLONE_MESSAGE_TYPE,
   DIRECT_CLONE_PORT_NAME,
   DIRECT_CLONE_PORT_THRESHOLD_BYTES,
+  PORT_TARGET_INVALIDATED,
   hasUsableCloneBundle,
+  parseLayer3DWindowPortName,
   type DirectCaptureResponse,
   type PortLike,
 } from '../layer-3d/direct-transport';
@@ -37,11 +39,7 @@ import {
   type PreviewContext,
   type PreviewController,
 } from '../preview/controller';
-import {
-  PREVIEW_STYLE_SELECTOR,
-  createPreviewEngine,
-  type PreviewEngine,
-} from '../preview/engine';
+import { PREVIEW_STYLE_SELECTOR, createPreviewEngine, type PreviewEngine } from '../preview/engine';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
@@ -167,6 +165,8 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     readonly timer: unknown;
   }> = [];
   const pendingPortPayloads = new Map<string, { readonly json: string; readonly timer: unknown }>();
+  /** INT-20261206-005147 — 별도 3D 창 수명 감지 Port(destroy 시 무효화 통지 후 종료). */
+  const lifecyclePorts = new Set<PortLike>();
   let postLayerStackRequest:
     | ((requestId: string, point: { readonly x: number; readonly y: number }) => void)
     | null = null;
@@ -280,18 +280,27 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     });
 
   const requestVisibleTabCapture = async (): Promise<string | null> => {
+    let response: unknown;
     try {
-      const response = await Promise.resolve(
+      response = await Promise.resolve(
         deps.sendRuntime({ type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB }),
       );
-      if (!isRecord(response) || response['kind'] !== 'ok') {
-        return null;
-      }
-      const dataUrl = response['dataUrl'];
-      return typeof dataUrl === 'string' && dataUrl.length > 0 ? dataUrl : null;
     } catch {
       return null;
     }
+    if (!isRecord(response)) {
+      return null;
+    }
+    if (response['kind'] !== 'ok') {
+      // INT-20261206-005147 — SW 분류 코드를 전파해 capture-sequence 가 사유를 분류한다.
+      const code = response['code'];
+      if (code === 'TARGET_TAB_NOT_ACTIVE' || code === 'ACTIVE_TAB_PERMISSION_EXPIRED') {
+        throw new Error(code);
+      }
+      return null;
+    }
+    const dataUrl = response['dataUrl'];
+    return typeof dataUrl === 'string' && dataUrl.length > 0 ? dataUrl : null;
   };
 
   const trackSnapshotRects = (snapshot: Layer3DSnapshot): void => {
@@ -895,6 +904,23 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       });
     },
     handleDirectPort(port) {
+      if (parseLayer3DWindowPortName(port.name) !== null) {
+        // tabId 는 content 가 알 수 없으므로 형식만 검증한다(바인딩 검증은 SW·별도 창 담당).
+        if (!deps.isTopFrame) {
+          return false;
+        }
+        lifecyclePorts.add(port);
+        const onLifecycleDisconnect = (): void => {
+          lifecyclePorts.delete(port);
+          try {
+            port.onDisconnect.removeListener(onLifecycleDisconnect);
+          } catch {
+            // 무시
+          }
+        };
+        port.onDisconnect.addListener(onLifecycleDisconnect);
+        return true;
+      }
       if (!deps.isTopFrame || port.name !== DIRECT_CLONE_PORT_NAME) {
         return false;
       }
@@ -977,6 +1003,20 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         timers.clearTimeout(entry.timer);
       }
       pendingPortPayloads.clear();
+      // INT-20261206-005147 — 페이지 이탈 시 별도 3D 창에 무효화를 알리고 Port 를 닫는다.
+      for (const port of [...lifecyclePorts]) {
+        try {
+          port.postMessage({ kind: PORT_TARGET_INVALIDATED });
+        } catch {
+          // 포트 이미 종료됨
+        }
+        try {
+          port.disconnect();
+        } catch {
+          // 무시
+        }
+      }
+      lifecyclePorts.clear();
       // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
       preview?.clear();
       clearAllPreviewMarks(deps.doc);

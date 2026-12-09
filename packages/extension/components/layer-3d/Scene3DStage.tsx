@@ -56,6 +56,8 @@ const CAPTURE_ERROR_LABEL: Readonly<Record<string, string>> = {
   'capture-failed': '캡처 실패',
   quota: '호출 한도 초과',
   unsupported: '지원되지 않는 탭',
+  'target-tab-not-active': '원본 탭 비활성',
+  'permission-expired': '캡처 권한 만료',
 };
 
 const kindOf = (node: Layer3DSnapshot['nodes'][number]): LayerKind => {

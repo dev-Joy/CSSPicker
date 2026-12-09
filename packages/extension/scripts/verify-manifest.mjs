@@ -4,6 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const defaultPackageRoot = fileURLToPath(new URL('..', import.meta.url));
 
+export const REQUIRED_PERMISSIONS = ['sidePanel', 'activeTab', 'debugger', 'storage'];
+
 export const REQUIRED_SIDEPANEL_CSS_RULES = [
   {
     name: '.min-w-0 { min-width: 0 }',
@@ -71,9 +73,15 @@ export function verifyExtensionBuild(packageRoot = defaultPackageRoot) {
       failures.push('manifest_version must be 3');
     }
     // spec §6.7·AC-11·A-11·A-12: debugger(optional 선언 불가)·storage(페어링 저장)는 필수 permissions.
-    for (const permission of ['sidePanel', 'activeTab', 'debugger', 'storage']) {
+    for (const permission of REQUIRED_PERMISSIONS) {
       if (!permissions.includes(permission)) {
         failures.push(`permissions must include ${permission}`);
+      }
+    }
+    // INT-20261206-005147 NFR-01·AC-07 — 권한 최소화: 정확히 4개만 허용(tabs·windows 등 추가 금지).
+    for (const permission of permissions) {
+      if (!REQUIRED_PERMISSIONS.includes(permission)) {
+        failures.push(`permissions must not include ${permission}`);
       }
     }
     if (optionalPermissions.includes('debugger')) {

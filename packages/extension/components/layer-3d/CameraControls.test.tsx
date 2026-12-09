@@ -125,6 +125,29 @@ describe('CameraControls', () => {
     );
   });
 
+  it('shows the detached window button with aria-pressed and hides overlay when not provided (INT-20261206-005147)', () => {
+    const onOpenWindow = vi.fn();
+    const { container, rerender } = render(
+      <CameraControls {...baseProps({ onOpenWindow, windowOpen: false })} />,
+    );
+    const button = container.querySelector('[data-open-window]') as HTMLButtonElement;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    act(() => {
+      button.click();
+    });
+    expect(onOpenWindow).toHaveBeenCalledTimes(1);
+
+    rerender(<CameraControls {...baseProps({ onOpenWindow, windowOpen: true })} />);
+    expect(container.querySelector('[data-open-window]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    const { onOpenOverlay: _omit, ...withoutOverlay } = baseProps();
+    rerender(<CameraControls {...withoutOverlay} />);
+    expect(container.querySelector('[data-open-overlay]')).toBeNull();
+    expect(container.querySelector('[data-open-window]')).toBeNull();
+  });
+
   it('routes panorama drag/zoom/shift-drag to the camera callbacks', () => {
     const onRotate = vi.fn();
     const onZoom = vi.fn();

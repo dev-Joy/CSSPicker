@@ -44,6 +44,26 @@ describe('runCaptureSequence (AC-09)', () => {
     expect(restore).toHaveBeenCalledTimes(1);
   });
 
+  it('classifies SW capture codes for the detached window banners (INT-20261206-005147)', async () => {
+    const run = (code: string) =>
+      runCaptureSequence({
+        hide: vi.fn(),
+        nextFrame: vi.fn(),
+        requestCapture: () => {
+          throw new Error(code);
+        },
+        restore: vi.fn(),
+      });
+    expect(await run('TARGET_TAB_NOT_ACTIVE')).toEqual({
+      fallback: 'grid-pattern',
+      error: 'target-tab-not-active',
+    });
+    expect(await run('ACTIVE_TAB_PERMISSION_EXPIRED')).toEqual({
+      fallback: 'grid-pattern',
+      error: 'permission-expired',
+    });
+  });
+
   it('restores even when hide/capture throw, and classifies quota failures', async () => {
     const restore = vi.fn();
     const capture = vi.fn(() => {

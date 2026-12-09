@@ -53,6 +53,73 @@ describe('background message router', () => {
     expect(deps.captureVisibleTab).toHaveBeenCalledWith(3);
   });
 
+  it('refuses to capture when the target tab is not active (E-02)', async () => {
+    const deps = createDeps({ getTab: vi.fn(async () => ({ active: false, windowId: 3 })) });
+    const result = await handleRuntimeMessage(
+      { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
+      { tab: { id: 7, windowId: 3 } },
+      deps,
+    );
+    expect(result).toEqual({ kind: 'error', code: 'TARGET_TAB_NOT_ACTIVE' });
+    expect(deps.getTab).toHaveBeenCalledWith(7);
+    expect(deps.captureVisibleTab).not.toHaveBeenCalled();
+  });
+
+  it('captures the latest window of a moved target tab and ignores record.windowId (E-01)', async () => {
+    const deps = createDeps({ getTab: vi.fn(async () => ({ active: true, windowId: 9 })) });
+    await handleRuntimeMessage(
+      { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB, windowId: 99 },
+      { tab: { id: 7, windowId: 3 } },
+      deps,
+    );
+    expect(deps.captureVisibleTab).toHaveBeenCalledWith(9);
+  });
+
+  it('classifies activeTab permission errors and keeps other failures code-less (D-05)', async () => {
+    const permissionDeps = createDeps({
+      getTab: vi.fn(async () => ({ active: true, windowId: 3 })),
+      captureVisibleTab: vi.fn(async () => {
+        throw new Error("Either the '<all_urls>' or 'activeTab' permission is required.");
+      }),
+    });
+    expect(
+      await handleRuntimeMessage(
+        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
+        { tab: { id: 7, windowId: 3 } },
+        permissionDeps,
+      ),
+    ).toEqual({ kind: 'error', code: 'ACTIVE_TAB_PERMISSION_EXPIRED' });
+
+    const otherDeps = createDeps({
+      captureVisibleTab: vi.fn(async () => {
+        throw new Error('Tabs cannot be edited right now');
+      }),
+    });
+    expect(
+      await handleRuntimeMessage(
+        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
+        { tab: { id: 7, windowId: 3 } },
+        otherDeps,
+      ),
+    ).toEqual({ kind: 'error' });
+  });
+
+  it('returns a plain error when the target tab lookup fails', async () => {
+    const deps = createDeps({
+      getTab: vi.fn(async () => {
+        throw new Error('No tab with id');
+      }),
+    });
+    expect(
+      await handleRuntimeMessage(
+        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
+        { tab: { id: 7, windowId: 3 } },
+        deps,
+      ),
+    ).toEqual({ kind: 'error' });
+    expect(deps.captureVisibleTab).not.toHaveBeenCalled();
+  });
+
   it('returns null for messages it does not own', () => {
     expect(
       handleRuntimeMessage({ type: RUNTIME_MESSAGE_TYPES.PICK_RESULT }, {}, createDeps()),

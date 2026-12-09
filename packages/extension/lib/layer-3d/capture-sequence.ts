@@ -4,7 +4,14 @@ import type { LayerRect } from '@csspicker/shared';
 // 실패(쿼터·비활성 탭·chrome:// 등) 시 그리드 폴백으로 수렴하고 baseScreenshotDataUrl 은 만들지 않는다.
 // dirty 판정·디바운스 재캡처 스케줄러도 함께 제공한다(AC-09).
 
-export type CaptureErrorKind = 'capture-failed' | 'quota' | 'unsupported';
+export type CaptureErrorKind =
+  | 'capture-failed'
+  | 'quota'
+  | 'unsupported'
+  /** INT-20261206-005147 E-02 — 대상 탭이 창의 활성 탭이 아님(SW TARGET_TAB_NOT_ACTIVE). */
+  | 'target-tab-not-active'
+  /** INT-20261206-005147 D-05 — activeTab 권한 소멸(SW ACTIVE_TAB_PERMISSION_EXPIRED). */
+  | 'permission-expired';
 
 export type CaptureSequenceResult = {
   readonly dataUrl?: string;
@@ -21,6 +28,12 @@ export type CaptureSequenceDeps = {
 
 const classifyFailure = (cause: unknown): CaptureErrorKind => {
   const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+  if (message === 'TARGET_TAB_NOT_ACTIVE') {
+    return 'target-tab-not-active';
+  }
+  if (message === 'ACTIVE_TAB_PERMISSION_EXPIRED') {
+    return 'permission-expired';
+  }
   const lower = message.toLowerCase();
   if (lower.includes('quota') || lower.includes('max_capture_visible_tab')) {
     return 'quota';

@@ -141,6 +141,36 @@ describe('layer 3D controller', () => {
     expect(controller.editSelected()).toBeNull();
   });
 
+  it('switches container modes and keeps toggleOverlay compatible', () => {
+    const controller = createController();
+
+    controller.setContainerMode('window');
+    expect(controller.getState().overlayOpen).toBe(false);
+    expect(controller.getState().viewState.containerMode).toBe('window');
+
+    controller.toggleOverlay(true);
+    expect(controller.getState().overlayOpen).toBe(true);
+    expect(controller.getState().viewState.containerMode).toBe('overlay');
+
+    controller.setContainerMode('sidepanel');
+    expect(controller.getState().overlayOpen).toBe(false);
+    expect(controller.getState().viewState.containerMode).toBe('sidepanel');
+  });
+
+  it('preserves the window container on reset but closes the overlay', () => {
+    const controller = createController();
+    controller.applySnapshot({ snapshot: snapshotOf() });
+    controller.setContainerMode('window');
+    controller.reset();
+    expect(controller.getState().snapshot).toBeNull();
+    expect(controller.getState().viewState.containerMode).toBe('window');
+
+    controller.toggleOverlay(true);
+    controller.reset();
+    expect(controller.getState().overlayOpen).toBe(false);
+    expect(controller.getState().viewState.containerMode).toBe('sidepanel');
+  });
+
   it('toggles the overlay container and clamps view updates', () => {
     const controller = createController();
 

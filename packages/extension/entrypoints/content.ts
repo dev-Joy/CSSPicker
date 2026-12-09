@@ -63,6 +63,11 @@ export default defineContentScript({
     });
 
     browser.runtime.onConnect.addListener((port) => {
+      // INT-20261206-005147 NFR-03 — 같은 확장 발신 Port 만 수락한다.
+      if (port.sender?.id !== browser.runtime.id) {
+        port.disconnect();
+        return;
+      }
       features?.handleDirectPort(port as unknown as PortLike);
     });
 

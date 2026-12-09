@@ -1,4 +1,5 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
+import { parseDetachedWindowUrl } from '../background/detached-window-registry';
 import type { ForceHoverSession } from '../hover-pin/chrome-debugger';
 import { fallbackReasonFromDetach } from '../hover-pin/mode';
 import { parseSetHoverPin } from './schemas';
@@ -18,7 +19,23 @@ import { isInteger, isRecord } from '../is-record';
 export type FeatureMessageSender = {
   readonly tab?: { readonly id?: number };
   readonly frameId?: number;
+  /** INT-20261206-005147 — 발신 확장 ID·문서 URL(popup 확장 페이지 판정용). */
+  readonly id?: string;
+  readonly url?: string;
 };
+
+/**
+ * INT-20261206-005147 FR-08·E-08 — 확장 페이지 발신 판정. SidePanel 은 sender.tab 이 없고,
+ * 별도 3D 창(popup)은 sender.tab 이 있지만 sender.url 이 확장 origin 이다.
+ */
+export const isExtensionPageSender = (
+  sender: FeatureMessageSender,
+  runtimeId: string,
+  extensionOrigin: string,
+): boolean =>
+  sender.id === runtimeId &&
+  (sender.tab?.id === undefined ||
+    (extensionOrigin.length > 0 && sender.url?.startsWith(extensionOrigin) === true));
 
 export type FeatureRouterDeps = {
   readonly tabs: TabsSend;
@@ -27,6 +44,9 @@ export type FeatureRouterDeps = {
   readonly clearTabState?: (tabId: number) => void;
   /** chrome.debugger 세션(미지정 시 chrome-debugger 모드는 clone 폴백). */
   readonly hover?: ForceHoverSession;
+  /** INT-20261206-005147 — 지정 시 isExtensionPageSender 로 확장 페이지 발신을 판정한다. */
+  readonly runtimeId?: string;
+  readonly extensionOrigin?: string;
 };
 
 export type FeatureRouter = {
@@ -208,6 +228,26 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
     );
   };
 
+  const isFromExtensionPage = (sender: FeatureMessageSender): boolean =>
+    deps.runtimeId === undefined
+      ? sender.tab?.id === undefined
+      : isExtensionPageSender(sender, deps.runtimeId, deps.extensionOrigin ?? '');
+
+  /**
+   * 별도 3D 창(sender.tab 존재) 발신은 URL 에 바인딩된 대상 tabId 와 일치할 때만 허용한다(FR-08·E-09).
+   * SidePanel(sender.tab 부재)은 제한하지 않는다.
+   */
+  const isTabAllowedForSender = (sender: FeatureMessageSender, tabId: number): boolean => {
+    if (sender.tab?.id === undefined) {
+      return true;
+    }
+    const binding =
+      typeof sender.url === 'string'
+        ? parseDetachedWindowUrl(sender.url, deps.extensionOrigin ?? '')
+        : null;
+    return binding !== null && binding.tabId === tabId;
+  };
+
   const router: FeatureRouter = {
     handle(message, sender) {
       if (!isRecord(message) || typeof message['type'] !== 'string') {
@@ -218,12 +258,12 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         return false;
       }
 
-      // SidePanel(확장 페이지) → content.
-      if (sender.tab?.id === undefined) {
+      // SidePanel·별도 3D 창(확장 페이지) → content.
+      if (isFromExtensionPage(sender)) {
         const payload = message['payload'];
         if (type === FEATURE_MESSAGE_TYPES.SET_HOVER_PIN) {
           const parsed = parseSetHoverPin(payload);
-          if (!parsed.ok) {
+          if (!parsed.ok || !isTabAllowedForSender(sender, parsed.value.tabId)) {
             return false;
           }
           handleHoverPin(parsed.value);
@@ -233,7 +273,7 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
           return false;
         }
         const tabId = tabIdOf(message, payload);
-        if (tabId === null) {
+        if (tabId === null || !isTabAllowedForSender(sender, tabId)) {
           return false;
         }
         swallow(deps.tabs.sendMessage(tabId, { type, payload }, { frameId: frameIdOf(message) }));
@@ -241,6 +281,9 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       }
 
       // content → SidePanel. sender.tab/frameId 를 보존해 정밀 포워딩한다.
+      if (sender.tab?.id === undefined) {
+        return false;
+      }
       if (type !== RUNTIME_MESSAGE_TYPES.PICK_RESULT && !isListed(TO_SIDEPANEL_TYPES, type)) {
         return false;
       }
@@ -315,8 +358,13 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
  */
 export const createFeatureListener = (
   router: FeatureRouter,
+  runtimeId?: string,
 ): ((message: unknown, sender: FeatureMessageSender) => boolean) => {
   return (message, sender) => {
+    // NFR-03·E-09 — 외부 확장 발신은 즉시 거부한다.
+    if (runtimeId !== undefined && sender.id !== runtimeId) {
+      return false;
+    }
     router.handle(message, sender);
     return false;
   };

@@ -10,7 +10,7 @@ export const LayerRectSchema = z.object({
 });
 export const Layer3DModeSchema = z.enum(['subtree-focus', 'full-page']);
 export const CameraPresetSchema = z.enum(['isometric-45', 'top-down-2d', 'side-explode']);
-export const ViewerContainerModeSchema = z.enum(['sidepanel', 'overlay']);
+export const ViewerContainerModeSchema = z.enum(['sidepanel', 'overlay', 'window']);
 
 export const Layer3DNodeSchema = z.object({
   nodeId: z.string(),

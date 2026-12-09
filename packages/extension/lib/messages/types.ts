@@ -43,6 +43,15 @@ export const FEATURE_MESSAGE_TYPES = {
   LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
   LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
+  /** INT-20261206-005147 — 별도 3D 창 제어(SidePanel·별도 창 → SW, 응답은 SW 전용 리스너 소유). */
+  OPEN_DETACHED_3D_WINDOW: 'OPEN_DETACHED_3D_WINDOW',
+  FOCUS_DETACHED_3D_WINDOW: 'FOCUS_DETACHED_3D_WINDOW',
+  CLOSE_DETACHED_3D_WINDOW: 'CLOSE_DETACHED_3D_WINDOW',
+  QUERY_DETACHED_3D_WINDOW: 'QUERY_DETACHED_3D_WINDOW',
+  /** SW → SidePanel·별도 창 브로드캐스트. */
+  DETACHED_3D_WINDOW_STATUS: 'DETACHED_3D_WINDOW_STATUS',
+  /** 별도 창 → SidePanel — 노드 선택·편집 위임(큐 단일화 D-12). */
+  LAYER3D_WINDOW_SELECTED: 'LAYER3D_WINDOW_SELECTED',
 } as const;
 
 /** INT-20261206-005146 — 3D 스냅샷 바인딩 기반 비좌표 대상 참조. */
@@ -215,7 +224,12 @@ export type Snapshot3DResultPayload = {
   /** INT-20261206-005146 — 자기 박스 전용 computed-style 복제 DOM 번들(메모리 전용). */
   readonly cloneBundle?: Layer3DCloneBundle;
   /** E-16 — 캡처 실패 시 그리드 폴백 사유(성공 시 미기록). */
-  readonly baseScreenshotError?: 'capture-failed' | 'quota' | 'unsupported';
+  readonly baseScreenshotError?:
+    | 'capture-failed'
+    | 'quota'
+    | 'unsupported'
+    | 'target-tab-not-active'
+    | 'permission-expired';
 };
 
 export type PrepareCapturePayload = {
@@ -277,3 +291,69 @@ export type LayerStackResultPayload = {
   readonly requestId: string;
   readonly items: readonly LayerStackItem[];
 };
+
+/** INT-20261206-005147 — SidePanel 이 전달하는 가용 화면 영역(screen.avail*). */
+export type DetachedWindowWorkArea = {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** SidePanel → SW — 별도 3D 창 열기(대상 탭당 1개, 기존 창이면 포커스). */
+export type OpenDetached3DWindowPayload = {
+  readonly tabId: number;
+  readonly workArea?: DetachedWindowWorkArea;
+  readonly initialViewState?: Layer3DViewState;
+};
+
+/** SidePanel·별도 창 → SW — 포커스·닫기·조회. */
+export type Detached3DWindowTargetPayload = {
+  readonly tabId: number;
+};
+
+export const DETACHED_3D_WINDOW_STATUSES = [
+  'open',
+  'closed',
+  'target-closed',
+  'target-navigated',
+  'target-inactive',
+  'permission-expired',
+] as const;
+
+export type Detached3DWindowStatus = (typeof DETACHED_3D_WINDOW_STATUSES)[number];
+
+/** SW → SidePanel·별도 창 — 창·대상 탭 수명주기 통지. */
+export type Detached3DWindowStatusPayload = {
+  readonly tabId: number;
+  readonly status: Detached3DWindowStatus;
+  readonly popupWindowId?: number;
+  readonly targetWindowId?: number;
+};
+
+/**
+ * 별도 창 → SidePanel — 노드 선택(edit=true 면 편집 초안 생성까지 위임 — D-12 큐 단일화).
+ * 별도 창 모드의 SidePanel 은 스냅샷을 구독하지 않으므로, 편집 위임 시 스냅샷 바인딩(snapshotId)과
+ * 층 구조(스크린샷·복제 DOM 제외)를 함께 넘긴다.
+ */
+export type Layer3DWindowSelectedPayload = {
+  readonly tabId: number;
+  readonly nodeId: string;
+  readonly edit?: boolean;
+  readonly snapshotId?: string;
+  readonly snapshot?: Layer3DSnapshot;
+};
+
+export type Detached3DWindowErrorCode = 'INVALID_TAB' | 'WINDOW_CREATE_FAILED' | 'FORBIDDEN_SENDER';
+
+/** OPEN·FOCUS·CLOSE·QUERY 응답. QUERY 는 open 여부를 함께 반환한다. */
+export type Detached3DWindowResponse =
+  | {
+      readonly kind: 'ok';
+      readonly popupWindowId?: number;
+      readonly reused?: boolean;
+      readonly open?: boolean;
+      /** QUERY — 별도 창 자신의 조회에 1회 전달되는 SidePanel 뷰 상태. */
+      readonly initialViewState?: Layer3DViewState;
+    }
+  | { readonly kind: 'error'; readonly code: Detached3DWindowErrorCode };

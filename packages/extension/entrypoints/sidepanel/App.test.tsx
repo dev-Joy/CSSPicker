@@ -15,18 +15,21 @@ type FakeBrowser = {
   sent: unknown[];
   tabs: Array<{ id: number; url: string; active: boolean; windowId: number }>;
   browser: unknown;
-  activate(tabId: number): void;
+  activate(tabId: number, windowId?: number): void;
 };
 
 const createFakeBrowser = (
   initialTabs: Array<{ id: number; url: string; active: boolean; windowId: number }> = [
     { id: 7, url: 'http://localhost:5173/', active: true, windowId: 1 },
   ],
+  respond?: (message: unknown) => unknown,
 ): FakeBrowser => {
   const listeners = new Set<Listener>();
   const sent: unknown[] = [];
   let tabs = initialTabs.map((tab) => ({ ...tab }));
-  const activeListeners = new Set<(info: { readonly tabId: number }) => void>();
+  const activeListeners = new Set<
+    (info: { readonly tabId: number; readonly windowId?: number }) => void
+  >();
   const event = {
     addListener: () => undefined,
     removeListener: () => undefined,
@@ -40,7 +43,7 @@ const createFakeBrowser = (
       },
       sendMessage: async (message: unknown) => {
         sent.push(message);
-        return undefined;
+        return respond?.(message);
       },
     },
     tabs: {
@@ -48,14 +51,21 @@ const createFakeBrowser = (
         tabs.filter((tab) => (query.active === true ? tab.active : true)),
       sendMessage: async () => ({}),
       onActivated: {
-        addListener: (listener: (info: { readonly tabId: number }) => void) => {
+        addListener: (
+          listener: (info: { readonly tabId: number; readonly windowId?: number }) => void,
+        ) => {
           activeListeners.add(listener);
         },
-        removeListener: (listener: (info: { readonly tabId: number }) => void) => {
+        removeListener: (
+          listener: (info: { readonly tabId: number; readonly windowId?: number }) => void,
+        ) => {
           activeListeners.delete(listener);
         },
       },
       onRemoved: event,
+    },
+    windows: {
+      getCurrent: async () => ({ id: 1 }),
     },
     storage: {
       session: {
@@ -72,10 +82,12 @@ const createFakeBrowser = (
       return tabs;
     },
     browser,
-    activate(tabId) {
-      tabs = tabs.map((tab) => ({ ...tab, active: tab.id === tabId }));
+    activate(tabId, windowId) {
+      if (windowId === undefined) {
+        tabs = tabs.map((tab) => ({ ...tab, active: tab.id === tabId }));
+      }
       for (const listener of activeListeners) {
-        listener({ tabId });
+        listener(windowId === undefined ? { tabId } : { tabId, windowId });
       }
     },
   };
@@ -164,8 +176,9 @@ afterEach(() => {
 
 const renderApp = async (
   initialTabs?: Array<{ id: number; url: string; active: boolean; windowId: number }>,
+  respond?: (message: unknown) => unknown,
 ): Promise<{ fake: FakeBrowser; result: RenderResult }> => {
-  const fake = createFakeBrowser(initialTabs);
+  const fake = createFakeBrowser(initialTabs, respond);
   (globalThis as { browser?: unknown }).browser = fake.browser;
   const result = render(<App />);
   mounted = result;
@@ -659,5 +672,247 @@ describe('App — AC-01 integration', () => {
       .slice(sentBeforeEvict)
       .some((msg) => (msg as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT');
     expect(recaptureSent).toBe(true);
+  });
+});
+
+describe('App — detached 3D window (INT-20261206-005147)', () => {
+  const snapshot3DMessage = (tabId = 7) => ({
+    type: 'SNAPSHOT_3D_RESULT',
+    tabId,
+    frameId: 0,
+    payload: {
+      snapshotId: 'snap-w',
+      snapshot: {
+        mode: 'subtree-focus',
+        nodes: [
+          {
+            nodeId: 'node-btn',
+            componentName: 'ActionButton',
+            depth: 1,
+            rect: { x: 40, y: 80, width: 120, height: 36 },
+            isOffscreen: false,
+            isLibrary: false,
+            isLibrarySource: 'heuristic',
+            isHost: false,
+            parentId: null,
+            childIds: [],
+            reactTarget,
+          },
+        ],
+        wrapperClusters: [],
+        portalGroupIds: [],
+        viewport: { width: 1280, height: 720, devicePixelRatio: 1 },
+        viewportOnlyBase: true,
+        truncated: false,
+        snapshotDirty: false,
+      },
+    },
+  });
+
+  const openWindowResponder = (message: unknown): unknown => {
+    const type = (message as { type?: string }).type;
+    if (type === 'OPEN_DETACHED_3D_WINDOW') {
+      return { kind: 'ok', popupWindowId: 500, reused: false };
+    }
+    if (type === 'QUERY_DETACHED_3D_WINDOW') {
+      return { kind: 'ok', open: false };
+    }
+    return undefined;
+  };
+
+  const click = async (element: Element | null): Promise<void> => {
+    await act(async () => {
+      (element as HTMLButtonElement | null)?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  it('closes the overlay before opening the window and stops consuming snapshots (E-11·FR-05)', async () => {
+    const { fake, result } = await renderApp(undefined, openWindowResponder);
+    await dispatch(fake, snapshot3DMessage());
+    await click(result.container.querySelector('[data-open-overlay]'));
+    expect(
+      result.container.querySelector('[data-open-overlay]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    const sentBefore = fake.sent.length;
+    await click(result.container.querySelector('[data-open-window]'));
+    const messages = fake.sent
+      .slice(sentBefore)
+      .map((message) => message as Record<string, unknown>);
+    const closeIndex = messages.findIndex(
+      (message) =>
+        message['type'] === 'TOGGLE_OVERLAY_MODE' &&
+        (message['payload'] as { open?: boolean }).open === false,
+    );
+    const openIndex = messages.findIndex(
+      (message) => message['type'] === 'OPEN_DETACHED_3D_WINDOW',
+    );
+    expect(closeIndex).toBeGreaterThanOrEqual(0);
+    expect(openIndex).toBeGreaterThan(closeIndex);
+    expect(messages[openIndex]).toMatchObject({
+      payload: { tabId: 7, initialViewState: { containerMode: 'window' } },
+    });
+
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).not.toBeNull();
+    expect(result.container.querySelector('[data-layer3d-stage]')).toBeNull();
+
+    // window 모드에서는 SidePanel 이 스냅샷을 적용하지 않는다.
+    await dispatch(fake, snapshot3DMessage());
+    expect(result.container.querySelector('[data-layer3d-stage]')).toBeNull();
+  });
+
+  it('returns to the SidePanel 3D view on DETACHED_3D_WINDOW_STATUS closed', async () => {
+    const { fake, result } = await renderApp(undefined, openWindowResponder);
+    await click(result.container.querySelector('[data-open-window]'));
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).not.toBeNull();
+
+    await dispatch(fake, {
+      type: 'DETACHED_3D_WINDOW_STATUS',
+      payload: { tabId: 7, status: 'closed' },
+    });
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).toBeNull();
+    await dispatch(fake, snapshot3DMessage());
+    expect(result.container.querySelector('[data-layer3d-stage]')).not.toBeNull();
+  });
+
+  it('syncs window mode from QUERY on mount (E-10)', async () => {
+    const { result } = await renderApp(undefined, (message) =>
+      (message as { type?: string }).type === 'QUERY_DETACHED_3D_WINDOW'
+        ? { kind: 'ok', open: true, popupWindowId: 500 }
+        : undefined,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).not.toBeNull();
+  });
+
+  it('re-queries on focus/visibilitychange in window mode and returns to sidepanel when the popup is gone (D1)', async () => {
+    let popupOpen = true;
+    const { fake, result } = await renderApp(undefined, (message) =>
+      (message as { type?: string }).type === 'QUERY_DETACHED_3D_WINDOW'
+        ? { kind: 'ok', open: popupOpen, ...(popupOpen ? { popupWindowId: 500 } : {}) }
+        : undefined,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).not.toBeNull();
+
+    // SW 유휴 중 창이 닫혀 'closed' 통지가 유실된 상황.
+    popupOpen = false;
+    const queries = () =>
+      fake.sent.filter(
+        (message) => (message as { type?: string }).type === 'QUERY_DETACHED_3D_WINDOW',
+      ).length;
+    const before = queries();
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(queries()).toBe(before + 1);
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).toBeNull();
+
+    // sidepanel 모드에서는 focus 로 재조회하지 않는다.
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(queries()).toBe(before + 1);
+  });
+
+  it('does not capture from the SidePanel after a pick in window mode (D2)', async () => {
+    const { fake, result } = await renderApp(undefined, openWindowResponder);
+    await click(result.container.querySelector('[data-open-window]'));
+    expect(result.container.querySelector('[data-layer3d-window-placeholder]')).not.toBeNull();
+
+    const sentBefore = fake.sent.length;
+    await dispatch(fake, pickMessage([]));
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { ...editContext('pick-1'), viewportHeight: 800 },
+    });
+    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
+    expect(
+      fake.sent
+        .slice(sentBefore)
+        .some((message) => (message as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT'),
+    ).toBe(false);
+  });
+
+  it('keeps activeTabId and the selection when the popup window tab activates (E-07 Pick guard regression)', async () => {
+    const { fake, result } = await renderApp();
+    await dispatch(fake, pickMessage([]));
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+
+    await act(async () => {
+      fake.activate(900, 2);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
+
+    // 원본 탭(7)의 Pick 결과는 계속 수용된다.
+    await dispatch(fake, {
+      ...pickMessage([]),
+      payload: { ...pickMessage([]).payload, requestId: 'pick-after-popup' },
+    });
+    expect(fake.sent).toContainEqual(
+      expect.objectContaining({
+        type: 'EDIT_CONTEXT_REQUEST',
+        tabId: 7,
+        payload: expect.objectContaining({ pickId: 'pick-after-popup' }),
+      }),
+    );
+  });
+
+  it('turns LAYER3D_WINDOW_SELECTED edit requests into a snapshotNode EDIT_CONTEXT_REQUEST', async () => {
+    const { fake } = await renderApp();
+    const responses: unknown[] = [];
+    const payload = snapshot3DMessage().payload;
+    await act(async () => {
+      for (const listener of fake.listeners) {
+        listener(
+          {
+            type: 'LAYER3D_WINDOW_SELECTED',
+            payload: {
+              tabId: 7,
+              nodeId: 'node-btn',
+              edit: true,
+              snapshotId: payload.snapshotId,
+              snapshot: payload.snapshot,
+            },
+          },
+          {},
+          (response: unknown) => responses.push(response),
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(responses).toEqual([{ kind: 'ok' }]);
+    expect(fake.sent).toContainEqual(
+      expect.objectContaining({
+        type: 'EDIT_CONTEXT_REQUEST',
+        tabId: 7,
+        payload: expect.objectContaining({
+          snapshotNode: { snapshotId: 'snap-w', nodeId: 'node-btn' },
+        }),
+      }),
+    );
+
+    // 다른 탭 대상 요청은 거부한다.
+    await act(async () => {
+      for (const listener of fake.listeners) {
+        listener(
+          { type: 'LAYER3D_WINDOW_SELECTED', payload: { tabId: 8, nodeId: 'node-btn' } },
+          {},
+          (response: unknown) => responses.push(response),
+        );
+      }
+    });
+    expect(responses.at(-1)).toEqual({ kind: 'error' });
   });
 });

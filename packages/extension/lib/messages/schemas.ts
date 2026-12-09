@@ -1,3 +1,4 @@
+import type { Layer3DSnapshot } from '@csspicker/shared';
 import {
   ChangeScopeSchema,
   ColorSchemeSchema,
@@ -12,6 +13,9 @@ import {
 import {
   EDIT_CONTEXT_ERROR_CODES,
   type Capture3DSnapshotPayload,
+  DETACHED_3D_WINDOW_STATUSES,
+  type Detached3DWindowStatusPayload,
+  type Detached3DWindowTargetPayload,
   type EditContextBridgeRequest,
   type EditContextErrorCode,
   type EditContextErrorResult,
@@ -20,9 +24,11 @@ import {
   type Highlight2DNodePayload,
   type Layer3DOverlayClosedPayload,
   type Layer3DOverlaySelectedPayload,
+  type Layer3DWindowSelectedPayload,
   type LayerStackItem,
   type LayerStackRequestPayload,
   type LayerStackResultPayload,
+  type OpenDetached3DWindowPayload,
   type OverlayPickModePayload,
   type PickStatePayload,
   type PrepareCapturePayload,
@@ -45,6 +51,7 @@ import {
 import { parseAndSanitizeCloneBundle } from '../layer-3d/dom-sanitizer';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
 import { isFiniteNumber, isInteger, isNonEmptyString, isRecord } from '../is-record';
+import { parseWorkArea } from '../layer-3d/window-bounds';
 
 // spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
 // @csspicker/shared 의 zod 스키마를 재사용하고, 나머지 필드는 수기 타입가드로 검사한다.
@@ -467,7 +474,13 @@ export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSna
   });
 };
 
-const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = ['capture-failed', 'quota', 'unsupported'];
+const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = [
+  'capture-failed',
+  'quota',
+  'unsupported',
+  'target-tab-not-active',
+  'permission-expired',
+];
 
 export const parseSnapshot3DResult = (
   value: unknown,
@@ -655,5 +668,91 @@ export const parseLayerStackResult = (value: unknown): ParseResult<LayerStackRes
   return ok({
     requestId: value['requestId'],
     items,
+  });
+};
+
+// INT-20261206-005147 — 별도 3D 창 제어 메시지 파서. tabId 는 양의 정수만 허용한다(E-09).
+
+const isPositiveInteger = (value: unknown): value is number => isInteger(value) && value > 0;
+
+export const parseOpenDetached3DWindow = (
+  value: unknown,
+): ParseResult<OpenDetached3DWindowPayload> => {
+  if (!isRecord(value) || !isPositiveInteger(value['tabId'])) {
+    return fail();
+  }
+  // workArea 는 보조 정보 — 무효면 폐기하고 SW 폴백(getLastFocused)을 쓴다.
+  const workArea = parseWorkArea(value['workArea']);
+  const viewState =
+    value['initialViewState'] === undefined
+      ? undefined
+      : Layer3DViewStateSchema.safeParse(value['initialViewState']);
+  if (viewState !== undefined && !viewState.success) {
+    return fail();
+  }
+  return ok({
+    tabId: value['tabId'],
+    ...(workArea === null ? {} : { workArea }),
+    ...(viewState === undefined ? {} : { initialViewState: viewState.data }),
+  });
+};
+
+export const parseDetached3DWindowTarget = (
+  value: unknown,
+): ParseResult<Detached3DWindowTargetPayload> =>
+  isRecord(value) && isPositiveInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
+
+export const parseDetached3DWindowStatus = (
+  value: unknown,
+): ParseResult<Detached3DWindowStatusPayload> => {
+  if (!isRecord(value) || !isPositiveInteger(value['tabId'])) {
+    return fail();
+  }
+  const status = value['status'];
+  if (!(DETACHED_3D_WINDOW_STATUSES as readonly unknown[]).includes(status)) {
+    return fail();
+  }
+  const popupWindowId = value['popupWindowId'];
+  const targetWindowId = value['targetWindowId'];
+  return ok({
+    tabId: value['tabId'],
+    status: status as Detached3DWindowStatusPayload['status'],
+    ...(isInteger(popupWindowId) ? { popupWindowId } : {}),
+    ...(isInteger(targetWindowId) ? { targetWindowId } : {}),
+  });
+};
+
+export const parseLayer3DWindowSelected = (
+  value: unknown,
+): ParseResult<Layer3DWindowSelectedPayload> => {
+  if (
+    !isRecord(value) ||
+    !isPositiveInteger(value['tabId']) ||
+    !isNonEmptyString(value['nodeId']) ||
+    (value['edit'] !== undefined && typeof value['edit'] !== 'boolean') ||
+    (value['snapshotId'] !== undefined && !isNonEmptyString(value['snapshotId']))
+  ) {
+    return fail();
+  }
+  const snapshot =
+    value['snapshot'] === undefined
+      ? undefined
+      : Layer3DSnapshotSchema.safeParse(value['snapshot']);
+  if (snapshot !== undefined && !snapshot.success) {
+    return fail();
+  }
+  const snapshotId = value['snapshotId'];
+  // 스크린샷은 편집에 불필요하므로 폐기한다(메모리 최소화).
+  let layers: Layer3DSnapshot | undefined;
+  if (snapshot !== undefined) {
+    const { baseScreenshotDataUrl: _dropped, ...rest } = snapshot.data;
+    layers = rest;
+  }
+  return ok({
+    tabId: value['tabId'],
+    nodeId: value['nodeId'],
+    ...(value['edit'] === true ? { edit: true } : {}),
+    ...(isNonEmptyString(snapshotId) ? { snapshotId } : {}),
+    ...(layers === undefined ? {} : { snapshot: layers }),
   });
 };

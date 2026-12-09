@@ -1,4 +1,9 @@
-import type { Layer3DMode, Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
+import type {
+  Layer3DMode,
+  Layer3DSnapshot,
+  Layer3DViewState,
+  ViewerContainerMode,
+} from '@csspicker/shared';
 import type { Draft3DNodeInput } from '../edit-store/layer-3d-select';
 import { draftFrom3DNode } from '../edit-store/layer-3d-select';
 import type { EditItem } from '../edit-store/types';
@@ -64,6 +69,8 @@ export type Layer3DController = {
   selectNode(nodeId: string | null): void;
   editSelected(): EditItem | null;
   toggleOverlay(open: boolean): void;
+  /** INT-20261206-005147 — 표시 컨테이너(sidepanel·overlay·window) 전환. overlayOpen 은 overlay 일 때만 true. */
+  setContainerMode(mode: ViewerContainerMode): void;
   updateView(patch: Partial<Layer3DViewState>): void;
   refresh(): void;
   /** 탭 전환·세션 초기화 시 복제 DOM 번들·스냅샷 메모리를 즉시 폐기한다. */
@@ -242,11 +249,13 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
     },
 
     toggleOverlay(open) {
+      controller.setContainerMode(open ? 'overlay' : 'sidepanel');
+    },
+
+    setContainerMode(mode) {
       patchState({
-        overlayOpen: open,
-        viewState: mergeViewState(state.viewState, {
-          containerMode: open ? 'overlay' : 'sidepanel',
-        }),
+        overlayOpen: mode === 'overlay',
+        viewState: mergeViewState(state.viewState, { containerMode: mode }),
       });
     },
 
@@ -270,10 +279,12 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
         cloneBundle: null,
         snapshotId: null,
         selectedNodeId: null,
+        // INT-20261206-005147 — 'window' 컨테이너는 보존한다(별도 창 배너 reset). Overlay 는 탭 종속이라
+        // 기존대로 닫고 sidepanel 로 되돌린다.
         overlayOpen: false,
         viewState: mergeViewState(state.viewState, {
           selectedNodeId: null,
-          containerMode: 'sidepanel',
+          containerMode: state.viewState.containerMode === 'window' ? 'window' : 'sidepanel',
         }),
         snapshotDirty: false,
         dirtyReason: null,

@@ -76,7 +76,13 @@
 ## 3. Intent 태스크 매핑
 | Intent 태스크 | 상태 | 매핑 Step | 비고 |
 | :--- | :--- | :--- | :--- |
-| `T-01 [P3] (착수 시 분해 예정)` | `[ ]` | Step 1 ~ Step 7 | `intent.md`에 단일 자리표시 태스크만 존재 — `active` 전환 착수 시 Step 1~7 단위로 세분화 권장 |
+| `T-01 [P3]` 선행 계약 문서·`ViewerContainerModeSchema` `'window'` 추가 | `[ ]` | Step 1 | — |
+| `T-02 [P3]` 창 경계 클램핑·창 레지스트리·뷰 상태 일반화 | `[ ]` | Step 2 | depends: T-01 |
+| `T-03 [P3]` Background 라우팅·보안 검증·캡처 가드·창/탭 이벤트 | `[ ]` | Step 3 | depends: T-02 |
+| `T-04 [P3]` Content Script 직접 Port 통신·단독 구독 제어 | `[ ]` | Step 4 | depends: T-03 |
+| `T-05 [P3]` WXT 별도 창 진입점 `layer-3d-window` | `[ ]` | Step 5 | depends: T-03, T-04 |
+| `T-06 [P3]` SidePanel 연동·`activeTabId`·Pick 가드 보호 | `[ ]` | Step 6 | depends: T-05 |
+| `T-07 [P3]` 전체 정적 분석·빌드·테스트·E2E/브라우저 검증 | `[ ]` | Step 7 | depends: T-01 ~ T-06 |
 
 ## 4. 검증 계획 (DoD)
 - **정합성 게이트 (SSOT `AGENTS.md §A`)**:

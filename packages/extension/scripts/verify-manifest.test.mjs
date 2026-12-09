@@ -119,6 +119,22 @@ describe('verifyExtensionBuild', () => {
     expect(verifyExtensionBuild(tmpRoot)).toEqual([]);
   });
 
+  it('fails when permissions include anything beyond the four required (NFR-01)', () => {
+    for (const extra of ['tabs', 'windows']) {
+      const tmpRoot = createTempPackageRoot({
+        manifest: { ...VALID_MANIFEST, permissions: [...VALID_MANIFEST.permissions, extra] },
+      });
+      expect(verifyExtensionBuild(tmpRoot)).toEqual([`permissions must not include ${extra}`]);
+    }
+  });
+
+  it('fails when a required permission is missing', () => {
+    const tmpRoot = createTempPackageRoot({
+      manifest: { ...VALID_MANIFEST, permissions: ['sidePanel', 'activeTab', 'debugger'] },
+    });
+    expect(verifyExtensionBuild(tmpRoot)).toEqual(['permissions must include storage']);
+  });
+
   it('fails when built sidepanel.html is missing', () => {
     const tmpRoot = createTempPackageRoot({ html: null });
     const failures = verifyExtensionBuild(tmpRoot);

@@ -12,6 +12,34 @@ export const DIRECT_CLONE_PORT_NAME = 'csspicker-3d-clone' as const;
 export const DIRECT_CLONE_PORT_THRESHOLD_BYTES = 1_048_576 as const;
 export const DIRECT_CLONE_CHUNK_SIZE = 262_144 as const;
 
+/**
+ * INT-20261206-005147 §6.4 — 별도 3D 창 ↔ 대상 탭 top frame 수명 감지 전용 Port 이름 접두사.
+ * 스냅샷은 기존 requestDirect3DSnapshot 를 재사용하며 이 Port 는 무효화 통지만 담당한다.
+ */
+export const LAYER3D_WINDOW_PORT_PREFIX = 'csspicker-layer3d:' as const;
+/** content → 별도 창 — 페이지 이탈·파괴로 대상이 무효화됨. */
+export const PORT_TARGET_INVALIDATED = 'PORT_TARGET_INVALIDATED' as const;
+
+const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+
+/** 10진 양의 정수 문자열(선행 0·부호·소수 불허)이면 안전 정수, 아니면 null. */
+export const parsePositiveIntString = (raw: string): number | null => {
+  if (!POSITIVE_INT_PATTERN.test(raw)) {
+    return null;
+  }
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+};
+
+/** `csspicker-layer3d:<tabId>` 형식이면 양의 정수 tabId, 아니면 null. */
+export const parseLayer3DWindowPortName = (name: string): number | null =>
+  name.startsWith(LAYER3D_WINDOW_PORT_PREFIX)
+    ? parsePositiveIntString(name.slice(LAYER3D_WINDOW_PORT_PREFIX.length))
+    : null;
+
+export const layer3DWindowPortNameOf = (tabId: number): string =>
+  `${LAYER3D_WINDOW_PORT_PREFIX}${tabId}`;
+
 const MAX_PORT_CHUNKS = 64;
 const MAX_PORT_ASSEMBLED_BYTES = CLONE_LIMITS.MAX_BUNDLE_BYTES * 2;
 const PORT_RECEIVE_TIMEOUT_MS = 10_000;

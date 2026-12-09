@@ -3,6 +3,7 @@ import {
   Layer3DNodeSchema,
   Layer3DSnapshotSchema,
   Layer3DViewStateSchema,
+  ViewerContainerModeSchema,
   WrapperClusterSchema,
 } from './layer-3d.js';
 
@@ -70,5 +71,22 @@ describe('Layer3D schemas', () => {
     expect(Layer3DViewStateSchema.safeParse(viewState).success).toBe(true);
     expect(Layer3DViewStateSchema.safeParse({ ...viewState, explodeGap: 61 }).success).toBe(false);
     expect(Layer3DViewStateSchema.safeParse({ ...viewState, depthRange: [0] }).success).toBe(false);
+  });
+
+  it('accepts window container mode and rejects unknown modes', () => {
+    expect(ViewerContainerModeSchema.safeParse('window').success).toBe(true);
+    expect(ViewerContainerModeSchema.safeParse('popup').success).toBe(false);
+    expect(
+      Layer3DViewStateSchema.safeParse({
+        containerMode: 'window',
+        cameraPreset: 'isometric-45',
+        selectedNodeId: null,
+        explodeGap: 24,
+        depthRange: [0, 40],
+        wrapperFilter: 'collapsed',
+        autoRecaptureOnEdit: true,
+        showOffscreenNodes: false,
+      }).success,
+    ).toBe(true);
   });
 });

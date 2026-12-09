@@ -1,5 +1,5 @@
 # Spec: 3D 레이어 뷰 별도 데스크탑 창 모드
-- Intent: [INT-20261206-005147](intent.md) | Status: planned | 작성일: 2026-12-06
+- Intent: [INT-20261206-005147](intent.md) | Status: active | 작성일: 2026-12-06
 - Intent updated_at: 2026-12-06T19:48:28+09:00
 
 ## 1. 개요

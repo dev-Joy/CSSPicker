@@ -4,6 +4,7 @@ import type { ForceHoverSession, HoverPinAttachResult } from '../hover-pin/chrom
 import {
   createFeatureListener,
   createFeatureRouter,
+  isExtensionPageSender,
   onDebuggerDetach,
   onTabRemoved,
   onTabUpdated,
@@ -501,6 +502,108 @@ describe('feature background router', () => {
       payload: { tabId: 6 },
       tabId: 6,
       frameId: 0,
+    });
+  });
+
+  describe('detached 3D window senders (INT-20261206-005147 FR-08)', () => {
+    const RUNTIME_ID = 'ext-id';
+    const ORIGIN = 'chrome-extension://ext-id/';
+    const popupSender = (boundTabId: number) => ({
+      id: RUNTIME_ID,
+      tab: { id: 900 },
+      frameId: 0,
+      url: `chrome-extension://ext-id/layer-3d-window.html?tabId=${boundTabId}&windowId=1`,
+    });
+    const createSecureRouter = (deps: FeatureRouterDeps) =>
+      createFeatureRouter({ ...deps, runtimeId: RUNTIME_ID, extensionOrigin: ORIGIN });
+
+    it('classifies extension page senders', () => {
+      expect(isExtensionPageSender({ id: RUNTIME_ID }, RUNTIME_ID, ORIGIN)).toBe(true);
+      expect(isExtensionPageSender(popupSender(5), RUNTIME_ID, ORIGIN)).toBe(true);
+      expect(
+        isExtensionPageSender(
+          { id: RUNTIME_ID, tab: { id: 5 }, url: 'http://localhost:5173/' },
+          RUNTIME_ID,
+          ORIGIN,
+        ),
+      ).toBe(false);
+      expect(isExtensionPageSender({ id: 'other' }, RUNTIME_ID, ORIGIN)).toBe(false);
+    });
+
+    it('forwards CAPTURE_3D_SNAPSHOT from the popup window to its bound content tab', () => {
+      const deps = createDeps();
+      const router = createSecureRouter(deps);
+      const payload = { mode: 'subtree-focus' as const };
+
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, tabId: 5, payload },
+          popupSender(5),
+        ),
+      ).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        5,
+        { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, payload },
+        { frameId: 0 },
+      );
+      expect(deps.broadcast).not.toHaveBeenCalled();
+    });
+
+    it('rejects popup commands targeting a tab other than the bound one', () => {
+      const deps = createDeps();
+      const router = createSecureRouter(deps);
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
+            tabId: 6,
+            payload: { mode: 'subtree-focus' },
+          },
+          popupSender(5),
+        ),
+      ).toBe(false);
+      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('keeps relaying content results when sender checks are enabled', () => {
+      const deps = createDeps();
+      const router = createSecureRouter(deps);
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY, payload: { reason: 'scroll' } },
+          { id: RUNTIME_ID, tab: { id: 42 }, frameId: 0, url: 'http://localhost:5173/' },
+        ),
+      ).toBe(true);
+      expect(deps.broadcast).toHaveBeenCalledWith(
+        expect.objectContaining({ type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY, tabId: 42 }),
+      );
+    });
+
+    it('drops messages from other extensions at the listener', () => {
+      const deps = createDeps();
+      const listener = createFeatureListener(createSecureRouter(deps), RUNTIME_ID);
+      expect(
+        listener(
+          { type: FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE, payload: { tabId: 1, enabled: true } },
+          { id: 'other' },
+        ),
+      ).toBe(false);
+      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('does not intercept detached window control messages', () => {
+      const deps = createDeps();
+      const router = createSecureRouter(deps);
+      for (const type of [
+        FEATURE_MESSAGE_TYPES.OPEN_DETACHED_3D_WINDOW,
+        FEATURE_MESSAGE_TYPES.FOCUS_DETACHED_3D_WINDOW,
+        FEATURE_MESSAGE_TYPES.CLOSE_DETACHED_3D_WINDOW,
+        FEATURE_MESSAGE_TYPES.QUERY_DETACHED_3D_WINDOW,
+        FEATURE_MESSAGE_TYPES.LAYER3D_WINDOW_SELECTED,
+      ]) {
+        expect(router.handle({ type, payload: { tabId: 5 } }, { id: RUNTIME_ID })).toBe(false);
+      }
+      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
     });
   });
 });

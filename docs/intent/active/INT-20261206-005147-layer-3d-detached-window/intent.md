@@ -1,10 +1,10 @@
 ---
 id: INT-20261206-005147
 title: 3D 레이어 뷰 별도 데스크탑 창 모드
-status: planned
+status: active
 priority: P3
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-09
 updated_at: 2026-12-06T19:48:28+09:00
 ---
 
@@ -55,4 +55,10 @@ updated_at: 2026-12-06T19:48:28+09:00
 - [x] '별도 데스크탑 앱/창'을 Chrome 확장 popup 창(권장)으로 충족할지, Electron 등 독립 네이티브 앱이 필요한지? → 답변: Chrome 확장 popup 창(chrome.windows.create({type:'popup'})) (2026-12-06)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P3] (착수 시 분해 예정)
+- [ ] T-01 [P3] 선행 계약 문서(`INT-20261204-014556` spec §6.1.7) 및 `@csspicker/shared` `ViewerContainerModeSchema`에 `'window'` 추가·스키마 테스트 (plan Step 1)
+- [ ] T-02 [P3] 창 경계 클램핑 유틸(`window-bounds.ts`)·창 레지스트리(`detached-window-registry.ts`)·뷰 상태 `'window'` 컨테이너 모드 일반화 (plan Step 2) (depends: T-01)
+- [ ] T-03 [P3] Background 라우팅·`sender.id` 검증·캡처 활성 탭 가드(`TARGET_TAB_NOT_ACTIVE`)·`activeTab` 소멸 분류(`ACTIVE_TAB_PERMISSION_EXPIRED`)·창/탭 이벤트 등록 (plan Step 3) (depends: T-02)
+- [ ] T-04 [P3] Content Script 직접 Port 통신(`csspicker-layer3d:`) 및 표시 중인 뷰 단독 스냅샷 구독 제어 (plan Step 4) (depends: T-03)
+- [ ] T-05 [P3] WXT 별도 창 진입점 `entrypoints/layer-3d-window/` 구현(안내 배너·메모리 폐기·위치/크기 저장) (plan Step 5) (depends: T-03, T-04)
+- [ ] T-06 [P3] SidePanel 연동(별도 창 버튼·플레이스홀더·Overlay 상호 배타) 및 `activeTabId`·Pick 가드 보호 (plan Step 6) (depends: T-05)
+- [ ] T-07 [P3] 전체 정적 분석·빌드·테스트·권한 무변경 확인 및 E2E/브라우저 검증 (plan Step 7) (depends: T-01, T-02, T-03, T-04, T-05, T-06)

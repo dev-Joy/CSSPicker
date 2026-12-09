@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import {
   parseCapture3DSnapshot,
+  parseDetached3DWindowStatus,
+  parseDetached3DWindowTarget,
   parseEditContextBridgeRequest,
   parseEditContextErrorResult,
   parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
+  parseLayer3DWindowSelected,
   parseLayerStackRequest,
   parseLayerStackResult,
+  parseOpenDetached3DWindow,
   parseOverlayPickMode,
   parsePickState,
   parsePreviewClear,
@@ -270,6 +275,10 @@ describe('feature payload guards', () => {
     expect(captureError.ok).toBe(true);
     expect(captureError.ok ? captureError.value.baseScreenshotError : null).toBe('quota');
     expect(parseSnapshot3DResult({ snapshot, baseScreenshotError: 'boom' }).ok).toBe(false);
+    for (const code of ['target-tab-not-active', 'permission-expired'] as const) {
+      const parsed = parseSnapshot3DResult({ snapshot, baseScreenshotError: code });
+      expect(parsed.ok ? parsed.value.baseScreenshotError : null).toBe(code);
+    }
     expect(parseSnapshot3DResult({ snapshot: { mode: 'full-page' } }).ok).toBe(false);
     expect(
       parseToggleOverlayMode({
@@ -335,5 +344,83 @@ describe('feature payload guards', () => {
     }
     expect(parseLayerStackResult({ requestId: '', items: [] }).ok).toBe(false);
     expect(parseLayerStackResult({ requestId: 'req-3', items: 'bad' }).ok).toBe(false);
+  });
+
+  describe('detached 3D window messages (INT-20261206-005147)', () => {
+    it('parses OPEN with a positive tabId, optional workArea and view state', () => {
+      const viewState = { ...DEFAULT_3D_VIEW_STATE, containerMode: 'window' };
+      expect(
+        parseOpenDetached3DWindow({
+          tabId: 7,
+          workArea: { left: -1280, top: 0, width: 1280, height: 800 },
+          initialViewState: viewState,
+        }),
+      ).toEqual({
+        ok: true,
+        value: {
+          tabId: 7,
+          workArea: { left: -1280, top: 0, width: 1280, height: 800 },
+          initialViewState: viewState,
+        },
+      });
+      expect(parseOpenDetached3DWindow({ tabId: 7, workArea: { left: 'x' } })).toEqual({
+        ok: true,
+        value: { tabId: 7 },
+      });
+      expect(parseOpenDetached3DWindow({ tabId: 0 }).ok).toBe(false);
+      expect(parseOpenDetached3DWindow({ tabId: 1.5 }).ok).toBe(false);
+      expect(
+        parseOpenDetached3DWindow({ tabId: 7, initialViewState: { containerMode: 'popup' } }).ok,
+      ).toBe(false);
+    });
+
+    it('parses target, status and window selection payloads', () => {
+      expect(parseDetached3DWindowTarget({ tabId: 3 })).toEqual({ ok: true, value: { tabId: 3 } });
+      expect(parseDetached3DWindowTarget({ tabId: -3 }).ok).toBe(false);
+
+      expect(
+        parseDetached3DWindowStatus({ tabId: 3, status: 'target-closed', popupWindowId: 9 }),
+      ).toEqual({ ok: true, value: { tabId: 3, status: 'target-closed', popupWindowId: 9 } });
+      expect(parseDetached3DWindowStatus({ tabId: 3, status: 'gone' }).ok).toBe(false);
+
+      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1', edit: true })).toEqual({
+        ok: true,
+        value: { tabId: 3, nodeId: 'n1', edit: true },
+      });
+      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1' })).toEqual({
+        ok: true,
+        value: { tabId: 3, nodeId: 'n1' },
+      });
+      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: '' }).ok).toBe(false);
+      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1', edit: 'yes' }).ok).toBe(false);
+
+      const snapshot = {
+        mode: 'full-page',
+        nodes: [],
+        wrapperClusters: [],
+        portalGroupIds: [],
+        viewport: { width: 1, height: 1, devicePixelRatio: 1 },
+        baseScreenshotDataUrl: 'data:image/png;base64,AAAA',
+        viewportOnlyBase: true,
+        truncated: false,
+        snapshotDirty: false,
+      };
+      const withSnapshot = parseLayer3DWindowSelected({
+        tabId: 3,
+        nodeId: 'n1',
+        edit: true,
+        snapshotId: 'snap-1',
+        snapshot,
+      });
+      expect(withSnapshot.ok).toBe(true);
+      if (withSnapshot.ok) {
+        expect(withSnapshot.value.snapshotId).toBe('snap-1');
+        expect(withSnapshot.value.snapshot?.mode).toBe('full-page');
+        expect(withSnapshot.value.snapshot).not.toHaveProperty('baseScreenshotDataUrl');
+      }
+      expect(
+        parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1', snapshot: { mode: 'x' } }).ok,
+      ).toBe(false);
+    });
   });
 });

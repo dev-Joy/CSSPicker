@@ -35,9 +35,13 @@ export type CameraControlsProps = {
   readonly onRefresh: () => void;
   readonly onToggleFullPage: () => void;
   readonly fullPage?: boolean;
-  readonly onOpenOverlay: () => void;
+  /** 미지정 시 Overlay 버튼을 숨긴다(별도 3D 창 내부 — INT-20261206-005147). */
+  readonly onOpenOverlay?: () => void;
   readonly overlayOpen?: boolean;
   readonly overlayFallback?: boolean;
+  /** INT-20261206-005147 FR-01 — 지정 시 "별도 창" 버튼을 표시한다. */
+  readonly onOpenWindow?: () => void;
+  readonly windowOpen?: boolean;
 };
 
 const PRESETS: ReadonlyArray<{ readonly preset: CameraPreset; readonly label: string }> = [
@@ -69,6 +73,8 @@ export function CameraControls({
   onOpenOverlay,
   overlayOpen = false,
   overlayFallback = false,
+  onOpenWindow,
+  windowOpen = false,
 }: CameraControlsProps) {
   const dragRef = useRef<{ x: number; y: number; shiftKey: boolean } | null>(null);
 
@@ -303,15 +309,28 @@ export function CameraControls({
         <button type="button" data-refresh="" className={buttonClass(false)} onClick={onRefresh}>
           스냅샷 갱신
         </button>
-        <button
-          type="button"
-          data-open-overlay=""
-          aria-pressed={overlayOpen}
-          className={buttonClass(overlayOpen)}
-          onClick={onOpenOverlay}
-        >
-          {overlayOpen ? 'Overlay 닫기' : '전체 화면 Overlay로 확대'}
-        </button>
+        {onOpenOverlay === undefined ? null : (
+          <button
+            type="button"
+            data-open-overlay=""
+            aria-pressed={overlayOpen}
+            className={buttonClass(overlayOpen)}
+            onClick={onOpenOverlay}
+          >
+            {overlayOpen ? 'Overlay 닫기' : '전체 화면 Overlay로 확대'}
+          </button>
+        )}
+        {onOpenWindow === undefined ? null : (
+          <button
+            type="button"
+            data-open-window=""
+            aria-pressed={windowOpen}
+            className={buttonClass(windowOpen)}
+            onClick={onOpenWindow}
+          >
+            {windowOpen ? '별도 창으로 이동' : '별도 창으로 열기'}
+          </button>
+        )}
       </div>
 
       {overlayFallback ? (

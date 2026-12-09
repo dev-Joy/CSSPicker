@@ -5,6 +5,9 @@ import {
   DIRECT_CLONE_CHUNK_SIZE,
   DIRECT_CLONE_MESSAGE_TYPE,
   DIRECT_CLONE_PORT_NAME,
+  LAYER3D_WINDOW_PORT_PREFIX,
+  layer3DWindowPortNameOf,
+  parseLayer3DWindowPortName,
   requestDirect3DSnapshot,
   type DirectTabsTransport,
   type PortLike,
@@ -266,5 +269,27 @@ describe('direct-transport', () => {
       }),
     };
     expect(await requestDirect3DSnapshot(noConnectTabs, 1, { mode: 'full-page' })).toBeNull();
+  });
+});
+
+describe('layer3d window lifecycle port name (INT-20261206-005147)', () => {
+  it('round-trips a positive integer tabId', () => {
+    expect(layer3DWindowPortNameOf(42)).toBe(`${LAYER3D_WINDOW_PORT_PREFIX}42`);
+    expect(parseLayer3DWindowPortName(layer3DWindowPortNameOf(42))).toBe(42);
+  });
+
+  it('rejects malformed names and the clone port', () => {
+    for (const name of [
+      DIRECT_CLONE_PORT_NAME,
+      'csspicker-layer3d:',
+      'csspicker-layer3d:0',
+      'csspicker-layer3d:-1',
+      'csspicker-layer3d:1.5',
+      'csspicker-layer3d:12abc',
+      'csspicker-layer3d:99999999999999999999',
+      'other:12',
+    ]) {
+      expect(parseLayer3DWindowPortName(name)).toBeNull();
+    }
   });
 });
