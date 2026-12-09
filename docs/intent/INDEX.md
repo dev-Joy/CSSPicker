@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 2 | 3 | 34 | 1 | **44** |
+| 건수 | 4 | 1 | 3 | 35 | 1 | **44** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -19,7 +19,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
-| [INT-20261208-232345](active/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | P2 | 0/7 | 2026-12-09 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -31,6 +30,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261208-232345](done/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | 2026-12-09 | `DeclarationRow` 행에 `ValueSlider`(range·rAF 1프레임 1회 합치기)·`KeywordSegment`(`role="group"`·`aria-pressed`) 인라인 추가, 단위별 범위표(px 0–200/1·rem 0–10/0.125·% 0–100/1)·현재값 확장·margin 계열 음수 허용(신규 9·수정 5 = 14파일, 커밋 `1e12aa9`, v0.1.111) |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261208-210352](done/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | 2026-12-09 | `SKILL.md`에 `claimToken` 전달·`renew_changes`(위임 경계)·E-13(`409 claim-token-mismatch`)·토큰 비노출 반영(+17/−14, 커밋 `20e3048`), tester Pass·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 배포(`./update.sh`) 미실행(AC-10)·211542 개편 후 최종본 재검증 |
