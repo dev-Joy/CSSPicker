@@ -4,6 +4,7 @@ import { createEditEffects, type EditEffects } from './effects';
 import { editReducer } from './reducer';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem, type EditState } from './types';
 import type { BatchDeps, DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
+import { createBaseline } from '../diff/baseline';
 import { UUID_A, UUID_B, createEditItem, createPendingChange } from '../testing/edit-item';
 
 type Sent = { readonly type: string; readonly payload: unknown };
@@ -483,5 +484,44 @@ describe('createEditEffects', () => {
     const dispatched = harness.dispatched.find((action) => action.type === 'item/claimed');
     expect(dispatched).toBeDefined();
     expect(harness.getState().items[0]?.status).toBe('claimed');
+  });
+
+  it('coalesces slider edits into a single pending draft on send (AC-9)', async () => {
+    const baseline = createBaseline(
+      [{ property: 'padding', before: '12px', beforeComputed: '12px' }],
+      [],
+    );
+    const harness = createHarness([
+      createEditItem({
+        changeId: UUID_A,
+        baseline,
+        edits: {},
+        units: { padding: 'px' },
+        changes: [],
+      }),
+    ]);
+    harness.sent.length = 0;
+
+    for (let value = 13; value <= 22; value += 1) {
+      harness.dispatch({
+        type: 'draft/update',
+        changeId: UUID_A,
+        patch: { edits: { padding: `${value}px` } },
+      });
+    }
+
+    // 드래그 중에는 미리보기만 나가고 데몬 전송은 없다(D-04).
+    expect(harness.batch.postChanges).not.toHaveBeenCalled();
+    expect(
+      harness.sent.filter((message) => message.type === 'PREVIEW_SET').length,
+    ).toBeGreaterThanOrEqual(1);
+
+    await harness.effects.sendPending(101);
+
+    expect(harness.batch.postChanges).toHaveBeenCalledTimes(1);
+    const drafts = vi.mocked(harness.batch.postChanges).mock.calls[0]?.[0] ?? [];
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.changes).toHaveLength(1);
+    expect(drafts[0]?.changes[0]?.after).toBe('22px');
   });
 });

@@ -2,6 +2,23 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.111] - 2026-12-09
+
+### Added
+
+- SidePanel 인라인 슬라이더(`ValueSlider`)·키워드 세그먼트(`KeywordSegment`) 컨트롤 — 숫자 선언은 range 슬라이더, 키워드 선언(display·flex-direction·align-items·justify-content·text-align)은 버튼 그룹으로 조작
+- `lib/diff/keyword-options.ts`(5속성 키워드 선택지 `as const`)·`lib/diff/slider-range.ts`(단위별 범위·margin 음수 허용·현재값 포함 확장)
+- 테스트 헬퍼 `lib/testing/raf.ts`(수동 rAF 큐 스텁)
+
+### Changed
+
+- `DeclarationRow` 행을 `flex-wrap`으로 확장하고 텍스트 입력·UnitSelect와 같은 행에 슬라이더·세그먼트를 인라인 배치(양방향 동기화)
+- `EditPanel` 행 key를 `changeId:property` 복합 키로 변경 — 초안 전환 시 대기 rAF 콜백 취소
+
+### Fixed
+
+- 슬라이더 드래그 중 PREVIEW_SET 폭주 — rAF 1프레임 1회 합치기(마지막 값 보존, 언마운트·단위 변경 시 취소)
+
 ## [0.1.108] - 2026-12-09
 
 ### Changed

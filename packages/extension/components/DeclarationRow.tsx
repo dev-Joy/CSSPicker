@@ -1,5 +1,9 @@
 import type { CssValueUnit } from '@csspicker/shared';
+import { keywordOptionsOf } from '../lib/diff/keyword-options';
+import { parseNumeric } from '../lib/diff/units';
+import { KeywordSegment } from './KeywordSegment';
 import { UnitSelect } from './UnitSelect';
+import { ValueSlider } from './ValueSlider';
 
 // FR-04·FR-05 — 속성 한 행: 현재 authored/computed 값, after 입력, 단위 선택.
 // 미수정 값은 changes 에서 제외되므로 그 사실을 행 단위로 표시한다.
@@ -30,6 +34,9 @@ export function DeclarationRow({
   onUnitChange,
 }: DeclarationRowProps) {
   const current = before === null ? `${beforeComputed} (computed)` : `${before} (authored)`;
+  const controlValue = after.trim() === '' ? (before ?? beforeComputed) : after;
+  const sliderValue = numeric ? parseNumeric(controlValue) : null;
+  const keywordOptions = numeric ? null : keywordOptionsOf(property);
 
   return (
     <div className="space-y-1 rounded border border-slate-200 p-2" data-property={property}>
@@ -49,7 +56,7 @@ export function DeclarationRow({
       <p className="text-[11px] text-slate-500" title={beforeComputed}>
         현재: {current}
       </p>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <input
           type="text"
           aria-label={`${property} 값`}
@@ -59,6 +66,21 @@ export function DeclarationRow({
           className="min-w-0 flex-1 rounded border border-slate-300 px-1.5 py-0.5 text-xs"
         />
         {numeric ? <UnitSelect value={unit} onChange={onUnitChange} /> : null}
+        {numeric ? (
+          <div className="w-full">
+            <ValueSlider property={property} value={sliderValue} unit={unit} onChange={onChange} />
+          </div>
+        ) : null}
+        {keywordOptions !== null ? (
+          <div className="w-full">
+            <KeywordSegment
+              property={property}
+              options={keywordOptions}
+              value={controlValue}
+              onSelect={onChange}
+            />
+          </div>
+        ) : null}
       </div>
       {matchedToken === undefined ? null : (
         <p className="text-[11px] text-emerald-700">기존 토큰 유지 권장: {matchedToken}</p>
