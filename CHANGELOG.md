@@ -2,6 +2,20 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.108] - 2026-12-09
+
+### Changed
+
+- daemon: 요청 경로의 남은 동기 파일 I/O(fs-deps·manual-bindings·os-adapters·project-roots)를 비동기로 전환
+- daemon: 경로 판정 강화 — `..` 세그먼트·realpath·NUL 문자 처리 보강(path-candidates·bundler-path-normalizer·isolation filter·change-pipeline)
+- extension: 중복 헬퍼 통합(fiber 헬퍼·타입 가드·utf8ByteLength·{tabId} 파서·preview 선택자), fireAndForget 도입, edit reducer 액션당 1회 계산, hover 체인 rect 지연 측정, fiber 루트 탐색 메모, 미사용 export 삭제
+- daemon: code-anchor-verifier 후보 파일 스캔 병렬화 및 따옴표 매핑 공통화
+- e2e: 중복 헬퍼 제거 및 shared 상수 사용
+
+### Fixed
+
+- daemon: changes 성능 가드 테스트의 표본 수·분위수 판정을 보강해 flaky 실패 완화
+
 ## [0.1.98] - 2026-12-08
 
 ### Added
