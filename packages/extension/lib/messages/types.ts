@@ -7,7 +7,6 @@ import type {
   Layer3DSnapshot,
   Layer3DViewState,
   LayerRect,
-  PendingChangeDraftInput,
   ReactTarget,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
@@ -37,9 +36,6 @@ export const FEATURE_MESSAGE_TYPES = {
   RESTORE_AFTER_CAPTURE: 'RESTORE_AFTER_CAPTURE',
   HIGHLIGHT_2D_NODE: 'HIGHLIGHT_2D_NODE',
   SNAPSHOT_DIRTY: 'SNAPSHOT_DIRTY',
-  TOGGLE_OVERLAY_MODE: 'TOGGLE_OVERLAY_MODE',
-  LAYER3D_OVERLAY_CLOSED: 'LAYER3D_OVERLAY_CLOSED',
-  LAYER3D_OVERLAY_SELECTED: 'LAYER3D_OVERLAY_SELECTED',
   LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
   LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
@@ -253,26 +249,6 @@ export type SnapshotDirtyReason = 'css-edit-rect-changed' | 'scroll' | 'resize';
 export type SnapshotDirtyPayload = {
   readonly tabId: number;
   readonly reason: SnapshotDirtyReason;
-};
-
-export type ToggleOverlayModePayload = {
-  readonly tabId: number;
-  readonly open: boolean;
-  readonly syncedState: Layer3DViewState;
-  readonly snapshot: Layer3DSnapshot;
-  readonly cloneBundle?: Layer3DCloneBundle;
-  readonly editDraft?: PendingChangeDraftInput;
-};
-
-/** content(top frame) → SW → SidePanel — Overlay 닫힘(Escape·닫기 버튼). tabId 는 SW 가 보강한다. */
-export type Layer3DOverlayClosedPayload = {
-  readonly tabId?: number;
-};
-
-/** content(top frame) → SW → SidePanel — Overlay 노드 선택 동기화. tabId 는 SW 가 보강한다. */
-export type Layer3DOverlaySelectedPayload = {
-  readonly tabId?: number;
-  readonly nodeId: string;
 };
 
 /** ISOLATED → MAIN — 우클릭 층 목록 팝업용 좌표 스택 컴포넌트 이름 조회 요청(1회 왕복). */

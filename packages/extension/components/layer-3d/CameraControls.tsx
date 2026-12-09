@@ -12,7 +12,7 @@ import {
 } from '../../lib/layer-3d/scene-math';
 
 // FR-13·FR-14·§6.7 — 카메라 프리셋 3종·Explode Gap(0~60)·Depth Range·래퍼 필터·Spotlight·
-// autoRecaptureOnEdit·전체 페이지 3D·스냅샷 갱신·Overlay 확대.
+// autoRecaptureOnEdit·전체 페이지 3D·스냅샷 갱신.
 // 파노라마 회전/휠 줌/Shift+드래그 팬은 콜백으로 노출해 단위 테스트가 가능하다.
 
 export type CameraDelta = {
@@ -35,13 +35,6 @@ export type CameraControlsProps = {
   readonly onRefresh: () => void;
   readonly onToggleFullPage: () => void;
   readonly fullPage?: boolean;
-  /** 미지정 시 Overlay 버튼을 숨긴다(별도 3D 창 내부 — INT-20261206-005147). */
-  readonly onOpenOverlay?: () => void;
-  readonly overlayOpen?: boolean;
-  readonly overlayFallback?: boolean;
-  /** INT-20261206-005147 FR-01 — 지정 시 "별도 창" 버튼을 표시한다. */
-  readonly onOpenWindow?: () => void;
-  readonly windowOpen?: boolean;
 };
 
 const PRESETS: ReadonlyArray<{ readonly preset: CameraPreset; readonly label: string }> = [
@@ -70,11 +63,6 @@ export function CameraControls({
   onRefresh,
   onToggleFullPage,
   fullPage = false,
-  onOpenOverlay,
-  overlayOpen = false,
-  overlayFallback = false,
-  onOpenWindow,
-  windowOpen = false,
 }: CameraControlsProps) {
   const dragRef = useRef<{ x: number; y: number; shiftKey: boolean } | null>(null);
 
@@ -309,35 +297,7 @@ export function CameraControls({
         <button type="button" data-refresh="" className={buttonClass(false)} onClick={onRefresh}>
           스냅샷 갱신
         </button>
-        {onOpenOverlay === undefined ? null : (
-          <button
-            type="button"
-            data-open-overlay=""
-            aria-pressed={overlayOpen}
-            className={buttonClass(overlayOpen)}
-            onClick={onOpenOverlay}
-          >
-            {overlayOpen ? 'Overlay 닫기' : '전체 화면 Overlay로 확대'}
-          </button>
-        )}
-        {onOpenWindow === undefined ? null : (
-          <button
-            type="button"
-            data-open-window=""
-            aria-pressed={windowOpen}
-            className={buttonClass(windowOpen)}
-            onClick={onOpenWindow}
-          >
-            {windowOpen ? '별도 창으로 이동' : '별도 창으로 열기'}
-          </button>
-        )}
       </div>
-
-      {overlayFallback ? (
-        <p data-overlay-fallback="" className="rounded bg-amber-50 p-1 text-[10px] text-amber-800">
-          chrome.sidePanel API가 없어 Overlay로 표시합니다 — Escape 또는 닫기로 복귀합니다.
-        </p>
-      ) : null}
     </section>
   );
 }

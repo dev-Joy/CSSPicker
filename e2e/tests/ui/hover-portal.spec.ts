@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures/stack';
 import { waitForSnapshot } from '../../support/extension';
 import {
   domClickSelector,
+  open3DWindow,
   openAdvancedOptions,
   openSidePanel,
   pickFromSidePanel,
@@ -69,9 +70,10 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
     )
     .not.toBe(backgroundBefore);
 
-  // AC-05 3D — Pick 후 자동 subtree 캡처는 직접 통신(D-11)으로 적용되어 SW로 중계되지 않는다.
-  // 1) 자동 캡처가 스냅샷을 적용했는지는 스테이지 DOM 으로 확인한다(App.tsx:1359-1366).
-  await sidePanel.locator('[data-layer3d-stage]').waitFor({ timeout: 20_000 });
+  // AC-05 3D — INT-20261209-165952: 3D 는 SidePanel [3D 뷰 열기]로 연 별도 창에서만 렌더한다.
+  // 1) 별도 창이 첫 subtree 캡처를 적용했는지는 창의 스테이지 DOM 으로 확인한다.
+  const popup = await open3DWindow(stack, sidePanel);
+  await popup.locator('[data-layer3d-stage]').waitFor({ timeout: 20_000 });
 
   // 2) 노드 단위 계약(isLibrary·isLibrarySource)은 SW 중계 경로로 1회 명시 요청해 검증한다
   //    (symlink.spec.ts:38-47 과 동일한 저장소 관행).
@@ -98,9 +100,13 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
   expect(pickedNode).toBeDefined();
   expect(pickedNode?.isLibrary).toBe(false);
   expect(['heuristic', 'realpath-verified']).toContain(pickedNode?.isLibrarySource);
-  await sidePanel.locator('[data-layer-inspector]').waitFor({ state: 'attached' });
-  await domClickSelector(sidePanel, `[data-layer3d-stage] [data-node-id="${pickedNode?.nodeId}"]`);
-  await expect(sidePanel.locator('[data-inspector-kind="user"]')).toHaveText('사용자');
+  await popup.locator('[data-layer-inspector]').waitFor({ state: 'attached' });
+  // 별도 창은 자체 캡처 스냅샷을 렌더하므로 SW 경유 스냅샷과 같은 노드가 나타날 때까지 기다린다.
+  const pickedNodeSelector = `[data-layer3d-stage] [data-node-id="${pickedNode?.nodeId}"]`;
+  await popup.locator(pickedNodeSelector).waitFor({ state: 'attached', timeout: 20_000 });
+  await domClickSelector(popup, pickedNodeSelector);
+  await expect(popup.locator('[data-inspector-kind="user"]')).toHaveText('사용자');
+  await popup.close();
 
   await stack.page.getByRole('button', { name: '플랜 비교' }).click();
   const dialog = stack.page.getByRole('dialog', { name: '플랜 비교' });

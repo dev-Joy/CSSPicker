@@ -280,7 +280,7 @@ export type PendingChange = z.infer<typeof PendingChangeSchema>;
 export const LayerRectSchema = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() });
 export const Layer3DModeSchema = z.enum(['subtree-focus', 'full-page']);
 export const CameraPresetSchema = z.enum(['isometric-45', 'top-down-2d', 'side-explode']);
-export const ViewerContainerModeSchema = z.enum(['sidepanel', 'overlay', 'window']);
+export const ViewerContainerModeSchema = z.enum(['sidepanel', 'window']);
 
 export const Layer3DNodeSchema = z.object({
   nodeId: z.string(),
@@ -329,6 +329,7 @@ export const Layer3DViewStateSchema = z.object({
 });
 ```
 - 위 필드 집합은 이관 원본(`002044` FR-01·§6.1, `003704` A3)의 확정 필드를 단일 정의로 병합한 것이며, `clusterId`·`viewport`·`containerMode`·`wrapperFilter`·`depthRange` 등 원본이 이름만 정한 부분의 구조는 **[초안]**이다(렌더·수집 동작은 ② 소유).
+- `ViewerContainerModeSchema`는 `'sidepanel'`(3D 미표시 기본값)·`'window'`(별도 3D 창) 2값이다 — Overlay 3D 모드 폐지(INT-20261209-165952).
 #### 6.1.8 경고 `code` · `reason` 레지스트리 — [확정: 원본 코드 / 초안: 신규 표기]
 | 구분 | 값 | 발생 조건 |
 | :--- | :--- | :--- |

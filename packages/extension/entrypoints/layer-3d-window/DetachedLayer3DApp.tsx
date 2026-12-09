@@ -191,7 +191,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
         return;
       }
       if (type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
-        if (invalidated() || !shouldConsumeSnapshot('window', 'window', msgTabId, tabId)) {
+        if (invalidated() || !shouldConsumeSnapshot(msgTabId, tabId)) {
           return;
         }
         const parsed = parseSnapshot3DResult(message['payload']);
@@ -201,7 +201,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
         return;
       }
       if (type === RUNTIME_MESSAGE_TYPES.PICK_RESULT) {
-        // D2 — window 모드에서는 SidePanel 이 Pick 후 재캡처를 건너뛰므로 이 창이 직접 재캡처한다.
+        // D2 — SidePanel 은 3D 캡처를 하지 않으므로 이 창이 Pick 후 재캡처한다.
         // SW 중계본(top-level tabId = sender.tab.id 보강)만 수용하고, tabId 가 없는 content 직송본은 무시한다.
         const payload = message['payload'];
         if (

@@ -22,7 +22,6 @@ const baseProps = (overrides: Partial<CameraControlsProps> = {}): CameraControls
   onToggleSpotlight: () => undefined,
   onRefresh: () => undefined,
   onToggleFullPage: () => undefined,
-  onOpenOverlay: () => undefined,
   ...overrides,
 });
 
@@ -104,48 +103,21 @@ describe('CameraControls', () => {
     expect(onToggleFullPage).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes refresh and overlay actions plus the sidePanel fallback notice', () => {
+  it('exposes the refresh action', () => {
     const onRefresh = vi.fn();
-    const onOpenOverlay = vi.fn();
-    const { container } = render(
-      <CameraControls {...baseProps({ onRefresh, onOpenOverlay, overlayFallback: true })} />,
-    );
+    const { container } = render(<CameraControls {...baseProps({ onRefresh })} />);
 
     act(() => {
       (container.querySelector('[data-refresh]') as HTMLButtonElement).click();
     });
     expect(onRefresh).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      (container.querySelector('[data-open-overlay]') as HTMLButtonElement).click();
-    });
-    expect(onOpenOverlay).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[data-overlay-fallback]')?.textContent).toContain(
-      'Overlay로 표시합니다',
-    );
   });
 
-  it('shows the detached window button with aria-pressed and hides overlay when not provided (INT-20261206-005147)', () => {
-    const onOpenWindow = vi.fn();
-    const { container, rerender } = render(
-      <CameraControls {...baseProps({ onOpenWindow, windowOpen: false })} />,
-    );
-    const button = container.querySelector('[data-open-window]') as HTMLButtonElement;
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    act(() => {
-      button.click();
-    });
-    expect(onOpenWindow).toHaveBeenCalledTimes(1);
-
-    rerender(<CameraControls {...baseProps({ onOpenWindow, windowOpen: true })} />);
-    expect(container.querySelector('[data-open-window]')?.getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-
-    const { onOpenOverlay: _omit, ...withoutOverlay } = baseProps();
-    rerender(<CameraControls {...withoutOverlay} />);
+  it('renders no overlay, window or fallback controls (INT-20261209-165952)', () => {
+    const { container } = render(<CameraControls {...baseProps()} />);
     expect(container.querySelector('[data-open-overlay]')).toBeNull();
     expect(container.querySelector('[data-open-window]')).toBeNull();
+    expect(container.querySelector('[data-overlay-fallback]')).toBeNull();
   });
 
   it('routes panorama drag/zoom/shift-drag to the camera callbacks', () => {

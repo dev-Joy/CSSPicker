@@ -436,39 +436,6 @@ describe('feature background router', () => {
     });
   });
 
-  it('forwards TOGGLE_OVERLAY_MODE to the top frame of the target tab', () => {
-    const deps = createDeps();
-    const router = createFeatureRouter(deps);
-    const payload = { tabId: 21, open: true, syncedState: {}, snapshot: {} };
-
-    expect(router.handle({ type: FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE, payload }, {})).toBe(
-      true,
-    );
-    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
-      21,
-      { type: FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE, payload },
-      { frameId: 0 },
-    );
-  });
-
-  it('relays LAYER3D_OVERLAY_SELECTED with the sender tabId injected (AC-09)', () => {
-    const deps = createDeps();
-    const router = createFeatureRouter(deps);
-
-    expect(
-      router.handle(
-        { type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED, payload: { nodeId: 'layer-1' } },
-        { tab: { id: 5 }, frameId: 0 },
-      ),
-    ).toBe(true);
-    expect(deps.broadcast).toHaveBeenCalledWith({
-      type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
-      payload: { nodeId: 'layer-1', tabId: 5 },
-      tabId: 5,
-      frameId: 0,
-    });
-  });
-
   it('relays PICK_STATE to the SidePanel with the sender tabId injected (NEW-07)', () => {
     const deps = createDeps();
     const router = createFeatureRouter(deps);
@@ -483,24 +450,6 @@ describe('feature background router', () => {
       type: FEATURE_MESSAGE_TYPES.PICK_STATE,
       payload: { enabled: false, tabId: 7 },
       tabId: 7,
-      frameId: 0,
-    });
-  });
-
-  it('relays LAYER3D_OVERLAY_CLOSED with the sender tabId injected', () => {
-    const deps = createDeps();
-    const router = createFeatureRouter(deps);
-
-    expect(
-      router.handle(
-        { type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED, payload: {} },
-        { tab: { id: 6 }, frameId: 0 },
-      ),
-    ).toBe(true);
-    expect(deps.broadcast).toHaveBeenCalledWith({
-      type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED,
-      payload: { tabId: 6 },
-      tabId: 6,
       frameId: 0,
     });
   });

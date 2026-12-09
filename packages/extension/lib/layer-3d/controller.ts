@@ -12,7 +12,7 @@ import type { Layer3DCloneBundle } from './dom-clone-types';
 import { DEFAULT_3D_VIEW_STATE, mergeViewState } from './view-state';
 
 // FR-13~FR-15 — 3D 레이어 뷰 상태 컨트롤러(순수 DI, 렌더 라이브러리 미의존).
-// SidePanel·Overlay 가 같은 상태를 소비하고, 캡처 요청·dirty 재캡처·선택→편집 초안만 담당한다.
+// 별도 3D 창이 상태를 소비하고, SidePanel 은 창이 위임한 편집 바인딩만 보관한다. 캡처 요청·dirty 재캡처·선택→편집 초안만 담당한다.
 // 3D 선택 편집은 2D 와 동일한 EditItem/큐로 적재한다(별도 3D 큐 금지 — D-12).
 
 export const TRUNCATED_BANNER_TEXT = '일부 노드 생략됨 — Subtree Focus 사용 권장' as const;
@@ -36,7 +36,6 @@ export type Layer3DControllerState = {
   readonly snapshotId: string | null;
   readonly viewState: Layer3DViewState;
   readonly selectedNodeId: string | null;
-  readonly overlayOpen: boolean;
   readonly snapshotDirty: boolean;
   readonly dirtyReason: SnapshotDirtyReason | null;
   readonly truncated: boolean;
@@ -68,8 +67,7 @@ export type Layer3DController = {
   applyDirty(reason: SnapshotDirtyReason): void;
   selectNode(nodeId: string | null): void;
   editSelected(): EditItem | null;
-  toggleOverlay(open: boolean): void;
-  /** INT-20261206-005147 — 표시 컨테이너(sidepanel·overlay·window) 전환. overlayOpen 은 overlay 일 때만 true. */
+  /** INT-20261206-005147 — 표시 컨테이너(sidepanel·window) 전환. */
   setContainerMode(mode: ViewerContainerMode): void;
   updateView(patch: Partial<Layer3DViewState>): void;
   refresh(): void;
@@ -94,7 +92,6 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
     snapshotId: null,
     viewState: initialViewState(),
     selectedNodeId: null,
-    overlayOpen: false,
     snapshotDirty: false,
     dirtyReason: null,
     truncated: false,
@@ -248,13 +245,8 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
       return draftFrom3DNode({ ...deps.createDraftInput(), node, snapshot });
     },
 
-    toggleOverlay(open) {
-      controller.setContainerMode(open ? 'overlay' : 'sidepanel');
-    },
-
     setContainerMode(mode) {
       patchState({
-        overlayOpen: mode === 'overlay',
         viewState: mergeViewState(state.viewState, { containerMode: mode }),
       });
     },
@@ -279,13 +271,7 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
         cloneBundle: null,
         snapshotId: null,
         selectedNodeId: null,
-        // INT-20261206-005147 — 'window' 컨테이너는 보존한다(별도 창 배너 reset). Overlay 는 탭 종속이라
-        // 기존대로 닫고 sidepanel 로 되돌린다.
-        overlayOpen: false,
-        viewState: mergeViewState(state.viewState, {
-          selectedNodeId: null,
-          containerMode: state.viewState.containerMode === 'window' ? 'window' : 'sidepanel',
-        }),
+        viewState: mergeViewState(state.viewState, { selectedNodeId: null }),
         snapshotDirty: false,
         dirtyReason: null,
         truncated: false,

@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 6 | 1 | 3 | 37 | 1 | **48** |
+| 건수 | 5 | 2 | 3 | 37 | 1 | **48** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -13,7 +13,6 @@
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261209-152129](planned/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-09 |
 | [INT-20261209-162739](planned/INT-20261209-162739-sidepanel-slider-browser-e2e/intent.md) | SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증 | P2 | 0/1 | 2026-12-09 |
-| [INT-20261209-165952](planned/INT-20261209-165952-layer-3d-detached-window-only/intent.md) | 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거) | P2 | 0/1 | 2026-12-09 |
 | [INT-20261209-165953](planned/INT-20261209-165953-layer-3d-screen-texture-stack-redesign/intent.md) | 3D 레이어 뷰 실제 화면 층 쌓기 재설계 및 별도 창 캡처 안정화 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261209-165954](planned/INT-20261209-165954-detached-window-multi-monitor-bounds-restore/intent.md) | 3D 레이어 별도 창 다중 모니터 위치 복원 | P2 | 0/1 | 2026-12-09 |
 
@@ -21,6 +20,7 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
+| [INT-20261209-165952](active/INT-20261209-165952-layer-3d-detached-window-only/intent.md) | 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거) | P2 | 0/1 | 2026-12-09 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

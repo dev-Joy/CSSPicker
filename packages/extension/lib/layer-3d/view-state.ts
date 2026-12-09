@@ -1,7 +1,7 @@
 import type { Layer3DViewState } from '@csspicker/shared';
 import { clampExplodeGap } from './scene-math';
 
-// FR-14 — 3D 뷰 상태 기본값·병합. SidePanel ↔ Overlay 동기화의 기준 상태다.
+// FR-14 — 3D 뷰 상태 기본값·병합. SidePanel → 별도 창 초기 상태 전달의 기준 상태다.
 // explodeGap 은 §6.7 범위(0~60)로 항상 클램프한다.
 
 export { clampExplodeGap } from './scene-math';

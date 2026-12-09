@@ -1,10 +1,4 @@
-import {
-  type Layer3DSnapshot,
-  type Layer3DViewState,
-  type LayerRect,
-  type PendingChangeDraftInput,
-  type ReactTarget,
-} from '@csspicker/shared';
+import { type Layer3DSnapshot, type LayerRect, type ReactTarget } from '@csspicker/shared';
 import type { LayerSelection, PickRequestPayload, PickResultPayload } from '../pick/run-pick';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap } from '../pick/lru-map';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
@@ -25,11 +19,8 @@ import {
   type DirectCaptureResponse,
   type PortLike,
 } from '../layer-3d/direct-transport';
-import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
-import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { createOverlayHost, type OverlayHost } from '../overlay/host';
 import { createHighlight, type Highlight } from '../overlay/highlight';
-import { createOverlayStage, type OverlayStage } from '../overlay/overlay-stage';
 import { createPickController, type PickController } from '../overlay/controller';
 import { utf8ByteLength } from '../main-world/dom-clone-snapshot';
 import { fireAndForget } from './runtime';
@@ -61,7 +52,6 @@ import {
   parseRestoreAfterCapture,
   parseSetHoverPin,
   parseSnapshot3DResult,
-  parseToggleOverlayMode,
 } from './schemas';
 import {
   FEATURE_MESSAGE_TYPES,
@@ -153,11 +143,6 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let previewEngine: PreviewEngine | null = null;
   let overlayHost: OverlayHost | null = null;
   let highlight: Highlight | null = null;
-  let overlayStage: OverlayStage | null = null;
-  let overlaySnapshot: Layer3DSnapshot | null = null;
-  let overlayCloneBundle: Layer3DCloneBundle | null = null;
-  let overlayViewState: Layer3DViewState | null = null;
-  let overlayEditDraft: PendingChangeDraftInput | null = null;
   let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
   let pendingSwSnapshots = 0;
   const directWaiters: Array<{
@@ -478,14 +463,6 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         const expectedOrigin = deps.win.location?.origin;
         const parsed = parseSnapshot3DResult(payload, expectedOrigin);
         if (parsed.ok) {
-          if (overlayStage !== null) {
-            overlaySnapshot = parsed.value.snapshot;
-            overlayCloneBundle = parsed.value.cloneBundle ?? null;
-            overlayStage.update({
-              snapshot: parsed.value.snapshot,
-              cloneBundle: overlayCloneBundle,
-            });
-          }
           finishSnapshot(parsed.value);
         }
         return;
@@ -730,115 +707,6 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     }),
   );
 
-  const reportOverlayClosed = (): void => {
-    fireAndForget(() =>
-      deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_CLOSED, payload: {} }),
-    );
-  };
-
-  const reportOverlaySelected = (nodeId: string): void => {
-    fireAndForget(() =>
-      deps.sendRuntime({
-        type: FEATURE_MESSAGE_TYPES.LAYER3D_OVERLAY_SELECTED,
-        payload: { nodeId },
-      }),
-    );
-  };
-
-  const handleOverlayFocusNode = (nodeId: string): void => {
-    const node = overlaySnapshot?.nodes.find((candidate) => candidate.nodeId === nodeId);
-    if (node === undefined) {
-      return;
-    }
-    const targetPoint = {
-      x: node.rect.x + node.rect.width / 2,
-      y: node.rect.y + node.rect.height / 2,
-    };
-    channel.post(FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, {
-      mode: 'subtree-focus',
-      targetPoint,
-    });
-  };
-
-  const handleOverlayViewChange = (nextViewState: Layer3DViewState): void => {
-    overlayViewState = nextViewState;
-  };
-
-  const handleOverlayResetView = (): void => {
-    if (overlayViewState !== null) {
-      overlayViewState = {
-        ...overlayViewState,
-        cameraPreset: DEFAULT_3D_VIEW_STATE.cameraPreset,
-        explodeGap: DEFAULT_3D_VIEW_STATE.explodeGap,
-      };
-    }
-  };
-
-  // FR-14·E-20 — Overlay 확대: Shadow DOM Overlay host 안에 3D 스테이지를 마운트/해제한다.
-  unregister.push(
-    router.register(FEATURE_MESSAGE_TYPES.TOGGLE_OVERLAY_MODE, (payload) => {
-      if (!deps.isTopFrame) {
-        return;
-      }
-      const parsed = parseToggleOverlayMode(payload, deps.win.location?.origin);
-      if (!parsed.ok || overlayHost === null) {
-        return;
-      }
-      if (!parsed.value.open) {
-        overlayStage?.unmount();
-        overlayStage = null;
-        overlayCloneBundle = null;
-        overlayEditDraft = null;
-        return;
-      }
-      overlaySnapshot = parsed.value.snapshot;
-      overlayCloneBundle = parsed.value.cloneBundle ?? null;
-      overlayViewState = parsed.value.syncedState;
-      overlayEditDraft = parsed.value.editDraft ?? null;
-      if (overlayStage === null) {
-        overlayStage = createOverlayStage({
-          doc: deps.doc,
-          shadow: overlayHost.shadow,
-          onClose() {
-            overlayStage?.unmount();
-            overlayStage = null;
-            overlayCloneBundle = null;
-            reportOverlayClosed();
-          },
-          onSelectNode(nodeId) {
-            const node = overlaySnapshot?.nodes.find((candidate) => candidate.nodeId === nodeId);
-            if (node !== undefined) {
-              highlight?.show(node.rect, node.componentName);
-            }
-            reportOverlaySelected(nodeId);
-          },
-          onFocusNode: handleOverlayFocusNode,
-          onResetView: handleOverlayResetView,
-          onViewChange: handleOverlayViewChange,
-        });
-        overlayStage.mount({
-          snapshot: overlaySnapshot,
-          viewState: overlayViewState,
-          cloneBundle: overlayCloneBundle,
-          onFocusNode: handleOverlayFocusNode,
-          onResetView: handleOverlayResetView,
-          onViewChange: handleOverlayViewChange,
-          ...(overlayEditDraft === null ? {} : { editDraft: overlayEditDraft }),
-        });
-        return;
-      }
-      overlayStage.update({
-        snapshot: overlaySnapshot,
-        viewState: overlayViewState,
-        cloneBundle: overlayCloneBundle,
-        onFocusNode: handleOverlayFocusNode,
-        onResetView: handleOverlayResetView,
-        onViewChange: handleOverlayViewChange,
-        ...(overlayEditDraft === null ? {} : { editDraft: overlayEditDraft }),
-      });
-    }),
-  );
-
   unregister.push(
     router.register(FEATURE_MESSAGE_TYPES.PREPARE_CAPTURE_HIDE, (payload) => {
       if (parsePrepareCapture(payload).ok) {
@@ -989,12 +857,6 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       dirtyScheduler.cancel();
       restoreAfterCapture();
-      overlayStage?.destroy();
-      overlayStage = null;
-      overlaySnapshot = null;
-      overlayCloneBundle = null;
-      overlayViewState = null;
-      overlayEditDraft = null;
       for (const waiter of directWaiters.splice(0, directWaiters.length)) {
         timers.clearTimeout(waiter.timer);
         waiter.resolve({ kind: 'error', reason: 'destroyed' });

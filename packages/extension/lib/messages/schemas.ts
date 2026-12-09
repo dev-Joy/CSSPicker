@@ -7,7 +7,6 @@ import {
   Layer3DSnapshotSchema,
   Layer3DViewStateSchema,
   LayerRectSchema,
-  PendingChangeDraftInputSchema,
   ReactTargetSchema,
 } from '@csspicker/shared';
 import {
@@ -22,8 +21,6 @@ import {
   type EditContextRequestPayload,
   type EditContextResult,
   type Highlight2DNodePayload,
-  type Layer3DOverlayClosedPayload,
-  type Layer3DOverlaySelectedPayload,
   type Layer3DWindowSelectedPayload,
   type LayerStackItem,
   type LayerStackRequestPayload,
@@ -46,7 +43,6 @@ import {
   type SnapshotDirtyPayload,
   type SnapshotNodeRef,
   type TabNavigatedPayload,
-  type ToggleOverlayModePayload,
 } from './types';
 import { parseAndSanitizeCloneBundle } from '../layer-3d/dom-sanitizer';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
@@ -570,80 +566,6 @@ export const parseSnapshotDirty = (value: unknown): ParseResult<SnapshotDirtyPay
     return fail();
   }
   return ok({ tabId: value['tabId'], reason });
-};
-
-export const parseLayer3DOverlayClosed = (
-  value: unknown,
-): ParseResult<Layer3DOverlayClosedPayload> => {
-  if (value === undefined || value === null) {
-    return ok({});
-  }
-  if (!isRecord(value)) {
-    return fail();
-  }
-  const tabId = value['tabId'];
-  if (!isOptionalInteger(tabId)) {
-    return fail();
-  }
-  return ok(isInteger(tabId) ? { tabId } : {});
-};
-
-export const parseLayer3DOverlaySelected = (
-  value: unknown,
-): ParseResult<Layer3DOverlaySelectedPayload> => {
-  if (!isRecord(value) || !isNonEmptyString(value['nodeId'])) {
-    return fail();
-  }
-  const tabId = value['tabId'];
-  if (!isOptionalInteger(tabId)) {
-    return fail();
-  }
-  return ok({
-    nodeId: value['nodeId'],
-    ...(isInteger(tabId) ? { tabId } : {}),
-  });
-};
-
-export const parseToggleOverlayMode = (
-  value: unknown,
-  expectedOrigin?: string,
-): ParseResult<ToggleOverlayModePayload> => {
-  if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['open'] !== 'boolean') {
-    return fail();
-  }
-  const syncedState = Layer3DViewStateSchema.safeParse(value['syncedState']);
-  if (!syncedState.success) {
-    return fail();
-  }
-  const snapshot = Layer3DSnapshotSchema.safeParse(value['snapshot']);
-  if (!snapshot.success) {
-    return fail();
-  }
-  const cloneBundle =
-    value['cloneBundle'] === undefined
-      ? undefined
-      : (parseAndSanitizeCloneBundle(value['cloneBundle'], expectedOrigin) ?? undefined);
-  if (value['editDraft'] !== undefined) {
-    const draft = PendingChangeDraftInputSchema.safeParse(value['editDraft']);
-    if (!draft.success) {
-      return fail();
-    }
-    return ok({
-      tabId: value['tabId'],
-      open: value['open'],
-      syncedState: syncedState.data,
-      snapshot: snapshot.data,
-      ...(cloneBundle === undefined ? {} : { cloneBundle }),
-      editDraft: draft.data,
-    });
-  }
-  return ok({
-    tabId: value['tabId'],
-    open: value['open'],
-    syncedState: syncedState.data,
-    snapshot: snapshot.data,
-    ...(cloneBundle === undefined ? {} : { cloneBundle }),
-  });
 };
 
 export const MAX_LAYER_STACK_ITEMS = 64;

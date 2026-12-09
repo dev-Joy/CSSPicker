@@ -168,12 +168,12 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     const overlay = document.createElement('div');
     overlay.id = OVERLAY_HOST_ID;
     document.body.append(overlay);
-    let overlayOpen = true;
+    let overlayPresent = true;
     const uninstall = installMainWorldCollector({
       win,
       doc: document,
       nonce: () => NONCE,
-      elementsAt: () => (overlayOpen ? [overlay, scenario.target] : [scenario.target]),
+      elementsAt: () => (overlayPresent ? [overlay, scenario.target] : [scenario.target]),
     });
 
     win.emit({
@@ -184,7 +184,7 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     });
     const withOverlay = results(win).at(-1);
 
-    overlayOpen = false;
+    overlayPresent = false;
     win.emit({
       ns: BRIDGE_NS,
       nonce: NONCE,

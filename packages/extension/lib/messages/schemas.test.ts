@@ -23,7 +23,6 @@ import {
   parseSetHoverPinResult,
   parseSnapshot3DResult,
   parseTabNavigated,
-  parseToggleOverlayMode,
 } from './schemas';
 
 const validEditContext = {
@@ -312,23 +311,6 @@ describe('feature payload guards', () => {
       expect(parsed.ok ? parsed.value.baseScreenshotError : null).toBe(code);
     }
     expect(parseSnapshot3DResult({ snapshot: { mode: 'full-page' } }).ok).toBe(false);
-    expect(
-      parseToggleOverlayMode({
-        tabId: 1,
-        open: true,
-        syncedState: {
-          containerMode: 'sidepanel',
-          cameraPreset: 'isometric-45',
-          selectedNodeId: null,
-          explodeGap: 20,
-          depthRange: [0, 10],
-          wrapperFilter: 'collapsed',
-          autoRecaptureOnEdit: true,
-          showOffscreenNodes: false,
-        },
-        snapshot: {},
-      }).ok,
-    ).toBe(false);
   });
 
   it('validates and truncates LAYER_STACK_REQUEST/RESULT payloads (AC-8)', () => {

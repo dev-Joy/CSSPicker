@@ -73,20 +73,24 @@ describe('Layer3D schemas', () => {
     expect(Layer3DViewStateSchema.safeParse({ ...viewState, depthRange: [0] }).success).toBe(false);
   });
 
-  it('accepts window container mode and rejects unknown modes', () => {
+  it('accepts sidepanel/window container modes and rejects overlay/unknown modes', () => {
+    const viewState = {
+      containerMode: 'window',
+      cameraPreset: 'isometric-45',
+      selectedNodeId: null,
+      explodeGap: 24,
+      depthRange: [0, 40],
+      wrapperFilter: 'collapsed',
+      autoRecaptureOnEdit: true,
+      showOffscreenNodes: false,
+    };
+    expect(ViewerContainerModeSchema.safeParse('sidepanel').success).toBe(true);
     expect(ViewerContainerModeSchema.safeParse('window').success).toBe(true);
+    expect(ViewerContainerModeSchema.safeParse('overlay').success).toBe(false);
     expect(ViewerContainerModeSchema.safeParse('popup').success).toBe(false);
+    expect(Layer3DViewStateSchema.safeParse(viewState).success).toBe(true);
     expect(
-      Layer3DViewStateSchema.safeParse({
-        containerMode: 'window',
-        cameraPreset: 'isometric-45',
-        selectedNodeId: null,
-        explodeGap: 24,
-        depthRange: [0, 40],
-        wrapperFilter: 'collapsed',
-        autoRecaptureOnEdit: true,
-        showOffscreenNodes: false,
-      }).success,
-    ).toBe(true);
+      Layer3DViewStateSchema.safeParse({ ...viewState, containerMode: 'overlay' }).success,
+    ).toBe(false);
   });
 });

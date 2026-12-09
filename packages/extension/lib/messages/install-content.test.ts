@@ -15,10 +15,8 @@ import {
   type PortLike,
 } from '../layer-3d/direct-transport';
 import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
-import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { PREVIEW_ATTR, buildPreviewRule } from '../preview/rule';
-import { UUID_A } from '../testing/edit-item';
 import { asTrusted } from '../testing/trusted-event';
 import type { BridgeWindowWithEvents } from './bridge';
 import { installContentFeatures } from './install-content';
@@ -555,18 +553,6 @@ describe('installContentFeatures', () => {
     expect(document.getElementById(OVERLAY_HOST_ID)).not.toBeNull();
     expect(document.getElementById(PREVIEW_STYLE_ID)).not.toBeNull();
 
-    features.handleMessage({
-      type: 'TOGGLE_OVERLAY_MODE',
-      payload: {
-        tabId: 1,
-        open: true,
-        syncedState: DEFAULT_3D_VIEW_STATE,
-        snapshot: snapshot3dOf(),
-      },
-    });
-    const shadow = document.getElementById(OVERLAY_HOST_ID)?.shadowRoot;
-    expect(shadow?.querySelector('[data-overlay-stage]')).not.toBeNull();
-
     features.destroy();
 
     expect(document.getElementById(OVERLAY_HOST_ID)).toBeNull();
@@ -929,111 +915,6 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     expect((dirty?.[0] as { payload?: { reason?: string } })?.payload?.reason).toBe(
       'css-edit-rect-changed',
     );
-
-    features.destroy();
-  });
-
-  it('mounts and unmounts the full-screen 3D overlay via TOGGLE_OVERLAY_MODE (FR-14)', () => {
-    const win = createBridgeWindow();
-    const features = installContentFeatures({
-      win,
-      doc: document,
-      nonce: NONCE,
-      requestPick: vi.fn(),
-      sendRuntime: vi.fn(),
-      isTopFrame: true,
-    });
-    const hostElement = document.getElementById(OVERLAY_HOST_ID);
-    const shadow = hostElement?.shadowRoot;
-    expect(shadow).not.toBeNull();
-
-    expect(
-      features.handleMessage({
-        type: 'TOGGLE_OVERLAY_MODE',
-        payload: {
-          tabId: 1,
-          open: true,
-          syncedState: { ...DEFAULT_3D_VIEW_STATE, selectedNodeId: 'layer-1' },
-          snapshot: snapshot3dOf(),
-          editDraft: {
-            clientChangeId: UUID_A,
-            origin: 'http://localhost:5173',
-            pageUrl: 'http://localhost:5173/',
-            tabId: 1,
-            reactTarget,
-            styleContext,
-            changes: [
-              { property: 'color', before: null, beforeComputed: 'rgb(0, 0, 0)', after: 'red' },
-            ],
-          },
-        },
-      }),
-    ).toBe(true);
-    expect(shadow?.querySelector('[data-overlay-stage]')).not.toBeNull();
-    expect(shadow?.querySelectorAll('[data-overlay-node]')).toHaveLength(1);
-    const draftBadge =
-      shadow === undefined || shadow === null ? null : shadow.querySelector('[data-overlay-draft]');
-    expect(draftBadge?.textContent).toBe('편집 초안: 1개 변경');
-
-    features.handleMessage({
-      type: 'TOGGLE_OVERLAY_MODE',
-      payload: {
-        tabId: 1,
-        open: false,
-        syncedState: DEFAULT_3D_VIEW_STATE,
-        snapshot: snapshot3dOf(),
-      },
-    });
-    expect(shadow?.querySelector('[data-overlay-stage]')).toBeNull();
-
-    features.destroy();
-  });
-
-  it('syncs overlay close and node selection back to the SidePanel (AC-09)', () => {
-    const win = createBridgeWindow();
-    const sendRuntime = vi.fn();
-    const features = installContentFeatures({
-      win,
-      doc: document,
-      nonce: NONCE,
-      requestPick: vi.fn(),
-      sendRuntime,
-      isTopFrame: true,
-    });
-    features.handleMessage({
-      type: 'TOGGLE_OVERLAY_MODE',
-      payload: {
-        tabId: 1,
-        open: true,
-        syncedState: DEFAULT_3D_VIEW_STATE,
-        snapshot: snapshot3dOf(),
-      },
-    });
-    const shadow = document.getElementById(OVERLAY_HOST_ID)?.shadowRoot ?? null;
-    expect(shadow).not.toBeNull();
-    if (shadow === null) {
-      return;
-    }
-
-    const nodeBox = shadow.querySelector('[data-overlay-node][data-node-id="layer-1"]');
-    expect(nodeBox).not.toBeNull();
-    (nodeBox as HTMLElement).click();
-    expect(sendRuntime).toHaveBeenCalledWith({
-      type: 'LAYER3D_OVERLAY_SELECTED',
-      payload: { nodeId: 'layer-1' },
-    });
-    // 선택 시 2D 하이라이트도 같은 host 안에서 표시된다.
-    expect((shadow.querySelector('[data-cp-highlight]') as HTMLElement).style.display).toBe(
-      'block',
-    );
-
-    document.dispatchEvent(
-      asTrusted(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-    );
-    const closed = sendRuntime.mock.calls.find(
-      ([message]) => (message as { type?: string }).type === 'LAYER3D_OVERLAY_CLOSED',
-    );
-    expect(closed).toBeDefined();
 
     features.destroy();
   });
@@ -1476,102 +1357,6 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
       type: 'EDIT_CONTEXT_RESULT',
       payload: { pickId: '3d-edit-2', ok: false, error: 'SNAPSHOT_NODE_UNMOUNTED' },
     });
-
-    features.destroy();
-  });
-
-  it('recaptures subtree-focus and updates overlay stage when focusing a node in Overlay (FR-06/FR-07/AC-04)', async () => {
-    const win = createBridgeWindow();
-    const sendRuntime = vi.fn();
-    const features = installContentFeatures({
-      win,
-      doc: document,
-      nonce: NONCE,
-      requestPick: vi.fn(),
-      sendRuntime,
-      isTopFrame: true,
-    });
-
-    const initialSnapshot = snapshot3dOf();
-    features.handleMessage({
-      type: 'TOGGLE_OVERLAY_MODE',
-      payload: {
-        tabId: 1,
-        open: true,
-        snapshot: initialSnapshot,
-        syncedState: {
-          ...DEFAULT_3D_VIEW_STATE,
-          selectedNodeId: 'layer-1',
-        },
-      },
-    });
-
-    // F 단축키로 선택 노드('layer-1') 포커스 요청 → subtree-focus 재수집
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
-
-    const captureReq = win.posted
-      .filter((message) => (message as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT')
-      .at(-1) as
-      | { payload?: { mode?: string; targetPoint?: { x: number; y: number } } }
-      | undefined;
-    expect(captureReq?.payload).toEqual({
-      mode: 'subtree-focus',
-      targetPoint: {
-        x: initialSnapshot.nodes[0]!.rect.x + initialSnapshot.nodes[0]!.rect.width / 2,
-        y: initialSnapshot.nodes[0]!.rect.y + initialSnapshot.nodes[0]!.rect.height / 2,
-      },
-    });
-
-    // MAIN world가 새 스냅샷과 cloneBundle을 반환하면 Overlay stage가 갱신된다.
-    const focusedSnapshot: Layer3DSnapshot = {
-      ...initialSnapshot,
-      mode: 'subtree-focus',
-      nodes: [
-        {
-          ...initialSnapshot.nodes[0]!,
-          nodeId: 'focused-layer',
-          componentName: 'FocusedCard',
-        },
-      ],
-    };
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'SNAPSHOT_3D_RESULT',
-      payload: {
-        snapshot: focusedSnapshot,
-        cloneBundle: {
-          schemaVersion: 1,
-          targetOrigin: 'http://localhost:5173',
-          styleTable: ['color:rgb(255, 255, 255)'],
-          planes: [
-            {
-              nodeId: 'focused-layer',
-              width: 100,
-              height: 50,
-              root: {
-                kind: 'element',
-                tag: 'div',
-                styleIdx: 0,
-                children: [{ kind: 'text', text: 'Focused Overlay Card' }],
-              },
-            },
-          ],
-          byteLength: 160,
-          captureMs: 5,
-        },
-      },
-    });
-    await features.whenIdle();
-
-    const overlayHost = document.getElementById(OVERLAY_HOST_ID);
-    expect(
-      overlayHost?.shadowRoot?.querySelector('[data-overlay-node][data-node-id="focused-layer"]'),
-    ).not.toBeNull();
-    const iframe = overlayHost?.shadowRoot?.querySelector<HTMLIFrameElement>(
-      'iframe[data-overlay-clone-stage]',
-    );
-    expect(iframe?.srcdoc).toContain('Focused Overlay Card');
 
     features.destroy();
   });

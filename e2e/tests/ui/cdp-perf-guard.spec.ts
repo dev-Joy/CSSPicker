@@ -4,6 +4,7 @@ import {
   activateFixtureTab,
   domClickButton,
   domClickSelector,
+  open3DWindow,
   openSidePanel,
 } from '../../support/ui';
 import { perfBudgets, readCdpPerf } from '../../support/perf-cdp';
@@ -16,13 +17,14 @@ const MB = 1024 * 1024;
 const TOGGLE_COUNT = 10;
 
 // 기존 ui 스펙(layer-3d-planes.spec.ts)의 피킹/3D 토글 흐름을 공용 헬퍼 수정 없이 로컬 복제한다.
-const pickNestedLeafAndWait3D = async (stack: Stack, sidePanel: Page): Promise<void> => {
+// INT-20261209-165952 — 3D 는 별도 창에서만 렌더하므로 [3D 뷰 열기]로 연 popup 페이지를 반환한다.
+const pickNestedLeafAndWait3D = async (stack: Stack, sidePanel: Page): Promise<Page> => {
   const leaf = stack.page.getByTestId('nested-layer-6');
   await leaf.scrollIntoViewIfNeeded();
   const box = await leaf.boundingBox();
   expect(box).not.toBeNull();
   if (box === null) {
-    return;
+    throw new Error('nested-layer-6 has no bounding box');
   }
 
   await activateFixtureTab(stack);
@@ -32,7 +34,9 @@ const pickNestedLeafAndWait3D = async (stack: Stack, sidePanel: Page): Promise<v
 
   await stack.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
-  await sidePanel.locator('[data-scene-root]').waitFor({ timeout: 20_000 });
+  const popup = await open3DWindow(stack, sidePanel);
+  await popup.locator('[data-scene-root]').waitFor({ timeout: 20_000 });
+  return popup;
 };
 
 test('3D 카메라 프리셋 10회 토글에서 CDP JSHeap/LayoutDuration 증가폭이 예산 이내다 (AC-7)', async ({
@@ -43,9 +47,9 @@ test('3D 카메라 프리셋 10회 토글에서 CDP JSHeap/LayoutDuration 증가
   test.skip(browserName !== 'chromium', 'CDP Performance.getMetrics 는 Chromium 전용입니다.');
 
   const sidePanel = await openSidePanel(stack);
-  await pickNestedLeafAndWait3D(stack, sidePanel);
+  const popup = await pickNestedLeafAndWait3D(stack, sidePanel);
 
-  const cdp = await sidePanel.context().newCDPSession(sidePanel);
+  const cdp = await popup.context().newCDPSession(popup);
   const budgets = perfBudgets();
   try {
     await cdp.send('Performance.enable');
@@ -53,8 +57,8 @@ test('3D 카메라 프리셋 10회 토글에서 CDP JSHeap/LayoutDuration 증가
 
     for (let index = 0; index < TOGGLE_COUNT; index += 1) {
       const preset = index % 2 === 0 ? 'top-down-2d' : 'isometric-45';
-      await domClickSelector(sidePanel, `[data-camera-preset="${preset}"]`);
-      await expect(sidePanel.locator(`[data-camera-preset="${preset}"]`)).toHaveAttribute(
+      await domClickSelector(popup, `[data-camera-preset="${preset}"]`);
+      await expect(popup.locator(`[data-camera-preset="${preset}"]`)).toHaveAttribute(
         'aria-pressed',
         'true',
       );
