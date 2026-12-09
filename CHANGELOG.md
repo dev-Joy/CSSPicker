@@ -2,6 +2,20 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.124] - 2026-12-09
+
+### Changed
+
+- 3D 레이어 뷰를 별도 창 전용으로 전환: SidePanel 3D 영역에는 [3D 뷰 열기]/[창으로 이동] 버튼만 남김, 창 포커스 실패 시 새로 열기 폴백 (INT-20261209-165952)
+- ViewerContainerModeSchema를 'sidepanel'·'window' 2값으로 축소(공유 계약 §6.1.7, 'overlay' 제거)
+- 별도 창 열림 상태 추적을 STATUS 브로드캐스트와 마운트·탭 전환 조회로 단순화(focus/visibility 재조회 제거)
+- e2e 3D 검증(layer-3d-planes·hover-portal·cdp-perf-guard)을 별도 창 대상으로 재작성
+
+### Removed
+
+- 3D Overlay 모드(페이지 위 3D 오버레이 표시와 동기화, 관련 메시지·파서·라우팅)
+- SidePanel 내 3D 렌더링(장면·카메라 컨트롤·인스펙터·"별도 창에서 표시 중" 플레이스홀더)
+
 ## [0.1.122] - 2026-12-09
 
 ### Added
