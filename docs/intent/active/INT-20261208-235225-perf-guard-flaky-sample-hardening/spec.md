@@ -5,8 +5,8 @@
 
 ## 1. 개요
 
-- `packages/daemon/src/routes/changes.perf.test.ts`는 워밍업 5회 → `histogram.reset()` → 동시 24건 × 3라운드 `POST /changes` 부하로 이벤트 루프 지연을 측정하고, p99를 `BUDGET_MS * readPerfBudgetScale()` 예산과 비교하는 성능 가드다.
-- 부하 구간이 약 40ms(24 × 3라운드)이고 히스토그램 해상도가 10ms(`:27`)이므로 표본이 `samples=1~2`에 머문다. 표본이 이렇게 적으면 p99 분해능이 낮아 판정이 통계적으로 불안정하다.
+- `packages/daemon/src/routes/changes.perf.test.ts`는 워밍업 5회 → `histogram.reset()` → 동시 24건 × 18라운드(라운드 간 150ms) `POST /changes` 부하로 이벤트 루프 지연을 측정하고, p99를 `BUDGET_MS * readPerfBudgetScale()` 예산과 비교하는 성능 가드다.
+- 기존 구현(`ROUNDS = 3`, 라운드 간 지연 없음)의 부하 윈도는 약 10ms(24 × 3라운드)이고 히스토그램 해상도가 10ms(`:31`)이므로 표본이 `samples=1`에 머물렀다. 현행 구현(`ROUNDS = 18`·`ROUND_DELAY_MS = 150`)은 지연 합 2.7초에 라운드 처리(≈7~8ms/라운드)를 더해 부하 윈도 ≈2.9초, 표본 248~263을 실측했다. 표본이 적으면 p99 분해능이 낮아 판정이 통계적으로 불안정하다.
 - 격리 실행 5회는 연속 통과했고 p99는 `9.67~10.48ms`로 예산 50ms 대비 여유가 있었다. 반면 `pnpm build` 동시 실행 1회에서 `samples=5 p99=75.04ms`로 예산을 초과해 실패했다(외부 CPU 경합에 의한 이벤트 루프 지연 스파이크이며 코드 회귀가 아니다).
 - 목표는 ① 10ms 해상도 기준 표본 ≥100을 확보하고, ② 표본 부족 상태의 무조건 통과를 차단하는 최소 하한 단언을 추가하며, ③ 병렬 실행 판정을 기존 예산 배율 계약으로 재현 가능하게 만드는 것이다. 데몬 런타임 성능 자체는 이번 범위가 아니다.
 
@@ -15,9 +15,9 @@
 **포함**
 
 - `packages/daemon/src/routes/changes.perf.test.ts`의 부하 구간 연장(라운드 수·라운드 간 지연)과 표본 최소 하한 단언 추가.
-- 기존 실측 로그 라인(`:56-61` 형식)과 예산 단언(`p99 <= BUDGET_MS * scale`)의 보존.
+- 기존 실측 로그 라인(`:60-66` 형식)과 예산 단언(`p99 <= BUDGET_MS * scale`)의 보존.
 - 병렬 부하 판정 절차를 기존 `readPerfBudgetScale()` 계약으로 명문화(코드·계약 변경 0).
-- 테스트 실행 예산(≤15초)을 지키기 위한 테스트 타임아웃 값 조정(현재 `:71` 120초).
+- 테스트 실행 예산(≤15초)을 지키기 위한 테스트 타임아웃 값 조정(현재 `:80` 120초).
 
 **제외**
 
@@ -28,14 +28,14 @@
 
 ## 3. 영향 시스템 · 모듈 · 데이터
 
-- `packages/daemon/src/routes/changes.perf.test.ts:12-15`: `CONCURRENCY = 24`·`ROUNDS = 3`·`WARMUP = 5`·`BUDGET_MS = 50`. 부하 규모와 예산의 단일 출처다.
-- `packages/daemon/src/routes/changes.perf.test.ts:27`: `monitorEventLoopDelay({ resolution: 10 })` — 10ms 버킷이므로 표본 수는 대략 `히스토그램 활성 시간 / 10ms`로 결정된다.
-- `packages/daemon/src/routes/changes.perf.test.ts:28-29`: `readPerfBudgetScale()`로 배율을 읽어 `budgetMs = BUDGET_MS * scale`을 만든다(환경변수 `CSSPICKER_PERF_BUDGET_SCALE`).
-- `packages/daemon/src/routes/changes.perf.test.ts:32-38`: 워밍업 5회 후 `histogram.reset()` — 워밍업 표본은 판정에서 제외된다.
-- `packages/daemon/src/routes/changes.perf.test.ts:40-53`: 24건 × 3라운드 병렬 `POST /changes`(요청당 `draftInput` 2건). 총 72요청·144변경.
-- `packages/daemon/src/routes/changes.perf.test.ts:56-61`: `/1e6`로 ns→ms 환산 후 `p50`·`p99`·`max`·`budget`·`scale`·`requests`·`samples`를 단일 로그 라인으로 출력한다.
-- `packages/daemon/src/routes/changes.perf.test.ts:65-67`: `histogram.count > 0`·`p99 > 0`·`p99 <= budgetMs` 단언.
-- `packages/daemon/src/routes/changes.perf.test.ts:71`: 테스트 타임아웃 `120_000`ms.
+- `packages/daemon/src/routes/changes.perf.test.ts:12-17`: `CONCURRENCY = 24`·`ROUNDS = 18`·`ROUND_DELAY_MS = 150`·`WARMUP = 5`·`BUDGET_MS = 50`·`MIN_SAMPLES = 50`. 부하 규모와 예산의 단일 출처다.
+- `packages/daemon/src/routes/changes.perf.test.ts:31`: `monitorEventLoopDelay({ resolution: 10 })` — 10ms 버킷이므로 표본 수는 대략 `히스토그램 활성 시간 / 10ms`로 결정된다.
+- `packages/daemon/src/routes/changes.perf.test.ts:32-33`: `readPerfBudgetScale()`로 배율을 읽어 `budgetMs = BUDGET_MS * scale`을 만든다(환경변수 `CSSPICKER_PERF_BUDGET_SCALE`).
+- `packages/daemon/src/routes/changes.perf.test.ts:35-42`: 워밍업 5회 후 `histogram.reset()` — 워밍업 표본은 판정에서 제외된다.
+- `packages/daemon/src/routes/changes.perf.test.ts:44-58`: 라운드 순차 루프 안에서 24건 병렬 `POST /changes`(요청당 `draftInput` 2건)를 18라운드 수행하고 라운드 사이에 150ms 대기(로컬 `delay()` 헬퍼). 총 432요청·864변경(큐 상한 1,000 미만).
+- `packages/daemon/src/routes/changes.perf.test.ts:60-66`: `/1e6`로 ns→ms 환산 후 `p50`·`p99`·`max`·`budget`·`scale`·`requests`·`samples`를 단일 로그 라인으로 출력한다.
+- `packages/daemon/src/routes/changes.perf.test.ts:68-76`: `status < 500`·429 응답 0건·`histogram.count >= MIN_SAMPLES`·`p99 > 0`·`p99 <= budgetMs` 단언.
+- `packages/daemon/src/routes/changes.perf.test.ts:80`: 테스트 타임아웃 `120_000`ms.
 - `packages/daemon/src/testing/daemon-harness.ts:142-183`: `startTestDaemon()`이 인프로세스 데몬과 `json`·`stop`을 제공한다(`:149` 기본 `cwdQuery: async () => null`). 테스트마다 새 데몬이므로 `POST /changes` 활성 큐 상한(1,000)이 실행마다 초기화된다.
 - `packages/daemon/vitest.config.ts:13-15`: `test.include`만 설정되어 있고 `pool`·`fileParallelism`·`maxWorkers`·`testTimeout`·`sequence` 설정은 저장소 전체에 없다.
 - `packages/daemon/package.json:22`: `"test": "vitest run"`. 루트 `package.json:17` `"test": "pnpm -r test"`, `package.json:19` `"build": "pnpm -r build"`.
@@ -61,9 +61,9 @@
 ## 6. 인터페이스 · 데이터 스키마
 
 - 공개 인터페이스·데이터 스키마 변경 없음(테스트 파일 내부 상수·단언만 변경).
-- **확정 초안(구현 1단계에서 실측으로 확정)**: `CONCURRENCY = 24` 유지, `ROUNDS = 18`, `ROUND_DELAY_MS = 60`(라운드 사이 `setTimeout` 대기), `MIN_SAMPLES = 50`.
-  - 부하 구간 추정: 실측 라운드 소요 약 13ms(72요청/약 40ms) + 60ms 지연 ≈ 73ms/라운드 × 18 ≈ 1.31초 → 10ms 해상도 표본 약 130개(≥100 충족).
-  - 큐 상한 안전성: 18라운드 × 24요청 × 2변경 = 864 < 1,000.
+- **확정(구현 완료·실측 기준)**: `CONCURRENCY = 24` 유지, `ROUNDS = 18`, `ROUND_DELAY_MS = 150`(라운드 사이 `setTimeout` 대기, 로컬 `delay()` 헬퍼), `MIN_SAMPLES = 50`. 라운드 루프는 순차 실행이고 라운드 내부 24건만 병렬이다.
+  - 부하 구간 실측: 라운드 처리 ≈7~8ms + 150ms 지연 ≈ 157~158ms/라운드 × 18 ≈ 2.8~2.9초(지연 합 2.7초 하한) → 10ms 해상도 표본 248~263(≥100 충족).
+  - 큐 상한 안전성: 18라운드 × 24요청 × 2변경 = 864 < 1,000. 실행 중 429 응답은 0건이었다(AC-6).
   - `ROUNDS` 상한 18을 유지한다(20 이상이면 변경 960건 이상으로 큐 상한에 근접). 표본이 100 미만이면 `ROUND_DELAY_MS`만 상향한다.
 - 단언 순서: `responses.every((response) => response.status < 500)` → `histogram.count >= MIN_SAMPLES` → `p99 > 0` → `p99 <= budgetMs`. 기존 `count > 0` 단언은 하한 단언으로 **대체**하며 이는 약화가 아니다.
 - 로그 라인 형식은 기존 원문 `"[perf][event-loop] p50=… p99=… max=… budget=… scale=… requests=… samples=…"`를 유지한다.
@@ -110,11 +110,11 @@
 | ⑪ | 다음 단계·인계 지시 | `- 인계 지시:` | §1·§9 | §3·§6 | 기록 |
 
 - 인계 재독: 요구·실측 수치(`9.67~10.48ms`, `samples=5 p99=75.04ms`, 50ms 예산)·`경로:라인` 10건·검증 명령을 원문대로 반영했고, 미측정 수치를 사실로 확장하지 않았다. 11범주 11/11 대조 완료.
-- 재실존: 인용한 `경로:라인`은 작성 시점 실제 파일에서 ±0행 확인했다(`changes.perf.test.ts` 12-15·27-29·32-38·40-53·56-61·65-67·71, `daemon-harness.ts:142-183`·`:149`, `vitest.config.ts:13-15`, `package.json:22`·`:17`·`:19`, `fuzz.ts:40-43`).
-- 모의 독해: 새 세션이 spec/plan만으로 §6 확정 초안 상수 적용 → 표본·p99 실측 → 하한 단언 추가 → 격리·병렬(배율) 3회 실행 순서를 추가 조사 없이 실행 가능 — 판정: 통과.
+- 재실존: 인용한 `경로:라인`은 구현 반영 후 실제 파일에서 ±0행 재확인했다(`changes.perf.test.ts` 12-17·31·32-33·35-42·44-58·60-66·68-76·80, `daemon-harness.ts:142-183`·`:149`, `vitest.config.ts:13-15`, `package.json:22`·`:17`·`:19`, `fuzz.ts:40-43`).
+- 모의 독해: 새 세션이 spec/plan만으로 §6 확정 상수 적용 → 표본·p99 실측 → 하한 단언 추가 → 격리·병렬(배율) 3회 실행 순서를 추가 조사 없이 실행 가능 — 판정: 통과.
 
 ## 10. 미해결 질문 (Open questions)
 
 - 없음 (미확인 질문이 없습니다)
 - [x] 격리 실행 없이 표본 확대만으로 병렬 flake를 해소할 수 있는가? → 답변: 아니다. 표본 확대는 분해능 개선이며 p99는 테일 근사가 되므로, 병렬 판정은 기존 `CSSPICKER_PERF_BUDGET_SCALE` 계약으로 수행한다(코드·계약 변경 0). (2026-12-09, D-03 유지)
-- [x] 부하 규모를 늘려도 큐 상한·실행 예산에 안전한가? → 답변: `ROUNDS` 상한 18·`ROUND_DELAY_MS` 60으로 변경 864건(<1,000)과 약 1.3초 부하를 확정하고, AC-6·AC-3으로 검증한다. (2026-12-09)
+- [x] 부하 규모를 늘려도 큐 상한·실행 예산에 안전한가? → 답변: `ROUNDS` 상한 18·`ROUND_DELAY_MS` 150으로 변경 864건(<1,000)·부하 윈도 ≈2.9초(표본 248~263, 429 0건)를 확정하고, AC-6·AC-3으로 검증한다. (2026-12-09)

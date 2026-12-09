@@ -1,17 +1,17 @@
 ---
 id: INT-20261208-235225
 title: perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99)
-status: planned
+status: active
 priority: P1
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-09
 updated_at: 2026-12-08T23:55:25+09:00
 ---
 
 # Intent: perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99)
 
 ## 문제 (Problem)
-- `packages/daemon/src/routes/changes.perf.test.ts:27` 이벤트 루프 히스토그램이 `resolution: 10`이고, 부하 구간은 동시 24건 × 3라운드(`:12-13`)로 약 40ms여서 표본이 `samples=1~2`에 그친다 — p99 통계 분해능이 낮아 판정 신뢰도가 떨어진다.
+- `packages/daemon/src/routes/changes.perf.test.ts:27` 이벤트 루프 히스토그램이 `resolution: 10`이고, 부하 구간은 동시 24건 × 3라운드(`:12-13`, 라운드 간 지연 없음)로 약 10ms여서 표본이 `samples=1`에 그친다 — p99 통계 분해능이 낮아 판정 신뢰도가 떨어진다.
 - 병렬 CPU 경합(부하 테스트와 빌드 동시 실행) 상황에서 `samples=5`·`p99=75.04ms` > 예산 50ms(`:15`, `:29`, `:67`)로 실패가 관측됐고, 격리 실행은 5회 연속 통과했다 — CI·로컬 병렬 실행에서 플래키 위험이 있다.
 - 영향: 데몬 변경을 검증하는 개발자와 CI 파이프라인(불필요한 재실행·신뢰도 하락).
 

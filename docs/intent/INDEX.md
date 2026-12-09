@@ -5,12 +5,11 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 2 | 3 | 32 | 1 | **42** |
+| 건수 | 3 | 3 | 3 | 32 | 1 | **42** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261208-235225](planned/INT-20261208-235225-perf-guard-flaky-sample-hardening/intent.md) | perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99) | P1 | 0/4 | 2026-12-08 |
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261208-232345](planned/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
@@ -18,15 +17,16 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261208-235225](active/INT-20261208-235225-perf-guard-flaky-sample-hardening/intent.md) | perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99) | P1 | 0/4 | 2026-12-09 |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
 | [INT-20261208-235226](active/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md) | 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings) | P2 | 0/4 | 2026-12-09 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261208-125714](hold/INT-20261208-125714-isolation-resolvedfile-flaky/intent.md) | isolation.spec.ts 교차 루트 claim 후 resolvedFile 미설정 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737) 유효 B 5회 연속 통과·`isolation.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `isolation.spec.ts` 실패 재발 시 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
-| [INT-20261208-125715](hold/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737) 유효 B 5회 연속 통과·`symlink.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `symlink.spec.ts` 실패 재발 시 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
-| [INT-20261208-125716](hold/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737) 유효 B 5회 연속 통과·`daemon-429-notices.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `daemon-429-notices.spec.ts` 실패 재발 시 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
+| [INT-20261208-125714](hold/INT-20261208-125714-isolation-resolvedfile-flaky/intent.md) | isolation.spec.ts 교차 루트 claim 후 resolvedFile 미설정 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`isolation.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `isolation.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
+| [INT-20261208-125715](hold/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`symlink.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `symlink.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
+| [INT-20261208-125716](hold/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`daemon-429-notices.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `daemon-429-notices.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
 
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
@@ -59,10 +59,10 @@
 | [INT-20261207-213138](done/INT-20261207-213138-hover-portal-pick-flake/intent.md) | hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명 | 2026-12-08 | M1(`:40`)을 하네스 레이스(hover 반영 전 click → overlay `cachedPoint` stale 좌표 pick)로 분류하고 `e2e/support/ui.ts` 비공개 `hoverPickTarget`(+36줄, `pickFromSidePanel` 시그니처 불변) 추가(커밋 `7e15bf5`, v0.1.61, `packages/` diff 0·retry/timeout 변경 0), 수정 후 전체 스위트 3회 hover-portal 3/3·단독 10/10, M2(`:70`)는 재현 0건 미확정(재개 조건 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 후속 `INT-20261208-014827`·`INT-20261208-014828` |
 | [INT-20261207-213139](done/INT-20261207-213139-e2e-build-freshness-preflight/intent.md) | E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정 | 2026-12-08 | `e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts` 빌드 산출물 최신성 preflight(4개 그룹 mtime 비교·stale 시 경로·빌드 명령 안내 후 중단, 테스트 전용 파일 제외·외부 확장 경로 skip)·`e2e/README.md` 측정/baseline 재측정 절차, baseline `d46f39f` 신규 빌드 3 passed로 "status 혼합 빌드 산출물" 가설 검증(커밋 `fb6dccf`, v0.1.59, `packages/`·의존성 변경 0건·`typecheck:e2e` Exit 0·`pnpm lint` Exit 1은 213140 사전 위반·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES) |
 | [INT-20261208-014827](done/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | 2026-12-08 | `buildChain` 헬퍼 추출·`onClick` 거리 분기(strict `<` `POINTER_MOVE_THRESHOLD_PX`(4), 초과 시 클릭 좌표 재해석·index 0, 재해석 null 시 pick 생략·컨트롤러 활성 유지, pending rAF flush 미수행) 및 신규 테스트 6건(AC-1~AC-5) — extension 98 files/682 passed·E2E 36 passed·0 failed, typecheck/format/lint/build Exit 0, 게이트 `조건부-실행` 1-pass PASS(요구 19/19) |
+| [INT-20261208-235227](done/INT-20261208-235227-path-verdict-hardening-dotdot-realpath-nul/intent.md) | 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부 | 2026-12-09 | `isWithinRoot` `..` 세그먼트 거부 + `RealPath`·`asRealPath()` 브랜드(프로덕션 13행/14호출·테스트 51행 래핑)·`normalizeBundlerPath` NUL 3지점 `null` 거부·퍼징 NUL 조건부 → 상시 단언 전환(커밋 `4f186bb`, 전 패키지 1,402 passed·E2E core 31 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `packages/shared` 변경 0건) |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 | [INT-20261208-135602](done/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | 2026-12-08 | stale 산출물 줄을 `- <경로> — built at <시각> (local)`로 1줄 변경(경로·시각·stale 판정·`newer source`/`build`/shared note 보존, `packages/`·의존성·스크립트 변경 0건), `pnpm typecheck:e2e` exit 0·`pnpm test:e2e:core` 21 passed(2회)·`grep -rn "(built " e2e/` 0건·`npx oxfmt --check` 통과, Playwright 1.65.2 프레임 정규식 실측 산출물 줄 NO MATCH(개선)·`newer source` 줄 MATCH(범위 밖), AC-3는 Node 22 타입 스트리핑 문자열 단언+실출력 관찰로 대체(사유 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
-| [INT-20261208-235227](done/INT-20261208-235227-path-verdict-hardening-dotdot-realpath-nul/intent.md) | 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부 | 2026-12-09 | `isWithinRoot` `..` 세그먼트 거부 + `RealPath`·`asRealPath()` 브랜드(프로덕션 13행/14호출·테스트 51행 래핑)·`normalizeBundlerPath` NUL 3지점 `null` 거부·퍼징 NUL 조건부 → 상시 단언 전환(커밋 `4f186bb`, 전 패키지 1,402 passed·E2E core 31 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `packages/shared` 변경 0건) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |
