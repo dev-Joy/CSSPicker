@@ -166,7 +166,7 @@ export function EditPanel({
             const numeric = parseNumeric(current) !== null;
             return (
               <DeclarationRow
-                key={property}
+                key={`${item.changeId}:${property}`}
                 property={property}
                 before={entry.before}
                 beforeComputed={entry.beforeComputed}

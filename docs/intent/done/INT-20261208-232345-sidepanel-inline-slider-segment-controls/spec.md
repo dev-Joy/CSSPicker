@@ -1,5 +1,5 @@
 # Spec: SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목)
-- Intent: [INT-20261208-232345](intent.md) | Status: planned | 작성일: 2026-12-08
+- Intent: [INT-20261208-232345](intent.md) | Status: done | 작성일: 2026-12-08
 - Intent updated_at: 2026-12-08T23:23:45+09:00
 
 ## 1. 개요

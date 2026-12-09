@@ -2,11 +2,13 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
 import { createBaseline } from '../lib/diff/baseline';
-import { createEditItem, testStyleContext, UUID_B } from '../lib/testing/edit-item';
+import { installManualRaf } from '../lib/testing/raf';
+import { createEditItem, testStyleContext, UUID_A, UUID_B } from '../lib/testing/edit-item';
 import { EditPanel } from './EditPanel';
 
 afterEach(() => {
   cleanupDom();
+  vi.unstubAllGlobals();
 });
 
 const baseline = createBaseline(
@@ -166,6 +168,43 @@ describe('EditPanel', () => {
     const preview = container.querySelector('input[aria-label="프리뷰"]') as HTMLInputElement;
     act(() => preview.click());
     expect(onPreviewToggle).toHaveBeenCalledWith(false);
+  });
+
+  it('cancels a pending slider frame when the changeId switches (E-8)', () => {
+    const raf = installManualRaf();
+    const onChange = vi.fn();
+
+    const view = render(
+      <EditPanel
+        item={createItem({ changeId: UUID_A })}
+        onChange={onChange}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    openAdvanced(view.container);
+
+    const range = view.container.querySelector(
+      'input[type="range"][aria-label="width 슬라이더"]',
+    ) as HTMLInputElement;
+    expect(range).not.toBeNull();
+    act(() => fireInput(range, '150'));
+    expect(raf.pendingCount()).toBe(1);
+
+    // 같은 property 라도 changeId 가 바뀌면 행을 리마운트해 이전 초안의 대기 값을 버린다.
+    view.rerender(
+      <EditPanel
+        item={createItem({ changeId: UUID_B })}
+        onChange={onChange}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(raf.pendingCount()).toBe(0);
+    raf.flushFrame();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('requires the instance impact confirmation before sending', () => {

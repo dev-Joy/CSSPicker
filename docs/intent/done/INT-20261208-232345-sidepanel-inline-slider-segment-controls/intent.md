@@ -1,10 +1,10 @@
 ---
 id: INT-20261208-232345
 title: SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목)
-status: planned
+status: done
 priority: P2
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-09
 updated_at: 2026-12-08T23:23:45+09:00
 ---
 
@@ -56,4 +56,15 @@ updated_at: 2026-12-08T23:23:45+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Step 0 착수 전 확인 — spec §10 Q1~Q5 `[x]`(확정) 및 `docs/code-asset-index/COMPONENTS.md` 재사용 자산 확인 (FR-7·FR-9 / AC-10 전제) (2026-12-09)
+- [x] T-02 [P2] Step 1 키워드 상수·범위 헬퍼 — `lib/diff/keyword-options.ts`·`lib/diff/slider-range.ts` + `*.test.ts` (FR-5·FR-9 / AC-6·AC-7) (2026-12-09)
+- [x] T-03 [P2] Step 2 ValueSlider 컴포넌트 — `components/ValueSlider.tsx` + 테스트, rAF 1프레임 1회 합치기(Q1=A) (FR-1~FR-4·FR-7·FR-9 / AC-1~AC-6·AC-10) (2026-12-09)
+- [x] T-04 [P2] Step 3 KeywordSegment 컴포넌트 — `components/KeywordSegment.tsx` + 테스트(`role="group"`·`aria-pressed`) (FR-5·FR-8 / AC-7) (2026-12-09)
+- [x] T-05 [P2] Step 4 DeclarationRow 통합 — `components/DeclarationRow.tsx:53-61` 행에 슬라이더·세그먼트 삽입(props 시그니처 불변) + 통합 테스트 (FR-1~FR-5·FR-8·FR-9 / AC-1~AC-8·AC-12) (2026-12-09)
+- [x] T-06 [P2] Step 5 EditPanel·store 경로 확인 — Q4=A로 EditPanel 무변경, `lib/edit-store/effects.test.ts`에 AC-9(드래그 10회 postChanges 0건 → sendPending 1회 최종값 1건) 추가 (FR-6 / AC-9) (2026-12-09)
+- [x] T-07 [P2] Step 6 전체 검증·수동 확인 — extension test·typecheck·lint·format:check, AC-11 diff 0행, SidePanel 실측 (NFR-7 / AC-11·AC-12) (2026-12-09)
+
+## 결과
+- 완료: 인라인 슬라이더(`ValueSlider`)·키워드 세그먼트(`KeywordSegment`) — 14파일(신규 9·수정 5), extension test 104 files/719 tests passed, typecheck·lint·build exit 0, 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES(커밋 `1e12aa9`).
+- 미종결: NFR-6 브라우저 실측 미수행·`install-content.ts` 사전 포맷 결함은 result.md 잔여 항목으로 인계.
+- 상세: [result.md](result.md)

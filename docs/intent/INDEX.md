@@ -5,15 +5,15 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 7 | 1 | 3 | 35 | 1 | **47** |
+| 건수 | 7 | 1 | 3 | 36 | 1 | **48** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
-| [INT-20261208-232345](planned/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261209-152129](planned/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-09 |
 | [INT-20261209-152451](planned/INT-20261209-152451-playground-prompt-generator/intent.md) | 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성 | P2 | 0/1 | 2026-12-09 |
+| [INT-20261209-162739](planned/INT-20261209-162739-sidepanel-slider-browser-e2e/intent.md) | SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261209-165952](planned/INT-20261209-165952-layer-3d-detached-window-only/intent.md) | 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거) | P2 | 0/1 | 2026-12-09 |
 | [INT-20261209-165953](planned/INT-20261209-165953-layer-3d-screen-texture-stack-redesign/intent.md) | 3D 레이어 뷰 실제 화면 층 쌓기 재설계 및 별도 창 캡처 안정화 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261209-165954](planned/INT-20261209-165954-detached-window-multi-monitor-bounds-restore/intent.md) | 3D 레이어 별도 창 다중 모니터 위치 복원 | P2 | 0/1 | 2026-12-09 |
@@ -33,6 +33,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261208-232345](done/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | 2026-12-09 | `DeclarationRow` 행에 `ValueSlider`(range·rAF 1프레임 1회 합치기)·`KeywordSegment`(`role="group"`·`aria-pressed`) 인라인 추가, 단위별 범위표(px 0–200/1·rem 0–10/0.125·% 0–100/1)·현재값 확장·margin 계열 음수 허용(신규 9·수정 5 = 14파일, 커밋 `1e12aa9`, v0.1.111) |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261208-210352](done/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | 2026-12-09 | `SKILL.md`에 `claimToken` 전달·`renew_changes`(위임 경계)·E-13(`409 claim-token-mismatch`)·토큰 비노출 반영(+17/−14, 커밋 `20e3048`), tester Pass·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 배포(`./update.sh`) 미실행(AC-10)·211542 개편 후 최종본 재검증 |
