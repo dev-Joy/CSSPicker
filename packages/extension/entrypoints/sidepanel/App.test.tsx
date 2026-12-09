@@ -1,8 +1,30 @@
 import { act } from 'react';
 import type { ReactTarget, StyleContext } from '@csspicker/shared';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render, type RenderResult } from '../../lib/testing/render';
 import { App } from './App';
+
+// AC-9 — Playground 조작·복사 흐름에서 postChanges 0건. PlaygroundPanel 은 edit-store 를 import 하지
+// 않으므로(패널 단위 테스트의 mock 등록은 의미 없음) Provider 가 실제로 사용하는 daemon-adapter 의
+// postChanges 를 스파이로 감싸 App 통합 경로에서 미호출을 단언한다.
+const postChangesSpy = vi.hoisted(() => vi.fn());
+
+vi.mock('../../lib/edit-store/daemon-adapter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/edit-store/daemon-adapter')>();
+  return {
+    ...actual,
+    createDaemonAdapter: (runtime: Parameters<typeof actual.createDaemonAdapter>[0]) => {
+      const adapter = actual.createDaemonAdapter(runtime);
+      return {
+        ...adapter,
+        postChanges: (items: Parameters<typeof adapter.postChanges>[0]) => {
+          postChangesSpy();
+          return adapter.postChanges(items);
+        },
+      };
+    },
+  };
+});
 
 // AC-01 — SidePanel App 통합: Pick 결과 주입 → Breadcrumb(조상→leaf) 렌더 + EDIT_CONTEXT_REQUEST 전송.
 // F-4 — 탭 네비게이션 후 늦게 도착한 EDIT_CONTEXT_RESULT 가 draft 를 만들지 않는지 확인한다.
@@ -142,6 +164,24 @@ const pickMessage = (warnings: readonly { code: string; message: string }[]) => 
 
 let mounted: RenderResult | null = null;
 
+const buttonByText = (container: HTMLElement, text: string): HTMLButtonElement => {
+  const button = Array.from(container.querySelectorAll('button')).find(
+    (candidate) => candidate.textContent === text,
+  );
+  if (!(button instanceof HTMLButtonElement)) {
+    throw new Error(`button not found: ${text}`);
+  }
+  return button;
+};
+
+const setNumberInput = (input: HTMLInputElement, value: string): void => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  act(() => {
+    setter?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
 beforeAll(() => {
   // 데몬 미연결 경로만 사용하지만 행업 방지를 위해 안전 stub.
   (globalThis as { WebSocket?: unknown }).WebSocket = class {
@@ -158,6 +198,7 @@ afterEach(() => {
   mounted?.unmount();
   mounted = null;
   cleanupDom();
+  postChangesSpy.mockClear();
   delete (globalThis as { browser?: unknown }).browser;
   delete (globalThis as { chrome?: unknown }).chrome;
 });
@@ -659,5 +700,66 @@ describe('App — AC-01 integration', () => {
       .slice(sentBeforeEvict)
       .some((msg) => (msg as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT');
     expect(recaptureSent).toBe(true);
+  });
+
+  it('switches between 편집 and Playground modes while keeping the edit tree (AC-1)', async () => {
+    const { fake, result } = await renderApp();
+    await dispatch(fake, pickMessage([]));
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: editContext('pick-1'),
+    });
+
+    const main = result.container.querySelector('main');
+    expect(main?.getAttribute('data-mode')).toBe('edit');
+    expect(result.container.querySelector('[aria-label="편집 패널"]')).not.toBeNull();
+    expect(result.container.querySelector('[aria-label="Playground 패널"]')).toBeNull();
+
+    await act(async () => {
+      buttonByText(result.container, 'Playground').click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(main?.getAttribute('data-mode')).toBe('playground');
+    expect(result.container.querySelector('[aria-label="Playground 패널"]')).not.toBeNull();
+    expect(result.container.querySelector('[aria-label="편집 패널"]')).toBeNull();
+    expect(result.container.querySelector('[aria-label="배치 큐"]')).toBeNull();
+    // FR-1 — PickToolbar·notice 는 두 모드 공통.
+    expect(result.container.querySelector('[aria-label="모드 전환"]')).not.toBeNull();
+    const preview = result.container.querySelector(
+      'textarea[aria-label="생성 프롬프트"]',
+    ) as HTMLTextAreaElement | null;
+    expect(preview?.value).toContain('/repo/src/Layer0.tsx');
+
+    // AC-9 — 프리셋 변경·컨트롤 수정·복사 흐름에서 postChanges 가 호출되지 않는다.
+    postChangesSpy.mockClear();
+    await act(async () => {
+      buttonByText(result.container, 'Compact Admin').click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const widthInput = result.container.querySelector<HTMLInputElement>(
+      'input[type="number"][aria-label="카드 최대 폭"]',
+    );
+    expect(widthInput).not.toBeNull();
+    if (widthInput !== null) {
+      setNumberInput(widthInput, '500');
+    }
+    expect(preview?.value).toContain('500px');
+    await act(async () => {
+      buttonByText(result.container, '프롬프트 복사').click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(postChangesSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      buttonByText(result.container, '편집').click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(main?.getAttribute('data-mode')).toBe('edit');
+    expect(result.container.querySelector('[aria-label="편집 패널"]')).not.toBeNull();
+    expect(result.container.querySelector('[aria-label="Playground 패널"]')).toBeNull();
   });
 });

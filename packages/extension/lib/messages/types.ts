@@ -102,6 +102,8 @@ export type EditContextResult = {
   readonly reactTarget?: ReactTarget;
   /** FR-11 — 선택된 층 요소의 뷰포트 기준 bounding rect(T-04 2D 하이라이트 이동용). */
   readonly rect?: LayerRect;
+  /** INT-20261209-152451 — Playground 초기값용 카탈로그 속성 computed 값(수집된 속성만). */
+  readonly catalogComputed?: Readonly<Record<string, string>>;
 };
 
 export const EDIT_CONTEXT_ERROR_CODES = [

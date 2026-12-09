@@ -80,7 +80,7 @@
 ## 6. 인터페이스 · 데이터 스키마
 - **[확정] 공유 계약 변경 없음**: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 및 `packages/shared` 스키마(`PendingChange`·`Mcp*`·`StyleContext`·`ReactTarget`) 무변경. `list_pending_changes` JSON 경로·claim/`mark_changes_applied` 흐름 무변경.
 - **[확정] 소비 타입**: `ReactTarget`·`ComponentNode`·`SourceLocation`·`StyleContext`·`CssVariableEntry`는 `@csspicker/shared`에서 `import type`. `Baseline`/`BaselineEntry`는 `lib/diff/baseline.ts`에서 import.
-- **[초안] extension 내부 타입**(planner 확정, 이름·필드 변경 가능):
+- **[확정] extension 내부 타입**(planner 확정, 이름·필드 변경 가능):
   ```ts
   export const PLAYGROUND_GROUPS = ['card', 'field', 'action', 'previewState'] as const;
   export type PlaygroundGroup = (typeof PLAYGROUND_GROUPS)[number];
@@ -111,8 +111,41 @@
   export const generatePrompt = (target: PlaygroundTarget, values: PlaygroundValues): string => { /* FR-5 */ };
   export const hueToHex = (hue: number, saturation?: number, lightness?: number): string => { /* FR-6, 기본 75/59 */ };
   ```
-- **[초안] 컴포넌트**: `PlaygroundPanel` props `{ selection: Selection | null; activeChainIndex: number | null; onNotice: (message: string) => void }`(Selection 타입은 현재 `App.tsx:74-82` 로컬 — export 필요 여부 planner 확정).
-- **[초안·조건부] Q1=A 시**: `EditContextResult`(`lib/messages/types.ts:88-105`)에 카탈로그 속성 계산값 필드(예: `catalogComputed?: Record<string, string>`) 추가 — extension 내부 메시지 타입이며 shared 계약 아님.
+- **[확정] 컴포넌트**: `PlaygroundPanel` props `{ selection: PlaygroundSelection | null; activeChainIndex: number | null; onNotice: (message: string) => void }`(`Selection`은 export하지 않고 `lib/playground/types.ts`의 `PlaygroundSelection` 구조적 타입으로 받는다).
+- **[확정] Q1=A 반영(Step 4a)**: `lib/messages/types.ts` `EditContextResult.catalogComputed?: Readonly<Record<string, string>>`(카탈로그 속성 computed 값) 추가, `lib/messages/schemas.ts` `parseEditContextResult`에 화이트리스트 검증(키 ≤16개, 값은 `string`) 추가 — 스키마를 함께 수정하지 않으면 메시지 경계에서 필드가 유실된다. extension 내부 메시지 타입이며 shared 계약 아님.
+- **[확정] 프리셋 5종 수치표**: 열 순서 = `card.widthPx` / `paddingPx` / `radiusPx` / `shadow` / `border` / `brandHeader.enabled` / `field.labelMode` / `gapPx` / `inputHeightPx` / `inputRadiusPx` / `action.buttonFullWidth` / `buttonRadiusPx` / `accentHue` / `linkLayout` / `linkTopMarginPx`.
+
+  | 프리셋 | width | padding | radius | shadow | border | brandHeader | labelMode | gap | inputHeight | inputRadius | fullWidth | buttonRadius | accentHue | linkLayout | linkTopMargin |
+  | :--- | ---: | ---: | ---: | :--- | :---: | :---: | :--- | ---: | ---: | ---: | :---: | ---: | ---: | :--- | ---: |
+  | 현재 (기본) | 초기값 복원(FR-4)·previewState 불변 | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
+  | modernMinimal | 400 | 32 | 12 | soft | true | true | top | 20 | 44 | 8 | true | 8 | 220 | vertical | 16 |
+  | compactAdmin | 360 | 20 | 6 | none | true | false | inline | 12 | 32 | 4 | true | 4 | 210 | horizontal | 8 |
+  | softElevated | 480 | 40 | 28 | medium | false | true | top | 24 | 48 | 14 | true | 24 | 285 | vertical | 24 |
+  | placeholderOnly | 420 | 36 | 16 | none | true | false | placeholder | 18 | 44 | 10 | true | 10 | 266 | vertical | 18 |
+
+- **[확정] `SHADOW_VALUE_OF`**: `none` = `none` / `soft` = `0 4px 12px -2px rgba(15,23,42,0.08)` / `medium` = `0 10px 28px -6px rgba(15,23,42,0.14)` / `strong` = `0 20px 48px -8px rgba(15,23,42,0.22)`.
+- **[확정] 수치 컨트롤 범위표**(`NUMBER_CONTROLS`):
+
+  | 컨트롤 | min | max | step |
+  | :--- | ---: | ---: | ---: |
+  | `card.widthPx` | 240 | 960 | 10 |
+  | `card.paddingPx` | 0 | 80 | 1 |
+  | `card.radiusPx` | 0 | 60 | 1 |
+  | `field.gapPx` | 0 | 60 | 1 |
+  | `field.inputHeightPx` | 24 | 80 | 1 |
+  | `field.inputRadiusPx` | 0 | 40 | 1 |
+  | `action.buttonRadiusPx` | 0 | 60 | 1 |
+  | `action.accentHue` | 0 | 360 | 1 |
+  | `action.linkTopMarginPx` | 0 | 80 | 1 |
+  - 현재값이 범위를 벗어나면 슬라이더 범위를 그 값까지 확장하고 값 자체는 변경하지 않는다.
+- **[확정] 모듈·타입 배치**(신규 파일 경로 기준):
+  - `lib/playground/types.ts` — `PlaygroundValues`·`PlaygroundTarget`·`PlaygroundGroupTargets`·`PRESET_IDS`·`PLAYGROUND_CONTROL_KEYS`·`PlaygroundSelection`
+  - `lib/playground/catalog.ts` — `DEFAULT_VALUES`·`SHADOW_VALUE_OF`·`NUMBER_CONTROLS`
+  - `lib/playground/presets.ts` — `PRESET_LABELS`·`PRESETS`·`applyPreset`
+  - `lib/playground/hue-to-hex.ts` — `normalizeHue`·`hueToHex`·`hexToHue`
+  - `lib/playground/generate-prompt.ts` — `PROMPT_FIELD_MAX`(=120)·`sanitizeSegment`·`generatePrompt`
+  - `lib/playground/initial-values.ts` — `derivePlaygroundTarget`·`deriveInitialValues`·`createInitialPlaygroundState`
+  - `components/PlaygroundPanel.tsx`·`components/PlaygroundNumberField.tsx`
 
 ## 7. 예외 · 엣지 케이스
 - 선택 없음(`selection === null`): 카탈로그 기본값·대상 미지정 표기로 프롬프트 생성 허용(도입문은 대상 파일 자리를 "대상 화면 파일" 등 일반 문구로 대체).

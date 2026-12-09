@@ -5,14 +5,13 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 5 | 1 | 3 | 35 | 1 | **45** |
+| 건수 | 4 | 1 | 3 | 36 | 1 | **45** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261209-152129](planned/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-09 |
-| [INT-20261209-152451](planned/INT-20261209-152451-playground-prompt-generator/intent.md) | 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261209-162739](planned/INT-20261209-162739-sidepanel-slider-browser-e2e/intent.md) | SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 
@@ -31,6 +30,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261209-152451](done/INT-20261209-152451-playground-prompt-generator/intent.md) | 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성 | 2026-12-09 | SidePanel `편집`/`Playground` 모드 전환·카탈로그 4그룹·프리셋 5종·읽기 전용 프롬프트 미리보기·클립보드 복사(실패 시 텍스트 선택 폴백) 구현, `lib/playground/` 순수 함수 5종 + Step 4a `catalogComputed` 수집(신규 15·수정 7 = 22파일), extension test 110 files/767 pass·`typecheck`·`pnpm lint`·`format:check` Exit 0·Playwright `ui-shadcn` 통과(`packages/shared`·`daemon`·`mcp-server` diff 0줄)·게이트 `조건부-실행` 재판정 PASS |
 | [INT-20261208-232345](done/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | 2026-12-09 | `DeclarationRow` 행에 `ValueSlider`(range·rAF 1프레임 1회 합치기)·`KeywordSegment`(`role="group"`·`aria-pressed`) 인라인 추가, 단위별 범위표(px 0–200/1·rem 0–10/0.125·% 0–100/1)·현재값 확장·margin 계열 음수 허용(신규 9·수정 5 = 14파일, 커밋 `1e12aa9`, v0.1.111) |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
