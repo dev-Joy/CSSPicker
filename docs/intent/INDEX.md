@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 1 | 3 | 35 | 1 | **44** |
+| 건수 | 5 | 1 | 3 | 35 | 1 | **45** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -13,6 +13,7 @@
 | [INT-20261208-211543](planned/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261209-152129](planned/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-09 |
 | [INT-20261209-152451](planned/INT-20261209-152451-playground-prompt-generator/intent.md) | 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성 | P2 | 0/1 | 2026-12-09 |
+| [INT-20261209-162739](planned/INT-20261209-162739-sidepanel-slider-browser-e2e/intent.md) | SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261206-005147](planned/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/1 | 2026-12-06 |
 
 ## Active (작업 중)

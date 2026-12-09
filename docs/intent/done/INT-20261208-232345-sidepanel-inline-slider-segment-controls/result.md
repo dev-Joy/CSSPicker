@@ -54,11 +54,11 @@
 - 재판정 1-pass → **PASS_WITH_NOTES**(동일 결함 재판정, 루프 카운터 미계상). 수정 루프 사용 1/3.
 
 ## 잔여 리스크 및 후속
-- 후속 intent 후보: `install-content.ts` 사전 포맷 결함 1줄 미정리 → 전역 `pnpm format:check` 상시 exit 1(이번 범위 제외 결정).
-- 후속 검증: NFR-6 브라우저 실측 미수행 — Chrome 114+ SidePanel에서 드래그 중 미리보기 실시간 반영·큐 미기록, "Pending 일괄 전송" 후 1건 기록 확인 필요(Tier 2 선택 항목).
-- 후속 의사결정: 프리셋 버튼(D-03) INBOX 아이디어 등록 여부 미확인.
-- 후속 도구 수정: `z_skill_git_commit`이 `.claude/worktrees/`를 탐색 대상에서 제외하지 않는 문제 → 재발 방지 후속 필요.
-- 알려진 제약: `key`가 `changeId:property` 문자열 결합이라 향후 changeId 생성기에 콜론이 포함되면 이론적 키 충돌 가능(현재 2종 생성기 모두 콜론 미포함, 실위험 낮음).
+- 후속 intent 후보: `install-content.ts` 사전 포맷 결함 1줄 미정리 → 전역 `pnpm format:check` 상시 exit 1(이번 범위 제외 결정). — **해소**: import 1줄 병합(커밋 `cdaab1e`), `pnpm format:check` 416파일 exit 0.
+- 후속 검증: NFR-6 브라우저 실측 미수행 — Chrome 114+ SidePanel에서 드래그 중 미리보기 실시간 반영·큐 미기록, "Pending 일괄 전송" 후 1건 기록 확인 필요(Tier 2 선택 항목). — **이월**: 신규 intent [INT-20261209-162739](../../planned/INT-20261209-162739-sidepanel-slider-browser-e2e/intent.md)(SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증)로 분리.
+- 후속 의사결정: 프리셋 버튼(D-03) INBOX 아이디어 등록 여부 미확인. — **등록 확인**: `docs/intent/_ideas/INBOX.md:8` `IDEA-20261208-232447`.
+- 후속 도구 수정: `z_skill_git_commit`이 `.claude/worktrees/`를 탐색 대상에서 제외하지 않는 문제 → 재발 방지 후속 필요. — **미해결 유지**: zAgentSet 배포 자산 수정은 별도 승인 대상.
+- 알려진 제약: `key`가 `changeId:property` 문자열 결합이라 향후 changeId 생성기에 콜론이 포함되면 이론적 키 충돌 가능(현재 2종 생성기 모두 콜론 미포함, 실위험 낮음). — **종결(조치 없음)**: `changeId` 생성기 2종(uuid·`draft-<base36>-<hex>`) 모두 콜론 미포함, CSS property 이름에도 콜론 부재로 충돌 성립 불가.
 - 롤백: `git revert 1e12aa9`(또는 `git checkout e8a4bbb -- packages/extension`) — 신규 9파일 삭제 + 수정 5파일 복원.
 
 ## 참조
