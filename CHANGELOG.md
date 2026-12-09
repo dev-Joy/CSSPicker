@@ -2,6 +2,21 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.121] - 2026-12-09
+
+### Added
+
+- 3D 레이어 뷰 별도 데스크탑 창 모드: SidePanel에서 3D 뷰를 별도 popup 창으로 열기, 재클릭 시 기존 창 포커스, 창 위치·크기 저장·복원(화면 경계 보정) (INT-20261206-005147)
+- 별도 창 상태 안내 배너(대상 탭 닫힘·이동·비활성·activeTab 권한 만료)와 원본 탭 Pick 시 별도 창 재캡처
+- 후속 intent 등록: 3D 뷰 별도 창 전용화, 실제 화면 층 쌓기 재설계, 다중 모니터 위치 복원
+
+### Changed
+
+- ViewerContainerModeSchema에 'window' 추가(공유 계약 §6.1.7)
+- Background 메시지 라우팅에 sender.id·popup URL 바인딩 tabId 검증, 캡처 전 대상 탭 활성 확인 추가
+- SidePanel 탭 전환 감지를 SidePanel 호스트 창 기준으로 한정
+- verify-manifest가 권한 정확히 4개(sidePanel, activeTab, debugger, storage)를 검사
+
 ## [0.1.115] - 2026-12-09
 
 ### Added
