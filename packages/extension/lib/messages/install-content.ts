@@ -37,11 +37,7 @@ import {
   type PreviewContext,
   type PreviewController,
 } from '../preview/controller';
-import {
-  PREVIEW_STYLE_SELECTOR,
-  createPreviewEngine,
-  type PreviewEngine,
-} from '../preview/engine';
+import { PREVIEW_STYLE_SELECTOR, createPreviewEngine, type PreviewEngine } from '../preview/engine';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
