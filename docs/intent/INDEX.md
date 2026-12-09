@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 1 | 3 | 35 | 1 | **44** |
+| 건수 | 7 | 1 | 3 | 35 | 1 | **47** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -14,6 +14,9 @@
 | [INT-20261208-232345](planned/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | P2 | 0/1 | 2026-12-08 |
 | [INT-20261209-152129](planned/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-09 |
 | [INT-20261209-152451](planned/INT-20261209-152451-playground-prompt-generator/intent.md) | 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성 | P2 | 0/1 | 2026-12-09 |
+| [INT-20261209-165952](planned/INT-20261209-165952-layer-3d-detached-window-only/intent.md) | 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거) | P2 | 0/1 | 2026-12-09 |
+| [INT-20261209-165953](planned/INT-20261209-165953-layer-3d-screen-texture-stack-redesign/intent.md) | 3D 레이어 뷰 실제 화면 층 쌓기 재설계 및 별도 창 캡처 안정화 | P2 | 0/1 | 2026-12-09 |
+| [INT-20261209-165954](planned/INT-20261209-165954-detached-window-multi-monitor-bounds-restore/intent.md) | 3D 레이어 별도 창 다중 모니터 위치 복원 | P2 | 0/1 | 2026-12-09 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
