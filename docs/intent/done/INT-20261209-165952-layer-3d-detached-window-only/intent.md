@@ -1,7 +1,7 @@
 ---
 id: INT-20261209-165952
 title: 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거)
-status: active
+status: done
 priority: P2
 created: 2026-12-09
 updated: 2026-12-09
@@ -54,10 +54,14 @@ updated_at: 2026-12-09T16:59:52+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 3D 레이어 뷰 별도 창 전용화 — plan §2 Step 1~10 (plan §3 매핑, 하위 항목은 Step 묶음)
-  - [ ] Step 1~2: 계약 문서 §6.1.7 선갱신 → shared `ViewerContainerModeSchema` `'overlay'` 제거·테스트 (FR-12, AC-06)
-  - [ ] Step 3·7: extension 상태(controller·active-view·view-state) 정리 및 DetachedLayer3DApp 정합 (FR-08, FR-13)
-  - [ ] Step 4: Overlay 3D 경로·overlay-stage/overlay-sync·메시지 항목 제거 (FR-09~FR-11, AC-04, AC-05)
-  - [ ] Step 5: CameraControls Overlay/Window props·버튼 제거 (FR-07)
-  - [ ] Step 6: SidePanel 3D 섹션 → [3D 뷰 열기]/[창으로 이동] 버튼 전용화 (FR-01~FR-06, AC-01~AC-03)
-  - [ ] Step 8~10: 단위·E2E 테스트 갱신 및 전체 검증(DoD) (AC-07~AC-10)
+- [x] T-01 [P2] 3D 레이어 뷰 별도 창 전용화 — plan §2 Step 1~10 (plan §3 매핑, 하위 항목은 Step 묶음)
+  - [x] Step 1~2: 계약 문서 §6.1.7 선갱신 → shared `ViewerContainerModeSchema` `'overlay'` 제거·테스트 (FR-12, AC-06)
+  - [x] Step 3·7: extension 상태(controller·active-view·view-state) 정리 및 DetachedLayer3DApp 정합 (FR-08, FR-13)
+  - [x] Step 4: Overlay 3D 경로·overlay-stage/overlay-sync·메시지 항목 제거 (FR-09~FR-11, AC-04, AC-05)
+  - [x] Step 5: CameraControls Overlay/Window props·버튼 제거 (FR-07)
+  - [x] Step 6: SidePanel 3D 섹션 → [3D 뷰 열기]/[창으로 이동] 버튼 전용화 (FR-01~FR-06, AC-01~AC-03)
+  - [x] Step 8~10: 단위·E2E 테스트 갱신 및 전체 검증(DoD) (AC-07~AC-10)
+
+## 결과 (Result)
+- SidePanel 3D·Overlay 모드를 제거하고 3D 레이어 뷰를 별도 창 전용으로 전환 완료(Tier 3, `ViewerContainerModeSchema` 2값 축소, pnpm test·e2e 49 passed, 정합성 2-pass PASS_WITH_NOTES). 완료일: 2026-12-09
+- 상세: [result.md](result.md)
