@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 2 | 3 | 34 | 1 | **44** |
+| 건수 | 4 | 1 | 3 | 35 | 1 | **44** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -19,7 +19,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
-| [INT-20261206-005147](active/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | P3 | 0/7 | 2026-12-09 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -62,6 +61,7 @@
 | [INT-20261208-014827](done/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | 2026-12-08 | `buildChain` 헬퍼 추출·`onClick` 거리 분기(strict `<` `POINTER_MOVE_THRESHOLD_PX`(4), 초과 시 클릭 좌표 재해석·index 0, 재해석 null 시 pick 생략·컨트롤러 활성 유지, pending rAF flush 미수행) 및 신규 테스트 6건(AC-1~AC-5) — extension 98 files/682 passed·E2E 36 passed·0 failed, typecheck/format/lint/build Exit 0, 게이트 `조건부-실행` 1-pass PASS(요구 19/19) |
 | [INT-20261208-235226](done/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md) | 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings) | 2026-12-09 | `linux.ts` `/proc`·`manual-bindings.ts` 동기 fs 8종 비동기 전환·호출부 `await` 정합화, `FsDeps` 비동기 `readlink` 추가·`SYNC_FS_ALLOWLIST` 9→7(커밋 `d17bb44`), 전 패키지 1,402 passed·E2E core 31 passed·p95 0.357~0.416ms·게이트 `필수(하드)` ②+③ 2-pass 재판정 PASS(`packages/shared` 변경 0건) |
 | [INT-20261208-235227](done/INT-20261208-235227-path-verdict-hardening-dotdot-realpath-nul/intent.md) | 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부 | 2026-12-09 | `isWithinRoot` `..` 세그먼트 거부 + `RealPath`·`asRealPath()` 브랜드(프로덕션 13행/14호출·테스트 51행 래핑)·`normalizeBundlerPath` NUL 3지점 `null` 거부·퍼징 NUL 조건부 → 상시 단언 전환(커밋 `4f186bb`, 전 패키지 1,402 passed·E2E core 31 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `packages/shared` 변경 0건) |
+| [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 | [INT-20261208-135602](done/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | 2026-12-08 | stale 산출물 줄을 `- <경로> — built at <시각> (local)`로 1줄 변경(경로·시각·stale 판정·`newer source`/`build`/shared note 보존, `packages/`·의존성·스크립트 변경 0건), `pnpm typecheck:e2e` exit 0·`pnpm test:e2e:core` 21 passed(2회)·`grep -rn "(built " e2e/` 0건·`npx oxfmt --check` 통과, Playwright 1.65.2 프레임 정규식 실측 산출물 줄 NO MATCH(개선)·`newer source` 줄 MATCH(범위 밖), AC-3는 Node 22 타입 스트리핑 문자열 단언+실출력 관찰로 대체(사유 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
