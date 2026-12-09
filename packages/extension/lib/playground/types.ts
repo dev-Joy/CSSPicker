@@ -88,6 +88,8 @@ export type PlaygroundControlKey = (typeof PLAYGROUND_CONTROL_KEYS)[number];
 export type PlaygroundGroupTarget = {
   readonly componentName: string;
   readonly file: string | null;
+  /** 그룹 지정 시점의 계산값 스냅샷(미지정 시 현재 선택 스냅샷 폴백). */
+  readonly computed?: Readonly<Record<string, string>>;
 };
 
 export type PlaygroundGroupTargets = Readonly<

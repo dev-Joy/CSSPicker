@@ -32,6 +32,11 @@ const selection: PlaygroundSelection = {
 let mounted: RenderResult | null = null;
 const originalFetch = globalThis.fetch;
 
+const otherSelection: PlaygroundSelection = {
+  ...selection,
+  reactTarget: { ...selection.reactTarget, fiberKey: '__reactFiber$' },
+};
+
 afterEach(() => {
   mounted?.unmount();
   mounted = null;
@@ -290,5 +295,73 @@ describe('PlaygroundPanel', () => {
       />,
     );
     expect(inputByLabel(first.container, '카드 최대 폭').value).toBe('520');
+  });
+
+  it('applies the assigned field snapshot to values and clears its fallback badge', () => {
+    const { container } = mountPanel({
+      catalogComputed: { height: '44px', 'border-top-left-radius': '12px' },
+    });
+    expect(inputByLabel(container, '입력 모서리 반경').value).toBe(
+      String(DEFAULT_VALUES.field.inputRadiusPx),
+    );
+    setNumber(inputByLabel(container, '입력 높이'), '60');
+    expect(inputByLabel(container, '입력 높이').value).toBe('60');
+    const fallbackCount = container.querySelectorAll('[data-fallback-key]').length;
+
+    act(() => labeled(container, '입력 필드 대상 현재 선택으로 지정')?.click());
+
+    expect(inputByLabel(container, '입력 높이').value).toBe('44');
+    expect(inputByLabel(container, '입력 모서리 반경').value).toBe('12');
+    expect(container.querySelectorAll('[data-fallback-key]').length).toBe(fallbackCount - 1);
+  });
+
+  it('re-derives the shared fallback when a group assignment is cleared', () => {
+    const { container } = mountPanel({
+      catalogComputed: { height: '44px', 'border-top-left-radius': '12px' },
+    });
+    act(() => labeled(container, '입력 필드 대상 현재 선택으로 지정')?.click());
+    expect(inputByLabel(container, '입력 모서리 반경').value).toBe('12');
+    const fallbackAfterAssign = container.querySelectorAll('[data-fallback-key]').length;
+
+    act(() => labeled(container, '입력 필드 대상 지정 해제')?.click());
+
+    expect(inputByLabel(container, '입력 모서리 반경').value).toBe(
+      String(DEFAULT_VALUES.field.inputRadiusPx),
+    );
+    expect(inputByLabel(container, '입력 높이').value).toBe('44');
+    expect(container.querySelectorAll('[data-fallback-key]').length).toBe(fallbackAfterAssign + 1);
+  });
+
+  it('keeps group assignments when the selection changes and re-derives other groups', () => {
+    const { container } = mountPanel({
+      catalogComputed: { height: '44px', 'border-top-left-radius': '12px', width: '400px' },
+    });
+    act(() => labeled(container, '입력 필드 대상 현재 선택으로 지정')?.click());
+    expect(inputByLabel(container, '입력 높이').value).toBe('44');
+
+    mounted?.rerender(
+      <PlaygroundPanel
+        selection={otherSelection}
+        activeChainIndex={0}
+        catalogComputed={{ height: '52px', 'border-top-left-radius': '18px', width: '600px' }}
+        onNotice={() => undefined}
+      />,
+    );
+
+    // 지정 그룹은 지정 시점 스냅샷 유지, 미지정 그룹은 새 선택 스냅샷 반영.
+    expect(inputByLabel(container, '입력 높이').value).toBe('44');
+    expect(inputByLabel(container, '입력 모서리 반경').value).toBe('12');
+    expect(inputByLabel(container, '카드 최대 폭').value).toBe('600');
+    expect(labeled(container, '입력 필드 대상 지정 해제')).not.toBeNull();
+  });
+
+  it('keeps the preset when the assigned snapshot matches the current values', () => {
+    const { container } = mountPanel({ catalogComputed: { width: '430px' } });
+    expect(pressedLabels(container)).toEqual(['현재 (기본)']);
+
+    act(() => labeled(container, '카드 대상 현재 선택으로 지정')?.click());
+
+    expect(inputByLabel(container, '카드 최대 폭').value).toBe(String(DEFAULT_VALUES.card.widthPx));
+    expect(pressedLabels(container)).toEqual(['현재 (기본)']);
   });
 });

@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=d24777fe968d5ec3399f341633e9077330ee08ec last-date=2026-12-09 -->
+<!-- version-history: last-sha=1d950026f7d1dd4305970527da1e819ee6744fb1 last-date=2026-12-09 -->
+
+## v0.1.122 (2026-12-09)
+- Playground 후속 — computed 그룹 스코프 매핑·RangeInput 공통화
 
 ## v0.1.121 (2026-12-09)
 - 3D 레이어 뷰를 사이드패널 밖의 큰 별도 창으로 띄워 볼 수 있습니다. 창 위치와 크기는 다음에 열 때 그대로 기억합니다.

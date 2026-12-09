@@ -6,9 +6,15 @@ import {
   derivePlaygroundTarget,
 } from './initial-values';
 import { PLAYGROUND_CONTROL_KEYS } from './types';
-import type { PlaygroundSelection } from './types';
+import type { PlaygroundGroupTarget, PlaygroundSelection } from './types';
 
 // AC-4 — 선택 요소 정보로 대상 명칭·파일·초기값을 채우고, 미수집 컨트롤은 기본값 + 폴백 키.
+
+const groupTarget = (computed: Readonly<Record<string, string>>): PlaygroundGroupTarget => ({
+  componentName: '선택 요소',
+  file: null,
+  computed,
+});
 
 const selection: PlaygroundSelection = {
   reactTarget: {
@@ -116,6 +122,52 @@ describe('deriveInitialValues', () => {
     expect(fallbackKeys).toContain('card.shadow');
     expect(fallbackKeys).not.toContain('card.widthPx');
     expect(fallbackKeys).not.toContain('card.border');
+  });
+
+  it('keeps the shared-only derivation when no group snapshot is assigned', () => {
+    const { values, fallbackKeys } = deriveInitialValues({ width: '612px', height: '44px' });
+    expect(values.card.widthPx).toBe(612);
+    expect(values.field.inputHeightPx).toBe(44);
+    expect(fallbackKeys).toEqual(
+      PLAYGROUND_CONTROL_KEYS.filter(
+        (key) => key !== 'card.widthPx' && key !== 'field.inputHeightPx',
+      ),
+    );
+  });
+
+  it('uses the assigned card snapshot instead of the current selection snapshot', () => {
+    const { values, fallbackKeys } = deriveInitialValues(
+      { width: '612px', 'padding-top': '24px' },
+      { card: groupTarget({ width: '500px' }) },
+    );
+    expect(values.card.widthPx).toBe(500);
+    expect(values.card.paddingPx).toBe(DEFAULT_VALUES.card.paddingPx);
+    expect(fallbackKeys).toContain('card.paddingPx');
+    expect(fallbackKeys).not.toContain('card.widthPx');
+  });
+
+  it('fills an assigned field snapshot while keeping unassigned groups on the selection snapshot', () => {
+    const { values } = deriveInitialValues(
+      { width: '612px', height: '44px', 'border-top-left-radius': '20px' },
+      { field: groupTarget({ height: '36px', 'border-top-left-radius': '8px' }) },
+    );
+    expect(values.field.inputHeightPx).toBe(36);
+    expect(values.field.inputRadiusPx).toBe(8);
+    expect(values.card.widthPx).toBe(612);
+    expect(values.card.radiusPx).toBe(20);
+  });
+
+  it('ignores the selection snapshot for a group assigned an empty snapshot', () => {
+    const { values, fallbackKeys } = deriveInitialValues(
+      { width: '612px', 'padding-top': '24px', 'border-top-width': '1px' },
+      { card: groupTarget({}) },
+    );
+    expect(values.card.widthPx).toBe(DEFAULT_VALUES.card.widthPx);
+    expect(values.card.paddingPx).toBe(DEFAULT_VALUES.card.paddingPx);
+    expect(values.card.border).toBe(DEFAULT_VALUES.card.border);
+    expect(fallbackKeys).toContain('card.widthPx');
+    expect(fallbackKeys).toContain('card.paddingPx');
+    expect(fallbackKeys).toContain('card.border');
   });
 });
 

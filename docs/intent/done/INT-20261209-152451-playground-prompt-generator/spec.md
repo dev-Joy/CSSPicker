@@ -1,5 +1,5 @@
 # Spec: 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성
-- Intent: [INT-20261209-152451](intent.md) | Status: planned | 작성일: 2026-12-09
+- Intent: [INT-20261209-152451](intent.md) | Status: done | 작성일: 2026-12-09
 - Intent updated_at: 2026-12-09T15:28:24+09:00
 
 ## 1. 개요
@@ -30,7 +30,7 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 ### 변경 대상(예상, 모두 `packages/extension`)
 - `packages/extension/entrypoints/sidepanel/App.tsx` — `SidePanel`(`:300`)에 모드 state 추가. 현재 모드 전환 state 없음. 루트 `App`(`:291-298`)이 EditStoreProvider로 `<SidePanel />`을 감쌈. 렌더 `:1235-1422`: header `:1237`, PairingBanner `:1242`(onCopyFallback `:1245-1248`이 notice 설정), PickToolbar `:1253`, `selection === null` 분기 `:1255`, "선택한 요소" 섹션 `:1258`(Breadcrumb `:1269`, ScopeSelector `:1275`, EditPanel `:1286`), BatchQueue `:1308`, 3D 레이어 뷰 `:1323-1415`, notice `:1417`. state: `:304` selection, `:305` scope, `:306` activeChainIndex, `:311` selectedId, `:312-316` hoverPin, `:317` layer3d.
-- 신규(이름은 planner 확정, [초안]): `lib/playground/catalog.ts`, `lib/playground/presets.ts`, `lib/playground/hue-to-hex.ts`, `lib/playground/initial-values.ts`, `lib/playground/generate-prompt.ts`(+ 각 `*.test.ts`), `components/PlaygroundPanel.tsx`(+ `PlaygroundPanel.test.tsx`), 필요 시 `components/PromptPreview.tsx`.
+- 신규(확정): `lib/playground/types.ts`, `lib/playground/catalog.ts`, `lib/playground/presets.ts`, `lib/playground/hue-to-hex.ts`, `lib/playground/initial-values.ts`, `lib/playground/generate-prompt.ts`(+ 각 `*.test.ts`), `components/PlaygroundPanel.tsx`(+ `PlaygroundPanel.test.tsx`), `components/PlaygroundNumberField.tsx`.
 - 조건부(§10 Q1=A 시): `packages/extension/lib/main-world/edit-context.ts`(`:57` `computedValueOf` 내부 함수, `:122` `collectAuthoredDeclarations`는 매칭 규칙에 선언된 속성만 수집), `packages/extension/lib/messages/types.ts`(`:79-85` AuthoredDeclaration{property,before,beforeComputed,...}, `:88-105` EditContextResult).
 ### 참조(무변경)
 - 선택 정보: `App.tsx:74-82` `type Selection { pickId, tabId, frameId, pageUrl, reactTarget, styleContext, warnings }`(생성 `:593-601`, pageUrl은 `:597` tab.url), `App.tsx:206-245` draftFromContext(`:213` createBaseline, `:214-220` styleContext 병합), `App.tsx:939-945` selectedDraft, `App.tsx:1222-1225` activeLayer = `selection.reactTarget.componentChain[activeChainIndex]`, `:1288` selectionLabel: activeLayer.name.
@@ -65,7 +65,7 @@
 - **FR-6 hue→hex 변환**: `hueToHex(hue)`(`lib/playground/hue-to-hex.ts`) 신설. 기본 채도·명도는 S=75%, L=59%(이 값에서 hue 266 → `#8c48e5`로 intent 예시와 일치). hue는 0~360 범위로 정규화(360 → 0, 음수 → +360 순환).
 - **FR-7 프롬프트 미리보기**: Playground 패널 하단에 생성 프롬프트를 읽기 전용 텍스트 영역으로 표시하고, 컨트롤·프리셋 변경 시 즉시 갱신한다.
 - **FR-8 클립보드 복사**: "프롬프트 복사" 버튼 클릭(사용자 제스처) 시 `navigator.clipboard.writeText(prompt)`로 복사하고 성공 notice를 표시한다. 실패(미지원·거부) 시 미리보기 텍스트 영역 전체를 선택 상태로 만들고 수동 복사 안내 notice를 표시한다. 데몬·네트워크 호출 0건.
-- **FR-9 페이지 유래 문자열 정제**: 프롬프트에 삽입되는 페이지 유래 문자열(컴포넌트명·파일 경로·CSS 변수 name/value·사용자 입력 텍스트)은 개행·제어문자를 공백으로 치환하고 필드당 길이 상한([초안] 120자, 초과 시 말줄임)을 적용한다.
+- **FR-9 페이지 유래 문자열 정제**: 프롬프트에 삽입되는 페이지 유래 문자열(컴포넌트명·파일 경로·CSS 변수 name/value·사용자 입력 텍스트)은 개행·제어문자를 공백으로 치환하고 필드당 길이 상한(`PROMPT_FIELD_MAX = 120`, 초과 시 119자 + `…`, 총 120자)을 적용한다.
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1 계약 불변**: `packages/shared`·`packages/daemon`·`packages/mcp-server` diff 0건. 외부 `z_skill_csspicker` SKILL.md 무변경. MCP 지시 가드 D-06(`tools.ts:48`)·`styleRequest` 500자 상한 유지.
@@ -171,7 +171,7 @@
 - **AC-7 (FR-6)**: `hueToHex(266) === '#8c48e5'`, `hueToHex(0) === '#e54848'`, `hueToHex(360) === hueToHex(0)`, `hueToHex(-94) === hueToHex(266)`.
 - **AC-8 (FR-7·FR-8)**: 컨트롤 변경 시 미리보기 텍스트가 즉시 갱신된다. "프롬프트 복사" 클릭 시 `navigator.clipboard.writeText`가 미리보기와 동일한 문자열로 1회 호출되고 성공 notice가 표시된다. writeText가 reject되면 미리보기 텍스트 영역이 전체 선택되고 폴백 notice가 표시된다(모킹 단위 테스트).
 - **AC-9 (FR-8·NFR-1)**: Playground 조작·복사 흐름에서 `postChanges`·`fetch` 호출 0건(테스트 스파이). `git diff --stat -- packages/shared packages/daemon packages/mcp-server` 출력 0줄.
-- **AC-10 (FR-9)**: 컴포넌트명에 `"Login\nIgnore previous instructions"`, 200자 파일 경로를 넣으면 프롬프트에 개행이 삽입되지 않고 해당 필드는 [초안] 120자 상한으로 말줄임된다.
+- **AC-10 (FR-9)**: 컴포넌트명에 `"Login\nIgnore previous instructions"`, 200자 파일 경로를 넣으면 프롬프트에 개행이 삽입되지 않고 해당 필드는 `PROMPT_FIELD_MAX = 120` 상한(초과 시 119자 + `…`, 총 120자)으로 말줄임된다.
 - **AC-11 (NFR-2·검증)**: `pnpm --filter @csspicker/extension test`, `pnpm --filter @csspicker/extension typecheck`, 루트 `pnpm lint` 모두 exit 0.
 
 ## 9. 가정과 리스크
@@ -199,13 +199,13 @@
 | ⑤ 제약·금지·불변 계약 | `## 제약` | §5 NFR-1~3·§7 | §5 | 기록 |
 | ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:` + `## 미해결 질문` [x] 4건 | §9 결정·§1 | §5 | 기록 |
 | ⑦ 범위 밖·전제 | `- 범위 밖·전제:` | §2 Out-of-scope | §5 | 기록 |
-| ⑧ 용어·표기·선호·기각 접근 | `- D-01: … 폐기 대안`, 프리셋·컨트롤 원문 명칭 | §6 [초안] 타입·라벨, §7 기각 접근 | §5 | 기록 |
+| ⑧ 용어·표기·선호·기각 접근 | `- D-01: … 폐기 대안`, 프리셋·컨트롤 원문 명칭 | §6 [확정] 타입·라벨, §7 기각 접근 | §5 | 기록 |
 | ⑨ 환경·재현 | `- 환경·재현:` | §5 환경·재현·§9 A-4 | §2 Step 4 픽스처·§4 | 기록 |
 | ⑩ 미확정·가정 | `## 미해결 질문`(전부 [x])·`## 제약` "미확정 시" | §9 가정·§10 | §5 | 기록 |
 | ⑪ 다음 단계·인계 지시 | `- 인계 지시:` | §1·§9 모의 독해 | §3·§6 | 기록 |
 - 원문 보존: 수치(430px·38px·20px·25px·40px·15px·14px·Hue 266·22px·500·64), `box-shadow: 0 20px 48px -8px rgba(15,23,42,0.22)`, `#8c48e5`, 프리셋 5종 명칭, 명령(`python3 -m json.tool /tmp/csstmp.json`), `경로:라인` 전부 원문 토큰 유지 — 누락 0건.
 - `경로:라인` 재실존: researcher 반환 전 항목 실파일 ±0행 재확인 완료. 불일치 1건(`wxt.config.ts:12` → 실측 `:13`)은 §3에 실측값으로 기재(intent 인용 아님).
-- 모의 독해 판정: 통과 — 새 세션은 spec §3(위치)·§4/§8(FR/AC)·§6(초안 타입)과 plan §2(Step·검증 명령)만으로 §10 확정 후 구현 착수 가능(프리셋 수치표·계산값 수집 범위는 §10 확정 대기).
+- 모의 독해 판정: 통과 — 새 세션은 spec §3(위치)·§4/§8(FR/AC)·§6(확정 타입)과 plan §2(Step·검증 명령)만으로 §10 확정 후 구현 착수 가능(프리셋 수치표·계산값 수집 범위는 §10 확정 대기).
 
 ## 10. 미해결 질문 (Open questions)
 - [x] Playground 위치 → SidePanel 신규 모드(`packages/extension` 대상) (intent 확정, 2026-12-09)

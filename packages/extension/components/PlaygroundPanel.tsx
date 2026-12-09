@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   CONTROL_LABELS,
+  DEFAULT_VALUES,
   LABEL_MODE_LABELS,
   LABEL_MODE_OPTIONS,
   LINK_LAYOUT_LABELS,
@@ -12,11 +13,18 @@ import {
   linkLayoutOfLabel,
   shadowLevelOfLabel,
 } from '../lib/playground/catalog';
+import {
+  applyGroupFallbackKeys,
+  computedSnapshotForGroup,
+  deriveGroupComputed,
+  groupValuesDiffer,
+} from '../lib/playground/computed-mapping';
 import { generatePrompt } from '../lib/playground/generate-prompt';
 import { createInitialPlaygroundState } from '../lib/playground/initial-values';
 import { PRESET_LABELS, applyPreset } from '../lib/playground/presets';
 import { PRESET_IDS } from '../lib/playground/types';
 import type {
+  PlaygroundControlKey,
   PlaygroundGroupTarget,
   PlaygroundGroupTargets,
   PlaygroundSelection,
@@ -106,20 +114,60 @@ function ToggleRow({ label, checked, fallback = false, onChange }: ToggleRowProp
   );
 }
 
+type GroupValuePatch = {
+  readonly [G in PlaygroundTargetGroup]: Partial<PlaygroundValues[G]>;
+}[PlaygroundTargetGroup];
+
+/** 그룹 값만 도출 패치로 병합하고 다른 그룹·미리보기 상태는 그대로 둔다. */
+const mergeGroupValues = (
+  values: PlaygroundValues,
+  group: PlaygroundTargetGroup,
+  patch: GroupValuePatch,
+): PlaygroundValues => {
+  if (group === 'card') {
+    return { ...values, card: { ...values.card, ...patch } };
+  }
+  if (group === 'field') {
+    return { ...values, field: { ...values.field, ...patch } };
+  }
+  return { ...values, action: { ...values.action, ...patch } };
+};
+
+/** 지정 해제 시 도출 불가 키를 카탈로그 기본값으로 되돌린다("기본값" 배지와 값 일치). */
+const defaultPatchOf = (
+  group: PlaygroundTargetGroup,
+  keys: readonly PlaygroundControlKey[],
+): GroupValuePatch => {
+  const defaults = DEFAULT_VALUES[group] as unknown as Record<string, unknown>;
+  const patch: Record<string, unknown> = {};
+  for (const key of keys) {
+    // 매핑 키는 `<group>.<값 속성>` 형식이다(ex. field.gapPx → gapPx).
+    const property = key.slice(key.indexOf('.') + 1);
+    patch[property] = defaults[property];
+  }
+  return patch as GroupValuePatch;
+};
+
 export function PlaygroundPanel({
   selection,
   activeChainIndex,
   catalogComputed,
   onNotice,
 }: PlaygroundPanelProps) {
-  const initial = createInitialPlaygroundState(selection, activeChainIndex, catalogComputed);
-  // 대상·계산값 도착 상태가 바뀌면 값·프리셋·그룹 지정을 초기화한다(EditPanel 접힘 초기화와 같은 패턴).
+  // 그룹 지정·스냅샷은 선택 변경 후에도 유지한다(사용자 확정) — 초기값 계산보다 먼저 선언한다.
+  const [groups, setGroups] = useState<PlaygroundGroupTargets>({});
+  const initial = createInitialPlaygroundState(
+    selection,
+    activeChainIndex,
+    catalogComputed,
+    groups,
+  );
+  // 대상·계산값 도착 상태가 바뀌면 값·프리셋을 초기화한다(EditPanel 접힘 초기화와 같은 패턴).
   const resetKey = `${selection?.reactTarget.fiberKey ?? 'none'}:${activeChainIndex ?? -1}:${
     catalogComputed === null ? 'pending' : 'ready'
   }`;
   const [state, setState] = useState(initial);
   const [preset, setPreset] = useState<PresetSelection>('current');
-  const [groups, setGroups] = useState<PlaygroundGroupTargets>({});
   const [resetFor, setResetFor] = useState(resetKey);
   const previewRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -127,7 +175,6 @@ export function PlaygroundPanel({
     setResetFor(resetKey);
     setState(initial);
     setPreset('current');
-    setGroups({});
   }
 
   const values = state.values;
@@ -183,6 +230,7 @@ export function PlaygroundPanel({
     const groupTarget: PlaygroundGroupTarget = {
       componentName: state.target.screenLabel ?? '선택 요소',
       file: state.target.file,
+      ...(catalogComputed === null ? {} : { computed: catalogComputed }),
     };
     setGroups((current) => {
       const next: Record<PlaygroundTargetGroup, PlaygroundGroupTarget | undefined> = {
@@ -193,18 +241,40 @@ export function PlaygroundPanel({
       next[group] = groupTarget;
       return next;
     });
+    // 지정 시점 스냅샷으로 값을 다시 도출하고, 값이 실제로 달라질 때만 프리셋을 사용자 지정으로 돌린다.
+    const derived = deriveGroupComputed(group, catalogComputed);
+    setState((current) => ({
+      ...current,
+      values: mergeGroupValues(current.values, group, derived.values),
+      fallbackKeys: applyGroupFallbackKeys(current.fallbackKeys, group, derived),
+    }));
+    if (groupValuesDiffer(state.values[group], derived.values)) {
+      setPreset('custom');
+    }
   };
 
   const clearGroup = (group: PlaygroundTargetGroup): void => {
-    setGroups((current) => {
-      const next: Record<PlaygroundTargetGroup, PlaygroundGroupTarget | undefined> = {
-        card: current.card,
-        field: current.field,
-        action: current.action,
-      };
-      delete next[group];
-      return next;
-    });
+    const next: Record<PlaygroundTargetGroup, PlaygroundGroupTarget | undefined> = {
+      card: groups.card,
+      field: groups.field,
+      action: groups.action,
+    };
+    delete next[group];
+    setGroups(next);
+    // 지정 해제 후에는 현재 선택 스냅샷 폴백으로 다시 도출하고, 도출 불가 키는 기본값으로 되돌린다.
+    const derived = deriveGroupComputed(
+      group,
+      computedSnapshotForGroup(group, next, catalogComputed),
+    );
+    setState((current) => ({
+      ...current,
+      values: mergeGroupValues(
+        mergeGroupValues(current.values, group, defaultPatchOf(group, derived.fallbackKeys)),
+        group,
+        derived.values,
+      ),
+      fallbackKeys: applyGroupFallbackKeys(current.fallbackKeys, group, derived),
+    }));
   };
 
   const handleCopy = async (): Promise<void> => {

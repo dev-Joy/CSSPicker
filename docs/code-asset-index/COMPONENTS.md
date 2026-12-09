@@ -1,9 +1,9 @@
 # Project Code Asset Index: csspicker
 
-- 생성일시: 2026-12-09 08:31:58
+- 생성일시: 2026-12-09 20:31:17
 - 감지된 환경: JavaScript
-- 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/extension/components`, `packages/extension/components/layer-3d`, `packages/extension/lib`, `packages/extension/lib/background`, `packages/extension/lib/bridge`, `packages/extension/lib/chrome`, `packages/extension/lib/daemon-client`, `packages/extension/lib/diff`, `packages/extension/lib/edit-store`, `packages/extension/lib/fiber`, `packages/extension/lib/fingerprint`, `packages/extension/lib/hover-pin`, `packages/extension/lib/ids`, `packages/extension/lib/layer-3d`, `packages/extension/lib/main-world`, `packages/extension/lib/messages`, `packages/extension/lib/overlay`, `packages/extension/lib/pairing`, `packages/extension/lib/pick`, `packages/extension/lib/preview`, `packages/extension/lib/selector`, `packages/extension/lib/style`, `packages/extension/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 657 건
+- 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/extension/components`, `packages/extension/components/layer-3d`, `packages/extension/lib`, `packages/extension/lib/background`, `packages/extension/lib/bridge`, `packages/extension/lib/chrome`, `packages/extension/lib/daemon-client`, `packages/extension/lib/diff`, `packages/extension/lib/edit-store`, `packages/extension/lib/fiber`, `packages/extension/lib/fingerprint`, `packages/extension/lib/hover-pin`, `packages/extension/lib/ids`, `packages/extension/lib/layer-3d`, `packages/extension/lib/main-world`, `packages/extension/lib/messages`, `packages/extension/lib/overlay`, `packages/extension/lib/pairing`, `packages/extension/lib/pick`, `packages/extension/lib/playground`, `packages/extension/lib/preview`, `packages/extension/lib/selector`, `packages/extension/lib/style`, `packages/extension/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
+- 총 인덱싱 자산: 755 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -31,15 +31,19 @@
 | `EditPanel` | [`packages/extension/components/EditPanel.tsx`](../../packages/extension/components/EditPanel.tsx) | EditPanel(...) - UI 컴포넌트 |
 | `HoverPinToggle` | [`packages/extension/components/HoverPinToggle.tsx`](../../packages/extension/components/HoverPinToggle.tsx) | HoverPinToggle(...) - UI 컴포넌트 |
 | `InstanceImpactBadge` | [`packages/extension/components/InstanceImpactBadge.tsx`](../../packages/extension/components/InstanceImpactBadge.tsx) | InstanceImpactBadge(...) - UI 컴포넌트 |
+| `KeywordSegment` | [`packages/extension/components/KeywordSegment.tsx`](../../packages/extension/components/KeywordSegment.tsx) | KeywordSegment({ property, options, value, onSelect }: KeywordSegmentProps) - UI 컴포넌트 |
 | `NoteInput` | [`packages/extension/components/NoteInput.tsx`](../../packages/extension/components/NoteInput.tsx) | NoteInput({ value, onChange }: NoteInputProps) - UI 컴포넌트 |
 | `PairingBanner` | [`packages/extension/components/PairingBanner.tsx`](../../packages/extension/components/PairingBanner.tsx) | PairingBanner({ autoStatus, onCopyFallback }: PairingBannerProps) - UI 컴포넌트 |
 | `PickToolbar` | [`packages/extension/components/PickToolbar.tsx`](../../packages/extension/components/PickToolbar.tsx) | PickToolbar({ active, disabled = false, onToggle }: PickToolbarProps) - UI 컴포넌트 |
+| `PlaygroundNumberField` | [`packages/extension/components/PlaygroundNumberField.tsx`](../../packages/extension/components/PlaygroundNumberField.tsx) | PlaygroundNumberField(...) - UI 컴포넌트 |
+| `PlaygroundPanel` | [`packages/extension/components/PlaygroundPanel.tsx`](../../packages/extension/components/PlaygroundPanel.tsx) | PlaygroundPanel(...) - UI 컴포넌트 |
 | `QueueItemRow` | [`packages/extension/components/QueueItemRow.tsx`](../../packages/extension/components/QueueItemRow.tsx) | QueueItemRow(...) - UI 컴포넌트 |
 | `RawCssInput` | [`packages/extension/components/RawCssInput.tsx`](../../packages/extension/components/RawCssInput.tsx) | RawCssInput({ value, onChange }: RawCssInputProps) - UI 컴포넌트 |
 | `ScopeSelector` | [`packages/extension/components/ScopeSelector.tsx`](../../packages/extension/components/ScopeSelector.tsx) | ScopeSelector(...) - UI 컴포넌트 |
 | `StatusBadge` | [`packages/extension/components/StatusBadge.tsx`](../../packages/extension/components/StatusBadge.tsx) | StatusBadge(...) - UI 컴포넌트 |
 | `StyleRequestInput` | [`packages/extension/components/StyleRequestInput.tsx`](../../packages/extension/components/StyleRequestInput.tsx) | StyleRequestInput({ value, onChange }: StyleRequestInputProps) - UI 컴포넌트 |
 | `UnitSelect` | [`packages/extension/components/UnitSelect.tsx`](../../packages/extension/components/UnitSelect.tsx) | UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) - UI 컴포넌트 |
+| `ValueSlider` | [`packages/extension/components/ValueSlider.tsx`](../../packages/extension/components/ValueSlider.tsx) | ValueSlider({ property, value, unit, onChange }: ValueSliderProps) - UI 컴포넌트 |
 | `BillboardLabel` | [`packages/extension/components/layer-3d/BillboardLabel.tsx`](../../packages/extension/components/layer-3d/BillboardLabel.tsx) | BillboardLabel({ node, cameraPreset, side, maxWidth = 180 }: BillboardLabelProps) - UI 컴포넌트 |
 | `CameraControls` | [`packages/extension/components/layer-3d/CameraControls.tsx`](../../packages/extension/components/layer-3d/CameraControls.tsx) | CameraControls(...) - UI 컴포넌트 |
 | `LayerInspectorPanel` | [`packages/extension/components/layer-3d/LayerInspectorPanel.tsx`](../../packages/extension/components/layer-3d/LayerInspectorPanel.tsx) | LayerInspectorPanel(...) - UI 컴포넌트 |
@@ -58,10 +62,21 @@
 | 함수 / 심볼 | 정의 파일 | 시그니처 / 요약 |
 | :--- | :--- | :--- |
 | `cn` | [`examples/vite-react19-shadcn-tw4/src/lib/cn.ts`](../../examples/vite-react19-shadcn-tw4/src/lib/cn.ts) | cn(...inputs: ClassValue[]) - 공통 함수/유틸리티 |
+| `createDetachedWindowRegistry` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | createDetachedWindowRegistry(...) - 유틸리티 함수 |
+| `parseDetachedWindowSearch` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | parseDetachedWindowSearch(...) - 별도 창 쿼리(`?tabId=&windowId=`)에서 바인딩 tabId(양의 정수)와 선택 windowId 를 추출한다. |
+| `parseDetachedWindowUrl` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | parseDetachedWindowUrl(...) - 별도 창 URL(`/layer-3d-window.html?tabId=&windowId=`)에서 바인딩 tabId 를 추출한다. |
+| `handleDetachedWindowMessage` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | handleDetachedWindowMessage(...) - 처리 대상이 아니면 null(다른 리스너가 처리). |
+| `isLocalMatchUrl` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | isLocalMatchUrl(...) - host_permissions(LOCAL_MATCHES) 범위 URL 여부. |
+| `onPopupBoundsChanged` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | onPopupBoundsChanged(...) - windows.onBoundsChanged — 별도 창이면 300ms 디바운스로 bounds 4필드만 저장한다(FR-07). |
+| `onPopupWindowRemoved` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | onPopupWindowRemoved(...) - windows.onRemoved — 별도 창 닫힘 시 레지스트리 정리 + 'closed' 통지(SidePanel 복귀). |
+| `onTabAttached` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | onTabAttached(...) - tabs.onAttached — 대상 탭이 다른 창으로 이동하면 targetWindowId 를 갱신한다(E-01). |
+| `onTargetTabRemoved` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | onTargetTabRemoved(...) - tabs.onRemoved — 대상 탭 닫힘(E-03). popup 창은 유지하고 안내만 통지한다. |
+| `onTargetTabUpdated` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | onTargetTabUpdated(...) - tabs.onUpdated — 대상 탭 네비게이션(E-04). `tabs` 권한이 없어 changeInfo.url 이 비노출일 수 있으므로 'loading' 시 tabs.get 으로 url 을 확인하고, 부재·LOCAL_MATCHES 밖이면 'target-navigated' 를 통지한다. |
 | `createBackgroundFeatureRouter` | [`packages/extension/lib/background/feature-router.ts`](../../packages/extension/lib/background/feature-router.ts) | createBackgroundFeatureRouter(...) - 유틸리티 함수 |
 | `createTabSessionRegistry` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | createTabSessionRegistry(...) - ① 소유 탭 상태(프레임별 세션 nonce). 탭 종료 시 정리한다. |
 | `handleRuntimeMessage` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | handleRuntimeMessage(...) - 처리 대상이 아니면 null(다른 리스너·SidePanel 이 처리). |
 | `handleTabRemoved` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | handleTabRemoved(...) - chrome.tabs.onRemoved → 탭 세션 정리 + `tab:removed { tabId }` 발행(② 드래프트·debugger 정리 트리거). |
+| `isActiveTabPermissionError` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | isActiveTabPermissionError(...) - captureVisibleTab 권한 오류(activeTab 소멸 등) 판정. Chrome 버전별 문구 차이가 있어 'activeTab'·'<all_urls>'·'permission' 키워드로 판정하고, 불일치 시 일반 실패로 강등된다. |
 | `hardenPairingStorage` | [`packages/extension/lib/background/pairing-storage-init.ts`](../../packages/extension/lib/background/pairing-storage-init.ts) | hardenPairingStorage(...) - Service Worker 기동 시 페어링 저장소를 강화한다. - `storage.session` 접근 레벨을 신뢰된 확장 컨텍스트(`TRUSTED_CONTEXTS`)로 고정한다. |
 | `createNonce` | [`packages/extension/lib/bridge/envelope.ts`](../../packages/extension/lib/bridge/envelope.ts) | createNonce(...) - CSPRNG 16바이트(32자 hex) 세션 nonce. |
 | `isSameWindowEnvelope` | [`packages/extension/lib/bridge/envelope.ts`](../../packages/extension/lib/bridge/envelope.ts) | isSameWindowEnvelope(...) - envelope 형식만 검사(ns·스키마). nonce 미확정 상태의 핸드셰이크 수신에 사용한다. |
@@ -90,8 +105,10 @@
 | `collectChanges` | [`packages/extension/lib/diff/baseline.ts`](../../packages/extension/lib/diff/baseline.ts) | collectChanges(...) - edited(속성 → 사용자 입력값)에서 기준선과 다른 값만 CssDeclarationDiff 로 만든다. - 값이 비어 있으면 변경으로 보지 않는다. |
 | `createBaseline` | [`packages/extension/lib/diff/baseline.ts`](../../packages/extension/lib/diff/baseline.ts) | createBaseline(...) - authored(before)가 있으면 그것을, 없으면 computed 값을 기준선으로 쓴다. |
 | `buildDraft` | [`packages/extension/lib/diff/draft.ts`](../../packages/extension/lib/diff/draft.ts) | buildDraft(...) - 유틸리티 함수 |
+| `keywordOptionsOf` | [`packages/extension/lib/diff/keyword-options.ts`](../../packages/extension/lib/diff/keyword-options.ts) | keywordOptionsOf(...) - 유틸리티 함수 |
 | `parseRawDeclarations` | [`packages/extension/lib/diff/raw-css.ts`](../../packages/extension/lib/diff/raw-css.ts) | parseRawDeclarations(...) - `prop: value` 선언만 파싱한다. at-rule(`@…`)·선언 0건은 버린다. |
 | `validateRawCss` | [`packages/extension/lib/diff/raw-css.ts`](../../packages/extension/lib/diff/raw-css.ts) | validateRawCss(...) - 단일 경계 판정. 선언 0건·at-rule 여부는 여기서 판단하지 않는다(전송 가능성은 draft 에서). |
+| `sliderRangeOf` | [`packages/extension/lib/diff/slider-range.ts`](../../packages/extension/lib/diff/slider-range.ts) | sliderRangeOf(...) - 유틸리티 함수 |
 | `tokenHintOf` | [`packages/extension/lib/diff/token-hint.ts`](../../packages/extension/lib/diff/token-hint.ts) | tokenHintOf(...) - 유틸리티 함수 |
 | `applyUnit` | [`packages/extension/lib/diff/units.ts`](../../packages/extension/lib/diff/units.ts) | applyUnit(...) - 사용자 입력을 선택 단위의 최종 `after` 문자열로 만든다. px↔rem 은 입력에 붙은 단위를 근거로 환산하고, % 는 숫자 그대로 `%` 를 붙인다. |
 | `parseNumeric` | [`packages/extension/lib/diff/units.ts`](../../packages/extension/lib/diff/units.ts) | parseNumeric(...) - 숫자(단위 접미 허용)를 파싱한다. 숫자가 아니면 null. |
@@ -148,11 +165,16 @@
 | `isInteger` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isInteger(...) - 유틸리티 함수 |
 | `isNonEmptyString` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isNonEmptyString(...) - 유틸리티 함수 |
 | `isRecord` | [`packages/extension/lib/is-record.ts`](../../packages/extension/lib/is-record.ts) | isRecord(...) - non-null object 판정(배열 포함). 배열 제외가 필요하면 layer-3d/dom-sanitizer.ts 의 로컬 가드를 쓴다. |
+| `shouldConsumeSnapshot` | [`packages/extension/lib/layer-3d/active-view.ts`](../../packages/extension/lib/layer-3d/active-view.ts) | shouldConsumeSnapshot(...) - - sidepanel: 바인딩(현재) 탭의 결과만, 그리고 해당 탭이 별도 창('window') 모드가 아닐 때만 소비한다 (Overlay 는 SidePanel 이 스냅샷을 공급하므로 소비 대상). |
 | `createRecaptureScheduler` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | createRecaptureScheduler(...) - 유틸리티 함수 |
 | `isDirtyByRect` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | isDirtyByRect(...) - rect 변화가 tolerance 를 초과하면 dirty. null 전환도 dirty 로 본다(FR-14). |
 | `runCaptureSequence` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | runCaptureSequence(...) - 유틸리티 함수 |
 | `createLayer3DController` | [`packages/extension/lib/layer-3d/controller.ts`](../../packages/extension/lib/layer-3d/controller.ts) | createLayer3DController(...) - 유틸리티 함수 |
+| `bannerOf` | [`packages/extension/lib/layer-3d/detached-window-status.ts`](../../packages/extension/lib/layer-3d/detached-window-status.ts) | bannerOf(...) - 유틸리티 함수 |
 | `hasUsableCloneBundle` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | hasUsableCloneBundle(...) - 복제 번들이 폴백 없이 유효한 평면 DOM을 1개 이상 포함하는지 판정한다. |
+| `layer3DWindowPortNameOf` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | layer3DWindowPortNameOf(...) - 유틸리티 함수 |
+| `parseLayer3DWindowPortName` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | parseLayer3DWindowPortName(...) - `csspicker-layer3d:<tabId>` 형식이면 양의 정수 tabId, 아니면 null. |
+| `parsePositiveIntString` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | parsePositiveIntString(...) - 10진 양의 정수 문자열(선행 0·부호·소수 불허)이면 안전 정수, 아니면 null. |
 | `requestDirect3DSnapshot` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | requestDirect3DSnapshot(...) - 확장 페이지에서 대상 탭 top frame(frameId: 0) content script로 3D 복제 스냅샷을 직접 요청한다. 1MB 초과 응답은 Port 청킹으로 조립·정제하며, 실패·미지원 시 null을 반환해 SW 폴백을 허용한다. |
 | `parseAndSanitizeCloneBundle` | [`packages/extension/lib/layer-3d/dom-sanitizer.ts`](../../packages/extension/lib/layer-3d/dom-sanitizer.ts) | parseAndSanitizeCloneBundle(...) - 비신뢰 MAIN world 복제 번들을 상한·origin·allowlist 규칙으로 검증·정제한다(예외 0건, 멱등). |
 | `sanitizeCloneNode` | [`packages/extension/lib/layer-3d/dom-sanitizer.ts`](../../packages/extension/lib/layer-3d/dom-sanitizer.ts) | sanitizeCloneNode(...) - 단일 복제 노드를 allowlist 태그·속성·깊이·노드 수·민감정보 마스킹 규칙으로 정제한다. |
@@ -180,6 +202,11 @@
 | `buildStageCspMeta` | [`packages/extension/lib/layer-3d/stage-srcdoc.ts`](../../packages/extension/lib/layer-3d/stage-srcdoc.ts) | buildStageCspMeta(...) - 단일 targetOrigin 또는 data: 전용 엄격 CSP 메타 태그를 생성한다. |
 | `buildStageSrcdoc` | [`packages/extension/lib/layer-3d/stage-srcdoc.ts`](../../packages/extension/lib/layer-3d/stage-srcdoc.ts) | buildStageSrcdoc(...) - 정제된 복제 번들과 평면 레이아웃을 단일 sandbox="" iframe용 srcdoc HTML로 직렬화한다. |
 | `mergeViewState` | [`packages/extension/lib/layer-3d/view-state.ts`](../../packages/extension/lib/layer-3d/view-state.ts) | mergeViewState(...) - 유틸리티 함수 |
+| `clampWindowBounds` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | clampWindowBounds(...) - 저장된 bounds 를 현재 가용 화면(workArea) 안으로 보정한다(E-06). 크기가 무효(음수·NaN·이상치)면 기본 크기·중앙 배치로 폴백하고, 최소 480×360 을 보장하며 |
+| `loadWindowBounds` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | loadWindowBounds(...) - 유틸리티 함수 |
+| `parseWindowBounds` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | parseWindowBounds(...) - 유한 정수 4필드만 허용하고 그 외 키는 폐기한다. |
+| `parseWorkArea` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | parseWorkArea(...) - workArea 가 유효하면 그대로, 아니면 null(호출자 폴백 판단용). |
+| `saveWindowBounds` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | saveWindowBounds(...) - 4필드만 저장한다(호출자가 다른 키를 섞어 넘겨도 폐기 — NFR-02). 무효 값은 저장하지 않는다. |
 | `groupWrapperClusters` | [`packages/extension/lib/layer-3d/wrapper-grouper.ts`](../../packages/extension/lib/layer-3d/wrapper-grouper.ts) | groupWrapperClusters(...) - depth 순 연속 + rect ±tolerance + isLibrary 인 노드만 병합한다. 2개 이상인 run 만 WrapperCluster 로 만든다(expanded: false). |
 | `rectsClose` | [`packages/extension/lib/layer-3d/wrapper-grouper.ts`](../../packages/extension/lib/layer-3d/wrapper-grouper.ts) | rectsClose(...) - 유틸리티 함수 |
 | `authoredTokenOf` | [`packages/extension/lib/main-world/css-variables.ts`](../../packages/extension/lib/main-world/css-variables.ts) | authoredTokenOf(...) - authored 선언 원문이 `var(--x)` 참조일 때만 토큰을 부착한다(리터럴 동등성은 힌트 전용). |
@@ -191,6 +218,7 @@
 | `isReactVersionSupportedForClone` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | isReactVersionSupportedForClone(...) - React 18.2+ 및 `__reactFiber$` 환경에서만 DOM 복제 경로를 활성화한다. |
 | `parseReactSemver` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | parseReactSemver(...) - React 버전 문자열에서 [major, minor]를 파싱한다. |
 | `utf8ByteLength` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | utf8ByteLength(...) - 유틸리티 함수 |
+| `catalogComputedOf` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | catalogComputedOf(...) - computed style 은 1회만 읽고, 값이 비어 있는 속성은 결과 객체에서 생략한다. |
 | `collectAuthoredDeclarations` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | collectAuthoredDeclarations(...) - 대상 요소에 선언된 authored 값(원문). 선언이 없으면 빈 배열 — before 는 호출부에서 null 로 해석한다. |
 | `collectEditContext` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | collectEditContext(...) - 유틸리티 함수 |
 | `detectColorScheme` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | detectColorScheme(...) - 4단 판정: html.dark → [data-theme="dark"] → color-scheme → prefers-color-scheme. |
@@ -222,6 +250,7 @@
 | `stampTargetKeys` | [`packages/extension/lib/main-world/stamp.ts`](../../packages/extension/lib/main-world/stamp.ts) | stampTargetKeys(...) - instance: 동일 호출부(sourceKey) 마운트 인스턴스 전부에 순번 토큰. component: 동일 Fiber type 인스턴스 전부에 단일 토큰. |
 | `createFeatureListener` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | createFeatureListener(...) - chrome.runtime.onMessage 리스너 어댑터. 항상 false 를 반환해 sendResponse 채널을 잡지 않는다 (① 리스너가 응답을 소유하는 메시지를 방해하지 않기 위함). |
 | `createFeatureRouter` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | createFeatureRouter(...) - 유틸리티 함수 |
+| `isExtensionPageSender` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | isExtensionPageSender(...) - INT-20261206-005147 FR-08·E-08 — 확장 페이지 발신 판정. SidePanel 은 sender.tab 이 없고, 별도 3D 창(popup)은 sender.tab 이 있지만 sender.url 이 확장 origin 이다. |
 | `onDebuggerDetach` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | onDebuggerDetach(...) - chrome.debugger.onDetach → ② 폴백 정리. |
 | `onTabRemoved` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | onTabRemoved(...) - chrome.tabs.onRemoved → ② 탭 상태 정리. |
 | `onTabUpdated` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | onTabUpdated(...) - chrome.tabs.onUpdated — status 'loading' 또는 url 변경(문서 이동) 시 네비게이션 정리를 트리거한다. |
@@ -232,6 +261,8 @@
 | `fireAndForget` | [`packages/extension/lib/messages/runtime.ts`](../../packages/extension/lib/messages/runtime.ts) | fireAndForget(...) - 동기 throw(확장 컨텍스트 종료 등)와 비동기 거부를 모두 삼키는 fire-and-forget 호출. |
 | `swallow` | [`packages/extension/lib/messages/runtime.ts`](../../packages/extension/lib/messages/runtime.ts) | swallow(...) - fire-and-forget 포워딩용 — 실패해도 다음 메시지 처리에 영향을 주지 않는다. |
 | `parseCapture3DSnapshot` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseCapture3DSnapshot(...) - 유틸리티 함수 |
+| `parseDetached3DWindowStatus` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseDetached3DWindowStatus(...) - 유틸리티 함수 |
+| `parseDetached3DWindowTarget` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseDetached3DWindowTarget(...) - 유틸리티 함수 |
 | `parseEditContextBridgeRequest` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseEditContextBridgeRequest(...) - 유틸리티 함수 |
 | `parseEditContextErrorResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseEditContextErrorResult(...) - 유틸리티 함수 |
 | `parseEditContextRequest` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseEditContextRequest(...) - 유틸리티 함수 |
@@ -239,8 +270,10 @@
 | `parseHighlight2DNode` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseHighlight2DNode(...) - 유틸리티 함수 |
 | `parseLayer3DOverlayClosed` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseLayer3DOverlayClosed(...) - 유틸리티 함수 |
 | `parseLayer3DOverlaySelected` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseLayer3DOverlaySelected(...) - 유틸리티 함수 |
+| `parseLayer3DWindowSelected` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseLayer3DWindowSelected(...) - 유틸리티 함수 |
 | `parseLayerStackRequest` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseLayerStackRequest(...) - 유틸리티 함수 |
 | `parseLayerStackResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseLayerStackResult(...) - 유틸리티 함수 |
+| `parseOpenDetached3DWindow` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseOpenDetached3DWindow(...) - 유틸리티 함수 |
 | `parseOverlayPickMode` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parseOverlayPickMode(...) - 유틸리티 함수 |
 | `parsePickState` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePickState(...) - 유틸리티 함수 |
 | `parsePreviewRekey` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | parsePreviewRekey(...) - 유틸리티 함수 |
@@ -267,6 +300,22 @@
 | `isPickRequestPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | isPickRequestPayload(...) - 유틸리티 함수 |
 | `isPickResultPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | isPickResultPayload(...) - ISOLATED 수신 측 검증(MAIN world 는 페이지와 같은 신뢰 수준이므로 스키마로 재검증한다). |
 | `runPick` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | runPick(...) - 유틸리티 함수 |
+| `isLabelModeLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | isLabelModeLabel(...) - 유틸리티 함수 |
+| `isLinkLayoutLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | isLinkLayoutLabel(...) - 유틸리티 함수 |
+| `isShadowLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | isShadowLabel(...) - 유틸리티 함수 |
+| `labelModeOfLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | labelModeOfLabel(...) - 유틸리티 함수 |
+| `linkLayoutOfLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | linkLayoutOfLabel(...) - 유틸리티 함수 |
+| `shadowLevelOf` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | shadowLevelOf(...) - computed box-shadow 문자열을 그림자 단계로 역산한다(값 순서·색상 표기 차이 허용). 알려진 단계와 일치하지 않으면 null(호출부에서 기본값 폴백 + "기본값" 표시). |
+| `shadowLevelOfLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | shadowLevelOfLabel(...) - 유틸리티 함수 |
+| `generatePrompt` | [`packages/extension/lib/playground/generate-prompt.ts`](../../packages/extension/lib/playground/generate-prompt.ts) | generatePrompt(...) - 유틸리티 함수 |
+| `sanitizeSegment` | [`packages/extension/lib/playground/generate-prompt.ts`](../../packages/extension/lib/playground/generate-prompt.ts) | sanitizeSegment(...) - FR-9 — 제어문자·개행을 공백으로 치환하고 공백을 접은 뒤 120자로 말줄임한다. |
+| `hexToHue` | [`packages/extension/lib/playground/hue-to-hex.ts`](../../packages/extension/lib/playground/hue-to-hex.ts) | hexToHue(...) - '#rgb'/'#rrggbb' → hue(0~360, 소수 반올림). 형식이 아니면 null. |
+| `hueToHex` | [`packages/extension/lib/playground/hue-to-hex.ts`](../../packages/extension/lib/playground/hue-to-hex.ts) | hueToHex(...) - HSL(hue, saturation%, lightness%) → '#rrggbb'(소문자). |
+| `normalizeHue` | [`packages/extension/lib/playground/hue-to-hex.ts`](../../packages/extension/lib/playground/hue-to-hex.ts) | normalizeHue(...) - hue 를 0~360 미만으로 정규화한다(360 → 0, 음수 → +360 순환, NaN → 0). |
+| `createInitialPlaygroundState` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | createInitialPlaygroundState(...) - Playground 패널 초기 상태(대상·값·폴백 키). |
+| `deriveInitialValues` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | deriveInitialValues(...) - FR-4 — 수집된 computed 값으로 초기값을 채우고, 미수집 컨트롤은 기본값 + fallbackKeys. |
+| `derivePlaygroundTarget` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | derivePlaygroundTarget(...) - FR-4 — 대상 화면 명칭(활성 층 → leaf → 미지정)·파일·CSS 변수. |
+| `applyPreset` | [`packages/extension/lib/playground/presets.ts`](../../packages/extension/lib/playground/presets.ts) | applyPreset(...) - 프리셋 적용 — "현재 (기본)"은 초기값(FR-4)으로 복원하고, 미리보기 상태(previewState)는 항상 현재 값을 유지한다. |
 | `createPreviewController` | [`packages/extension/lib/preview/controller.ts`](../../packages/extension/lib/preview/controller.ts) | createPreviewController(...) - 유틸리티 함수 |
 | `createPreviewEngine` | [`packages/extension/lib/preview/engine.ts`](../../packages/extension/lib/preview/engine.ts) | createPreviewEngine(...) - 유틸리티 함수 |
 | `buildPreviewRule` | [`packages/extension/lib/preview/rule.ts`](../../packages/extension/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
@@ -289,6 +338,7 @@
 | `create3DSnapshot` | [`packages/extension/lib/testing/layer-3d.ts`](../../packages/extension/lib/testing/layer-3d.ts) | create3DSnapshot(...) - 유틸리티 함수 |
 | `createLayerChainScenario` | [`packages/extension/lib/testing/layer-chain-scenario.ts`](../../packages/extension/lib/testing/layer-chain-scenario.ts) | createLayerChainScenario(...) - 유틸리티 함수 |
 | `createMemoryStorage` | [`packages/extension/lib/testing/memory-storage.ts`](../../packages/extension/lib/testing/memory-storage.ts) | createMemoryStorage(...) - 테스트 전용 chrome.storage.session 대역. entrypoints 에서 import 금지. |
+| `installManualRaf` | [`packages/extension/lib/testing/raf.ts`](../../packages/extension/lib/testing/raf.ts) | installManualRaf(...) - 유틸리티 함수 |
 | `cleanupDom` | [`packages/extension/lib/testing/render.tsx`](../../packages/extension/lib/testing/render.tsx) | cleanupDom(...) - 공통 정리: 컴포넌트 트리 해제 후 body 비우기. |
 | `render` | [`packages/extension/lib/testing/render.tsx`](../../packages/extension/lib/testing/render.tsx) | render(...) - 유틸리티 함수 |
 | `attachFiber` | [`packages/extension/lib/testing/synthetic-fiber.ts`](../../packages/extension/lib/testing/synthetic-fiber.ts) | attachFiber(...) - 유틸리티 함수 |
@@ -351,16 +401,20 @@ _등록된 자산이 없습니다._
 | `EditPanelProps` | [`packages/extension/components/EditPanel.tsx`](../../packages/extension/components/EditPanel.tsx) | type EditPanelProps - 타입 별칭 정의 |
 | `HoverPinToggleProps` | [`packages/extension/components/HoverPinToggle.tsx`](../../packages/extension/components/HoverPinToggle.tsx) | type HoverPinToggleProps - 타입 별칭 정의 |
 | `InstanceImpactBadgeProps` | [`packages/extension/components/InstanceImpactBadge.tsx`](../../packages/extension/components/InstanceImpactBadge.tsx) | type InstanceImpactBadgeProps - 타입 별칭 정의 |
+| `KeywordSegmentProps` | [`packages/extension/components/KeywordSegment.tsx`](../../packages/extension/components/KeywordSegment.tsx) | type KeywordSegmentProps - 타입 별칭 정의 |
 | `NoteInputProps` | [`packages/extension/components/NoteInput.tsx`](../../packages/extension/components/NoteInput.tsx) | type NoteInputProps - 타입 별칭 정의 |
 | `PairingAutoStatus` | [`packages/extension/components/PairingBanner.tsx`](../../packages/extension/components/PairingBanner.tsx) | type PairingAutoStatus - 타입 별칭 정의 |
 | `PairingBannerProps` | [`packages/extension/components/PairingBanner.tsx`](../../packages/extension/components/PairingBanner.tsx) | type PairingBannerProps - 타입 별칭 정의 |
 | `PickToolbarProps` | [`packages/extension/components/PickToolbar.tsx`](../../packages/extension/components/PickToolbar.tsx) | type PickToolbarProps - 타입 별칭 정의 |
+| `PlaygroundNumberFieldProps` | [`packages/extension/components/PlaygroundNumberField.tsx`](../../packages/extension/components/PlaygroundNumberField.tsx) | type PlaygroundNumberFieldProps - 타입 별칭 정의 |
+| `PlaygroundPanelProps` | [`packages/extension/components/PlaygroundPanel.tsx`](../../packages/extension/components/PlaygroundPanel.tsx) | type PlaygroundPanelProps - 타입 별칭 정의 |
 | `QueueItemRowProps` | [`packages/extension/components/QueueItemRow.tsx`](../../packages/extension/components/QueueItemRow.tsx) | type QueueItemRowProps - 타입 별칭 정의 |
 | `RawCssInputProps` | [`packages/extension/components/RawCssInput.tsx`](../../packages/extension/components/RawCssInput.tsx) | type RawCssInputProps - 타입 별칭 정의 |
 | `ScopeSelectorProps` | [`packages/extension/components/ScopeSelector.tsx`](../../packages/extension/components/ScopeSelector.tsx) | type ScopeSelectorProps - 타입 별칭 정의 |
 | `StatusBadgeProps` | [`packages/extension/components/StatusBadge.tsx`](../../packages/extension/components/StatusBadge.tsx) | type StatusBadgeProps - 타입 별칭 정의 |
 | `StyleRequestInputProps` | [`packages/extension/components/StyleRequestInput.tsx`](../../packages/extension/components/StyleRequestInput.tsx) | type StyleRequestInputProps - 타입 별칭 정의 |
 | `UnitSelectProps` | [`packages/extension/components/UnitSelect.tsx`](../../packages/extension/components/UnitSelect.tsx) | type UnitSelectProps - 타입 별칭 정의 |
+| `ValueSliderProps` | [`packages/extension/components/ValueSlider.tsx`](../../packages/extension/components/ValueSlider.tsx) | type ValueSliderProps - 타입 별칭 정의 |
 | `BillboardLabelProps` | [`packages/extension/components/layer-3d/BillboardLabel.tsx`](../../packages/extension/components/layer-3d/BillboardLabel.tsx) | type BillboardLabelProps - 타입 별칭 정의 |
 | `BillboardLabelSide` | [`packages/extension/components/layer-3d/BillboardLabel.tsx`](../../packages/extension/components/layer-3d/BillboardLabel.tsx) | type BillboardLabelSide - 타입 별칭 정의 |
 | `CameraControlsProps` | [`packages/extension/components/layer-3d/CameraControls.tsx`](../../packages/extension/components/layer-3d/CameraControls.tsx) | type CameraControlsProps - 타입 별칭 정의 |
@@ -368,8 +422,16 @@ _등록된 자산이 없습니다._
 | `LayerInspectorPanelProps` | [`packages/extension/components/layer-3d/LayerInspectorPanel.tsx`](../../packages/extension/components/layer-3d/LayerInspectorPanel.tsx) | type LayerInspectorPanelProps - 타입 별칭 정의 |
 | `Scene3DRotation` | [`packages/extension/components/layer-3d/Scene3DStage.tsx`](../../packages/extension/components/layer-3d/Scene3DStage.tsx) | type Scene3DRotation - 타입 별칭 정의 |
 | `Scene3DStageProps` | [`packages/extension/components/layer-3d/Scene3DStage.tsx`](../../packages/extension/components/layer-3d/Scene3DStage.tsx) | type Scene3DStageProps - 타입 별칭 정의 |
+| `DetachedWindowEntry` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | type DetachedWindowEntry - 타입 별칭 정의 |
+| `DetachedWindowRegistry` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | type DetachedWindowRegistry - 타입 별칭 정의 |
+| `RecoverContext` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | type RecoverContext - 타입 별칭 정의 |
+| `RecoverSource` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | type RecoverSource - 타입 별칭 정의 |
+| `RecoverWindow` | [`packages/extension/lib/background/detached-window-registry.ts`](../../packages/extension/lib/background/detached-window-registry.ts) | type RecoverWindow - 타입 별칭 정의 |
+| `DetachedWindowDeps` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | type DetachedWindowDeps - 타입 별칭 정의 |
+| `WindowBoundsLike` | [`packages/extension/lib/background/detached-window.ts`](../../packages/extension/lib/background/detached-window.ts) | type WindowBoundsLike - 타입 별칭 정의 |
 | `BackgroundFeatureRouterDeps` | [`packages/extension/lib/background/feature-router.ts`](../../packages/extension/lib/background/feature-router.ts) | type BackgroundFeatureRouterDeps - 타입 별칭 정의 |
 | `BackgroundDeps` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | type BackgroundDeps - 타입 별칭 정의 |
+| `CaptureErrorCode` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | type CaptureErrorCode - 타입 별칭 정의 |
 | `CaptureResult` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | type CaptureResult - 타입 별칭 정의 |
 | `MessageSenderLike` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | type MessageSenderLike - 타입 별칭 정의 |
 | `TabSessionRegistry` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | type TabSessionRegistry - 타입 별칭 정의 |
@@ -417,9 +479,11 @@ _등록된 자산이 없습니다._
 | `BaselineEntry` | [`packages/extension/lib/diff/baseline.ts`](../../packages/extension/lib/diff/baseline.ts) | type BaselineEntry - 타입 별칭 정의 |
 | `ComputedDeclaration` | [`packages/extension/lib/diff/baseline.ts`](../../packages/extension/lib/diff/baseline.ts) | type ComputedDeclaration - 타입 별칭 정의 |
 | `BuildDraftResult` | [`packages/extension/lib/diff/draft.ts`](../../packages/extension/lib/diff/draft.ts) | type BuildDraftResult - 타입 별칭 정의 |
+| `KeywordProperty` | [`packages/extension/lib/diff/keyword-options.ts`](../../packages/extension/lib/diff/keyword-options.ts) | type KeywordProperty - 타입 별칭 정의 |
 | `ParsedRawDeclaration` | [`packages/extension/lib/diff/raw-css.ts`](../../packages/extension/lib/diff/raw-css.ts) | type ParsedRawDeclaration - 타입 별칭 정의 |
 | `RawCssIssue` | [`packages/extension/lib/diff/raw-css.ts`](../../packages/extension/lib/diff/raw-css.ts) | type RawCssIssue - 타입 별칭 정의 |
 | `RawCssValidation` | [`packages/extension/lib/diff/raw-css.ts`](../../packages/extension/lib/diff/raw-css.ts) | type RawCssValidation - 타입 별칭 정의 |
+| `SliderRange` | [`packages/extension/lib/diff/slider-range.ts`](../../packages/extension/lib/diff/slider-range.ts) | type SliderRange - 타입 별칭 정의 |
 | `ParsedNumeric` | [`packages/extension/lib/diff/units.ts`](../../packages/extension/lib/diff/units.ts) | type ParsedNumeric - 타입 별칭 정의 |
 | `BatchDeps` | [`packages/extension/lib/edit-store/batch.ts`](../../packages/extension/lib/edit-store/batch.ts) | type BatchDeps - 타입 별칭 정의 |
 | `DeleteOutcome` | [`packages/extension/lib/edit-store/batch.ts`](../../packages/extension/lib/edit-store/batch.ts) | type DeleteOutcome - 타입 별칭 정의 |
@@ -453,6 +517,7 @@ _등록된 자산이 없습니다._
 | `HoverPinFallbackReason` | [`packages/extension/lib/hover-pin/chrome-debugger.ts`](../../packages/extension/lib/hover-pin/chrome-debugger.ts) | type HoverPinFallbackReason - 타입 별칭 정의 |
 | `HoverPinAvailability` | [`packages/extension/lib/hover-pin/mode.ts`](../../packages/extension/lib/hover-pin/mode.ts) | type HoverPinAvailability - 타입 별칭 정의 |
 | `HoverCloneResult` | [`packages/extension/lib/hover-pin/stylesheet-clone.ts`](../../packages/extension/lib/hover-pin/stylesheet-clone.ts) | type HoverCloneResult - 타입 별칭 정의 |
+| `Layer3DViewHost` | [`packages/extension/lib/layer-3d/active-view.ts`](../../packages/extension/lib/layer-3d/active-view.ts) | type Layer3DViewHost - 타입 별칭 정의 |
 | `CaptureErrorKind` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | type CaptureErrorKind - 타입 별칭 정의 |
 | `CaptureSequenceDeps` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | type CaptureSequenceDeps - 타입 별칭 정의 |
 | `CaptureSequenceResult` | [`packages/extension/lib/layer-3d/capture-sequence.ts`](../../packages/extension/lib/layer-3d/capture-sequence.ts) | type CaptureSequenceResult - 타입 별칭 정의 |
@@ -463,6 +528,8 @@ _등록된 자산이 없습니다._
 | `Layer3DControllerDeps` | [`packages/extension/lib/layer-3d/controller.ts`](../../packages/extension/lib/layer-3d/controller.ts) | type Layer3DControllerDeps - 타입 별칭 정의 |
 | `Layer3DControllerState` | [`packages/extension/lib/layer-3d/controller.ts`](../../packages/extension/lib/layer-3d/controller.ts) | type Layer3DControllerState - 타입 별칭 정의 |
 | `Layer3DDraftContext` | [`packages/extension/lib/layer-3d/controller.ts`](../../packages/extension/lib/layer-3d/controller.ts) | type Layer3DDraftContext - draftFrom3DNode 입력 중 노드·스냅샷을 제외한 SidePanel 컨텍스트. |
+| `DetachedWindowBanner` | [`packages/extension/lib/layer-3d/detached-window-status.ts`](../../packages/extension/lib/layer-3d/detached-window-status.ts) | type DetachedWindowBanner - 타입 별칭 정의 |
+| `DetachedWindowBannerSource` | [`packages/extension/lib/layer-3d/detached-window-status.ts`](../../packages/extension/lib/layer-3d/detached-window-status.ts) | type DetachedWindowBannerSource - 타입 별칭 정의 |
 | `DirectCaptureRequest` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectCaptureRequest - 타입 별칭 정의 |
 | `DirectCaptureResponse` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectCaptureResponse - 타입 별칭 정의 |
 | `DirectPortFetchMessage` | [`packages/extension/lib/layer-3d/direct-transport.ts`](../../packages/extension/lib/layer-3d/direct-transport.ts) | type DirectPortFetchMessage - 타입 별칭 정의 |
@@ -486,6 +553,8 @@ _등록된 자산이 없습니다._
 | `TruncateResult` | [`packages/extension/lib/layer-3d/snapshot.ts`](../../packages/extension/lib/layer-3d/snapshot.ts) | type TruncateResult - 타입 별칭 정의 |
 | `BuildStageSrcdocInput` | [`packages/extension/lib/layer-3d/stage-srcdoc.ts`](../../packages/extension/lib/layer-3d/stage-srcdoc.ts) | type BuildStageSrcdocInput - 타입 별칭 정의 |
 | `StagePlaneLayout` | [`packages/extension/lib/layer-3d/stage-srcdoc.ts`](../../packages/extension/lib/layer-3d/stage-srcdoc.ts) | type StagePlaneLayout - 타입 별칭 정의 |
+| `DetachedWindowBounds` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | type DetachedWindowBounds - 타입 별칭 정의 |
+| `DisplayWorkArea` | [`packages/extension/lib/layer-3d/window-bounds.ts`](../../packages/extension/lib/layer-3d/window-bounds.ts) | type DisplayWorkArea - 타입 별칭 정의 |
 | `CollectCssVariablesDeps` | [`packages/extension/lib/main-world/css-variables.ts`](../../packages/extension/lib/main-world/css-variables.ts) | type CollectCssVariablesDeps - 타입 별칭 정의 |
 | `DeclarationPair` | [`packages/extension/lib/main-world/css-variables.ts`](../../packages/extension/lib/main-world/css-variables.ts) | type DeclarationPair - 타입 별칭 정의 |
 | `TokenMatch` | [`packages/extension/lib/main-world/css-variables.ts`](../../packages/extension/lib/main-world/css-variables.ts) | type TokenMatch - 타입 별칭 정의 |
@@ -524,6 +593,12 @@ _등록된 자산이 없습니다._
 | `ParseResult` | [`packages/extension/lib/messages/schemas.ts`](../../packages/extension/lib/messages/schemas.ts) | type ParseResult - 타입 별칭 정의 |
 | `AuthoredDeclaration` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type AuthoredDeclaration - authored `before` 한 건(B-02 — ② MAIN 수집기 산출). beforeComputed 는 같은 속성의 computed 값. |
 | `Capture3DSnapshotPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Capture3DSnapshotPayload - 타입 별칭 정의 |
+| `Detached3DWindowErrorCode` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Detached3DWindowErrorCode - 타입 별칭 정의 |
+| `Detached3DWindowResponse` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Detached3DWindowResponse - OPEN·FOCUS·CLOSE·QUERY 응답. QUERY 는 open 여부를 함께 반환한다. |
+| `Detached3DWindowStatus` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Detached3DWindowStatus - 타입 별칭 정의 |
+| `Detached3DWindowStatusPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Detached3DWindowStatusPayload - SW → SidePanel·별도 창 — 창·대상 탭 수명주기 통지. |
+| `Detached3DWindowTargetPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Detached3DWindowTargetPayload - SidePanel·별도 창 → SW — 포커스·닫기·조회. |
+| `DetachedWindowWorkArea` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type DetachedWindowWorkArea - INT-20261206-005147 — SidePanel 이 전달하는 가용 화면 영역(screen.avail*). |
 | `EditContextBridgeRequest` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type EditContextBridgeRequest - ISOLATED → MAIN 브리지 요청: Pick 좌표(또는 snapshotNode) + ① 결과(선택) + 층 재선택 인덱스(선택). |
 | `EditContextErrorCode` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type EditContextErrorCode - 타입 별칭 정의 |
 | `EditContextErrorResult` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type EditContextErrorResult - FR-3·INT-20261206-005146 — 바인딩 만료/축출/언마운트 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). |
@@ -532,9 +607,11 @@ _등록된 자산이 없습니다._
 | `Highlight2DNodePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Highlight2DNodePayload - 타입 별칭 정의 |
 | `Layer3DOverlayClosedPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Layer3DOverlayClosedPayload - content(top frame) → SW → SidePanel — Overlay 닫힘(Escape·닫기 버튼). tabId 는 SW 가 보강한다. |
 | `Layer3DOverlaySelectedPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Layer3DOverlaySelectedPayload - content(top frame) → SW → SidePanel — Overlay 노드 선택 동기화. tabId 는 SW 가 보강한다. |
+| `Layer3DWindowSelectedPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type Layer3DWindowSelectedPayload - 별도 창 → SidePanel — 노드 선택(edit=true 면 편집 초안 생성까지 위임 — D-12 큐 단일화). 별도 창 모드의 SidePanel 은 스냅샷을 구독하지 않으므로, 편집 위임 시 스냅샷 바인딩(snapshotId)과 |
 | `LayerStackItem` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type LayerStackItem - MAIN → ISOLATED — 좌표 스택 각 인덱스의 컴포넌트 이름 항목. |
 | `LayerStackRequestPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type LayerStackRequestPayload - ISOLATED → MAIN — 우클릭 층 목록 팝업용 좌표 스택 컴포넌트 이름 조회 요청(1회 왕복). |
 | `LayerStackResultPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type LayerStackResultPayload - MAIN → ISOLATED — 우클릭 층 목록 팝업용 컴포넌트 이름 조회 결과. |
+| `OpenDetached3DWindowPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type OpenDetached3DWindowPayload - SidePanel → SW — 별도 3D 창 열기(대상 탭당 1개, 기존 창이면 포커스). |
 | `OverlayPickModePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type OverlayPickModePayload - 타입 별칭 정의 |
 | `PickStatePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PickStatePayload - FR-02 — content 가 Pick 종료/취소를 SidePanel 에 알린다(tabId 는 SW 가 보강). |
 | `PrepareCapturePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PrepareCapturePayload - 타입 별칭 정의 |
@@ -579,6 +656,26 @@ _등록된 자산이 없습니다._
 | `PickRequestPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | type PickRequestPayload - 타입 별칭 정의 |
 | `PickResultPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | type PickResultPayload - 타입 별칭 정의 |
 | `RunPickDeps` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | type RunPickDeps - 타입 별칭 정의 |
+| `LabelModeLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type LabelModeLabel - 타입 별칭 정의 |
+| `LinkLayoutLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type LinkLayoutLabel - 타입 별칭 정의 |
+| `NumberControlSpec` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type NumberControlSpec - 타입 별칭 정의 |
+| `PlaygroundNumberControlKey` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type PlaygroundNumberControlKey - 타입 별칭 정의 |
+| `ShadowLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type ShadowLabel - 타입 별칭 정의 |
+| `InitialPlaygroundState` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | type InitialPlaygroundState - 타입 별칭 정의 |
+| `InitialPlaygroundValues` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | type InitialPlaygroundValues - 타입 별칭 정의 |
+| `LabelMode` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type LabelMode - 타입 별칭 정의 |
+| `LinkLayout` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type LinkLayout - 타입 별칭 정의 |
+| `PlaygroundControlKey` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundControlKey - 타입 별칭 정의 |
+| `PlaygroundGroup` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundGroup - 타입 별칭 정의 |
+| `PlaygroundGroupTarget` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundGroupTarget - FR-4·Q5=B — 그룹별 대상 컴포넌트 명칭·파일. |
+| `PlaygroundGroupTargets` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundGroupTargets - 타입 별칭 정의 |
+| `PlaygroundSelection` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundSelection - SidePanel 의 로컬 Selection(App.tsx) 구조적 부분집합 — Selection 타입은 export 하지 않는다. |
+| `PlaygroundTarget` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundTarget - FR-5 — 프롬프트 생성 입력(대상 화면·파일·CSS 변수·그룹 지정·폴백 키). |
+| `PlaygroundTargetGroup` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundTargetGroup - 타입 별칭 정의 |
+| `PlaygroundValues` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundValues - 타입 별칭 정의 |
+| `PresetId` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PresetId - 타입 별칭 정의 |
+| `PresetSelection` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PresetSelection - FR-3 — 개별 컨트롤을 수정하면 프리셋 선택은 "사용자 지정"으로 전환된다. |
+| `ShadowLevel` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type ShadowLevel - 타입 별칭 정의 |
 | `PreviewContext` | [`packages/extension/lib/preview/controller.ts`](../../packages/extension/lib/preview/controller.ts) | type PreviewContext - 타입 별칭 정의 |
 | `PreviewController` | [`packages/extension/lib/preview/controller.ts`](../../packages/extension/lib/preview/controller.ts) | type PreviewController - 타입 별칭 정의 |
 | `PreviewControllerOptions` | [`packages/extension/lib/preview/controller.ts`](../../packages/extension/lib/preview/controller.ts) | type PreviewControllerOptions - 타입 별칭 정의 |
@@ -598,6 +695,7 @@ _등록된 자산이 없습니다._
 | `OwnerNodeLike` | [`packages/extension/lib/style/detect-style-system.ts`](../../packages/extension/lib/style/detect-style-system.ts) | type OwnerNodeLike - 타입 별칭 정의 |
 | `StyleSheetLike` | [`packages/extension/lib/style/detect-style-system.ts`](../../packages/extension/lib/style/detect-style-system.ts) | type StyleSheetLike - 타입 별칭 정의 |
 | `LayerChainScenario` | [`packages/extension/lib/testing/layer-chain-scenario.ts`](../../packages/extension/lib/testing/layer-chain-scenario.ts) | type LayerChainScenario - 타입 별칭 정의 |
+| `ManualRaf` | [`packages/extension/lib/testing/raf.ts`](../../packages/extension/lib/testing/raf.ts) | type ManualRaf - 타입 별칭 정의 |
 | `RenderResult` | [`packages/extension/lib/testing/render.tsx`](../../packages/extension/lib/testing/render.tsx) | type RenderResult - 타입 별칭 정의 |
 | `FiberSpec` | [`packages/extension/lib/testing/synthetic-fiber.ts`](../../packages/extension/lib/testing/synthetic-fiber.ts) | type FiberSpec - 타입 별칭 정의 |
 | `MutableFiber` | [`packages/extension/lib/testing/synthetic-fiber.ts`](../../packages/extension/lib/testing/synthetic-fiber.ts) | type MutableFiber - 타입 별칭 정의 |
