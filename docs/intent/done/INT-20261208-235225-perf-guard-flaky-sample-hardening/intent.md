@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-235225
 title: perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99)
-status: active
+status: done
 priority: P1
 created: 2026-12-08
 updated: 2026-12-09
@@ -50,7 +50,13 @@ updated_at: 2026-12-08T23:55:25+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] 부하 구간 ≥1초(표본 ≥100)로 확장 + 워밍업·`reset()` 유지
-- [ ] T-02 [P1] `histogram.count` 최소 하한 단언(예: ≥50) 추가, p99 실측 로그 유지
-- [ ] T-03 [P1] 병렬 부하(`pnpm test`+`pnpm build` 동시) 3회 실행 flake 0건 확인
-- [ ] T-04 [P2] 필요 시 vitest 격리·타임아웃 조정(실행 예산 ≤15초 준수)
+- [x] T-01 [P1] 부하 구간 ≥1초(표본 ≥100)로 확장 + 워밍업·`reset()` 유지 (2026-12-09)
+- [x] T-02 [P1] `histogram.count` 최소 하한 단언(예: ≥50) 추가, p99 실측 로그 유지 (2026-12-09)
+- [x] T-03 [P1] 병렬 부하(`pnpm test`+`pnpm build` 동시) 3회 실행 flake 0건 확인 (2026-12-09)
+- [x] T-04 [P2] 필요 시 vitest 격리·타임아웃 조정(실행 예산 ≤15초 준수) (2026-12-09)
+
+## 결과 (Result)
+- `changes.perf.test.ts` 부하 구간을 18라운드 × 150ms 순차(라운드 내부 24 병렬)로 확장, 표본 252~257 확보 및 `samples >= MIN_SAMPLES(50)` 하한 단언 추가(커밋 `108ff8f`).
+- 병렬 6라운드(배율 미설정 p99 12.12~12.73ms / `scale=2` p99 11.53~14.57ms) flake 0건, daemon 51 files/508 tests Exit 0, 런타임·`packages/shared`·`vitest.config.ts` 변경 0건.
+- 정합성 `조건부-실행` 1-pass `PASS_WITH_NOTES`(신규 결함 0건, 비차단 NOTE 3). T-04는 표본 확대로 불필요해 미적용.
+- 상세: [result.md](result.md)

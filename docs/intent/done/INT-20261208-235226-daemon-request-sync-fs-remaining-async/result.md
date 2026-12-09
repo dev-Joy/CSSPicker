@@ -1,6 +1,6 @@
 # Result: 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings)
 
-- Intent: [INT-20261208-235226](intent.md) | 완료일: 2026-12-09 (done 전이 단계에서 확정) | Tier: 3 (자동 판정) | Spec/Plan: [spec.md](spec.md) · [plan.md](plan.md)
+- Intent: [INT-20261208-235226](intent.md) | 완료일: 2026-12-09 | Tier: 3 (자동 판정) | Spec/Plan: [spec.md](spec.md) · [plan.md](plan.md)
 
 ## 결과 요약
 
@@ -39,8 +39,10 @@
 | 단위·통합 테스트 | Pass | `pnpm --filter @csspicker/daemon test` Exit 0 (51 files / 508 tests) · `pnpm test` Exit 0 (1,402: shared 159 / daemon 508 / extension 690 / mcp 45) · `node --test scripts/verify-invariants.test.mjs` 15 pass 0 fail · `pnpm test:e2e:core` 31 passed (1.1m) (`zAgent-code-tester` 원시 출력) |
 | 브라우저 검증(ego→Aside→Playwright) | 미수행(사유: 비F-E — 데몬 내부 fs 계층·가드 스크립트 변경으로 브라우저 UI 무영향) | 해당 없음 |
 | 전역 배포(sync/Status)·인코딩 | 미수행(사유: `~/.zAgentSet` 배포 자산 sync 단계 없음) / 인코딩: 대상 문서 CR 0·UTF-8 No BOM 확인 | 오케스트레이터 실행 로그·본 회차 `grep -c $'\r'` 결과 |
-| 정합성 게이트 | `필수(하드)` / 근거: ② `scripts/verify-invariants.mjs` allowlist 9→7 실질 규칙 변경 + ③ Tier 3 / 방식: 2-pass(1차 `PASS_WITH_NOTES`, 2차 `FAIL` → 수정 후 재판정) / 미검증: 해당 없음 | 오케스트레이터 게이트 판정 기록(§A 매트릭스) |
-| zAgent-conformance-reviewer | 1차 `PASS_WITH_NOTES` → 2차 `FAIL`(D-1 spec §7 오서술, D-2 `result.md` 부재) → 본 회차 정정 반영, 재판정 대기 | 판정 리포트 요약 |
+| 정합성 게이트 | `필수(하드)` / 근거: ② `scripts/verify-invariants.mjs` allowlist 9→7 실질 규칙 변경 + ③ Tier 3 / 방식: 2-pass + 수정 2회차 재판정(1차 `PASS_WITH_NOTES`, 2차 반증 `FAIL` → 수정 → 최종 `PASS`) / 미검증: 해당 없음 | 오케스트레이터 게이트 판정 기록(§A 매트릭스) |
+| zAgent-conformance-reviewer | PASS(최종) — 1차 `PASS_WITH_NOTES` → 2차 반증 `FAIL`(D-1 spec §7 오서술, D-2 `result.md` 부재) → 수정 2회차 후 재판정 `PASS` | 판정 리포트 요약 |
+
+- 정합성 2차 지적 해소: D-1 → spec §2·§7·§9·intent 전제 문구 정정 및 가드 주석 교정, D-2 → 본 문서 생성과 `## AC-6 실측 기록` 수록으로 해소(수정 2회차).
 
 ## AC-6 실측 기록 (p95)
 
@@ -62,5 +64,5 @@
 ## 참조
 
 - 요구: [intent.md](intent.md) · 명세: [spec.md](spec.md) · 계획: [plan.md](plan.md)
-- 워크로그: `docs/works/WORKS_HISTORY.md` 미기록(사유: 저장소에 `docs/works/` 부재) · 커밋/PR: `(전이 단계에서 기입)`
-- 브랜치·커밋: `kjuhee-dev-20261209-0121/0121-path-verdict-hardening` / 커밋 전이므로 `(전이 단계에서 기입)`
+- 워크로그: `docs/works/WORKS_HISTORY.md` 미기록(사유: 저장소에 `docs/works/` 부재) · 커밋/PR: `d17bb44`
+- 브랜치·커밋: `kjuhee-dev-20261209-0121/0312-daemon-request-sync-fs-async` / `d17bb44`

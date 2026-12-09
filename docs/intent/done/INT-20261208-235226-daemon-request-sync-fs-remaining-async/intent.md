@@ -1,7 +1,7 @@
 ---
 id: INT-20261208-235226
 title: 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings)
-status: active
+status: done
 priority: P2
 created: 2026-12-08
 updated: 2026-12-09
@@ -53,7 +53,13 @@ updated_at: 2026-12-09T02:45:00+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] `linux.ts` `/proc` 동기 fs(`readFileSync`/`readdirSync`/`readlinkSync`) 비동기 전환
-- [ ] T-02 [P2] `manual-bindings.ts` `existsSync`/`statSync`/`realpathSync` 비동기 전환 + 호출부 `await`
-- [ ] T-03 [P2] `verify-invariants.mjs` allowlist 2건 제거(9→7) + `verify-invariants.test.mjs` 기대값 동기화
-- [ ] T-04 [P2] 해당 경로 p95 지연 실측 + daemon·`test:e2e:core` 회귀 0건 확인
+- [x] T-01 [P2] `linux.ts` `/proc` 동기 fs(`readFileSync`/`readdirSync`/`readlinkSync`) 비동기 전환 (2026-12-09)
+- [x] T-02 [P2] `manual-bindings.ts` `existsSync`/`statSync`/`realpathSync` 비동기 전환 + 호출부 `await` (2026-12-09)
+- [x] T-03 [P2] `verify-invariants.mjs` allowlist 2건 제거(9→7) + `verify-invariants.test.mjs` 기대값 동기화 (2026-12-09)
+- [x] T-04 [P2] 해당 경로 p95 지연 실측 + daemon·`test:e2e:core` 회귀 0건 확인 (2026-12-09)
+
+## 결과 (Result)
+- 두 파일 동기 fs 8종을 비동기로 전환하고 `FsDeps` 비동기 `readlink` 추가·호출부 `await` 정합화, allowlist 9→7 축소(커밋 `d17bb44`).
+- 검증: `pnpm lint`/`typecheck`/`build`/`format:check` Exit 0, daemon 51 files/508 tests, 전 패키지 1,402 passed, `test:e2e:core` 31 passed, 가드 테스트 15 pass.
+- 정합성 `필수(하드)` ②+③ 2-pass — 1차 `PASS_WITH_NOTES` → 2차 반증 `FAIL`(D-1·D-2) → 수정 2회차 재판정 `PASS`. `packages/shared` 변경 0건.
+- 상세: [result.md](result.md)
