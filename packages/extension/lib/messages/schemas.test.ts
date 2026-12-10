@@ -13,6 +13,8 @@ import {
   parseLayer3DWindowSelected,
   parseLayerStackRequest,
   parseLayerStackResult,
+  parseNodePropsRequest,
+  parseNodePropsResult,
   parseOpenDetached3DWindow,
   parseOverlayPickMode,
   parsePickState,
@@ -388,6 +390,90 @@ describe('feature payload guards', () => {
     }
     expect(parseLayerStackResult({ requestId: '', items: [] }).ok).toBe(false);
     expect(parseLayerStackResult({ requestId: 'req-3', items: 'bad' }).ok).toBe(false);
+  });
+
+  it('validates node-props request/result payloads (INT-20261210-003123)', () => {
+    expect(
+      parseNodePropsRequest({
+        type: 'node-props-request',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        include: 'props+style',
+      }),
+    ).toEqual({
+      type: 'node-props-request',
+      snapshotId: 'snap-1',
+      nodeId: 'layer-1',
+      include: 'props+style',
+    });
+    expect(
+      parseNodePropsRequest({
+        type: 'node-props-request',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        include: 'style+props',
+      }),
+    ).toBeNull();
+    expect(
+      parseNodePropsRequest({
+        type: 'node-props-request',
+        snapshotId: '',
+        nodeId: 'layer-1',
+        include: 'props',
+      }),
+    ).toBeNull();
+    expect(
+      parseNodePropsRequest({
+        type: 'node-props-result',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        include: 'props',
+      }),
+    ).toBeNull();
+
+    expect(
+      parseNodePropsResult({
+        type: 'node-props-result',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        props: [{ name: 'label', kind: 'string', preview: 'Save', truncated: false }],
+        computedStyle: { display: 'flex' },
+        truncated: false,
+      }),
+    ).toEqual({
+      type: 'node-props-result',
+      snapshotId: 'snap-1',
+      nodeId: 'layer-1',
+      props: [{ name: 'label', kind: 'string', preview: 'Save', truncated: false }],
+      computedStyle: { display: 'flex' },
+      truncated: false,
+    });
+    expect(
+      parseNodePropsResult({
+        type: 'node-props-result',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        props: [{ name: 'a', kind: 'promise', preview: 'x', truncated: false }],
+        truncated: false,
+      }),
+    ).toBeNull();
+    expect(
+      parseNodePropsResult({
+        type: 'node-props-result',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        computedStyle: { display: 1 },
+        truncated: false,
+      }),
+    ).toBeNull();
+    expect(
+      parseNodePropsResult({
+        type: 'node-props-result',
+        snapshotId: 'snap-1',
+        nodeId: 'layer-1',
+        truncated: 'no',
+      }),
+    ).toBeNull();
   });
 
   describe('detached 3D window messages (INT-20261206-005147)', () => {

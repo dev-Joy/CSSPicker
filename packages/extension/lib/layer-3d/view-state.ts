@@ -10,7 +10,7 @@ export const DEFAULT_3D_VIEW_STATE: Layer3DViewState = {
   containerMode: 'sidepanel',
   cameraPreset: 'isometric-45',
   selectedNodeId: null,
-  explodeGap: 24,
+  explodeGap: 40,
   depthRange: [0, 40],
   wrapperFilter: 'collapsed',
   autoRecaptureOnEdit: true,

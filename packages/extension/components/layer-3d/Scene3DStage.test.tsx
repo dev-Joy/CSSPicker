@@ -101,10 +101,10 @@ describe('Scene3DStage', () => {
     const user = container.querySelector('[data-node-id="user-1"]') as HTMLElement;
     expect(user.style.transform).toBe('translateZ(0px)');
     const slot = container.querySelector('[data-node-id="slot-1"]') as HTMLElement;
-    expect(slot.style.transform).toBe('translateZ(72px)'); // depth 3 * explodeGap 24
+    expect(slot.style.transform).toBe('translateZ(120px)'); // depth 3 * explodeGap 40
     const portal = container.querySelector('[data-node-id="portal-1"]') as HTMLElement;
     expect(portal.getAttribute('data-portal-band')).toBe('p1');
-    expect(portal.style.transform).toBe('translateZ(120px)'); // (maxBaseDepth 3 + 2) * 24
+    expect(portal.style.transform).toBe('translateZ(200px)'); // (maxBaseDepth 3 + 2) * 40
   });
 
   it('color-codes user/library/slot/portal layers and preserves the base screenshot backdrop', () => {
@@ -130,9 +130,14 @@ describe('Scene3DStage', () => {
     ).toBe('portal');
 
     const userStyle = (container.querySelector('[data-node-id="user-1"]') as HTMLElement).style;
-    expect(userStyle.border).toContain('#2563eb');
-    const libraryStyle = (container.querySelector('[data-node-id="lib-1"]') as HTMLElement).style;
-    expect(libraryStyle.border).toContain('dashed');
+    // kind 구분은 판 전체 테두리가 아니라 좌측 accent bar(data-layer-kind-accent)로 표시한다.
+    expect(userStyle.background).toBe('#ffffff');
+    expect(
+      container.querySelector('[data-node-id="user-1"]')?.getAttribute('data-layer-kind-accent'),
+    ).toBe('3px solid #2563eb');
+    expect(
+      container.querySelector('[data-node-id="lib-1"]')?.getAttribute('data-layer-kind-accent'),
+    ).toBe('3px dashed #7c3aed');
 
     const backdrop = container.querySelector('[data-scene-backdrop]') as HTMLElement;
     expect(backdrop.getAttribute('data-backdrop-kind')).toBe('screenshot');
@@ -153,6 +158,48 @@ describe('Scene3DStage', () => {
     expect(backdrop.style.backgroundImage).toContain('repeating-linear-gradient');
   });
 
+  it('renders the light stage background and white plates with the fixed shadow (FR-01·FR-02)', () => {
+    const { container } = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        onSelectNode={() => undefined}
+      />,
+    );
+
+    const stage = container.querySelector('[data-layer3d-stage]') as HTMLElement;
+    expect(stage.style.background).toBe('#f8fafc');
+    const plate = container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+    expect(plate.style.background).toBe('#ffffff');
+    expect(plate.style.boxShadow).toBe('0 8px 24px rgba(15, 23, 42, 0.10)');
+  });
+
+  it('omits the name labels and billboard labels when showLabels is false (FR-04)', () => {
+    const shown = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        onSelectNode={() => undefined}
+      />,
+    );
+    expect(shown.container.querySelectorAll('[data-node-name]')).toHaveLength(4);
+    expect(shown.container.querySelectorAll('[data-billboard-label]')).toHaveLength(4);
+    shown.unmount();
+
+    const hidden = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        showLabels={false}
+        onSelectNode={() => undefined}
+      />,
+    );
+    expect(hidden.container.querySelectorAll('[data-node-name]')).toHaveLength(0);
+    expect(hidden.container.querySelectorAll('[data-billboard-label]')).toHaveLength(0);
+    // 판·배지는 유지된다.
+    expect(hidden.container.querySelectorAll('[data-node-id]')).toHaveLength(4);
+  });
+
   it('dims unrelated layers with Spotlight and rings the selected node', () => {
     const { container } = render(
       <Scene3DStage
@@ -168,7 +215,7 @@ describe('Scene3DStage', () => {
     expect(selected.getAttribute('aria-pressed')).toBe('true');
     expect(selected.style.opacity).toBe('1');
     expect(selected.style.boxShadow).toContain('#22d3ee');
-    expect(dimmed.style.opacity).toBe('0.2');
+    expect(dimmed.style.opacity).toBe('0.55');
   });
 
   it('shows offscreen wireframes with the badge when enabled', () => {
@@ -591,9 +638,9 @@ describe('Scene3DStage', () => {
       expect(texture).not.toBeNull();
       expect(texture?.style.width).toBe('200px');
       expect(texture?.style.height).toBe('100px');
-      // 1.5px 테두리 button 의 padding box 기준이므로 테두리 두께만큼 음수 보정한다.
-      expect(texture?.style.left).toBe('-1.5px');
-      expect(texture?.style.top).toBe('-1.5px');
+      // 1px 테두리 button 의 padding box 기준이므로 테두리 두께만큼 음수 보정한다.
+      expect(texture?.style.left).toBe('-1px');
+      expect(texture?.style.top).toBe('-1px');
       expect(texture?.style.backgroundImage).toContain('blob:crop-');
       // 모든 표시 노드가 텍스처를 얻으면 원인 배지는 표시하지 않는다(FR-06).
       expect(mounted.container.querySelector('[data-capture-error]')).toBeNull();

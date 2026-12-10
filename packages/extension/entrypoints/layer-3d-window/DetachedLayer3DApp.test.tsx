@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Layer3DSnapshot } from '@csspicker/shared';
 import {
   PERMISSION_EXPIRED_TEXT,
@@ -7,6 +7,7 @@ import {
   TARGET_NAVIGATED_TEXT,
 } from '../../lib/layer-3d/detached-window-status';
 import { DIRECT_CLONE_MESSAGE_TYPE, type PortLike } from '../../lib/layer-3d/direct-transport';
+import { DIRECT_NODE_PROPS_MESSAGE_TYPE } from '../../lib/layer-3d/node-props-transport';
 import { parseDetachedWindowSearch } from '../../lib/background/detached-window-registry';
 import { RUNTIME_MESSAGE_TYPES } from '../../lib/constants';
 import { FEATURE_MESSAGE_TYPES } from '../../lib/messages/types';
@@ -19,7 +20,17 @@ import {
   type DetachedWindowBridges,
 } from './DetachedLayer3DApp';
 
+// INT-20261210-003123 FR-09 — 3영역 밴드는 body 폭으로 결정되고, unit 환경(ResizeObserver 미동작)에서는
+// window.innerWidth 폴백을 쓴다. happy-dom 기본 1024px 는 medium(인스펙터 자동 접힘)이라 기존 단언이
+// 깨지므로 기본은 wide(≥1180)로 고정하고, 좁은 밴드 테스트에서만 개별 하향한다.
+const originalInnerWidth = window.innerWidth;
+
+beforeEach(() => {
+  window.innerWidth = 1440;
+});
+
 afterEach(() => {
+  window.innerWidth = originalInnerWidth;
   cleanupDom();
 });
 
@@ -68,8 +79,23 @@ const createBridges = (
     return undefined;
   });
   const tabsSend = vi.fn(async (_tabId: number, message: unknown) => {
-    if ((message as { type?: string }).type === DIRECT_CLONE_MESSAGE_TYPE) {
+    const type = (message as { type?: string }).type;
+    if (type === DIRECT_CLONE_MESSAGE_TYPE) {
       return direct === null ? { kind: 'error' } : { kind: 'ok', result: direct };
+    }
+    if (type === DIRECT_NODE_PROPS_MESSAGE_TYPE) {
+      const payload = (message as { payload?: { snapshotId?: string; nodeId?: string } }).payload;
+      return {
+        kind: 'ok',
+        result: {
+          type: 'node-props-result',
+          snapshotId: payload?.snapshotId ?? 'snap-1',
+          nodeId: payload?.nodeId ?? 'root',
+          props: [{ name: 'tone', kind: 'string', preview: 'calm', truncated: false }],
+          computedStyle: { display: 'block' },
+          truncated: false,
+        },
+      };
     }
     return undefined;
   });
@@ -386,6 +412,192 @@ describe('DetachedLayer3DApp (INT-20261206-005147)', () => {
     expect(harness.runtimeSend).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: expect.stringMatching(/STORAGE/i) }),
     );
+  });
+
+  it('lays out the tree · stage · inspector panes with a bottom control bar (FR-09·FR-04)', async () => {
+    const harness = createBridges();
+    const { container } = await mount(harness);
+
+    const treeToggle = container.querySelector<HTMLButtonElement>('[data-toggle-tree]');
+    expect(treeToggle?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[data-tree-panel]')).not.toBeNull();
+    expect(container.querySelector('[data-tree-node="root"]')).not.toBeNull();
+    expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(false);
+
+    // 컨트롤은 스테이지 위 오버레이가 아니라 스테이지 아래 형제 바다(스테이지를 가리지 않는다).
+    const panel = container.querySelector<HTMLElement>('[data-camera-panel]');
+    expect(panel).not.toBeNull();
+    expect(panel?.style.position).not.toBe('absolute');
+    expect(container.querySelector('[data-stage-area]')?.contains(panel as HTMLElement)).toBe(true);
+    expect(container.querySelector('[data-camera-panel] [data-camera-surface]')).not.toBeNull();
+    // AC-04 — wide 밴드는 스테이지 기본 최소 높이(240px)를 그대로 쓴다.
+    expect(container.querySelector<HTMLElement>('[data-layer3d-stage]')?.style.minHeight).toBe(
+      '240px',
+    );
+
+    act(() => treeToggle?.click());
+    expect(treeToggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('[data-tree-panel]')).toBeNull();
+
+    act(() => treeToggle?.click());
+    expect(container.querySelector('[data-tree-panel]')).not.toBeNull();
+  });
+
+  describe('pane bands by window width (FR-09·AC-09)', () => {
+    const mountAt = async (width: number) => {
+      window.innerWidth = width;
+      return mount(createBridges());
+    };
+
+    it('keeps the tree and inspector open at exactly 1180px (wide)', async () => {
+      const { container } = await mountAt(1180);
+
+      expect(container.querySelector('[data-tree-panel]')).not.toBeNull();
+      expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(false);
+      expect(container.querySelector('[data-toggle-tree]')?.getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+      expect(container.querySelector('[data-toggle-inspector]')?.getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    });
+
+    it('collapses the inspector and restores it by toggle at 1000px (medium)', async () => {
+      const { container } = await mountAt(1000);
+
+      // medium — 인스펙터는 자동 접힘, 트리는 유지된다.
+      expect(container.querySelector('[data-tree-panel]')).not.toBeNull();
+      expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(true);
+      expect(container.querySelector('[data-toggle-inspector]')?.getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+
+      act(() => container.querySelector<HTMLButtonElement>('[data-toggle-inspector]')?.click());
+      expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(false);
+      expect(container.querySelector('[data-toggle-inspector]')?.getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    });
+
+    it('shows the tree and collapses the inspector at 800px (narrow)', async () => {
+      const { container } = await mountAt(800);
+
+      expect(container.querySelector('[data-tree-panel]')).not.toBeNull();
+      expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(true);
+      expect(container.querySelector('[data-toggle-tree]')?.getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+      expect(container.querySelector('[data-toggle-inspector]')?.getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+    });
+
+    it('collapses both panes and opens them as drawers at 719px (tiny)', async () => {
+      const { container } = await mountAt(719);
+
+      expect(container.querySelector('[data-tree-panel]')).toBeNull();
+      expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(true);
+
+      act(() => container.querySelector<HTMLButtonElement>('[data-toggle-tree]')?.click());
+      expect(container.querySelector('[data-tree-panel]')?.className).toContain('absolute');
+      expect(container.querySelector('[data-drawer-close="tree"]')).not.toBeNull();
+
+      act(() => container.querySelector<HTMLButtonElement>('[data-toggle-inspector]')?.click());
+      const dock = container.querySelector<HTMLElement>('[data-inspector-dock]');
+      expect(dock?.hidden).toBe(false);
+      expect(dock?.className).toContain('absolute');
+      expect(container.querySelector('[data-drawer-close="inspector"]')).not.toBeNull();
+    });
+  });
+
+  it('collapses both side panels below 720px and reopens them as overlay drawers (FR-09)', async () => {
+    window.innerWidth = 480;
+    const harness = createBridges();
+    const { container } = await mount(harness);
+
+    expect(container.querySelector('[data-tree-panel]')).toBeNull();
+    expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(true);
+    expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.className).toContain(
+      'absolute',
+    );
+    expect(container.querySelector('[data-layer3d-stage]')).not.toBeNull();
+
+    act(() => container.querySelector<HTMLButtonElement>('[data-toggle-tree]')?.click());
+    const drawer = container.querySelector<HTMLElement>('[data-tree-panel]');
+    expect(drawer).not.toBeNull();
+    expect(drawer?.className).toContain('absolute');
+    expect(container.querySelector('[data-drawer-close="tree"]')).not.toBeNull();
+
+    act(() => container.querySelector<HTMLButtonElement>('[data-drawer-close="tree"]')?.click());
+    expect(container.querySelector('[data-tree-panel]')).toBeNull();
+  });
+
+  it('keeps the 3D stage above the bottom control bar without overlap in the 480×360 tiny band (AC-04)', async () => {
+    window.innerWidth = 480;
+    const harness = createBridges();
+    const { container } = await mount(harness);
+
+    const stage = container.querySelector<HTMLElement>('[data-layer3d-stage]');
+    const panel = container.querySelector<HTMLElement>('[data-camera-panel]');
+    expect(stage).not.toBeNull();
+    expect(panel).not.toBeNull();
+    // 세로 여유가 없는 밴드에서는 기본 240px 대신 가용 높이를 그대로 받는다.
+    expect(stage?.style.minHeight).toBe('0px');
+    // 하단 컨트롤 바는 스테이지 아래 정적 형제로 남고(오버레이 금지), 접히지 않은 상태로 보인다.
+    expect(panel?.previousElementSibling).toBe(stage?.parentElement);
+    expect(panel?.style.position).not.toBe('absolute');
+    expect(panel?.hidden).toBe(false);
+    expect(container.querySelector('[data-camera-panel] [data-camera-surface]')).not.toBeNull();
+  });
+
+  it('selects from the tree, keeps the inspector in sync and fetches node props once (FR-05·FR-06·FR-08)', async () => {
+    const harness = createBridges({
+      direct: { snapshot: snapshotOf(), snapshotId: 'snap-1' },
+    });
+    const { container } = await mount(harness);
+
+    const propsRequests = () =>
+      harness.tabsSend.mock.calls.filter(
+        ([, message]) => (message as { type?: string }).type === DIRECT_NODE_PROPS_MESSAGE_TYPE,
+      ).length;
+
+    expect(container.querySelector('[data-inspector-name]')).toBeNull();
+    const treeRow = container.querySelector<HTMLElement>('[data-tree-node="root"]');
+    expect(treeRow).not.toBeNull();
+
+    act(() => treeRow?.click());
+    await flush();
+
+    // AC-08 — 트리 선택이 3D 층 선택·인스펙터로 같은 노드를 반영한다.
+    expect(container.querySelector('[data-inspector-name]')?.textContent).toBe('Card');
+    expect(container.querySelector('[data-node-id="root"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    // AC-06 — 선택 1회당 props 요청 1회, 응답이 패널에 반영된다.
+    expect(propsRequests()).toBe(1);
+    expect(container.querySelector('[data-props-row="tone"]')?.textContent).toContain('calm');
+    expect(container.querySelector('[data-style-row="display"]')?.textContent).toContain('block');
+
+    // 같은 노드를 다시 클릭해도 요청이 늘지 않는다(선택 불변).
+    act(() => treeRow?.click());
+    await flush();
+    expect(propsRequests()).toBe(1);
+  });
+
+  it('toggles layer labels from the bottom bar (FR-04)', async () => {
+    const harness = createBridges();
+    const { container } = await mount(harness);
+
+    const labels = container.querySelector<HTMLInputElement>('[data-toggle-labels]');
+    expect(labels?.checked).toBe(true);
+    expect(container.querySelector('[data-layer3d-stage] [data-node-name]')).not.toBeNull();
+
+    act(() => labels?.click());
+    expect(container.querySelector('[data-layer3d-stage] [data-node-name]')).toBeNull();
+
+    act(() => (container.querySelector('[data-toggle-labels]') as HTMLInputElement).click());
+    expect(container.querySelector('[data-layer3d-stage] [data-node-name]')).not.toBeNull();
   });
 
   it('delegates edits to the SidePanel and explains when it is unavailable', async () => {

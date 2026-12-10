@@ -25,6 +25,11 @@ import {
   type LayerStackItem,
   type LayerStackRequestPayload,
   type LayerStackResultPayload,
+  type NodePropsEntry,
+  type NodePropsEntryKind,
+  type NodePropsInclude,
+  type NodePropsRequestPayload,
+  type NodePropsResultPayload,
   type OpenDetached3DWindowPayload,
   type OverlayPickModePayload,
   type PickStatePayload,
@@ -709,4 +714,97 @@ export const parseLayer3DWindowSelected = (
     ...(isNonEmptyString(snapshotId) ? { snapshotId } : {}),
     ...(layers === undefined ? {} : { snapshot: layers }),
   });
+};
+
+// INT-20261210-003123 §6.2 — 선택 노드 1건 props/computed style 요청·응답 검증.
+// 필드 리터럴·optional 규칙은 확정 스키마 그대로이며, 실패 시 null 을 돌려 호출부가 폐기한다.
+
+const NODE_PROPS_INCLUDES: readonly string[] = ['props', 'props+style', 'style'];
+
+const NODE_PROPS_ENTRY_KINDS: readonly string[] = [
+  'string',
+  'number',
+  'boolean',
+  'null',
+  'undefined',
+  'function',
+  'element',
+  'object',
+  'array',
+  'symbol',
+];
+
+const isNodePropsInclude = (value: unknown): value is NodePropsInclude =>
+  typeof value === 'string' && NODE_PROPS_INCLUDES.includes(value);
+
+const isNodePropsEntryKind = (value: unknown): value is NodePropsEntryKind =>
+  typeof value === 'string' && NODE_PROPS_ENTRY_KINDS.includes(value);
+
+const isNodePropsEntry = (value: unknown): value is NodePropsEntry =>
+  isRecord(value) &&
+  typeof value['name'] === 'string' &&
+  isNodePropsEntryKind(value['kind']) &&
+  typeof value['preview'] === 'string' &&
+  typeof value['truncated'] === 'boolean';
+
+const parseComputedStyleMap = (
+  value: unknown,
+): Readonly<Record<string, string>> | undefined | null => {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    return null;
+  }
+  const entries = Object.entries(value);
+  if (!entries.every(([, entryValue]) => typeof entryValue === 'string')) {
+    return null;
+  }
+  return Object.fromEntries(entries) as Record<string, string>;
+};
+
+export const parseNodePropsRequest = (value: unknown): NodePropsRequestPayload | null => {
+  if (
+    !isRecord(value) ||
+    value['type'] !== 'node-props-request' ||
+    !isNonEmptyString(value['snapshotId']) ||
+    !isNonEmptyString(value['nodeId']) ||
+    !isNodePropsInclude(value['include'])
+  ) {
+    return null;
+  }
+  return {
+    type: 'node-props-request',
+    snapshotId: value['snapshotId'],
+    nodeId: value['nodeId'],
+    include: value['include'],
+  };
+};
+
+export const parseNodePropsResult = (value: unknown): NodePropsResultPayload | null => {
+  if (
+    !isRecord(value) ||
+    value['type'] !== 'node-props-result' ||
+    !isNonEmptyString(value['snapshotId']) ||
+    !isNonEmptyString(value['nodeId']) ||
+    typeof value['truncated'] !== 'boolean'
+  ) {
+    return null;
+  }
+  const rawProps = value['props'];
+  if (rawProps !== undefined && (!Array.isArray(rawProps) || !rawProps.every(isNodePropsEntry))) {
+    return null;
+  }
+  const computedStyle = parseComputedStyleMap(value['computedStyle']);
+  if (computedStyle === null) {
+    return null;
+  }
+  return {
+    type: 'node-props-result',
+    snapshotId: value['snapshotId'],
+    nodeId: value['nodeId'],
+    ...(Array.isArray(rawProps) ? { props: rawProps as NodePropsEntry[] } : {}),
+    ...(computedStyle === undefined ? {} : { computedStyle }),
+    truncated: value['truncated'],
+  };
 };

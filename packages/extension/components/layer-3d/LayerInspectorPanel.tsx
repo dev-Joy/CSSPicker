@@ -1,9 +1,12 @@
 import type { Layer3DNode, Layer3DSnapshot } from '@csspicker/shared';
 import { resolve3DReactTarget } from '../../lib/edit-store/layer-3d-select';
 import { TRUNCATED_BANNER_TEXT } from '../../lib/layer-3d/controller';
+import type { NodePropsViewState } from '../../lib/layer-3d/use-node-props';
+import { NodePropsPanel } from './NodePropsPanel';
 
 // FR-13·FR-15 — 선택 노드 인스펙터: 이름·depth·sourceHint(file:line:column)·slotSelector·
 // 라이브러리/Portal 배지·rect, 2D 하이라이트·이 층 편집(reactTarget 없으면 상위 폴백 안내), truncated 배너.
+// INT-20261210-003123 FR-06·FR-07 — 선택 노드의 props/computed style·diff 를 기존 항목 아래에 덧붙인다.
 
 export type LayerInspectorPanelProps = {
   readonly node: Layer3DNode | null;
@@ -11,6 +14,8 @@ export type LayerInspectorPanelProps = {
   readonly truncated?: boolean;
   readonly onHighlight: (node: Layer3DNode) => void;
   readonly onEdit: (node: Layer3DNode) => void;
+  readonly nodePropsState?: NodePropsViewState;
+  readonly onReloadProps?: () => void;
 };
 
 const badgeClass = 'rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-600';
@@ -21,6 +26,8 @@ export function LayerInspectorPanel({
   truncated = false,
   onHighlight,
   onEdit,
+  nodePropsState,
+  onReloadProps,
 }: LayerInspectorPanelProps) {
   const fallbackTarget =
     node !== null && snapshot !== null ? resolve3DReactTarget(node, snapshot) : null;
@@ -126,6 +133,12 @@ export function LayerInspectorPanel({
               이 층 편집
             </button>
           </div>
+
+          <NodePropsPanel
+            nodeId={node.nodeId}
+            state={nodePropsState ?? { kind: 'idle' }}
+            {...(onReloadProps === undefined ? {} : { onReload: onReloadProps })}
+          />
         </>
       )}
     </section>

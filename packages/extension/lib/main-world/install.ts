@@ -15,12 +15,19 @@ import {
   parseCapture3DSnapshot,
   parseEditContextBridgeRequest,
   parseLayerStackRequest,
+  parseNodePropsRequest,
 } from '../messages/schemas';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap, type LruMap } from '../pick/lru-map';
-import { collectDomCloneBundle, type DomClonePlaneTarget } from './dom-clone-snapshot';
+import { isNonEmptyString, isRecord } from '../is-record';
+import {
+  VISUAL_STYLE_PROPS,
+  collectDomCloneBundle,
+  type DomClonePlaneTarget,
+} from './dom-clone-snapshot';
 import { collectEditContext, type ColorSchemeWindow } from './edit-context';
 import { layerElementOf } from './layer-target';
+import { collectNodeProps } from './node-props';
 import { collectLayer3DSnapshotWithElements } from './snapshot-3d';
 
 // spec §6.4 — MAIN world 수집기 창구.
@@ -50,6 +57,8 @@ export type MainWorldCollectorDeps = {
   readonly pickBindings?: LruMap<string, PickBinding>;
   /** INT-20261206-005146 — snapshotId 별 (nodeId → Element) LRU 20 바인딩 저장소. */
   readonly snapshotBindings?: LruMap<string, ReadonlyMap<string, Element>>;
+  /** INT-20261210-003123 — snapshotId 별 (nodeId → Fiber) LRU 20 저장소(props 온디맨드 조회용). */
+  readonly snapshotFibers?: LruMap<string, ReadonlyMap<string, FiberLike>>;
 };
 
 const elementAtPoint = (doc: Document, x: number, y: number): Element | null => {
@@ -141,6 +150,10 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
   const snapshotBindings =
     deps.snapshotBindings ??
     createLruMap<string, ReadonlyMap<string, Element>>(DEFAULT_PICK_LRU_LIMIT);
+  /** INT-20261210-003123 — snapshotId 별 (nodeId → Fiber) LRU 20 저장소(동일 한도). */
+  const snapshotFibers =
+    deps.snapshotFibers ??
+    createLruMap<string, ReadonlyMap<string, FiberLike>>(DEFAULT_PICK_LRU_LIMIT);
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -201,6 +214,7 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         });
 
         snapshotBindings.set(collected.snapshotId, collected.elementsByNodeId);
+        snapshotFibers.set(collected.snapshotId, collected.fibersByNodeId);
 
         const collapsedNodeIds = new Set<string>();
         for (const cluster of collected.snapshot.wrapperClusters) {
@@ -242,6 +256,47 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
           snapshot: collected.snapshot,
           snapshotId: collected.snapshotId,
           ...(cloneBundle === undefined ? {} : { cloneBundle }),
+        });
+        return;
+      }
+
+      // INT-20261210-003123 — 선택 노드 1건 props/computed style 온디맨드 조회.
+      if (type === FEATURE_MESSAGE_TYPES.NODE_PROPS_REQUEST) {
+        const request = parseNodePropsRequest(payload);
+        const requestId =
+          isRecord(payload) && isNonEmptyString(payload['requestId']) ? payload['requestId'] : null;
+        if (request === null || requestId === null) {
+          return;
+        }
+        const elements = snapshotBindings.get(request.snapshotId);
+        const fibers = snapshotFibers.get(request.snapshotId);
+        if (elements === undefined || fibers === undefined) {
+          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT, nonce, {
+            requestId,
+            error: 'stale-snapshot',
+          });
+          return;
+        }
+        const element = elements.get(request.nodeId) ?? null;
+        if (element === null || !element.isConnected) {
+          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT, nonce, {
+            requestId,
+            error: 'node-unmounted',
+          });
+          return;
+        }
+        const result = collectNodeProps({
+          nodeId: request.nodeId,
+          snapshotId: request.snapshotId,
+          include: request.include,
+          memoizedProps: fibers.get(request.nodeId)?.memoizedProps,
+          element,
+          doc: deps.doc,
+          visualStyleProps: VISUAL_STYLE_PROPS,
+        });
+        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT, nonce, {
+          requestId,
+          result,
         });
         return;
       }

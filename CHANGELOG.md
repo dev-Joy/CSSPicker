@@ -2,6 +2,26 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.138] - 2026-12-10
+
+### Added
+
+- 3D 레이어 별도 창에 React 컴포넌트 트리 패널(`ComponentTreePanel`)과 props/computed style 패널(`NodePropsPanel`) 추가
+- 선택 노드 1건 온디맨드 props·computed style 조회 프로토콜(`NODE_PROPS_REQUEST`/`NODE_PROPS_RESULT`, 3초 타임아웃) 및 MAIN world 수집기
+- 3영역 반응형 레이아웃 밴드 판정(`pane-layout`)과 창 폭 관측 훅(`use-window-width`)
+
+### Changed
+
+- 3D 스테이지 배경을 `#0f172a` → `#f8fafc`로, 층 판을 흰색+`1px solid #e2e8f0`+그림자로 변경해 라이트 배경에서도 층 구분 확보
+- 기본 시각값 조정: `explodeGap 24 → 40`, 비선택 층 spotlight 불투명도 `0.2 → 0.55`
+- 컨트롤을 스테이지 위 오버레이에서 하단 바(Separation·Layer depth·Labels·줌%·조작 힌트)로 이동
+- 트리 선택이 스테이지 가시 집합과 동일한 필터를 사용하도록 정합화(숨김 수 안내 포함)
+
+### Fixed
+
+- 480×360 최소 창에서 하단 바가 스테이지에 가려지던 겹침(스테이지 `minHeight` 밴드별 조정)
+- props·스타일 값에 제어문자·Bidi·Zero-Width 문자가 유입되던 문제(공유 정제 함수 적용)
+
 ## [0.1.137] - 2026-12-10
 
 ### Changed

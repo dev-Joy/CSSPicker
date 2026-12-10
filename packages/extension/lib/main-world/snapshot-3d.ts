@@ -58,6 +58,8 @@ export type CollectLayer3DSnapshotWithElementsResult = {
   readonly snapshot: Layer3DSnapshot;
   readonly snapshotId: string;
   readonly elementsByNodeId: ReadonlyMap<string, Element>;
+  /** INT-20261210-003123 — snapshotId 바인딩 내부 전용 Fiber 맵(페이로드·shared 스키마 전송 금지). */
+  readonly fibersByNodeId: ReadonlyMap<string, FiberLike>;
   readonly hasFiber: boolean;
   readonly fiberKey?: string;
 };
@@ -160,6 +162,7 @@ const kindOf = (fiber: FiberLike): NodeKind => {
 type CollectionState = {
   readonly drafts: NodeDraft[];
   readonly elementsByNodeId: Map<string, Element>;
+  readonly fibersByNodeId: Map<string, FiberLike>;
   readonly maxNodes: number;
   readonly maxDepth: number;
   readonly isLibrarySourceOf: (sourceHint: string | undefined, fiber: FiberLike) => boolean;
@@ -220,6 +223,7 @@ const draftOf = (
   if (element !== null) {
     state.elementsByNodeId.set(nodeId, element);
   }
+  state.fibersByNodeId.set(nodeId, fiber);
 
   return {
     nodeId,
@@ -387,6 +391,7 @@ export const collectLayer3DSnapshotWithElements = (
   const state: CollectionState = {
     drafts: [],
     elementsByNodeId: new Map<string, Element>(),
+    fibersByNodeId: new Map<string, FiberLike>(),
     maxNodes,
     maxDepth,
     isLibrarySourceOf,
@@ -486,10 +491,19 @@ export const collectLayer3DSnapshotWithElements = (
     }
   }
 
+  const fibersByNodeId = new Map<string, FiberLike>();
+  for (const node of snapshot.nodes) {
+    const fiber = state.fibersByNodeId.get(node.nodeId);
+    if (fiber !== undefined) {
+      fibersByNodeId.set(node.nodeId, fiber);
+    }
+  }
+
   return {
     snapshot,
     snapshotId: nextSnapshotId(),
     elementsByNodeId,
+    fibersByNodeId,
     hasFiber,
     ...(deps.fiberKey === undefined ? {} : { fiberKey: deps.fiberKey }),
   };

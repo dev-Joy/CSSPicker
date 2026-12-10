@@ -5,18 +5,18 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 1 | 2 | 3 | 42 | 2 | **50** |
+| 건수 | 0 | 3 | 3 | 42 | 2 | **50** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261210-003123](planned/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | P2 | 0/1 | 2026-12-10 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261209-152129](active/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-10 |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
+| [INT-20261210-003123](active/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | P2 | 12/12 | 2026-12-10 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

@@ -152,7 +152,7 @@ const DEFAULT_STYLE_VALUES: Readonly<Record<string, readonly string[]>> = {
   'stroke-width': ['1px'],
 };
 
-const VISUAL_STYLE_PROPS = Object.keys(DEFAULT_STYLE_VALUES);
+export const VISUAL_STYLE_PROPS = Object.keys(DEFAULT_STYLE_VALUES);
 
 const CSS_TO_CAMEL: Readonly<Record<string, string>> = Object.fromEntries(
   VISUAL_STYLE_PROPS.map((prop) => [

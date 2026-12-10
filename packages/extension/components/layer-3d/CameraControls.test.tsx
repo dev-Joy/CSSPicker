@@ -20,6 +20,8 @@ const baseProps = (overrides: Partial<CameraControlsProps> = {}): CameraControls
   onChangeView: () => undefined,
   spotlight: true,
   onToggleSpotlight: () => undefined,
+  showLabels: true,
+  onToggleLabels: () => undefined,
   onRefresh: () => undefined,
   onToggleFullPage: () => undefined,
   ...overrides,
@@ -118,6 +120,26 @@ describe('CameraControls', () => {
     expect(container.querySelector('[data-open-overlay]')).toBeNull();
     expect(container.querySelector('[data-open-window]')).toBeNull();
     expect(container.querySelector('[data-overlay-fallback]')).toBeNull();
+  });
+
+  it('lays the bottom bar out with Separation, Layer depth, Labels, zoom % and the drag hint (FR-04)', () => {
+    const onToggleLabels = vi.fn();
+    const { container } = render(
+      <CameraControls {...baseProps({ showLabels: false, onToggleLabels, zoomLabel: 1.25 })} />,
+    );
+
+    expect(container.textContent).toContain('Separation');
+    expect(container.textContent).toContain('Layer depth');
+    expect(container.textContent).toContain('Labels');
+    expect(container.querySelector('[data-camera-hint]')?.textContent).toBe(
+      'Drag to rotate · Scroll to zoom · Double-click to focus',
+    );
+    expect(container.querySelector('[data-zoom-label]')?.textContent).toBe('125%');
+
+    const labels = container.querySelector('[data-toggle-labels]') as HTMLInputElement;
+    expect(labels.checked).toBe(false);
+    act(() => labels.click());
+    expect(onToggleLabels).toHaveBeenCalledTimes(1);
   });
 
   it('routes panorama drag/zoom/shift-drag to the camera callbacks', () => {

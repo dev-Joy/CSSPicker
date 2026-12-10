@@ -144,8 +144,8 @@ export const billboardTransformOf = (camera: CameraPreset | CameraAngles): strin
   return `rotateZ(${-rotateZ}deg) rotateX(${-rotateX}deg)`;
 };
 
-/** 선택 층 Spotlight: 포커스 1, 비관련 층 0.2(§6.7 0.15~0.25). */
-export const spotlightOpacityOf = (focused: boolean): number => (focused ? 1 : 0.2);
+/** 선택 층 Spotlight: 포커스 1, 비관련 층 0.55(INT-20261210-003123 — 라이트 배경 판독성 확보). */
+export const spotlightOpacityOf = (focused: boolean): number => (focused ? 1 : 0.55);
 
 export const inDepthRange = (depth: number, range: readonly [number, number]): boolean =>
   depth >= range[0] && depth <= range[1];

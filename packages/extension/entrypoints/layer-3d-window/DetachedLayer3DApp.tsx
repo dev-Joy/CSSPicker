@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -8,6 +10,7 @@ import {
 } from 'react';
 import { Layer3DViewStateSchema, type Layer3DNode } from '@csspicker/shared';
 import { CameraControls } from '../../components/layer-3d/CameraControls';
+import { ComponentTreePanel } from '../../components/layer-3d/ComponentTreePanel';
 import { LayerInspectorPanel } from '../../components/layer-3d/LayerInspectorPanel';
 import { Scene3DStage } from '../../components/layer-3d/Scene3DStage';
 import { parseDetachedWindowSearch } from '../../lib/background/detached-window-registry';
@@ -34,6 +37,16 @@ import {
   type DetachedWindowBannerSource,
 } from '../../lib/layer-3d/detached-window-status';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
+import { filterVisibleLayerNodes } from '../../lib/layer-3d/scene-math';
+import { requestNodePropsDirect } from '../../lib/layer-3d/node-props-transport';
+import { useNodeProps } from '../../lib/layer-3d/use-node-props';
+import {
+  applyPaneBand,
+  paneBandOf,
+  type PaneBand,
+  type PanePrefs,
+} from '../../lib/layer-3d/pane-layout';
+import { useWindowWidth } from '../../lib/layer-3d/use-window-width';
 import { isPickResultPayload } from '../../lib/pick/run-pick';
 import {
   parseDetached3DWindowStatus,
@@ -41,6 +54,7 @@ import {
   parseSnapshotDirty,
 } from '../../lib/messages/schemas';
 import { FEATURE_MESSAGE_TYPES } from '../../lib/messages/types';
+import type { NodePropsRequestPayload } from '../../lib/messages/types';
 
 // INT-20261206-005147 FR-01·FR-05·FR-06 — 별도 3D 창(popup) 뷰.
 // 대상 탭은 URL 쿼리로 고정 바인딩되며, 스냅샷은 대상 탭 top frame 과 직접 통신(requestDirect3DSnapshot)으로
@@ -133,10 +147,36 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
   const [rotation, setRotation] = useState({ rotateX: 0, rotateZ: 0 });
   // INT-20261209-165953 FR-07 — 패널 접기 상태는 창 수명 동안 메모리에만 둔다(storage 미사용).
   const [controlsOpen, setControlsOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  // INT-20261210-003123 FR-09 — 3영역(트리·스테이지·인스펙터) 접힘 상태. 밴드 변경 시에만 자동 적용한다.
+  const [panePrefs, setPanePrefs] = useState<PanePrefs>({ treeOpen: true, inspectorOpen: true });
+  // INT-20261210-003123 FR-04 — 층 라벨 표시 토글(메모리 전용).
+  const [showLabels, setShowLabels] = useState(true);
   // INT-20261209-165953 FR-08 — 컨트롤 패널이 접혀도 스테이지 위 드래그 회전·Shift 팬·휠 줌을 유지한다.
   const stageDragRef = useRef<StageDrag | null>(null);
   const suppressStageClickRef = useRef(false);
+
+  // FR-09 — 밴드는 창 폭(window.innerWidth) 기준이다. body content 폭(−16px)을 쓰면 1180/900/720 경계가 밀린다.
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const fallbackWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
+  const windowWidth = useWindowWidth(fallbackWidth);
+  const paneBand = paneBandOf(windowWidth);
+  // AC-04 — narrow·tiny 는 세로 여유가 없어 스테이지 기본 minHeight(240px)가 아래 컨트롤 바를 덮는다.
+  // 두 밴드에서는 가용 높이를 그대로 받도록 0 을 넘긴다(겹침 0 우선, 스테이지 폭·높이>0 은 AC-09 로 유지).
+  const stageMinHeight = paneBand === 'narrow' || paneBand === 'tiny' ? 0 : undefined;
+  const appliedBandRef = useRef<PaneBand | null>(null);
+  useEffect(() => {
+    // 사용자가 수동 토글한 상태를 같은 밴드에서 덮어쓰지 않도록 밴드 값이 바뀔 때만 적용한다.
+    if (appliedBandRef.current === paneBand) {
+      return;
+    }
+    appliedBandRef.current = paneBand;
+    setPanePrefs((current) => applyPaneBand(paneBand, current));
+  }, [paneBand]);
+
+  const toggleTree = (): void =>
+    setPanePrefs((current) => ({ ...current, treeOpen: !current.treeOpen }));
+  const toggleInspector = (): void =>
+    setPanePrefs((current) => ({ ...current, inspectorOpen: !current.inspectorOpen }));
 
   const rotateBy = (delta: { readonly dx: number; readonly dy: number }): void =>
     setRotation((current) => ({
@@ -485,6 +525,28 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
       : (layer3d.snapshot?.nodes.find((node) => node.nodeId === layer3d.selectedNodeId) ?? null);
   const fullPage = (layer3d?.snapshot?.mode ?? layer3d?.lastMode) === 'full-page';
 
+  // AC-08 — 트리 행 집합 = 스테이지 가시 집합. 스테이지(Scene3DStage)와 같은 filterVisibleLayerNodes 를
+  // 같은 snapshot·viewState 로 통과시켜 래퍼 접힘·뷰포트 밖 노드가 양쪽에서 동일하게 빠진다.
+  const visibleNodeIds = useMemo<ReadonlySet<string> | undefined>(() => {
+    if (layer3d?.snapshot == null) {
+      return undefined;
+    }
+    const { visibleNodes } = filterVisibleLayerNodes(layer3d.snapshot, layer3d.viewState);
+    return new Set(visibleNodes.map((node) => node.nodeId));
+  }, [layer3d?.snapshot, layer3d?.viewState]);
+
+  // INT-20261210-003123 FR-06 — 선택 노드 1건 props/computed style 온디맨드 조회.
+  // 훅은 이 창에서 1개만 두고(트리/인스펙터/드로어 공용), 재캡처로 snapshotId 가 바뀌면 자동 1회 재조회한다.
+  const requestNodeProps = useCallback(
+    (payload: NodePropsRequestPayload) => requestNodePropsDirect(bridges.tabs, tabId, payload),
+    [bridges.tabs, tabId],
+  );
+  const nodeProps = useNodeProps({
+    snapshotId: layer3d?.snapshotId ?? null,
+    node: selectedNode,
+    request: requestNodeProps,
+  });
+
   return (
     <main
       className="flex h-screen flex-col gap-2 overflow-hidden p-2 text-sm"
@@ -497,6 +559,16 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
           <span className="text-xs text-slate-400">대상 탭 #{tabId}</span>
           <button
             type="button"
+            data-toggle-tree=""
+            aria-expanded={panePrefs.treeOpen}
+            aria-pressed={panePrefs.treeOpen}
+            className={toggleClass(panePrefs.treeOpen)}
+            onClick={toggleTree}
+          >
+            트리
+          </button>
+          <button
+            type="button"
             data-toggle-controls=""
             aria-expanded={controlsOpen}
             className={toggleClass(controlsOpen)}
@@ -507,9 +579,10 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
           <button
             type="button"
             data-toggle-inspector=""
-            aria-expanded={inspectorOpen}
-            className={toggleClass(inspectorOpen)}
-            onClick={() => setInspectorOpen((value) => !value)}
+            aria-expanded={panePrefs.inspectorOpen}
+            aria-pressed={panePrefs.inspectorOpen}
+            className={toggleClass(panePrefs.inspectorOpen)}
+            onClick={toggleInspector}
           >
             인스펙터
           </button>
@@ -530,9 +603,43 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
         </p>
       )}
 
-      {/* INT-20261209-165953 FR-07 — 스테이지가 주 영역을 채우고, 컨트롤은 오버레이·인스펙터는 접이식 dock. */}
-      <div data-detached-body="" className="flex min-h-0 flex-1 gap-2">
-        <div data-stage-area="" className="relative min-h-0 min-w-0 flex-1">
+      {/* INT-20261210-003123 FR-09 — 트리 240px · 스테이지 flex-1 · 인스펙터 288px 3영역, <720px 는 오버레이 드로어. */}
+      <div ref={bodyRef} data-detached-body="" className="relative flex min-h-0 flex-1 gap-2">
+        {panePrefs.treeOpen ? (
+          <aside
+            data-tree-panel=""
+            aria-label="컴포넌트 트리"
+            className={
+              paneBand === 'tiny'
+                ? 'absolute inset-y-0 left-0 z-20 w-60 overflow-auto border border-slate-200 bg-white shadow-lg'
+                : 'w-60 shrink-0 overflow-auto border-r border-slate-200'
+            }
+          >
+            {paneBand === 'tiny' ? (
+              <div className="flex justify-end p-1">
+                <button
+                  type="button"
+                  data-drawer-close="tree"
+                  className="rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600"
+                  onClick={toggleTree}
+                >
+                  닫기
+                </button>
+              </div>
+            ) : null}
+            {invalidated ? null : (
+              <ComponentTreePanel
+                snapshot={layer3d?.snapshot ?? null}
+                selectedNodeId={layer3d?.selectedNodeId ?? null}
+                truncated={layer3d?.truncated === true}
+                {...(visibleNodeIds === undefined ? {} : { visibleNodeIds })}
+                onSelectNode={selectNode}
+              />
+            )}
+          </aside>
+        ) : null}
+
+        <div data-stage-area="" className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-1">
           {invalidated || layer3d === null || layer3d.snapshot === null ? (
             <p className="text-xs text-slate-400" data-detached-empty="">
               {invalidated
@@ -544,7 +651,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
           ) : (
             <div
               data-stage-gesture=""
-              className="h-full"
+              className="min-h-0 flex-1"
               onPointerDown={handleStagePointerDown}
               onPointerMove={handleStagePointerMove}
               onPointerUp={handleStagePointerEnd}
@@ -562,6 +669,8 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
                 zoom={zoom}
                 pan={pan}
                 extraRotation={rotation}
+                showLabels={showLabels}
+                minHeight={stageMinHeight}
                 onSelectNode={selectNode}
                 onFocusNode={focusNode}
                 {...(layer3d.baseScreenshotError === null ||
@@ -575,11 +684,11 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
             </div>
           )}
 
-          {/* CameraControls 는 접혀도 상시 마운트한다(F/0 단축키·data-camera-surface 유지 — FR-08). */}
+          {/* CameraControls 는 스테이지 아래 형제 바에 두고, 접혀도 상시 마운트한다(F/0 단축키·data-camera-surface 유지). */}
           <div
             data-camera-panel=""
             hidden={!controlsOpen || invalidated}
-            className="absolute left-2 top-2 z-10 max-h-[calc(100%-1rem)] w-72 overflow-auto rounded border border-slate-200 bg-white/95 p-2 shadow"
+            className="shrink-0 overflow-auto rounded border border-slate-200 bg-white/95 p-1 shadow"
           >
             {invalidated ? null : (
               <CameraControls
@@ -587,6 +696,9 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
                 onChangeView={(patch) => controllerRef.current?.updateView(patch)}
                 spotlight={spotlight}
                 onToggleSpotlight={() => setSpotlight((value) => !value)}
+                showLabels={showLabels}
+                onToggleLabels={() => setShowLabels((value) => !value)}
+                zoomLabel={zoom}
                 onRotate={rotateBy}
                 onZoom={zoomBy}
                 onPan={panBy}
@@ -631,14 +743,33 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
 
         <aside
           data-inspector-dock=""
-          hidden={!inspectorOpen}
-          className="w-72 shrink-0 overflow-auto"
+          aria-label="레이어 인스펙터"
+          hidden={!panePrefs.inspectorOpen}
+          className={
+            paneBand === 'tiny'
+              ? 'absolute inset-y-0 right-0 z-20 w-72 overflow-auto border border-slate-200 bg-white shadow-lg'
+              : 'w-72 shrink-0 overflow-auto'
+          }
         >
+          {paneBand === 'tiny' ? (
+            <div className="flex justify-end p-1">
+              <button
+                type="button"
+                data-drawer-close="inspector"
+                className="rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600"
+                onClick={toggleInspector}
+              >
+                닫기
+              </button>
+            </div>
+          ) : null}
           {invalidated || layer3d === null ? null : (
             <LayerInspectorPanel
               node={selectedNode}
               snapshot={layer3d.snapshot}
               truncated={layer3d.truncated}
+              nodePropsState={nodeProps.state}
+              onReloadProps={nodeProps.reload}
               onHighlight={(node) => selectNode(node.nodeId)}
               onEdit={editNode}
             />

@@ -1,7 +1,7 @@
 ---
 id: INT-20261210-003123
 title: 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props
-status: planned
+status: active
 priority: P2
 created: 2026-12-10
 updated: 2026-12-10
@@ -72,4 +72,15 @@ supersedes: INT-20261210-003124
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Step 1 — 착수 전제·확정값 대조(`32e365e`·165953 done 확인, spec §6.2 확정값·shared 불변·온디맨드 조회 전제 고정) (2026-12-10)
+- [x] T-02 [P2] Step 2 — 시각 파라미터·기본값 재조정(`explodeGap 24→40`·비선택 spotlight `0.2→0.55`) (depends: T-01) (2026-12-10)
+- [x] T-03 [P2] Step 3 — Scene3DStage 라이트 배경·층 표현(`#f8fafc`·층 판 경계·그림자·라벨/배지 대비) (2026-12-10)
+- [x] T-04 [P2] Step 4 — 하단 컨트롤 바(CameraControls 재배치, Separation·Layer depth·Labels·줌 %·조작 힌트, F/0 단축키 보존) (2026-12-10)
+- [x] T-05 [P2] Step 5 — DetachedLayer3DApp 3영역 레이아웃(240/flex-1/288·컨트롤 오버레이 제거·1180/900/720 접힘) (2026-12-10)
+- [x] T-06 [P2] Step 6 — 좌측 컴포넌트 트리 패널 신규(`ComponentTreePanel`·검색·250 노드 지연 렌더·aria) (2026-12-10)
+- [x] T-07 [P2] Step 7 — MAIN world `node-props-request`/`node-props-result` 핸들러·선택 시 조회 훅(상한·마스킹·stale 폐기) (2026-12-10)
+- [x] T-08 [P2] Step 8 — props/computed style 패널 확장(`LayerInspectorPanel`+`NodePropsPanel`, 그룹 접이식) (2026-12-10)
+- [x] T-09 [P2] Step 9 — diff 강조(직전 값 대비 변경 항목 전후 표시·재캡처 1회 갱신) (2026-12-10)
+- [x] T-10 [P2] Step 10 — 선택 동기화(트리 ↔ 스테이지 ↔ 인스펙터, `controller.selectNode` 단일 소유·재진입 차단) (2026-12-10)
+- [x] T-11 [P2] Step 11 — 테스트 보강(AC-01~AC-12 단위·E2E 회귀+3영역/하단 바 시나리오) (2026-12-10)
+- [x] T-12 [P2] Step 12 — 전체 검증(`pnpm lint`·`pnpm -r typecheck`·`pnpm -r test`·`typecheck:e2e`·`test:e2e:core`·브라우저 3D 창 480×360 확인) (2026-12-10)

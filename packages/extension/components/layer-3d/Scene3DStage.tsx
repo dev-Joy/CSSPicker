@@ -49,15 +49,27 @@ export type Scene3DStageProps = {
   readonly cropDeps?: ScreenshotCropDeps;
   readonly onSelectNode: (nodeId: string) => void;
   readonly onFocusNode?: (nodeId: string) => void;
+  /** INT-20261210-003123 FR-04 — false 면 층 이름 라벨·Billboard 라벨 텍스트를 생략한다(판·배지는 유지). */
+  readonly showLabels?: boolean;
+  /**
+   * AC-04 — 컨테이너 최소 높이(px). 좁은 창에서는 기본 240px 가 하단 컨트롤 바를 덮으므로 0 을 넘긴다.
+   * 미지정 시 기존과 동일하게 240px 를 쓴다.
+   */
+  readonly minHeight?: number;
 };
 
 type LayerKind = 'user' | 'library' | 'slot' | 'portal';
 
-const KIND_STYLE: Record<LayerKind, { readonly border: string; readonly background: string }> = {
-  user: { border: '1.5px solid #2563eb', background: 'rgba(37, 99, 235, 0.10)' },
-  library: { border: '1.5px dashed #7c3aed', background: 'rgba(124, 58, 237, 0.10)' },
-  slot: { border: '1.5px solid #d97706', background: 'rgba(217, 119, 6, 0.12)' },
-  portal: { border: '1.5px solid #db2777', background: 'rgba(219, 39, 119, 0.12)' },
+// INT-20261210-003123 FR-02 — 라이트 배경 위 층 판: 흰 판 + 경계 + 그림자. kind 구분은 좌측 accent bar 로만 표시한다.
+const PANEL_BORDER = '1px solid #e2e8f0';
+const PANEL_SHADOW = '0 8px 24px rgba(15, 23, 42, 0.10)';
+const SELECTED_RING = '0 0 0 2px #22d3ee';
+
+const KIND_STYLE: Record<LayerKind, { readonly accent: string }> = {
+  user: { accent: '3px solid #2563eb' },
+  library: { accent: '3px dashed #7c3aed' },
+  slot: { accent: '3px solid #d97706' },
+  portal: { accent: '3px solid #db2777' },
 };
 
 const GRID_PATTERN = [
@@ -103,6 +115,8 @@ export function Scene3DStage({
   cropDeps,
   onSelectNode,
   onFocusNode,
+  showLabels = true,
+  minHeight = 240,
 }: Scene3DStageProps) {
   const gap = viewState.explodeGap;
   const preset = viewState.cameraPreset;
@@ -265,11 +279,11 @@ export function Scene3DStage({
       style={{
         position: 'relative',
         height: '100%',
-        minHeight: '240px',
+        minHeight: `${minHeight}px`,
         overflow: 'hidden',
         borderRadius: '6px',
         border: '1px solid #cbd5e1',
-        background: '#0f172a',
+        background: '#f8fafc',
         perspective: '1200px',
         perspectiveOrigin: '50% 50%',
         touchAction: 'none',
@@ -343,11 +357,11 @@ export function Scene3DStage({
           const showTransparentHitbox = source === 'clone' && !isDragging;
           const border = showTransparentHitbox
             ? selected
-              ? style.border
+              ? PANEL_BORDER
               : '1px solid transparent'
             : node.isOffscreen
               ? '1px dashed #f59e0b'
-              : style.border;
+              : PANEL_BORDER;
           // absolute 자식은 padding box 기준이므로 크롭 배치를 테두리 두께만큼 보정한다.
           const borderWidth = Number.parseFloat(border) || 0;
           return (
@@ -360,6 +374,7 @@ export function Scene3DStage({
               data-offscreen={node.isOffscreen ? 'true' : 'false'}
               data-hitbox-mode={showTransparentHitbox ? 'transparent' : 'box'}
               data-texture-source={source}
+              data-layer-kind-accent={style.accent}
               {...(node.portalGroupId === undefined
                 ? {}
                 : { 'data-portal-band': node.portalGroupId })}
@@ -377,14 +392,15 @@ export function Scene3DStage({
                 transformStyle: 'preserve-3d',
                 opacity,
                 border,
+                borderLeft: style.accent,
                 background:
                   showTransparentHitbox || crop !== undefined
                     ? 'transparent'
                     : node.isOffscreen
                       ? 'rgba(245, 158, 11, 0.08)'
-                      : style.background,
+                      : '#ffffff',
                 borderRadius: '2px',
-                boxShadow: selected ? '0 0 0 2px #22d3ee' : 'none',
+                boxShadow: selected ? `${SELECTED_RING}, ${PANEL_SHADOW}` : PANEL_SHADOW,
                 cursor: 'pointer',
                 padding: 0,
                 willChange: 'transform',
@@ -407,21 +423,24 @@ export function Scene3DStage({
                   }}
                 />
               )}
-              <span
-                data-node-name=""
-                style={{
-                  position: 'absolute',
-                  left: '2px',
-                  top: '2px',
-                  font: '9px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace',
-                  color: '#e2e8f0',
-                  background: 'rgba(15, 23, 42, 0.7)',
-                  padding: '0 2px',
-                  borderRadius: '2px',
-                }}
-              >
-                {node.componentName}
-              </span>
+              {showLabels ? (
+                <span
+                  data-node-name=""
+                  style={{
+                    position: 'absolute',
+                    left: '2px',
+                    top: '2px',
+                    font: '9px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace',
+                    color: '#0f172a',
+                    background: 'rgba(255, 255, 255, 0.92)',
+                    border: '1px solid #e2e8f0',
+                    padding: '0 2px',
+                    borderRadius: '2px',
+                  }}
+                >
+                  {node.componentName}
+                </span>
+              ) : null}
               {node.isOffscreen ? (
                 <span
                   data-offscreen-badge=""
@@ -459,30 +478,32 @@ export function Scene3DStage({
             </button>
           );
         })}
-        {visibleNodes.map((node, index) => {
-          const labelZ =
-            node.portalGroupId === undefined
-              ? translateZOf(node.depth, gap) + 1
-              : portalZOf(node.portalGroupId) + 1;
-          return (
-            <div
-              key={`label-${node.nodeId}`}
-              style={{
-                position: 'absolute',
-                left: `${node.rect.x + (index % 2 === 0 ? node.rect.width : 0)}px`,
-                top: `${node.rect.y}px`,
-                transform: `translateZ(${labelZ}px)`,
-                pointerEvents: 'none',
-              }}
-            >
-              <BillboardLabel
-                node={node}
-                cameraPreset={preset}
-                side={index % 2 === 0 ? 'right' : 'left'}
-              />
-            </div>
-          );
-        })}
+        {showLabels
+          ? visibleNodes.map((node, index) => {
+              const labelZ =
+                node.portalGroupId === undefined
+                  ? translateZOf(node.depth, gap) + 1
+                  : portalZOf(node.portalGroupId) + 1;
+              return (
+                <div
+                  key={`label-${node.nodeId}`}
+                  style={{
+                    position: 'absolute',
+                    left: `${node.rect.x + (index % 2 === 0 ? node.rect.width : 0)}px`,
+                    top: `${node.rect.y}px`,
+                    transform: `translateZ(${labelZ}px)`,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <BillboardLabel
+                    node={node}
+                    cameraPreset={preset}
+                    side={index % 2 === 0 ? 'right' : 'left'}
+                  />
+                </div>
+              );
+            })
+          : null}
       </div>
       <span
         data-camera-angle=""

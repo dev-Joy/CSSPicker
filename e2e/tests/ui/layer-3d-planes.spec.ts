@@ -237,7 +237,8 @@ test('별도 3D 창 스테이지가 주 영역을 차지하고 텍스처 판을 
   const popup = await pickAndOpen3DWindow(stack, sidePanel);
 
   // 기본 별도 창 크기 재현(영속 컨텍스트 기본 viewport 는 1280×900).
-  await popup.setViewportSize({ width: 1120, height: 760 });
+  // INT-20261210-003123 FR-09 — wide 밴드(≥1180)에서 트리·인스펙터가 동시에 열린 상태로 시작한다.
+  await popup.setViewportSize({ width: 1280, height: 760 });
   await expect(popup.locator('[data-detached-empty]')).toHaveCount(0, { timeout: 20_000 });
   await expect(popup.locator('[data-layer3d-stage] [data-texture-source]').first()).toBeAttached({
     timeout: 15_000,
@@ -246,17 +247,19 @@ test('별도 3D 창 스테이지가 주 영역을 차지하고 텍스처 판을 
   const measureLayout = () =>
     popup.evaluate(() => {
       const stage = document.querySelector<HTMLElement>('[data-layer3d-stage]');
+      const bar = document.querySelector<HTMLElement>('[data-camera-panel]');
       const rect = stage?.getBoundingClientRect() ?? null;
       return {
         innerWidth: window.innerWidth,
         innerHeight: window.innerHeight,
         scrollHeight: document.documentElement.scrollHeight,
+        barHeight: bar?.getBoundingClientRect().height ?? 0,
         stage:
           rect === null ? null : { width: rect.width, height: rect.height, bottom: rect.bottom },
       };
     });
 
-  // AC-05: 스테이지가 창 높이의 60% 이상을 차지하고 하단까지 채우며 문서 스크롤이 없다.
+  // AC-05: 스테이지가 창 높이의 60% 이상을 차지하고 하단 컨트롤 바 아래까지 채우며 문서 스크롤이 없다.
   await expect
     .poll(async () => {
       const layout = await measureLayout();
@@ -266,7 +269,8 @@ test('별도 3D 창 스테이지가 주 영역을 차지하고 텍스처 판을 
   const layout = await measureLayout();
   expect(layout.stage).not.toBeNull();
   if (layout.stage !== null) {
-    expect(layout.innerHeight - layout.stage.bottom).toBeLessThanOrEqual(16);
+    // FR-04 — 스테이지 아래에 하단 컨트롤 바가 있어 남는 여백은 바 높이(+패딩)까지 허용한다.
+    expect(layout.innerHeight - layout.stage.bottom).toBeLessThanOrEqual(layout.barHeight + 16);
   }
   expect(layout.scrollHeight).toBeLessThanOrEqual(layout.innerHeight + 1);
 
@@ -310,11 +314,14 @@ test('별도 3D 창 스테이지가 주 영역을 차지하고 텍스처 판을 
     contentType: 'image/png',
   });
 
-  // AC-06: 컨트롤·인스펙터를 접으면 스테이지가 창 너비 90% 이상을 차지한다.
+  // AC-06: 컨트롤·인스펙터·트리를 접으면 스테이지가 창 너비 90% 이상을 차지한다.
+  // FR-09 — 트리 240px 가 남아 있으면 90% 에 도달하지 못하므로 트리도 함께 접는다.
   await domClickSelector(popup, '[data-toggle-controls]');
   await domClickSelector(popup, '[data-toggle-inspector]');
+  await domClickSelector(popup, '[data-toggle-tree]');
   await expect(popup.locator('[data-camera-panel]')).toBeHidden();
   await expect(popup.locator('[data-inspector-dock]')).toBeHidden();
+  await expect(popup.locator('[data-tree-panel]')).toHaveCount(0);
   await expect(popup.locator('[data-toggle-controls]')).toHaveAttribute('aria-expanded', 'false');
   await expect
     .poll(async () => {

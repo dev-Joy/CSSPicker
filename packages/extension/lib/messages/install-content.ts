@@ -23,6 +23,12 @@ import {
 import { createOverlayHost, type OverlayHost } from '../overlay/host';
 import { createHighlight, type Highlight } from '../overlay/highlight';
 import { createPickController, type PickController } from '../overlay/controller';
+import {
+  DIRECT_NODE_PROPS_MESSAGE_TYPE,
+  NODE_PROPS_TIMEOUT_MS,
+  isDirectNodePropsErrorReason,
+  type DirectNodePropsResponse,
+} from '../layer-3d/node-props-transport';
 import { utf8ByteLength } from '../main-world/dom-clone-snapshot';
 import { fireAndForget } from './runtime';
 import { clearMountStamps } from '../main-world/stamp';
@@ -42,6 +48,8 @@ import {
   parseEditContextResult,
   parseHighlight2DNode,
   parseLayerStackResult,
+  parseNodePropsRequest,
+  parseNodePropsResult,
   parseOverlayPickMode,
   parsePrepareCapture,
   parsePreviewRemoveItem,
@@ -59,7 +67,7 @@ import {
   type Snapshot3DResultPayload,
   type SnapshotDirtyReason,
 } from './types';
-import { isRecord } from '../is-record';
+import { isNonEmptyString, isRecord } from '../is-record';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계 + 3D 캡처.
 // top frame 에만 Overlay·프리뷰·3D 캡처를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
@@ -77,8 +85,10 @@ export type InstallContentDeps = {
 export type ContentFeatures = {
   /** chrome.runtime.onMessage 로 받은 메시지를 ② 핸들러로 전달. 처리 여부 반환. */
   handleMessage(message: unknown): boolean;
-  /** 확장 페이지 → top frame 직접 3D 복제 요청 처리(미해당 시 undefined). */
-  handleDirectMessage(message: unknown): Promise<DirectCaptureResponse> | undefined;
+  /** 확장 페이지 → top frame 직접 3D 복제·props 조회 요청 처리(미해당 시 undefined). */
+  handleDirectMessage(
+    message: unknown,
+  ): Promise<DirectCaptureResponse | DirectNodePropsResponse> | undefined;
   /** 1MB 초과 3D 복제 번들 단회성 Port 스트림 처리. */
   handleDirectPort(port: PortLike): boolean;
   /** ① 브리지가 받은 PICK_RESULT 를 requestId→좌표 캐시에 연결. */
@@ -155,6 +165,14 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     readonly timer: unknown;
   }> = [];
   const pendingPortPayloads = new Map<string, { readonly json: string; readonly timer: unknown }>();
+  /** INT-20261210-003123 — props 조회 요청별 응답 대기(3초 타임아웃). */
+  const nodePropsWaiters = new Map<
+    string,
+    {
+      readonly resolve: (response: DirectNodePropsResponse) => void;
+      readonly timer: unknown;
+    }
+  >();
   /** INT-20261206-005147 — 별도 3D 창 수명 감지 Port(destroy 시 무효화 통지 후 종료). */
   const lifecyclePorts = new Set<PortLike>();
   let postLayerStackRequest:
@@ -529,6 +547,28 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         }
         return;
       }
+      if (type === FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT) {
+        if (!isRecord(payload) || !isNonEmptyString(payload['requestId'])) {
+          return;
+        }
+        const waiter = nodePropsWaiters.get(payload['requestId']);
+        if (waiter === undefined) {
+          return;
+        }
+        nodePropsWaiters.delete(payload['requestId']);
+        timers.clearTimeout(waiter.timer);
+        const result = parseNodePropsResult(payload['result']);
+        if (result === null) {
+          const reason = payload['error'];
+          waiter.resolve({
+            kind: 'error',
+            ...(isDirectNodePropsErrorReason(reason) ? { reason } : {}),
+          });
+          return;
+        }
+        waiter.resolve({ kind: 'ok', result });
+        return;
+      }
       if (type === FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT) {
         const expectedOrigin = deps.win.location?.origin;
         const parsed = parseSnapshot3DResult(payload, expectedOrigin);
@@ -812,6 +852,43 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       return router.dispatch(message);
     },
     handleDirectMessage(message) {
+      if (isRecord(message) && message['type'] === DIRECT_NODE_PROPS_MESSAGE_TYPE) {
+        if (!deps.isTopFrame) {
+          return Promise.resolve<DirectNodePropsResponse>({
+            kind: 'error',
+            reason: 'not-top-frame',
+          });
+        }
+        const parsed = parseNodePropsRequest(message['payload']);
+        if (parsed === null) {
+          return Promise.resolve<DirectNodePropsResponse>({
+            kind: 'error',
+            reason: 'invalid-request',
+          });
+        }
+        const requestId = isNonEmptyString(message['requestId'])
+          ? message['requestId']
+          : newRequestId();
+        return new Promise<DirectNodePropsResponse>((resolve) => {
+          const entry = {
+            resolve,
+            timer: timers.setTimeout(() => {
+              nodePropsWaiters.delete(requestId);
+              resolve({ kind: 'error', reason: 'timeout' });
+            }, NODE_PROPS_TIMEOUT_MS),
+          };
+          nodePropsWaiters.set(requestId, entry);
+          const posted = channel.post(FEATURE_MESSAGE_TYPES.NODE_PROPS_REQUEST, {
+            requestId,
+            ...parsed,
+          });
+          if (!posted) {
+            timers.clearTimeout(entry.timer);
+            nodePropsWaiters.delete(requestId);
+            resolve({ kind: 'error', reason: 'unsupported' });
+          }
+        });
+      }
       if (!isRecord(message) || message['type'] !== DIRECT_CLONE_MESSAGE_TYPE) {
         return undefined;
       }
@@ -942,6 +1019,11 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         timers.clearTimeout(entry.timer);
       }
       pendingPortPayloads.clear();
+      for (const waiter of nodePropsWaiters.values()) {
+        timers.clearTimeout(waiter.timer);
+        waiter.resolve({ kind: 'error', reason: 'unsupported' });
+      }
+      nodePropsWaiters.clear();
       // INT-20261206-005147 — 페이지 이탈 시 별도 3D 창에 무효화를 알리고 Port 를 닫는다.
       for (const port of [...lifecyclePorts]) {
         try {

@@ -25,6 +25,11 @@ export type CameraControlsProps = {
   readonly onChangeView: (patch: Partial<Layer3DViewState>) => void;
   readonly spotlight: boolean;
   readonly onToggleSpotlight: () => void;
+  /** INT-20261210-003123 FR-04 — 층 이름/Billboard 라벨 표시 토글. */
+  readonly showLabels: boolean;
+  readonly onToggleLabels: () => void;
+  /** 현재 배율(1 = 100%) — 하단 바의 줌 % 표시용. */
+  readonly zoomLabel?: number;
   readonly onRotate?: (delta: CameraDelta) => void;
   readonly onZoom?: (delta: number) => void;
   readonly onPan?: (delta: CameraDelta) => void;
@@ -53,6 +58,9 @@ export function CameraControls({
   onChangeView,
   spotlight,
   onToggleSpotlight,
+  showLabels,
+  onToggleLabels,
+  zoomLabel = 1,
   onRotate,
   onZoom,
   onPan,
@@ -135,11 +143,12 @@ export function CameraControls({
     Number.isFinite(value) ? Math.min(40, Math.max(0, Math.trunc(value))) : 0;
 
   const [minDepth, maxDepth] = viewState.depthRange;
+  const zoomPercent = Math.round((Number.isFinite(zoomLabel) ? zoomLabel : 1) * 100);
 
   return (
     <section
       data-camera-controls=""
-      className="space-y-2 rounded border border-slate-200 p-2 text-xs"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs"
       aria-label="3D 카메라 제어"
     >
       <div className="flex flex-wrap gap-1">
@@ -171,25 +180,12 @@ export function CameraControls({
         </button>
       </div>
 
-      <div
-        data-camera-surface=""
-        role="presentation"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerLeave={handlePointerUp}
-        onWheel={handleWheel}
-        className="cursor-grab select-none rounded bg-slate-100 px-2 py-1 text-[10px] text-slate-500"
-      >
-        드래그 회전 · 휠 줌 · Shift+드래그 팬 · F 포커스 · 0 리셋
-      </div>
-
-      <label className="block">
-        <span className="text-slate-600">Explode Gap ({viewState.explodeGap}px)</span>
+      <label className="flex items-center gap-1">
+        <span className="text-slate-600">Separation</span>
         <input
           type="range"
           data-explode-gap=""
+          aria-label="Separation"
           min={EXPLODE_GAP_RANGE[0]}
           max={EXPLODE_GAP_RANGE[1]}
           step={1}
@@ -197,16 +193,17 @@ export function CameraControls({
           onChange={(event) =>
             onChangeView({ explodeGap: clampExplodeGap(Number(event.target.value)) })
           }
-          className="block w-full"
+          className="w-24"
         />
+        <span className="tabular-nums text-slate-500">{viewState.explodeGap}px</span>
       </label>
 
-      <div className="flex items-center gap-2">
-        <span className="text-slate-600">Depth Range</span>
+      <div className="flex items-center gap-1">
+        <span className="text-slate-600">Layer depth</span>
         <input
           type="range"
           data-depth-min=""
-          aria-label="Depth Range 최소"
+          aria-label="Layer depth 최소"
           min={0}
           max={40}
           step={1}
@@ -214,15 +211,15 @@ export function CameraControls({
           onChange={(event) =>
             onChangeView({ depthRange: [clampDepth(Number(event.target.value)), maxDepth] })
           }
-          className="w-20"
+          className="w-16"
         />
-        <span className="text-slate-500">
+        <span className="tabular-nums text-slate-500">
           {minDepth}–{maxDepth}
         </span>
         <input
           type="range"
           data-depth-max=""
-          aria-label="Depth Range 최대"
+          aria-label="Layer depth 최대"
           min={0}
           max={40}
           step={1}
@@ -230,11 +227,25 @@ export function CameraControls({
           onChange={(event) =>
             onChangeView({ depthRange: [minDepth, clampDepth(Number(event.target.value))] })
           }
-          className="w-20"
+          className="w-16"
         />
       </div>
 
-      <div className="flex flex-wrap gap-1">
+      <label className="flex items-center gap-1 text-slate-600">
+        <input
+          type="checkbox"
+          data-toggle-labels=""
+          checked={showLabels}
+          onChange={onToggleLabels}
+        />
+        Labels
+      </label>
+
+      <span data-zoom-label="" className="tabular-nums text-slate-500">
+        {zoomPercent}%
+      </span>
+
+      <div className="ml-auto flex flex-wrap gap-1">
         <button
           type="button"
           data-wrapper-filter="collapsed"
@@ -297,6 +308,21 @@ export function CameraControls({
         <button type="button" data-refresh="" className={buttonClass(false)} onClick={onRefresh}>
           스냅샷 갱신
         </button>
+      </div>
+
+      <div
+        data-camera-surface=""
+        role="presentation"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onWheel={handleWheel}
+        title="드래그 회전 · 휠 줌 · Shift+드래그 팬 · F 포커스 · 0 리셋"
+        className="cursor-grab select-none rounded bg-slate-100 px-2 py-1 text-[10px] text-slate-500"
+      >
+        <span data-camera-hint="">Drag to rotate · Scroll to zoom · Double-click to focus</span>
       </div>
     </section>
   );

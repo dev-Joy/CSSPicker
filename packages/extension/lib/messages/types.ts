@@ -38,6 +38,9 @@ export const FEATURE_MESSAGE_TYPES = {
   SNAPSHOT_DIRTY: 'SNAPSHOT_DIRTY',
   LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
   LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
+  /** INT-20261210-003123 — 선택 노드 1건 온디맨드 props/computed style 조회(스냅샷 계약 불변). */
+  NODE_PROPS_REQUEST: 'NODE_PROPS_REQUEST',
+  NODE_PROPS_RESULT: 'NODE_PROPS_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
   /** INT-20261206-005147 — 별도 3D 창 제어(SidePanel·별도 창 → SW, 응답은 SW 전용 리스너 소유). */
   OPEN_DETACHED_3D_WINDOW: 'OPEN_DETACHED_3D_WINDOW',
@@ -337,3 +340,44 @@ export type Detached3DWindowResponse =
       readonly initialViewState?: Layer3DViewState;
     }
   | { readonly kind: 'error'; readonly code: Detached3DWindowErrorCode };
+
+/** INT-20261210-003123 §6.2 — props/computed style 온디맨드 조회 범위. */
+export type NodePropsInclude = 'props' | 'props+style' | 'style';
+
+/** 직렬화 항목 종류(9개 리터럴 고정). */
+export type NodePropsEntryKind =
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'null'
+  | 'undefined'
+  | 'function'
+  | 'element'
+  | 'object'
+  | 'array'
+  | 'symbol';
+
+export type NodePropsEntry = {
+  readonly name: string;
+  readonly kind: NodePropsEntryKind;
+  readonly preview: string;
+  readonly truncated: boolean;
+};
+
+/** ISOLATED → MAIN — 선택 노드 1건 props/style 요청. */
+export type NodePropsRequestPayload = {
+  readonly type: 'node-props-request';
+  readonly snapshotId: string;
+  readonly nodeId: string;
+  readonly include: NodePropsInclude;
+};
+
+/** MAIN → ISOLATED — 선택 노드 1건 props/style 결과(include 에 따라 필드 생략). */
+export type NodePropsResultPayload = {
+  readonly type: 'node-props-result';
+  readonly snapshotId: string;
+  readonly nodeId: string;
+  readonly props?: readonly NodePropsEntry[];
+  readonly computedStyle?: Readonly<Record<string, string>>;
+  readonly truncated: boolean;
+};

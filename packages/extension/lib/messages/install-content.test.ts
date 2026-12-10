@@ -14,6 +14,10 @@ import {
   PORT_TARGET_INVALIDATED,
   type PortLike,
 } from '../layer-3d/direct-transport';
+import {
+  DIRECT_NODE_PROPS_MESSAGE_TYPE,
+  NODE_PROPS_TIMEOUT_MS,
+} from '../layer-3d/node-props-transport';
 import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { PREVIEW_ATTR, buildPreviewRule } from '../preview/rule';
@@ -1372,7 +1376,7 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
 
     const response = await directPromise;
     expect(response?.kind).toBe('ok');
-    if (response?.kind === 'ok') {
+    if (response?.kind === 'ok' && 'snapshot' in response.result) {
       expect(response.result.snapshotId).toBe('snap-direct-1');
       expect(response.result.cloneBundle?.planes).toHaveLength(1);
       expect('baseScreenshotErrorDetail' in response.result).toBe(false);
@@ -1663,6 +1667,123 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
       const features = install(true);
       expect(features.handleDirectPort(createPort(DIRECT_CLONE_PORT_NAME).port)).toBe(true);
       features.destroy();
+    });
+  });
+
+  describe('node props direct request (INT-20261210-003123)', () => {
+    const nodePropsPayload = {
+      type: 'node-props-request' as const,
+      snapshotId: 'snap-1',
+      nodeId: 'layer-1',
+      include: 'props+style' as const,
+    };
+
+    const install = (isTopFrame: boolean, win: BridgeWindowDouble) =>
+      installContentFeatures({
+        win,
+        doc: document,
+        nonce: NONCE,
+        requestPick: vi.fn(),
+        sendRuntime: vi.fn(),
+        isTopFrame,
+      });
+
+    it('relays the request to MAIN world and resolves the node-props result', async () => {
+      const win = createBridgeWindow();
+      const features = install(true, win);
+
+      const pending = features.handleDirectMessage({
+        type: DIRECT_NODE_PROPS_MESSAGE_TYPE,
+        requestId: 'np-1',
+        payload: nodePropsPayload,
+      });
+      expect(pending).toBeDefined();
+
+      const forwarded = win.posted.find(
+        (message) => (message as { type?: string }).type === 'NODE_PROPS_REQUEST',
+      ) as { payload?: { requestId?: string; snapshotId?: string } } | undefined;
+      expect(forwarded?.payload?.requestId).toBe('np-1');
+      expect(forwarded?.payload?.snapshotId).toBe('snap-1');
+
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'NODE_PROPS_RESULT',
+        payload: {
+          requestId: 'np-1',
+          result: {
+            type: 'node-props-result',
+            snapshotId: 'snap-1',
+            nodeId: 'layer-1',
+            props: [{ name: 'label', kind: 'string', preview: 'Save', truncated: false }],
+            computedStyle: { display: 'flex' },
+            truncated: false,
+          },
+        },
+      });
+
+      const response = await pending;
+      expect(response?.kind).toBe('ok');
+      if (response?.kind === 'ok' && 'props' in response.result) {
+        expect(response.result.props?.[0]?.preview).toBe('Save');
+        expect(response.result.computedStyle).toEqual({ display: 'flex' });
+      }
+      features.destroy();
+    });
+
+    it('relays MAIN world error responses as error results', async () => {
+      const win = createBridgeWindow();
+      const features = install(true, win);
+
+      const pending = features.handleDirectMessage({
+        type: DIRECT_NODE_PROPS_MESSAGE_TYPE,
+        requestId: 'np-2',
+        payload: nodePropsPayload,
+      });
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'NODE_PROPS_RESULT',
+        payload: { requestId: 'np-2', error: 'stale-snapshot' },
+      });
+
+      expect(await pending).toEqual({ kind: 'error', reason: 'stale-snapshot' });
+      features.destroy();
+    });
+
+    it('times out after 3s and errors on non-top frames or invalid payloads', async () => {
+      vi.useFakeTimers();
+      const win = createBridgeWindow();
+      const features = install(true, win);
+
+      const pending = features.handleDirectMessage({
+        type: DIRECT_NODE_PROPS_MESSAGE_TYPE,
+        requestId: 'np-3',
+        payload: nodePropsPayload,
+      });
+      vi.advanceTimersByTime(NODE_PROPS_TIMEOUT_MS);
+      expect(await pending).toEqual({ kind: 'error', reason: 'timeout' });
+      features.destroy();
+
+      const subFrame = install(false, createBridgeWindow());
+      expect(
+        await subFrame.handleDirectMessage({
+          type: DIRECT_NODE_PROPS_MESSAGE_TYPE,
+          requestId: 'np-4',
+          payload: nodePropsPayload,
+        }),
+      ).toEqual({ kind: 'error', reason: 'not-top-frame' });
+      subFrame.destroy();
+
+      const invalid = install(true, createBridgeWindow());
+      expect(
+        await invalid.handleDirectMessage({
+          type: DIRECT_NODE_PROPS_MESSAGE_TYPE,
+          requestId: 'np-5',
+          payload: { ...nodePropsPayload, include: 'unknown' },
+        }),
+      ).toEqual({ kind: 'error', reason: 'invalid-request' });
+      invalid.destroy();
     });
   });
 });

@@ -74,7 +74,7 @@ describe('depth math', () => {
 
   it('computes spotlight opacity and depth range membership', () => {
     expect(spotlightOpacityOf(true)).toBe(1);
-    expect(spotlightOpacityOf(false)).toBe(0.2);
+    expect(spotlightOpacityOf(false)).toBe(0.55);
     expect(inDepthRange(10, [0, 40])).toBe(true);
     expect(inDepthRange(41, [0, 40])).toBe(false);
     expect(inDepthRange(2, [5, 10])).toBe(false);

@@ -12,7 +12,8 @@ import {
 // INT-20261206-005146 FR-03·NFR-02·D-10·D-12 — 비신뢰 MAIN world 복제 DOM 파서·allowlist 정제기.
 // 단 하나의 예외도 던지지 않고, 동일 입력에 대해 멱등(idempotent)하게 동작한다.
 
-const MASKED_TEXT = '••••';
+/** 마스킹 표기 단일 정의 — node-props 등 다른 모듈은 이 상수를 import 한다. */
+export const MASKED_TEXT = '••••';
 
 const ALLOWED_HTML_TAGS = new Set<string>([
   'div',

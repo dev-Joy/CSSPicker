@@ -23,6 +23,8 @@ export type FiberLike = {
   readonly _debugInfo?: unknown;
   /** React 19 서버 컴포넌트 owner(ReactComponentInfo)는 Fiber 가 아니라 name 만 가진다. */
   readonly name?: unknown;
+  /** INT-20261210-003123 — 선택 노드 props 직렬화 소스(함수/호스트 Fiber 는 undefined). */
+  readonly memoizedProps?: unknown;
 };
 
 export type FoundFiber = {
