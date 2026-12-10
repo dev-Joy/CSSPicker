@@ -1,11 +1,11 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-10
+> Last updated: 2026-12-11
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 2 | 2 | 3 | 44 | 2 | **53** |
+| 건수 | 2 | 1 | 3 | 45 | 2 | **53** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -17,7 +17,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
-| [INT-20261210-222226](active/INT-20261210-222226-edit-mode-plain-language-controls/intent.md) | Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공 | P2 | 0/5 | 2026-12-10 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -29,6 +28,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261210-222226](done/INT-20261210-222226-edit-mode-plain-language-controls/intent.md) | Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공 | 2026-12-11 | Edit 모드 선언 행(CSS 속성명)을 쉬운말 컨트롤 12종·그룹 탭(baseline 최다 매칭)·생성 프롬프트·복사로 교체하고 `DeclarationRow`·`data-property` 노출을 완전 제거했다(26 files +2475/−480, 커밋 `050557e`). extension 131 files/1041 tests·`typecheck`·`build`(`verify-manifest` ok)·Playwright `ui-shadcn` 20 passed·`packages/shared` diff 0건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
 | [INT-20261210-003123](done/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | 2026-12-10 | 라이트 스테이지(`#f8fafc`)·층 판 경계/그림자·`explodeGap 40`·비선택 spotlight `0.55`·하단 컨트롤 바로 오버레이 제거, 좌측 `ComponentTreePanel`·우측 `NodePropsPanel`(온디맨드 props/computed style 조회·직전 값 diff) 신설과 `controller.selectNode` 단일 소유 트리↔스테이지↔인스펙터 동기화, 50 files +4875/−122(커밋 `41cfdbb`)·`pnpm -r test` 201 files/1711 tests·Playwright `ui-shadcn` 21/21·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |

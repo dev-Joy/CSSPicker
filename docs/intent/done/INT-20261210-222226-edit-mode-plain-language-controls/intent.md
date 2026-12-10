@@ -1,10 +1,10 @@
 ---
 id: INT-20261210-222226
 title: Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공
-status: active
+status: done
 priority: P2
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-11
 updated_at: 2026-12-10T22:25:20+09:00
 ---
 
@@ -58,8 +58,12 @@ updated_at: 2026-12-10T22:25:20+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 쉬운말 컨트롤 카탈로그·그룹 매칭·`DraftPatch` 변환 모듈
-- [ ] T-02 [P2] Edit 모드 프롬프트 생성기 `generateEditPrompt`
-- [ ] T-03 [P2] 프롬프트 미리보기·복사 훅 공유
-- [ ] T-04 [P2] `EditPanel` 쉬운말 섹션 도입 + 선언 행(DeclarationRow·`data-property`) 제거
-- [ ] T-05 [P2] 회귀 정리·E2E·자산 인덱스·최종 검증
+- [x] T-01 [P2] 쉬운말 컨트롤 카탈로그·그룹 매칭·`DraftPatch` 변환 모듈 (2026-12-11)
+- [x] T-02 [P2] Edit 모드 프롬프트 생성기 `generateEditPrompt` (2026-12-11)
+- [x] T-03 [P2] 프롬프트 미리보기·복사 훅 공유 (2026-12-11)
+- [x] T-04 [P2] `EditPanel` 쉬운말 섹션 도입 + 선언 행(DeclarationRow·`data-property`) 제거 (2026-12-11)
+- [x] T-05 [P2] 회귀 정리·E2E·자산 인덱스·최종 검증 (2026-12-11)
+
+## 결과
+- Edit 모드 선언 행을 쉬운말 컨트롤 12종·그룹 탭·생성 프롬프트·복사로 교체 완료(커밋 `050557e`, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES).
+- 상세: [result.md](result.md)
