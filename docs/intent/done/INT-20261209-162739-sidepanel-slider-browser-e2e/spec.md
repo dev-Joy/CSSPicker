@@ -1,5 +1,5 @@
 # Spec: SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증
-- Intent: [INT-20261209-162739](intent.md) | Status: active | 작성일: 2026-12-10
+- Intent: [INT-20261209-162739](intent.md) | Status: done | 작성일: 2026-12-10
 - Intent updated_at: 2026-12-09T16:27:39+09:00
 
 ## 1. 개요

@@ -1,7 +1,7 @@
 ---
 id: INT-20261209-162739
 title: SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증
-status: active
+status: done
 priority: P2
 created: 2026-12-09
 updated: 2026-12-10
@@ -42,10 +42,15 @@ updated_at: 2026-12-09T16:27:39+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
-  - [ ] S-01 실측 사전 확인(코드 아님): `pnpm build` exit 0 → `pnpm test:e2e --project=ui-shadcn` 기존 스위트 1회 baseline(통과/실패·소요) 기록 + headed 1회로 `[data-property]`·enabled 슬라이더 존재 확인 — 검증: 빌드 exit 0, baseline 요약 1줄, 슬라이더 후보 ≥ 1
-  - [ ] S-02 대상 fixture 요소·슬라이더 후보를 spec §3 근거로 확정(후보 0개면 중단·`(대기)` + 사유 보고, E-1/A-1) — 검증: spec §9 A-1 충족 여부 명시
-  - [ ] S-03 신규 spec 작성: 시나리오 A = pick → 패널 → `openAdvancedOptions` → enabled 슬라이더 3회 순차 주입 + 5회 동기 burst → computed style·`#__csspicker_preview__` 단언 → 큐 행 수 불변 → SW fetch `/changes` 카운터 0 → `finally` 원복 → `sendPending` → `/\d+건을 전송했습니다\./` → MCP claim 1건·최종값, 시나리오 B = (조건부) 세그먼트 `aria-pressed`·computed style(그룹 0개면 annotation) — 검증: `pnpm typecheck:e2e` exit 0
-  - [ ] S-04 신규 spec 단독 실행 3회(`pnpm test:e2e e2e/tests/ui/slider-segment.spec.ts --project=ui-shadcn`, 전체 실행은 `pnpm test:e2e --project=ui-shadcn`) 회차별 결과·소요 기록 — 검증: 3회 연속 pass, retries 0, timeout 상향 0
-  - [ ] S-05 `ui-shadcn` project 전체 1회 실행(신규 spec 포함 회귀) + (선택) `pnpm test:e2e:core` 코어 무영향 확인 — 검증: 신규 spec pass + 기존 실패 수 baseline 대비 증가 0
-  - [ ] S-06 정적·범위 검증: `pnpm typecheck:e2e`·`pnpm lint`·`pnpm format:check` exit 0, `git diff --stat -- packages/` 0행, 인코딩(UTF-8 No BOM·CR 0·EOF 개행) — 검증: AC-11~AC-13
+- [x] T-01 [P2] (2026-12-10)
+  - [x] S-01 실측 사전 확인 — `pnpm build` exit 0, `ui-shadcn` 기존 스위트 baseline 1회 통과, enabled 슬라이더 후보 실측 확인
+  - [x] S-02 대상 확정 — `ui-shadcn` 픽스처의 pick 대상에서 enabled 슬라이더 후보 ≥ 1 확정(spec §9 A-1 충족, 대상 교체 우회 없음)
+  - [x] S-03 신규 spec 작성 — `e2e/tests/ui/slider-segment.spec.ts` 389줄(시나리오 A·B), `pnpm typecheck:e2e` exit 0
+  - [x] S-04 단독 3회 — `2 passed 0 failed` ×3(5.7s·4.2s·4.3s), retries 0·timeout 상향 0
+  - [x] S-05 전체 회귀 — `pnpm test:e2e --project=ui-shadcn` `18 passed 0 failed (34.8s)`, 기존 실패 수 증가 0
+  - [x] S-06 정적·범위 — `typecheck:e2e`·`lint` exit 0, `packages/` diff 0행, 인코딩 No BOM·CR 0·EOF 개행·tab 0
+
+## 결과 (Outcome)
+- 신규 `e2e/tests/ui/slider-segment.spec.ts`(389줄·2 시나리오)로 슬라이더 3회 순차 + 5회 burst의 미리보기 실시간 반영·큐 미기록·`POST /changes` 0건·전송 후 최종값 1건을 실 브라우저에서 실측 완료(AC-1~AC-13 충족, AC-9는 그룹 존재 분기 B).
+- `ui-shadcn` `18 passed 0 failed`·`typecheck:e2e`/`lint` exit 0·`packages/**` diff 0행, 정합성 `조건부-실행` 1-pass + 재판정 1회 PASS_WITH_NOTES(커밋 `8e8c0b2`, v0.1.134).
+- 상세: [result.md](result.md)
