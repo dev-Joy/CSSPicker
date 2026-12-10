@@ -1,7 +1,7 @@
 ---
 id: INT-20261210-003123
 title: 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props
-status: active
+status: done
 priority: P2
 created: 2026-12-10
 updated: 2026-12-10
@@ -84,3 +84,9 @@ supersedes: INT-20261210-003124
 - [x] T-10 [P2] Step 10 — 선택 동기화(트리 ↔ 스테이지 ↔ 인스펙터, `controller.selectNode` 단일 소유·재진입 차단) (2026-12-10)
 - [x] T-11 [P2] Step 11 — 테스트 보강(AC-01~AC-12 단위·E2E 회귀+3영역/하단 바 시나리오) (2026-12-10)
 - [x] T-12 [P2] Step 12 — 전체 검증(`pnpm lint`·`pnpm -r typecheck`·`pnpm -r test`·`typecheck:e2e`·`test:e2e:core`·브라우저 3D 창 480×360 확인) (2026-12-10)
+
+## 결과
+- 스테이지 라이트 배경(`#f8fafc`)·층 판 경계/그림자·`explodeGap 40`·비선택 spotlight `0.55`로 층 대비를 확보하고 상단 오버레이를 하단 컨트롤 바로 교체했다.
+- 좌측 컴포넌트 트리 + 우측 props/computed style 패널(온디맨드 조회·diff)을 추가하고, 선택은 `controller.selectNode` 단일 소유로 트리·스테이지·인스펙터를 동기화했다.
+- 검증: `pnpm -r test` 201 files/1711 tests·Playwright `ui-shadcn` 21/21·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES(커밋 `41cfdbb`).
+- 상세: [result.md](result.md)

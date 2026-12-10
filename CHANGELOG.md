@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.140] - 2026-12-10
+
+### Changed
+
+- INT-20261210-003123(3D 레이어 시각·정보 패널)과 INT-20261209-152129(runtime-file 비동기화)를 done 전이하고 result.md를 추가했습니다.
+
 ## [0.1.138] - 2026-12-10
 
 ### Added
