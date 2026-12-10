@@ -1,5 +1,6 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { describe, expect, it, vi } from 'vitest';
+import type { PreviewEmulationService, PreviewEmulationState } from '../debugger/preview-emulation';
 import type { ForceHoverSession, HoverPinAttachResult } from '../hover-pin/chrome-debugger';
 import {
   createFeatureListener,
@@ -33,6 +34,14 @@ const createHover = (
 const flush = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
+
+const createPreviewEmulation = (): PreviewEmulationService => ({
+  apply: vi.fn(async (tabId: number, next: PreviewEmulationState) => ({ tabId, ...next })),
+  stateOf: vi.fn(() => ({ colorScheme: null, viewport: 'desktop' as const })),
+  onTabNavigated: vi.fn(async () => undefined),
+  onTabRemoved: vi.fn(),
+  dispose: vi.fn(),
+});
 
 describe('feature background router', () => {
   it('forwards SidePanel commands to the top frame of the target tab', () => {
@@ -451,6 +460,131 @@ describe('feature background router', () => {
       payload: { enabled: false, tabId: 7 },
       tabId: 7,
       frameId: 0,
+    });
+  });
+
+  describe('preview emulation (INT-20261210-222227)', () => {
+    const previewPayload = {
+      tabId: 101,
+      colorScheme: 'dark' as const,
+      viewport: 'mobile-390' as const,
+    };
+
+    it('applies SET_PREVIEW_EMULATION from an extension page (AC-05)', () => {
+      const previewEmulation = createPreviewEmulation();
+      const deps = createDeps({ previewEmulation });
+      const router = createFeatureRouter(deps);
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            tabId: 101,
+            payload: previewPayload,
+          },
+          {},
+        ),
+      ).toBe(true);
+      expect(previewEmulation.apply).toHaveBeenCalledTimes(1);
+      expect(previewEmulation.apply).toHaveBeenCalledWith(101, {
+        colorScheme: 'dark',
+        viewport: 'mobile-390',
+      });
+      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('rejects SET_PREVIEW_EMULATION from a content sender', () => {
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ previewEmulation }));
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            tabId: 101,
+            payload: previewPayload,
+          },
+          { tab: { id: 101 } },
+        ),
+      ).toBe(false);
+      expect(previewEmulation.apply).not.toHaveBeenCalled();
+    });
+
+    it('rejects a malformed preview emulation payload', () => {
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ previewEmulation }));
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            payload: { tabId: 101, colorScheme: 'dark', viewport: 'mobile-400' },
+          },
+          {},
+        ),
+      ).toBe(false);
+      expect(previewEmulation.apply).not.toHaveBeenCalled();
+    });
+
+    it('broadcasts attach-failed when the preview service is not wired', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            tabId: 101,
+            payload: previewPayload,
+          },
+          {},
+        ),
+      ).toBe(true);
+      expect(deps.broadcast).toHaveBeenCalledWith({
+        type: FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT,
+        payload: { tabId: 101, colorScheme: null, viewport: 'desktop', error: 'attach-failed' },
+        tabId: 101,
+        frameId: 0,
+      });
+    });
+
+    it('drops the tab preview state on tab removal (AC-07)', () => {
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ previewEmulation }));
+
+      onTabRemoved(12, router);
+
+      expect(previewEmulation.onTabRemoved).toHaveBeenCalledTimes(1);
+      expect(previewEmulation.onTabRemoved).toHaveBeenCalledWith(12);
+    });
+
+    it('keeps the emulation on navigation while hover is released (AC-08)', () => {
+      const hover = createHover();
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ hover, previewEmulation }));
+
+      onTabUpdated(9, { status: 'loading' }, router);
+
+      expect(hover.release).toHaveBeenCalledWith(9);
+      expect(previewEmulation.onTabNavigated).toHaveBeenCalledTimes(1);
+      expect(previewEmulation.onTabNavigated).toHaveBeenCalledWith(9);
+      expect(previewEmulation.onTabRemoved).not.toHaveBeenCalled();
+    });
+
+    it('does not relay PREVIEW_EMULATION_RESULT from content to the SidePanel', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT,
+            payload: { tabId: 101, colorScheme: null, viewport: 'desktop' },
+          },
+          { tab: { id: 101 }, frameId: 0 },
+        ),
+      ).toBe(false);
+      expect(deps.broadcast).not.toHaveBeenCalled();
     });
   });
 

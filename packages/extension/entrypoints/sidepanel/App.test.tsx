@@ -1052,3 +1052,126 @@ describe('App — detached 3D window (INT-20261206-005147)', () => {
     expect(responses.at(-1)).toEqual({ kind: 'error' });
   });
 });
+
+describe('App — preview emulation toggle (INT-20261210-222227)', () => {
+  const previewButton = (container: HTMLElement, text: string): HTMLButtonElement => {
+    const button = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('[data-preview-emulation] button'),
+    ).find((candidate) => candidate.textContent === text);
+    if (button === undefined) {
+      throw new Error(`preview button not found: ${text}`);
+    }
+    return button;
+  };
+
+  const previewLabels = (container: HTMLElement): (string | null)[] =>
+    Array.from(container.querySelectorAll('[data-preview-emulation] button')).map(
+      (button) => button.textContent,
+    );
+
+  const clickPreview = async (container: HTMLElement, text: string): Promise<void> => {
+    await act(async () => {
+      previewButton(container, text).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  const previewStatus = (container: HTMLElement): Element | null =>
+    container.querySelector('[data-preview-emulation] [role="status"]');
+
+  const sentPreview = (fake: FakeBrowser): Record<string, unknown>[] =>
+    fake.sent
+      .map((message) => message as Record<string, unknown>)
+      .filter((message) => message['type'] === 'SET_PREVIEW_EMULATION');
+
+  it('renders the four preview buttons in both edit and playground modes (AC-01)', async () => {
+    const { result } = await renderApp();
+
+    expect(previewLabels(result.container)).toEqual(['Light', 'Dark', 'Desktop', 'Mobile 390']);
+
+    await act(async () => {
+      buttonByText(result.container, 'Playground').click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(previewLabels(result.container)).toEqual(['Light', 'Dark', 'Desktop', 'Mobile 390']);
+  });
+
+  it('sends SET_PREVIEW_EMULATION for the active tab on a Dark click (AC-01)', async () => {
+    const { fake, result } = await renderApp();
+
+    await clickPreview(result.container, 'Dark');
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
+    expect(sentPreview(fake)).toContainEqual({
+      type: 'SET_PREVIEW_EMULATION',
+      tabId: 7,
+      payload: { tabId: 7, colorScheme: 'dark', viewport: 'desktop' },
+    });
+  });
+
+  it('reverts the toggle and shows one Korean error line on a cdp conflict (AC-06)', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+
+    await dispatch(fake, {
+      type: 'PREVIEW_EMULATION_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, colorScheme: null, viewport: 'desktop', error: 'cdp-conflict' },
+    });
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
+    const status = previewStatus(result.container);
+    expect(status?.textContent).toBe('개발자 도구가 열려 있어 미리보기를 바꿀 수 없어요');
+  });
+
+  it('keeps the pressed state after a successful result', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+
+    await dispatch(fake, {
+      type: 'PREVIEW_EMULATION_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, colorScheme: 'dark', viewport: 'desktop' },
+    });
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
+    expect(previewStatus(result.container)).toBeNull();
+  });
+
+  it('shows the per-tab state and falls back to defaults on tab activation', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+    await dispatch(fake, {
+      type: 'PREVIEW_EMULATION_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, colorScheme: 'dark', viewport: 'desktop' },
+    });
+
+    await act(async () => {
+      fake.activate(9);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      fake.activate(7);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('resets the display state when the preview tab is closed (FR-07)', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+
+    await dispatch(fake, { type: 'tab:removed', tabId: 7 });
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
+    expect(previewButton(result.container, 'Desktop').getAttribute('aria-pressed')).toBe('true');
+    expect(previewStatus(result.container)).toBeNull();
+  });
+});

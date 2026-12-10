@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createDebuggerAttachmentManager } from '../debugger/attachment-manager';
 import {
   DEBUGGER_PROTOCOL_VERSION,
   createForceHoverSession,
@@ -80,10 +81,22 @@ const requiredOrder = (commands: readonly CommandCall[]): string[] =>
       ['DOM.getDocument', 'DOM.querySelectorAll', 'CSS.forcePseudoState'].includes(method),
     );
 
+const createSession = (
+  stub: ReturnType<typeof createDebuggerStub>,
+  onDetach?: (tabId: number, reason: string) => void,
+) => {
+  const manager = createDebuggerAttachmentManager({ debugger: stub.api });
+  const session = createForceHoverSession({
+    attachments: manager,
+    ...(onDetach === undefined ? {} : { onDetach }),
+  });
+  return { manager, session };
+};
+
 describe('createForceHoverSession', () => {
   it('attaches with protocol 1.3, resolves the node and forces hover in order', async () => {
     const stub = createDebuggerStub();
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
 
     const result = await session.attach(7, '[data-cp-mount~="i-a"]');
 
@@ -103,7 +116,7 @@ describe('createForceHoverSession', () => {
     const stub = createDebuggerStub({
       attachError: new Error('Another debugger is already attached to the tab'),
     });
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
 
     const result = await session.attach(7, '[data-cp-mount~="i-a"]');
 
@@ -114,14 +127,14 @@ describe('createForceHoverSession', () => {
 
   it('returns attach-failed when attach throws for another reason', async () => {
     const stub = createDebuggerStub({ attachError: new Error('Permission denied') });
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
 
     expect(await session.attach(7, 'x')).toEqual({ ok: false, reason: 'attach-failed' });
   });
 
   it('returns selector-not-found when the selector matches no node and detaches', async () => {
     const stub = createDebuggerStub({ nodeIds: [] });
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
 
     expect(await session.attach(7, 'missing')).toEqual({
       ok: false,
@@ -133,7 +146,7 @@ describe('createForceHoverSession', () => {
 
   it('returns attach-failed when DOM.getDocument fails and detaches', async () => {
     const stub = createDebuggerStub({ commandErrorOn: 'DOM.getDocument' });
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
 
     expect(await session.attach(7, 'x')).toEqual({ ok: false, reason: 'attach-failed' });
     expect(stub.detached).toEqual([7]);
@@ -141,7 +154,7 @@ describe('createForceHoverSession', () => {
 
   it('clears forced pseudo classes and detaches on release', async () => {
     const stub = createDebuggerStub();
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
     await session.attach(7, 'x');
 
     await session.release(7);
@@ -156,7 +169,7 @@ describe('createForceHoverSession', () => {
 
   it('swallows detach failures during release', async () => {
     const stub = createDebuggerStub({ detachError: true });
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { session } = createSession(stub);
     await session.attach(7, 'x');
 
     await expect(session.release(7)).resolves.toBeUndefined();
@@ -166,7 +179,7 @@ describe('createForceHoverSession', () => {
   it('reports external detach (canceled_by_user) but not self-initiated release', async () => {
     const stub = createDebuggerStub();
     const onDetach = vi.fn();
-    const session = createForceHoverSession({ debugger: stub.api, onDetach });
+    const { session } = createSession(stub, onDetach);
     await session.attach(7, 'x');
 
     stub.emitDetach(7, 'canceled_by_user');
@@ -182,7 +195,7 @@ describe('createForceHoverSession', () => {
 
   it('releases all active tabs and removes the detach listener on dispose', async () => {
     const stub = createDebuggerStub();
-    const session = createForceHoverSession({ debugger: stub.api });
+    const { manager, session } = createSession(stub);
     await session.attach(1, 'x');
     await session.attach(2, 'x');
 
@@ -192,6 +205,19 @@ describe('createForceHoverSession', () => {
 
     expect(stub.listenerCount()).toBe(1);
     session.dispose();
+    manager.dispose();
     expect(stub.listenerCount()).toBe(0);
+  });
+
+  it('keeps the shared attach for preview-emulation when hover releases', async () => {
+    const stub = createDebuggerStub();
+    const { manager, session } = createSession(stub);
+    await manager.acquire(7, 'preview-emulation');
+    await session.attach(7, 'x');
+
+    await session.release(7);
+
+    expect(stub.detached).toEqual([]);
+    expect(manager.holds(7, 'preview-emulation')).toBe(true);
   });
 });

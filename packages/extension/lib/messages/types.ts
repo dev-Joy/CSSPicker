@@ -30,6 +30,9 @@ export const FEATURE_MESSAGE_TYPES = {
   PREVIEW_CLEAR: 'PREVIEW_CLEAR',
   SET_HOVER_PIN: 'SET_HOVER_PIN',
   SET_HOVER_PIN_RESULT: 'SET_HOVER_PIN_RESULT',
+  /** INT-20261210-222227 — 미리보기 배경·뷰포트 에뮬레이션(SW 직접 처리, 결과는 SidePanel 브로드캐스트). */
+  SET_PREVIEW_EMULATION: 'SET_PREVIEW_EMULATION',
+  PREVIEW_EMULATION_RESULT: 'PREVIEW_EMULATION_RESULT',
   CAPTURE_3D_SNAPSHOT: 'CAPTURE_3D_SNAPSHOT',
   SNAPSHOT_3D_RESULT: 'SNAPSHOT_3D_RESULT',
   PREPARE_CAPTURE_HIDE: 'PREPARE_CAPTURE_HIDE',
@@ -209,6 +212,30 @@ export type SetHoverPinResult = {
   readonly fallbackReason?: HoverPinFallbackReason;
   /** E-02 — CORS(SecurityError)로 `:hover` 복제에 실패한 시트 수. */
   readonly blockedCount?: number;
+};
+
+/** INT-20261210-222227 — 미리보기 뷰포트(extension-local 계약, shared 미변경). `'desktop'` = override 해제. */
+export const PREVIEW_VIEWPORTS = ['desktop', 'mobile-390'] as const;
+export type PreviewViewport = (typeof PREVIEW_VIEWPORTS)[number];
+
+export type PreviewEmulationError =
+  | 'cdp-conflict'
+  | 'attach-failed'
+  | 'command-failed'
+  | 'detached';
+
+export type SetPreviewEmulationPayload = {
+  readonly tabId: number;
+  /** null = 페이지 기본(에뮬레이션 없음), `'light'`/`'dark'` = 강제. */
+  readonly colorScheme: ColorScheme | null;
+  readonly viewport: PreviewViewport;
+};
+
+export type PreviewEmulationResult = {
+  readonly tabId: number;
+  readonly colorScheme: ColorScheme | null;
+  readonly viewport: PreviewViewport;
+  readonly error?: PreviewEmulationError;
 };
 
 export type Capture3DSnapshotPayload = {

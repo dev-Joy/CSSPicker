@@ -1,8 +1,9 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { parseDetachedWindowUrl } from '../background/detached-window-registry';
+import type { PreviewEmulationService } from '../debugger/preview-emulation';
 import type { ForceHoverSession } from '../hover-pin/chrome-debugger';
 import { fallbackReasonFromDetach } from '../hover-pin/mode';
-import { parseSetHoverPin } from './schemas';
+import { parseSetHoverPin, parseSetPreviewEmulation } from './schemas';
 import { swallow, type TabsSend } from './runtime';
 import { FEATURE_MESSAGE_TYPES, type SetHoverPinPayload, type SetHoverPinResult } from './types';
 import { isInteger, isRecord } from '../is-record';
@@ -44,6 +45,8 @@ export type FeatureRouterDeps = {
   readonly clearTabState?: (tabId: number) => void;
   /** chrome.debugger 세션(미지정 시 chrome-debugger 모드는 clone 폴백). */
   readonly hover?: ForceHoverSession;
+  /** INT-20261210-222227 — 미리보기 배경·뷰포트 에뮬레이션 서비스(미지정 시 attach-failed 통지). */
+  readonly previewEmulation?: PreviewEmulationService;
   /** INT-20261206-005147 — 지정 시 isExtensionPageSender 로 확장 페이지 발신을 판정한다. */
   readonly runtimeId?: string;
   readonly extensionOrigin?: string;
@@ -264,6 +267,36 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
           handleHoverPin(parsed.value);
           return true;
         }
+        if (type === FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION) {
+          const parsed = parseSetPreviewEmulation(payload);
+          if (!parsed.ok || !isTabAllowedForSender(sender, parsed.value.tabId)) {
+            return false;
+          }
+          const service = deps.previewEmulation;
+          if (service === undefined) {
+            swallow(
+              Promise.resolve(
+                deps.broadcast({
+                  type: FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT,
+                  payload: {
+                    tabId: parsed.value.tabId,
+                    colorScheme: null,
+                    viewport: 'desktop',
+                    error: 'attach-failed',
+                  },
+                  tabId: parsed.value.tabId,
+                  frameId: 0,
+                }),
+              ),
+            );
+            return true;
+          }
+          void service.apply(parsed.value.tabId, {
+            colorScheme: parsed.value.colorScheme,
+            viewport: parsed.value.viewport,
+          });
+          return true;
+        }
         if (type !== RUNTIME_MESSAGE_TYPES.PICK_REQUEST && !isListed(TO_CONTENT_TYPES, type)) {
           return false;
         }
@@ -302,6 +335,7 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
     onTabRemoved(tabId) {
       hoverRequests.delete(tabId);
       void deps.hover?.release(tabId);
+      deps.previewEmulation?.onTabRemoved(tabId);
       deps.clearTabState?.(tabId);
     },
     onTabNavigated(tabId) {
@@ -326,6 +360,7 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         ),
       );
       void deps.hover?.release(tabId);
+      void deps.previewEmulation?.onTabNavigated(tabId);
       deps.clearTabState?.(tabId);
     },
     onDebuggerDetach(tabId, reason) {

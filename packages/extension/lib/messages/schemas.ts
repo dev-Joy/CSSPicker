@@ -1,4 +1,4 @@
-import type { Layer3DSnapshot } from '@csspicker/shared';
+import type { ColorScheme, Layer3DSnapshot } from '@csspicker/shared';
 import {
   ChangeScopeSchema,
   ColorSchemeSchema,
@@ -11,6 +11,7 @@ import {
 } from '@csspicker/shared';
 import {
   EDIT_CONTEXT_ERROR_CODES,
+  PREVIEW_VIEWPORTS,
   type Capture3DSnapshotPayload,
   DETACHED_3D_WINDOW_STATUSES,
   type Detached3DWindowStatusPayload,
@@ -35,15 +36,18 @@ import {
   type PickStatePayload,
   type PrepareCapturePayload,
   type PreviewClearPayload,
+  type PreviewEmulationResult,
   type PreviewRemoveItemPayload,
   type PreviewRekeyPayload,
   type PreviewResetTabPayload,
   type PreviewSetPayload,
   type PreviewSetResultPayload,
   type PreviewToggleItemPayload,
+  type PreviewViewport,
   type RestoreAfterCapturePayload,
   type SetHoverPinPayload,
   type SetHoverPinResult,
+  type SetPreviewEmulationPayload,
   type Snapshot3DResultPayload,
   type SnapshotDirtyPayload,
   type SnapshotNodeRef,
@@ -473,6 +477,58 @@ export const parseSetHoverPinResult = (value: unknown): ParseResult<SetHoverPinR
       ? { fallbackReason: fallbackReason as SetHoverPinResult['fallbackReason'] }
       : {}),
     ...(isInteger(blockedCount) ? { blockedCount } : {}),
+  });
+};
+
+const parsePreviewColorScheme = (value: unknown): ParseResult<ColorScheme | null> => {
+  if (value === null) {
+    return ok(null);
+  }
+  const colorScheme = ColorSchemeSchema.safeParse(value);
+  return colorScheme.success ? ok(colorScheme.data) : fail();
+};
+
+const isPreviewViewport = (value: unknown): value is PreviewViewport =>
+  typeof value === 'string' && (PREVIEW_VIEWPORTS as readonly string[]).includes(value);
+
+const PREVIEW_EMULATION_ERRORS: readonly string[] = [
+  'cdp-conflict',
+  'attach-failed',
+  'command-failed',
+  'detached',
+];
+
+export const parseSetPreviewEmulation = (
+  value: unknown,
+): ParseResult<SetPreviewEmulationPayload> => {
+  if (!isRecord(value) || !isInteger(value['tabId'])) {
+    return fail();
+  }
+  const colorScheme = parsePreviewColorScheme(value['colorScheme']);
+  if (!colorScheme.ok) {
+    return fail();
+  }
+  const viewport = value['viewport'];
+  if (!isPreviewViewport(viewport)) {
+    return fail();
+  }
+  return ok({ tabId: value['tabId'], colorScheme: colorScheme.value, viewport });
+};
+
+export const parsePreviewEmulationResult = (
+  value: unknown,
+): ParseResult<PreviewEmulationResult> => {
+  const parsed = parseSetPreviewEmulation(value);
+  if (!parsed.ok) {
+    return fail();
+  }
+  const error = (value as Record<string, unknown>)['error'];
+  if (error !== undefined && !PREVIEW_EMULATION_ERRORS.includes(error as string)) {
+    return fail();
+  }
+  return ok({
+    ...parsed.value,
+    ...(typeof error === 'string' ? { error: error as PreviewEmulationResult['error'] } : {}),
   });
 };
 

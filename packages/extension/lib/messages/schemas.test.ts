@@ -19,10 +19,12 @@ import {
   parseOverlayPickMode,
   parsePickState,
   parsePreviewClear,
+  parsePreviewEmulationResult,
   parsePreviewSet,
   parsePreviewSetResult,
   parseSetHoverPin,
   parseSetHoverPinResult,
+  parseSetPreviewEmulation,
   parseSnapshot3DResult,
   parseTabNavigated,
 } from './schemas';
@@ -291,6 +293,48 @@ describe('feature payload guards', () => {
         .ok,
     ).toBe(true);
     expect(parseHighlight2DNode({ tabId: 1, nodeId: 'n1', rect: { x: 0 } }).ok).toBe(false);
+  });
+
+  it('validates preview emulation payloads and results (INT-20261210-222227)', () => {
+    for (const colorScheme of [null, 'light', 'dark'] as const) {
+      for (const viewport of ['desktop', 'mobile-390'] as const) {
+        const parsed = parseSetPreviewEmulation({ tabId: 1, colorScheme, viewport });
+        expect(parsed.ok).toBe(true);
+        expect(parsed.ok ? parsed.value : null).toEqual({ tabId: 1, colorScheme, viewport });
+        expect(parsePreviewEmulationResult({ tabId: 1, colorScheme, viewport }).ok).toBe(true);
+      }
+    }
+    expect(
+      parseSetPreviewEmulation({ tabId: 1, colorScheme: null, viewport: 'mobile-400' }).ok,
+    ).toBe(false);
+    expect(
+      parsePreviewEmulationResult({
+        tabId: 1,
+        colorScheme: 'dark',
+        viewport: 'desktop',
+        error: 'boom',
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseSetPreviewEmulation({ tabId: 1.5, colorScheme: 'dark', viewport: 'desktop' }).ok,
+    ).toBe(false);
+    const withError = parsePreviewEmulationResult({
+      tabId: 1,
+      colorScheme: null,
+      viewport: 'desktop',
+      error: 'cdp-conflict',
+    });
+    expect(withError.ok ? withError.value.error : null).toBe('cdp-conflict');
+    const withoutError = parsePreviewEmulationResult({
+      tabId: 1,
+      colorScheme: 'light',
+      viewport: 'mobile-390',
+    });
+    expect(withoutError.ok ? withoutError.value : null).toEqual({
+      tabId: 1,
+      colorScheme: 'light',
+      viewport: 'mobile-390',
+    });
   });
 
   it('rejects snapshot payloads that do not match the shared schema', () => {

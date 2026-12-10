@@ -3,6 +3,7 @@ import { PAIR_CODE_TTL_MS } from '@csspicker/shared';
 import type {
   ChangeScope,
   ChangeWarning,
+  ColorScheme,
   HoverPinMode,
   Layer3DNode,
   Layer3DSnapshot,
@@ -20,7 +21,13 @@ import { RUNTIME_MESSAGE_TYPES } from '../../lib/constants';
 import { activeTabIdOf } from '../../lib/chrome/tabs-activity';
 import type { HoverPinFallbackReason } from '../../lib/hover-pin/chrome-debugger';
 import { isPickResultPayload } from '../../lib/pick/run-pick';
-import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type EditContextResult,
+  type PreviewEmulationError,
+  type PreviewViewport,
+} from '../../lib/messages/types';
+import { DEFAULT_PREVIEW_EMULATION_STATE } from '../../lib/debugger/preview-emulation';
 import { fireAndForget, type TimerApi } from '../../lib/messages/runtime';
 import {
   parseDetached3DWindowStatus,
@@ -28,6 +35,7 @@ import {
   parseEditContextResult,
   parseLayer3DWindowSelected,
   parsePickState,
+  parsePreviewEmulationResult,
   parsePreviewSetResult,
   parseSetHoverPinResult,
   parseTabNavigated,
@@ -56,6 +64,7 @@ import { ScopeSelector } from '../../components/ScopeSelector';
 import { EditPanel } from '../../components/EditPanel';
 import { BatchQueue } from '../../components/BatchQueue';
 import { PlaygroundPanel } from '../../components/PlaygroundPanel';
+import { PreviewEmulationToggle } from '../../components/PreviewEmulationToggle';
 
 // T-02~T-05 화면 통합 — 연결 상태·페어링·Pick·Breadcrumb·scope·편집 패널·배치 큐.
 // 편집 상태는 EditStoreProvider(lib/edit-store)가 소유하고, 이 파일은 브라우저·데몬 어댑터만 연결한다.
@@ -98,6 +107,14 @@ type HoverPinState = {
   readonly fallbackReason?: HoverPinFallbackReason;
 };
 
+/** INT-20261210-222227 — 활성 탭별 미리보기 에뮬레이션 표시 상태(낙관적 반영 후 결과로 확정). */
+type PreviewEmulationView = {
+  readonly tabId: number | null;
+  readonly colorScheme: ColorScheme | null;
+  readonly viewport: PreviewViewport;
+  readonly error?: PreviewEmulationError;
+};
+
 const windowTimers: TimerApi = {
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
   clearTimeout: (handle) => window.clearTimeout(handle as number),
@@ -125,6 +142,21 @@ const sendSetHoverPin = (
 };
 
 const newPending3DId = (): string => `3d-${newChangeId()}`;
+
+/** INT-20261210-222227 — 미리보기 에뮬레이션 설정 요청(SW 가 직접 분기). */
+const sendPreviewEmulation = (
+  tabId: number,
+  next: { readonly colorScheme: ColorScheme | null; readonly viewport: PreviewViewport },
+): void => {
+  // 확장 컨텍스트 종료 등 — 에뮬레이션 실패가 편집 흐름을 막지 않는다.
+  fireAndForget(() =>
+    browser.runtime.sendMessage({
+      type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+      tabId,
+      payload: { tabId, colorScheme: next.colorScheme, viewport: next.viewport },
+    }),
+  );
+};
 
 const originOf = (url: string): string => {
   try {
@@ -322,6 +354,12 @@ function SidePanel() {
     mode: 'stylesheet-clone',
     tabId: null,
   });
+  /** INT-20261210-222227 — 사이드패널이 표시하는 미리보기 대상 탭(browser.tabs.onActivated 기준). */
+  const [previewTabId, setPreviewTabId] = useState<number | null>(null);
+  const [previewEmulation, setPreviewEmulation] = useState<PreviewEmulationView>({
+    tabId: null,
+    ...DEFAULT_PREVIEW_EMULATION_STATE,
+  });
   const connectionRef = useRef<DaemonConnection | null>(null);
   const layer3dRef = useRef<Layer3DController | null>(null);
   /** INT-20261206-005147 — 별도 3D 창이 열린 대상 탭(탭별 'window' 모드 기준). */
@@ -337,6 +375,8 @@ function SidePanel() {
   const layerRequestRef = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(selectedId);
   const hoverPinRef = useRef<HoverPinState>(hoverPin);
+  /** INT-20261210-222227 — 탭별 마지막 미리보기 상태(탭 전환 시 재표시용). */
+  const previewByTabRef = useRef(new Map<number, PreviewEmulationView>());
   const pairingAutoRef = useRef<PairingAutoWatch | null>(null);
   const pending3DEditRef = useRef<Pending3DEdit | null>(null);
   /** F-4 — 탭 네비게이션 직후 늦은 PICK_RESULT 로 이전 라우트 선택이 되살아나는 것을 막는다. */
@@ -568,8 +608,28 @@ function SidePanel() {
     void resolveActiveTab().then((tab) => {
       if (tab !== null) {
         storeRef.current.setActiveTab(tab.id);
+        setPreviewTabId(tab.id);
+        // INT-20261210-222227 FR-08 — 그 탭의 미리보기 상태(미보유 시 기본값)를 함께 표시한다.
+        setPreviewEmulation(
+          previewByTabRef.current.get(tab.id) ?? {
+            tabId: tab.id,
+            ...DEFAULT_PREVIEW_EMULATION_STATE,
+          },
+        );
       }
     });
+    // INT-20261210-222227 FR-08 — 활성 탭 전환 시 그 탭의 미리보기 상태를 표시한다.
+    const listener = (info: { readonly tabId: number; readonly windowId?: number }): void => {
+      setPreviewTabId(info.tabId);
+      setPreviewEmulation(
+        previewByTabRef.current.get(info.tabId) ?? {
+          tabId: info.tabId,
+          ...DEFAULT_PREVIEW_EMULATION_STATE,
+        },
+      );
+    };
+    browser.tabs.onActivated.addListener(listener);
+    return () => browser.tabs.onActivated.removeListener(listener);
   }, []);
 
   const sendHighlight2D = (
@@ -911,9 +971,32 @@ function SidePanel() {
         return false;
       }
 
+      if (record.type === FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT) {
+        const parsed = parsePreviewEmulationResult(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const view: PreviewEmulationView = {
+          tabId: parsed.value.tabId,
+          colorScheme: parsed.value.colorScheme,
+          viewport: parsed.value.viewport,
+          ...(parsed.value.error === undefined ? {} : { error: parsed.value.error }),
+        };
+        previewByTabRef.current.set(parsed.value.tabId, view);
+        // 현재 표시 중인 탭의 결과만 표시에 반영한다(다른 탭 결과는 보관만).
+        setPreviewEmulation((current) => (current.tabId === view.tabId ? view : current));
+        return false;
+      }
+
       if (record.type === RUNTIME_MESSAGE_TYPES.TAB_REMOVED) {
         if (tabId !== null) {
           storeRef.current.handleTabRemoved(tabId);
+          previewByTabRef.current.delete(tabId);
+          setPreviewTabId((current) => (current === tabId ? null : current));
+          // 제거된 탭의 미리보기 상태를 표시 중이었다면 기본값으로 되돌린다.
+          setPreviewEmulation((current) =>
+            current.tabId === tabId ? { tabId: null, ...DEFAULT_PREVIEW_EMULATION_STATE } : current,
+          );
         }
         return false;
       }
@@ -1036,6 +1119,34 @@ function SidePanel() {
         patch: { hoverPinFallbackReason: null },
       });
     }
+  };
+
+  const selectPreviewEmulation = (next: {
+    readonly colorScheme: ColorScheme | null;
+    readonly viewport: PreviewViewport;
+  }): void => {
+    const tabId = previewTabId ?? storeRef.current.state.activeTabId;
+    if (tabId === null) {
+      setNotice('활성 탭을 찾지 못했습니다.');
+      return;
+    }
+    // FR-05 — 낙관적으로 표시하고 결과(PREVIEW_EMULATION_RESULT)로 확정한다.
+    const optimistic: PreviewEmulationView = {
+      tabId,
+      colorScheme: next.colorScheme,
+      viewport: next.viewport,
+    };
+    previewByTabRef.current.set(tabId, optimistic);
+    setPreviewEmulation(optimistic);
+    sendPreviewEmulation(tabId, next);
+  };
+
+  const selectPreviewColorScheme = (next: ColorScheme | null): void => {
+    selectPreviewEmulation({ colorScheme: next, viewport: previewEmulation.viewport });
+  };
+
+  const selectPreviewViewport = (next: PreviewViewport): void => {
+    selectPreviewEmulation({ colorScheme: previewEmulation.colorScheme, viewport: next });
   };
 
   const handleSend = async (): Promise<void> => {
@@ -1189,6 +1300,14 @@ function SidePanel() {
         <h1 className="font-semibold">CSSPicker</h1>
         <ConnectionStatus state={daemon} />
       </header>
+
+      <PreviewEmulationToggle
+        colorScheme={previewEmulation.colorScheme}
+        viewport={previewEmulation.viewport}
+        error={previewEmulation.error}
+        onSelectColorScheme={selectPreviewColorScheme}
+        onSelectViewport={selectPreviewViewport}
+      />
 
       <div role="group" aria-label="모드 전환" className="flex items-center gap-1">
         {PANEL_MODES.map((panelMode) => (

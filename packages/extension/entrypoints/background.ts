@@ -6,6 +6,8 @@ import {
 } from '../lib/background/message-router';
 import type { FetchLike } from '../lib/daemon-client/daemon-fetch';
 import { createForceHoverSession } from '../lib/hover-pin/chrome-debugger';
+import { createDebuggerAttachmentManager } from '../lib/debugger/attachment-manager';
+import { createPreviewEmulationService } from '../lib/debugger/preview-emulation';
 import {
   createFeatureListener,
   onDebuggerDetach,
@@ -72,13 +74,19 @@ export default defineBackground(() => {
   // FR-09 — hover: debugger 세션은 detach 시 라우터로 reason 을 전달해 clone 폴백을 트리거한다.
   // 필수 debugger 권한은 설치 시 부여되므로 런타임 권한 요청 코드는 두지 않는다.
   const routerRef: { current: FeatureRouter | null } = { current: null };
+  // INT-20261210-222227 FR-04 — 탭별 debugger attach 는 관리자가 공유 소유한다(hover-pin·preview-emulation).
+  const attachments = createDebuggerAttachmentManager({ debugger: browser.debugger });
   const hover = createForceHoverSession({
-    debugger: browser.debugger,
+    attachments,
     onDetach: (tabId, reason) => {
       if (routerRef.current !== null) {
         onDebuggerDetach(tabId, reason, routerRef.current);
       }
     },
+  });
+  const previewEmulation = createPreviewEmulationService({
+    attachments,
+    broadcast: (message) => browser.runtime.sendMessage(message),
   });
   const extensionOrigin = browser.runtime.getURL('/');
   const featureRouter = createBackgroundFeatureRouter({
@@ -87,6 +95,7 @@ export default defineBackground(() => {
     },
     broadcast: (message) => browser.runtime.sendMessage(message),
     hover,
+    previewEmulation,
     runtimeId: browser.runtime.id,
     extensionOrigin,
   });
