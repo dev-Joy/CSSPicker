@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 2 | 3 | 39 | 2 | **50** |
+| 건수 | 4 | 1 | 3 | 40 | 2 | **50** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -19,7 +19,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
-| [INT-20261208-211543](active/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | P2 | 0/7 | 2026-12-10 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -60,6 +59,7 @@
 | [INT-20261207-213138](done/INT-20261207-213138-hover-portal-pick-flake/intent.md) | hover-portal 선행 단계 flake(2D pick·hover 배경) 원인 규명 | 2026-12-08 | M1(`:40`)을 하네스 레이스(hover 반영 전 click → overlay `cachedPoint` stale 좌표 pick)로 분류하고 `e2e/support/ui.ts` 비공개 `hoverPickTarget`(+36줄, `pickFromSidePanel` 시그니처 불변) 추가(커밋 `7e15bf5`, v0.1.61, `packages/` diff 0·retry/timeout 변경 0), 수정 후 전체 스위트 3회 hover-portal 3/3·단독 10/10, M2(`:70`)는 재현 0건 미확정(재개 조건 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 후속 `INT-20261208-014827`·`INT-20261208-014828` |
 | [INT-20261207-213139](done/INT-20261207-213139-e2e-build-freshness-preflight/intent.md) | E2E 빌드 산출물 최신성 preflight 및 baseline 전용 3건 재측정 | 2026-12-08 | `e2e/support/build-freshness.ts` 신규·`e2e/global-setup.ts` 빌드 산출물 최신성 preflight(4개 그룹 mtime 비교·stale 시 경로·빌드 명령 안내 후 중단, 테스트 전용 파일 제외·외부 확장 경로 skip)·`e2e/README.md` 측정/baseline 재측정 절차, baseline `d46f39f` 신규 빌드 3 passed로 "status 혼합 빌드 산출물" 가설 검증(커밋 `fb6dccf`, v0.1.59, `packages/`·의존성 변경 0건·`typecheck:e2e` Exit 0·`pnpm lint` Exit 1은 213140 사전 위반·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES) |
 | [INT-20261208-014827](done/INT-20261208-014827-overlay-pick-stale-hover-point-race/intent.md) | overlay Pick 시 stale hover 좌표(cachedPoint) 우선 사용 레이스 수정 | 2026-12-08 | `buildChain` 헬퍼 추출·`onClick` 거리 분기(strict `<` `POINTER_MOVE_THRESHOLD_PX`(4), 초과 시 클릭 좌표 재해석·index 0, 재해석 null 시 pick 생략·컨트롤러 활성 유지, pending rAF flush 미수행) 및 신규 테스트 6건(AC-1~AC-5) — extension 98 files/682 passed·E2E 36 passed·0 failed, typecheck/format/lint/build Exit 0, 게이트 `조건부-실행` 1-pass PASS(요구 19/19) |
+| [INT-20261208-211543](done/INT-20261208-211543-mcp-tool-description-when-to-call/intent.md) | MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선) | 2026-12-10 | `tools.ts` 도구 5종 description을 `Call ...` 호출 시점 첫 문장 + 기존 원문(D-06·claimToken·`409 claim-token-mismatch`) 보존 + `Example input: {...}`로 개편·`tools.test.ts` FR-09 it 1건 추가(커밋 `40ed19a`, 릴리스 `22d6a47` v0.1.131, 스키마·도구명·동작·`packages/shared` 변경 0건), mcp-server 8 files/46 tests·typecheck·lint·format:check exit 0·inspector `tools/list` 5도구 노출 확인·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 세션 동시 실행 교차 덮어쓰기 경위·언어 질문 `updated_at` 미갱신 기록 |
 | [INT-20261208-232345](done/INT-20261208-232345-sidepanel-inline-slider-segment-controls/intent.md) | SidePanel 인라인 슬라이더·세그먼트 조작 컨트롤 (playground UX 접목) | 2026-12-09 | `DeclarationRow` 행에 `ValueSlider`(range·rAF 1프레임 1회 합치기)·`KeywordSegment`(`role="group"`·`aria-pressed`) 인라인 추가, 단위별 범위표(px 0–200/1·rem 0–10/0.125·% 0–100/1)·현재값 확장·margin 계열 음수 허용(신규 9·수정 5 = 14파일, 커밋 `1e12aa9`, v0.1.111) |
 | [INT-20261208-235226](done/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md) | 요청 경로 동기 fs 잔여 2건 비동기화 (linux /proc·manual-bindings) | 2026-12-09 | `linux.ts` `/proc`·`manual-bindings.ts` 동기 fs 8종 비동기 전환·호출부 `await` 정합화, `FsDeps` 비동기 `readlink` 추가·`SYNC_FS_ALLOWLIST` 9→7(커밋 `d17bb44`), 전 패키지 1,402 passed·E2E core 31 passed·p95 0.357~0.416ms·게이트 `필수(하드)` ②+③ 2-pass 재판정 PASS(`packages/shared` 변경 0건) |
 | [INT-20261208-235227](done/INT-20261208-235227-path-verdict-hardening-dotdot-realpath-nul/intent.md) | 경로 판정 하드닝 — `..` 거부·RealPath 브랜딩·NUL 거부 | 2026-12-09 | `isWithinRoot` `..` 세그먼트 거부 + `RealPath`·`asRealPath()` 브랜드(프로덕션 13행/14호출·테스트 51행 래핑)·`normalizeBundlerPath` NUL 3지점 `null` 거부·퍼징 NUL 조건부 → 상시 단언 전환(커밋 `4f186bb`, 전 패키지 1,402 passed·E2E core 31 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES, `packages/shared` 변경 0건) |
