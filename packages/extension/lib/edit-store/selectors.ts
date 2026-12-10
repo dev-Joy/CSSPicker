@@ -4,6 +4,13 @@ import { draftInputOf, type EditItem, type EditState } from './types';
 
 // FR-05·FR-08·§6.6 — 큐 목록·전송 가능성·영향 배지 선택자(순수 함수).
 
+/** 서버 id 가 있으면 그것을, 없으면 로컬 changeId 를 항목 식별자로 쓴다. */
+export const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
+
+/** 식별자 일치 + (tabId 지정 시) 같은 탭 항목인지 판정한다. */
+export const matches = (item: EditItem, id: string, tabId: number | undefined): boolean =>
+  idOf(item) === id && (tabId === undefined || item.tabId === tabId);
+
 export const selectVisibleItems = (state: EditState): EditItem[] => {
   if (state.showAllTabs || state.activeTabId === null) {
     return [...state.items];

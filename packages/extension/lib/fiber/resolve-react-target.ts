@@ -7,6 +7,7 @@ import type {
 } from '@csspicker/shared';
 import { collectFingerprint } from '../fingerprint/collect-fingerprint';
 import { buildSlotSelector } from '../selector/slot-selector';
+import { firstHostElementOf } from './find-host-element';
 import {
   pickUserFrame,
   parseStack,
@@ -149,38 +150,6 @@ export const ownerOf = (fiber: FiberLike): FiberLike | null => {
   }
   return null;
 };
-
-/** composite Fiber 아래 첫 호스트 DOM 요소(컴포넌트 루트). */
-const firstHostElementOf = (fiber: FiberLike): Element | null => {
-  const stack: FiberLike[] = [];
-  if (fiber.child) {
-    stack.push(fiber.child);
-  }
-  let visited = 0;
-  while (stack.length > 0 && visited < 2_000) {
-    const current = stack.pop();
-    visited += 1;
-    if (current === undefined) {
-      break;
-    }
-    if (typeof current.type === 'string' && isElementLike(current.stateNode)) {
-      return current.stateNode;
-    }
-    if (current.sibling) {
-      stack.push(current.sibling);
-    }
-    if (current.child) {
-      stack.push(current.child);
-    }
-  }
-  return null;
-};
-
-export const isElementLike = (value: unknown): value is Element =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as { nodeType?: unknown }).nodeType === 1 &&
-  typeof (value as { contains?: unknown }).contains === 'function';
 
 type DevtoolsHookLike = { renderers?: { values?: () => Iterable<unknown> } };
 

@@ -1,5 +1,10 @@
 import type { Layer3DCloneBundle, SanitizedCloneNode } from './dom-clone-types';
-import { sanitizeCssDeclarations, sanitizeImageSrc, validateTargetOrigin } from './dom-sanitizer';
+import {
+  sanitizeCssDeclarations,
+  sanitizeImageSrc,
+  stripControlChars,
+  validateTargetOrigin,
+} from './dom-sanitizer';
 
 // INT-20261206-005146 FR-04·NFR-02·D-10·D-12 — 단일 sandbox="" iframe Stage srcdoc 빌더.
 // srcdoc HTML 문자열 직렬화의 유일 진입점이며, 비안전 DOM HTML 주입 API를 사용하지 않는다.
@@ -25,17 +30,6 @@ export type BuildStageSrcdocInput = {
 
 const VOID_TAGS = new Set<string>(['img', 'input', 'hr', 'br']);
 const SAFE_TRANSFORM_CHARS_RE = /[^a-zA-Z0-9().,%+\-\s]/g;
-
-const stripControlChars = (value: string): string => {
-  let out = '';
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code > 0x1f && code !== 0x7f) {
-      out += value[i];
-    }
-  }
-  return out;
-};
 
 const escapeHtml = (value: string): string =>
   value
@@ -80,13 +74,27 @@ const renderCloneNode = (node: SanitizedCloneNode): string => {
   return `<${tag} ${attrStr}>${childrenHtml}</${tag}>`;
 };
 
-/** 정제된 복제 번들과 평면 레이아웃을 단일 sandbox="" iframe용 srcdoc HTML로 직렬화한다. */
-export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string => {
-  const { bundle, planes, viewport, sceneTransform, baseScreenshotDataUrl } = input;
+/** 번들·스크린샷에만 의존하는 정제·직렬화 결과(sceneTransform 변경 시 재사용). */
+export type PreparedStageSrcdoc = {
+  readonly cspMeta: string;
+  readonly styleCss: string;
+  /** nodeId → 정제된 평면 내부 HTML. skipped·root 부재 평면은 null. */
+  readonly planeHtmlById: ReadonlyMap<string, string | null>;
+  /** data:image/ 로 확인된 정제 스크린샷. 없거나 거부되면 null. */
+  readonly safeScreenshot: string | null;
+};
+
+export type AssembleStageSrcdocInput = Pick<
+  BuildStageSrcdocInput,
+  'planes' | 'viewport' | 'sceneTransform'
+>;
+
+/** 번들 단위 정제(스타일 테이블·평면 HTML·스크린샷)를 1회 수행한다. */
+export const prepareStageSrcdoc = (
+  bundle: Layer3DCloneBundle,
+  baseScreenshotDataUrl?: string,
+): PreparedStageSrcdoc => {
   const cspMeta = buildStageCspMeta(bundle.targetOrigin);
-  const vw = Math.max(1, safeFinite(viewport.width, 1));
-  const vh = Math.max(1, safeFinite(viewport.height, 1));
-  const safeTransform = sanitizeTransformValue(sceneTransform);
 
   const styleRules: string[] = [
     '*{box-sizing:border-box;}',
@@ -101,30 +109,53 @@ export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string => {
   for (const plane of bundle.planes) {
     planeById.set(plane.nodeId, plane);
   }
+  const planeHtmlById = new Map<string, string | null>();
+  for (const [nodeId, payload] of planeById) {
+    planeHtmlById.set(
+      nodeId,
+      payload.skippedReason !== undefined || payload.root === undefined
+        ? null
+        : renderCloneNode(payload.root),
+    );
+  }
 
-  let backdropHtml = '';
+  let safeScreenshot: string | null = null;
   if (baseScreenshotDataUrl !== undefined && baseScreenshotDataUrl.length > 0) {
-    const safeScreenshot = sanitizeImageSrc(
+    const sanitized = sanitizeImageSrc(
       baseScreenshotDataUrl,
       validateTargetOrigin(bundle.targetOrigin) ?? 'http://localhost',
     );
-    if (safeScreenshot !== null && /^data:image\//i.test(safeScreenshot)) {
-      backdropHtml = [
-        `<div data-srcdoc-backdrop="" style="position:absolute;left:0;top:0;width:${vw}px;height:${vh}px;transform:translateZ(0px);pointer-events:none;overflow:hidden;">`,
-        `<img src="${escapeHtml(safeScreenshot)}" alt="" referrerpolicy="no-referrer" crossorigin="anonymous" style="display:block;width:100%;height:100%;object-fit:cover;opacity:0.45;" />`,
-        '</div>',
-      ].join('');
+    if (sanitized !== null && /^data:image\//i.test(sanitized)) {
+      safeScreenshot = sanitized;
     }
+  }
+
+  return { cspMeta, styleCss: styleRules.join('\n'), planeHtmlById, safeScreenshot };
+};
+
+/** 준비된 번들 정제 결과에 평면 레이아웃·sceneTransform 을 얹어 srcdoc HTML을 조립한다. */
+export const assembleStageSrcdoc = (
+  prepared: PreparedStageSrcdoc,
+  input: AssembleStageSrcdocInput,
+): string => {
+  const { planes, viewport, sceneTransform } = input;
+  const vw = Math.max(1, safeFinite(viewport.width, 1));
+  const vh = Math.max(1, safeFinite(viewport.height, 1));
+  const safeTransform = sanitizeTransformValue(sceneTransform);
+
+  let backdropHtml = '';
+  if (prepared.safeScreenshot !== null) {
+    backdropHtml = [
+      `<div data-srcdoc-backdrop="" style="position:absolute;left:0;top:0;width:${vw}px;height:${vh}px;transform:translateZ(0px);pointer-events:none;overflow:hidden;">`,
+      `<img src="${escapeHtml(prepared.safeScreenshot)}" alt="" referrerpolicy="no-referrer" crossorigin="anonymous" style="display:block;width:100%;height:100%;object-fit:cover;opacity:0.45;" />`,
+      '</div>',
+    ].join('');
   }
 
   const planeHtmlParts: string[] = [];
   for (const layout of planes) {
-    const payload = planeById.get(layout.nodeId);
-    if (
-      payload === undefined ||
-      payload.skippedReason !== undefined ||
-      payload.root === undefined
-    ) {
+    const innerHtml = prepared.planeHtmlById.get(layout.nodeId);
+    if (innerHtml === undefined || innerHtml === null) {
       continue;
     }
     const x = safeFinite(layout.x);
@@ -134,7 +165,6 @@ export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string => {
     const z = safeFinite(layout.z);
     const opacity = Math.min(1, Math.max(0, safeFinite(layout.opacity, 1)));
     const selectedAttr = layout.selected === true ? ' data-selected="true"' : '';
-    const innerHtml = renderCloneNode(payload.root);
     planeHtmlParts.push(
       `<div data-plane-id="${escapeHtml(layout.nodeId)}"${selectedAttr} style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:translateZ(${z}px);contain:paint;overflow:hidden;box-sizing:border-box;opacity:${opacity};">${innerHtml}</div>`,
     );
@@ -145,8 +175,8 @@ export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string => {
     '<html>',
     '<head>',
     '<meta charset="utf-8">',
-    cspMeta,
-    `<style>${styleRules.join('\n')}</style>`,
+    prepared.cspMeta,
+    `<style>${prepared.styleCss}</style>`,
     '</head>',
     '<body>',
     // INT-20261209-165953 R-B1 — 바깥 [data-scene-root] 와 동일 기하(스테이지 중심 배치 + 50% 원점)여야 판이 겹친다.
@@ -160,3 +190,7 @@ export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string => {
     '</html>',
   ].join('');
 };
+
+/** 정제된 복제 번들과 평면 레이아웃을 단일 sandbox="" iframe용 srcdoc HTML로 직렬화한다. */
+export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string =>
+  assembleStageSrcdoc(prepareStageSrcdoc(input.bundle, input.baseScreenshotDataUrl), input);

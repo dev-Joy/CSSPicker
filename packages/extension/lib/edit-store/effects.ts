@@ -1,6 +1,6 @@
 import type { EditAction, EditItem, EditState, SendPair } from './types';
 import { forceRelease, sendDrafts, undoItem, type BatchDeps, type SendDraftsResult } from './batch';
-import { selectDraftsOfTab, selectPseudoState, selectSendable } from './selectors';
+import { idOf, matches, selectDraftsOfTab, selectPseudoState, selectSendable } from './selectors';
 import { editReducer } from './reducer';
 import { buildPreviewRule } from '../preview/rule';
 import { validateRawCss } from '../diff/raw-css';
@@ -28,11 +28,6 @@ export type EditEffects = {
   undo(item: EditItem): Promise<void>;
   forceReleaseClaimed(item: EditItem): Promise<void>;
 };
-
-const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
-
-const matches = (item: EditItem, id: string, tabId: number | undefined): boolean =>
-  idOf(item) === id && (tabId === undefined || item.tabId === tabId);
 
 export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   const removePreview = (item: EditItem): void => {

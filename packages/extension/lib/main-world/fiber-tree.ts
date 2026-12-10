@@ -1,5 +1,6 @@
 import type { FiberLike } from '../fiber/find-fiber';
-import { componentNameOf, isElementLike } from '../fiber/resolve-react-target';
+import { firstHostElementOf } from '../fiber/find-host-element';
+import { componentNameOf } from '../fiber/resolve-react-target';
 import { sourceKeyOfFiber, typeKeyOf } from './source-key';
 
 // NFR-02 — 마운트된 Fiber 트리 읽기 전용 순회.
@@ -8,7 +9,6 @@ import { sourceKeyOfFiber, typeKeyOf } from './source-key';
 export const HOST_ROOT_TAG = 3 as const;
 export const MAX_TRAVERSAL = 20_000 as const;
 const MAX_ROOT_ELEMENTS = 5_000;
-const MAX_HOST_SEARCH = 2_000;
 const MAX_COMPONENT_ASCENT = 64;
 
 export type MountedInstance = {
@@ -118,34 +118,7 @@ export const instancesOfType = (
   typeKey: string,
 ): MountedInstance[] => instances.filter((instance) => instance.typeKey === typeKey);
 
-/** composite Fiber 아래 첫 호스트 DOM 요소(컴포넌트 루트). 읽기 전용 DFS. */
-export const firstHostElementOf = (fiber: FiberLike): Element | null => {
-  const stack: FiberLike[] = [];
-  const firstChild = fiber.child;
-  if (firstChild !== null && firstChild !== undefined) {
-    stack.push(firstChild);
-  }
-  let visited = 0;
-  while (stack.length > 0 && visited < MAX_HOST_SEARCH) {
-    const current = stack.pop();
-    if (current === undefined) {
-      break;
-    }
-    visited += 1;
-    if (typeof current.type === 'string' && isElementLike(current.stateNode)) {
-      return current.stateNode;
-    }
-    const sibling = current.sibling;
-    if (sibling !== null && sibling !== undefined) {
-      stack.push(sibling);
-    }
-    const child = current.child;
-    if (child !== null && child !== undefined) {
-      stack.push(child);
-    }
-  }
-  return null;
-};
+export { firstHostElementOf };
 
 const FIBER_KEY_PREFIXES = ['__reactFiber$', '__reactInternalInstance$'] as const;
 

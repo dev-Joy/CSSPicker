@@ -11,6 +11,7 @@ import {
   type ClaimTokenMismatchError,
   type DeleteChangeResponse,
   type GetChangesResponse,
+  type PendingChange,
   type PendingResponse,
   type PostChangesResponse,
   type ReleaseResponse,
@@ -32,7 +33,10 @@ import {
   sendZodError,
 } from '../http/json.js';
 import type { Route } from '../http/router.js';
-import type { WorkspaceIsolationFilter } from '../isolation/workspace-isolation-filter.js';
+import type {
+  WorkspaceIsolationFilter,
+  WorkspaceIsolationResult,
+} from '../isolation/workspace-isolation-filter.js';
 import type { ChangePipeline } from '../pipeline/change-pipeline.js';
 
 // spec §6.4.4 /changes* 엔드포인트
@@ -70,6 +74,23 @@ const withSlot = async (
   } finally {
     limiter.release();
   }
+};
+
+/** §6.6.5 격리 필터 적용 후 교차 확정으로 갱신된 항목을 store 에 반영한다. */
+const applyIsolation = async (
+  store: ChangeStore,
+  isolation: WorkspaceIsolationFilter,
+  changes: readonly PendingChange[],
+  workspaceRoot: string | undefined,
+): Promise<WorkspaceIsolationResult> => {
+  const isolated = await isolation.apply(changes, workspaceRoot);
+  for (const change of isolated.updated) {
+    store.updateResolution(change.id, {
+      reactTarget: change.reactTarget,
+      ...(change.verification === undefined ? {} : { verification: change.verification }),
+    });
+  }
+  return isolated;
 };
 
 export const createChangesRoutes = ({
@@ -118,13 +139,7 @@ export const createChangesRoutes = ({
         const { limit, includeClaimed, workspaceRoot } = parsed.data;
         // §6.6.5: 격리 필터. GET 은 읽기 전용이므로 상태 전이(claim)를 수행하지 않는다.
         const visible = store.listPending({ includeClaimed: includeClaimed ?? false });
-        const isolated = await isolation.apply(visible, workspaceRoot);
-        for (const change of isolated.updated) {
-          store.updateResolution(change.id, {
-            reactTarget: change.reactTarget,
-            ...(change.verification === undefined ? {} : { verification: change.verification }),
-          });
-        }
+        const isolated = await applyIsolation(store, isolation, visible, workspaceRoot);
         const changes = limit === undefined ? isolated.included : isolated.included.slice(0, limit);
         const body: PendingResponse =
           isolated.warnings === undefined ? { changes } : { changes, warnings: isolated.warnings };
@@ -147,13 +162,7 @@ export const createChangesRoutes = ({
         }
         const { ids, limit, workspaceRoot } = parsed.data;
         // §6.6.5: 격리 필터를 전이 전에 적용해 타 프로젝트 항목은 선점하지 않는다.
-        const isolated = await isolation.apply(store.listPending(), workspaceRoot);
-        for (const change of isolated.updated) {
-          store.updateResolution(change.id, {
-            reactTarget: change.reactTarget,
-            ...(change.verification === undefined ? {} : { verification: change.verification }),
-          });
-        }
+        const isolated = await applyIsolation(store, isolation, store.listPending(), workspaceRoot);
         const includedById = new Map(isolated.included.map((change) => [change.id, change]));
         const { claimed: raw, claimToken } = store.claim({
           ...(ids === undefined ? {} : { ids }),

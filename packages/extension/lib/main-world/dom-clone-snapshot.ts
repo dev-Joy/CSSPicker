@@ -366,7 +366,21 @@ export const utf8ByteLength = (text: string): number => {
   if (typeof TextEncoder !== 'undefined') {
     return new TextEncoder().encode(text).byteLength;
   }
-  return text.length * 2;
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 };
 
 /**

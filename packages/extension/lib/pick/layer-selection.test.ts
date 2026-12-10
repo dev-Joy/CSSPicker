@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  LAYER_SELECTION_SOURCES,
   MAX_LAYER_SELECTION_INDEX,
   isLayerSelection,
-  parseLayerSelection,
   resolveLayerTarget,
   type LayerSelection,
 } from './layer-selection';
@@ -29,11 +27,9 @@ describe('isLayerSelection', () => {
     expect(isLayerSelection(undefined)).toBe(false);
   });
 
-  it('validates and parses snapshot-node selections (INT-20261206-005146)', () => {
-    expect(LAYER_SELECTION_SOURCES).toContain('snapshot-node');
+  it('validates snapshot-node selections (INT-20261206-005146)', () => {
     const valid = { source: 'snapshot-node', snapshotId: 'snap-1', nodeId: 'n-0' };
     expect(isLayerSelection(valid)).toBe(true);
-    expect(parseLayerSelection(valid)).toEqual(valid);
 
     expect(isLayerSelection({ source: 'snapshot-node', snapshotId: '', nodeId: 'n-0' })).toBe(
       false,
@@ -42,7 +38,6 @@ describe('isLayerSelection', () => {
       false,
     );
     expect(isLayerSelection({ source: 'snapshot-node', snapshotId: 'snap-1' })).toBe(false);
-    expect(parseLayerSelection({ source: 'snapshot-node', nodeId: 'n-0' })).toBeNull();
   });
 });
 

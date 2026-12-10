@@ -2,6 +2,7 @@ import { canTransition } from '@csspicker/shared';
 import type { ChangeStatus, CssValueUnit } from '@csspicker/shared';
 import { collectChanges } from '../diff/baseline';
 import { applyUnit } from '../diff/units';
+import { idOf, matches } from './selectors';
 import type { DraftPatch, EditAction, EditItem, EditState, SendPair } from './types';
 
 // FR-07·FR-08 — 순수 리듀서. 상태 전이는 ① canTransition 만 따르고, WS 이벤트는
@@ -9,8 +10,6 @@ import type { DraftPatch, EditAction, EditItem, EditState, SendPair } from './ty
 
 /** rem↔px 환산 기준 폴백. 값은 Pick 시점 rootFontSizePx(E-12)가 있으면 그것을 쓴다. */
 export const EDIT_ROOT_FONT_SIZE_PX = 16;
-
-const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
 
 const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: number): string => {
   const trimmed = raw.trim();
@@ -113,9 +112,6 @@ const transition = (item: EditItem, next: ChangeStatus, patch?: Partial<EditItem
   }
   return { ...item, ...patch, status: next };
 };
-
-const matches = (item: EditItem, id: string, tabId: number | undefined): boolean =>
-  idOf(item) === id && (tabId === undefined || item.tabId === tabId);
 
 const mapIds = (
   state: EditState,

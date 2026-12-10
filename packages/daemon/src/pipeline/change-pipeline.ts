@@ -33,7 +33,7 @@ import {
   isWithinRoot,
   resolveCandidates,
 } from '../path/path-candidates.js';
-import { toPosixRelative } from '../path/path-relative.js';
+import { hasParentSegment, toPosixRelative } from '../path/path-relative.js';
 import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
 import type { ProjectRootResolution, ProjectRootResolver } from '../root/project-root-resolver.js';
 import {
@@ -242,8 +242,6 @@ const normalizeLocationPath = (
 /** §6.2-3 판정 — `\\wsl.localhost\`·`\\wsl$\` 접두 차이는 동일 공유로 보고 비교한다. */
 const isProtected = (realPath: string, projectRoot: string): boolean =>
   isProtectedArea(canonicalizeWslUnc(realPath), canonicalizeWslUnc(projectRoot));
-
-const hasParentSegment = (path: string): boolean => path.split('/').includes('..');
 
 type ProtectionVerdict = 'user' | 'protected' | 'unknown';
 

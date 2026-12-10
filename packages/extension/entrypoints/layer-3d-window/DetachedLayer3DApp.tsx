@@ -53,6 +53,7 @@ import {
   parseSnapshot3DResult,
   parseSnapshotDirty,
 } from '../../lib/messages/schemas';
+import { fireAndForget } from '../../lib/messages/runtime';
 import { FEATURE_MESSAGE_TYPES } from '../../lib/messages/types';
 import type { NodePropsRequestPayload } from '../../lib/messages/types';
 
@@ -107,14 +108,6 @@ type StageDrag = {
   readonly moved: boolean;
 };
 
-const swallow = (task: () => Promise<unknown> | unknown): void => {
-  try {
-    void Promise.resolve(task()).catch(() => undefined);
-  } catch {
-    // 확장 컨텍스트 종료 등 — 무시한다.
-  }
-};
-
 export function DetachedLayer3DApp({ search, bridges }: DetachedLayer3DAppProps) {
   const binding = parseDetachedWindowSearch(search);
   if (binding === null) {
@@ -156,9 +149,8 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
   const suppressStageClickRef = useRef(false);
 
   // FR-09 — 밴드는 창 폭(window.innerWidth) 기준이다. body content 폭(−16px)을 쓰면 1180/900/720 경계가 밀린다.
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const fallbackWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
-  const windowWidth = useWindowWidth(fallbackWidth);
+  // fallback 은 window 부재 시에만 쓰인다. 고정값을 넘겨 resize 마다 구독이 재생성되지 않게 한다.
+  const windowWidth = useWindowWidth(0);
   const paneBand = paneBandOf(windowWidth);
   // AC-04 — narrow·tiny 는 세로 여유가 없어 스테이지 기본 minHeight(240px)가 아래 컨트롤 바를 덮는다.
   // 두 밴드에서는 가용 높이를 그대로 받도록 0 을 넘긴다(겹침 0 우선, 스테이지 폭·높이>0 은 AC-09 로 유지).
@@ -288,7 +280,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
       requestDirectSnapshot: (request) => requestDirect3DSnapshot(tabs, tabId, request),
       requestCapture: (request) => {
         // 직접 통신 실패 시 SW 중계 폴백(SW 가 URL 바인딩 tabId 와 일치할 때만 포워딩).
-        swallow(() =>
+        fireAndForget(() =>
           runtime.sendMessage({
             type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
             tabId,
@@ -441,7 +433,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
   const invalidated = banner?.invalidates === true;
 
   const sendHighlight = (node: Layer3DNode | null): void => {
-    swallow(() =>
+    fireAndForget(() =>
       bridges.tabs.sendMessage(
         tabId,
         {
@@ -464,7 +456,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
     controller.selectNode(nodeId);
     const node = controller.getState().snapshot?.nodes.find((entry) => entry.nodeId === nodeId);
     sendHighlight(node ?? null);
-    swallow(() =>
+    fireAndForget(() =>
       bridges.runtime.sendMessage({
         type: FEATURE_MESSAGE_TYPES.LAYER3D_WINDOW_SELECTED,
         payload: { tabId, nodeId },
@@ -604,7 +596,7 @@ function DetachedLayer3DView({ tabId, bridges }: DetachedLayer3DViewProps) {
       )}
 
       {/* INT-20261210-003123 FR-09 — 트리 240px · 스테이지 flex-1 · 인스펙터 288px 3영역, <720px 는 오버레이 드로어. */}
-      <div ref={bodyRef} data-detached-body="" className="relative flex min-h-0 flex-1 gap-2">
+      <div data-detached-body="" className="relative flex min-h-0 flex-1 gap-2">
         {panePrefs.treeOpen ? (
           <aside
             data-tree-panel=""

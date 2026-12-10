@@ -32,7 +32,11 @@ import {
   parseSetHoverPinResult,
   parseTabNavigated,
 } from '../../lib/messages/schemas';
-import { createPairingAutoWatch, type PairingAutoWatch } from '../../lib/chrome/pairing-auto';
+import {
+  createPairingAutoWatch,
+  type PairingAutoStatus,
+  type PairingAutoWatch,
+} from '../../lib/chrome/pairing-auto';
 import { createLayer3DController, type Layer3DController } from '../../lib/layer-3d/controller';
 import { isRecord } from '../../lib/is-record';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
@@ -45,7 +49,7 @@ import { EditStoreProvider } from '../../lib/edit-store/provider';
 import { useEditStore } from '../../lib/edit-store/use-edit-store';
 import { createEditStoreProviderBridges } from './provider-bridges';
 import { ConnectionStatus } from '../../components/ConnectionStatus';
-import { PairingBanner, type PairingAutoStatus } from '../../components/PairingBanner';
+import { PairingBanner } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';
 import { Breadcrumb } from '../../components/Breadcrumb';
 import { ScopeSelector } from '../../components/ScopeSelector';
@@ -413,13 +417,10 @@ function SidePanel() {
     releaseHoverPin(clearHoverMeta ? selectedIdRef.current : null);
   };
 
-  useEffect(() => {
-    selectedIdRef.current = selectedId;
-  }, [selectedId]);
-
   const previousSelectedRef = useRef<string | null>(null);
 
   useEffect(() => {
+    selectedIdRef.current = selectedId;
     const previous = previousSelectedRef.current;
     previousSelectedRef.current = selectedId;
     if (previous !== null && previous !== selectedId) {

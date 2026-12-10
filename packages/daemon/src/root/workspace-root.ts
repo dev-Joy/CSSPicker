@@ -31,7 +31,8 @@ export const readPackageJsonWorkspaces = async (
   }
 };
 
-const isDirectory = async (fs: WorkspaceRootFs, path: string): Promise<boolean> => {
+/** path 가 디렉터리인지(stat 실패는 false). */
+export const isDirectory = async (fs: Pick<FsDeps, 'stat'>, path: string): Promise<boolean> => {
   try {
     return (await fs.stat(path)).isDirectory();
   } catch {

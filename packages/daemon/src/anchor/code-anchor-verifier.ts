@@ -13,7 +13,11 @@ import {
   buildAnchorLocationKey,
   type AnchorResultCache,
 } from '../cache/anchor-result-cache.js';
-import { createFileContentCache, type FileContentCache } from '../cache/file-content-cache.js';
+import {
+  createFileContentCache,
+  type FileContentCache,
+  type FileKeyInfo,
+} from '../cache/file-content-cache.js';
 import type { FsDeps } from '../fs-deps.js';
 import { canonicalizeWslUnc } from '../path/path-candidates.js';
 import type { AnchorVerifier, AnchorVerifierInput } from '../pipeline/change-pipeline.js';
@@ -842,8 +846,9 @@ const scanFile = async (
   file: string,
   targetLine: number,
   criteria: Criteria,
+  keyInfo?: FileKeyInfo | null,
 ): Promise<FileOutcome> => {
-  const scanned = await files.get(file);
+  const scanned = await files.get(file, keyInfo);
   if (scanned.kind === 'unreadable') {
     return { kind: 'unreadable', reason: 'file-too-large' };
   }
@@ -924,8 +929,10 @@ export const verifyAnchor = async (input: VerifyAnchorInput): Promise<SourceAnch
 
   // 앵커 결과 캐시 — 파일 메타(realpath/mtimeMs/size/ino) + 검증 입력(location·지문·루트·사유) 키.
   let cacheKey: string | null = null;
+  let keyInfos: readonly (FileKeyInfo | null)[] | undefined;
   if (input.anchors !== undefined) {
-    const candidateKeys = await Promise.all(candidates.map((file) => files.keyOf(file)));
+    keyInfos = await Promise.all(candidates.map((file) => files.keyInfoOf(file)));
+    const candidateKeys = keyInfos.map((info) => info?.key ?? null);
     if (candidateKeys.every((key): key is string => key !== null)) {
       cacheKey = buildAnchorCacheKey({
         candidateKeys,
@@ -955,7 +962,9 @@ export const verifyAnchor = async (input: VerifyAnchorInput): Promise<SourceAnch
   };
 
   const outcomes: FileOutcome[] = await Promise.all(
-    candidates.map((file) => scanFile(files, file, location.line, criteria)),
+    candidates.map((file, index) =>
+      scanFile(files, file, location.line, criteria, keyInfos?.[index]),
+    ),
   );
 
   // 후보 파일 오류는 후보 수와 무관하게 적용한다(§6.6.4·E-10·E-13). disqualified(범위 초과·미존재)

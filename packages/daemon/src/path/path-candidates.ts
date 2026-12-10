@@ -1,6 +1,6 @@
 import { isAbsolute, join } from 'node:path';
 import type { FsDeps } from '../fs-deps.js';
-import { readPackageJsonWorkspaces } from '../root/workspace-root.js';
+import { isDirectory, readPackageJsonWorkspaces } from '../root/workspace-root.js';
 import type { NormalizedBundlerPath } from './bundler-path-normalizer.js';
 
 // spec §6.6.2-4·5 — 후보 수집과 projectRoot 내부 실존 검증(exists + realpath, `../`·외부 symlink 차단).
@@ -88,8 +88,9 @@ export type RealPath = string & { readonly [realPathBrand]: true };
 /** realpath·정규화 산출 지점에서만 사용한다(항등 캐스팅). */
 export const asRealPath = (value: string): RealPath => value as RealPath;
 
-/** 정규화 결과('/' 구분자)에 상위 이동 세그먼트가 있는지. `..`을 해석하지 않고 거부 판정에만 쓴다. */
-const hasParentSegment = (normalized: string): boolean => normalized.split('/').includes('..');
+/** 상위 탈출 세그먼트(`..`)가 포함되는지('\\' 구분자 혼용 허용). `..`을 해석하지 않고 거부 판정에만 쓴다. */
+export const hasParentSegment = (file: string): boolean =>
+  file.replace(/\\/g, '/').split('/').includes('..');
 
 /** realPath 가 realRoot 와 같거나 그 하위인지(문자열 비교 — 두 값 모두 realpath 결과여야 한다). */
 export const isWithinRoot = (
@@ -133,14 +134,6 @@ export const parsePnpmWorkspacePackages = (content: string): string[] => {
     }
   }
   return patterns.filter((pattern) => pattern !== '');
-};
-
-const isDirectory = async (fs: CandidateFs, path: string): Promise<boolean> => {
-  try {
-    return (await fs.stat(path)).isDirectory();
-  } catch {
-    return false;
-  }
 };
 
 /**

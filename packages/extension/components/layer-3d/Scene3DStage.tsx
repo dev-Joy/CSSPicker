@@ -3,7 +3,11 @@ import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
 import type { Snapshot3DResultPayload } from '../../lib/messages/types';
 import { hasUsableCloneBundle } from '../../lib/layer-3d/direct-transport';
 import type { Layer3DCloneBundle } from '../../lib/layer-3d/dom-clone-types';
-import { buildStageSrcdoc, type StagePlaneLayout } from '../../lib/layer-3d/stage-srcdoc';
+import {
+  assembleStageSrcdoc,
+  prepareStageSrcdoc,
+  type StagePlaneLayout,
+} from '../../lib/layer-3d/stage-srcdoc';
 import {
   cameraAnglesOf,
   composeSceneTransform,
@@ -203,9 +207,17 @@ export function Scene3DStage({
     return portalBandZOf(maxBaseDepth, index, gap);
   };
 
-  // FR-05 LOD: 드래그 중에는 buildStageSrcdoc를 호출하지 않고 마지막 비드래그 srcdoc를 유지한다.
+  // 번들·스크린샷 단위 정제(스타일·평면 HTML·스크린샷)는 sceneTransform(휠 줌·리사이즈) 변경 시 재사용한다.
+  const preparedSrcdoc = useMemo(() => {
+    if (!cloneActive || cloneBundle === null || cloneBundle === undefined) {
+      return null;
+    }
+    return prepareStageSrcdoc(cloneBundle, snapshot.baseScreenshotDataUrl);
+  }, [cloneActive, cloneBundle, snapshot.baseScreenshotDataUrl]);
+
+  // FR-05 LOD: 드래그 중에는 srcdoc 를 조립하지 않고 마지막 비드래그 srcdoc를 유지한다.
   const liveSrcdoc = useMemo(() => {
-    if (!cloneActive || cloneBundle === null || cloneBundle === undefined || isDragging) {
+    if (preparedSrcdoc === null || isDragging) {
       return null;
     }
     const planeLayouts: StagePlaneLayout[] = visibleNodes.map((node) => {
@@ -227,18 +239,13 @@ export function Scene3DStage({
         selected,
       };
     });
-    return buildStageSrcdoc({
-      bundle: cloneBundle,
+    return assembleStageSrcdoc(preparedSrcdoc, {
       planes: planeLayouts,
       viewport: snapshot.viewport,
       sceneTransform,
-      ...(snapshot.baseScreenshotDataUrl === undefined
-        ? {}
-        : { baseScreenshotDataUrl: snapshot.baseScreenshotDataUrl }),
     });
   }, [
-    cloneActive,
-    cloneBundle,
+    preparedSrcdoc,
     isDragging,
     visibleNodes,
     viewState.selectedNodeId,
@@ -247,7 +254,6 @@ export function Scene3DStage({
     portalOrder,
     spotlight,
     snapshot.viewport,
-    snapshot.baseScreenshotDataUrl,
     sceneTransform,
   ]);
 

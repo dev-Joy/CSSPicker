@@ -29,6 +29,7 @@ import {
   isDirectNodePropsErrorReason,
   type DirectNodePropsResponse,
 } from '../layer-3d/node-props-transport';
+import { newId } from '../ids/uuid';
 import { utf8ByteLength } from '../main-world/dom-clone-snapshot';
 import { fireAndForget } from './runtime';
 import { clearMountStamps } from '../main-world/stamp';
@@ -104,13 +105,7 @@ type PickCacheEntry = {
   reactTarget?: ReactTarget;
 };
 
-const newRequestId = (): string => {
-  const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof source?.randomUUID === 'function') {
-    return source.randomUUID();
-  }
-  return `pick-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
-};
+const newRequestId = (): string => newId('pick');
 
 /** FR-02 — Pick 종료/취소를 SidePanel 이 알 수 있도록 상태를 올린다(tabId 는 SW 보강). */
 const sendPickState = (deps: InstallContentDeps, enabled: boolean): void => {
@@ -425,7 +420,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   };
 
   const scheduleDirty = (reason: SnapshotDirtyReason): void => {
-    if (!deps.isTopFrame) {
+    if (!deps.isTopFrame || trackedRects.length === 0) {
       return;
     }
     // AC-09 — scroll/resize 도 편집 경로와 동일하게 rect 2px 초과 변화일 때만 dirty 로 본다.

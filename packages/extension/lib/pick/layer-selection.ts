@@ -2,8 +2,6 @@ import { isNonEmptyString } from '../is-record';
 
 export const MAX_LAYER_SELECTION_INDEX = 64;
 
-export const LAYER_SELECTION_SOURCES = ['chain', 'stack', 'snapshot-node'] as const;
-
 export type SnapshotNodeSelection = {
   readonly source: 'snapshot-node';
   readonly snapshotId: string;
@@ -58,20 +56,6 @@ export const isLayerSelection = (value: unknown): value is LayerSelection => {
   }
   const index = record['index'];
   return (source === 'chain' || source === 'stack') && isValidLayerIndex(index);
-};
-
-export const parseLayerSelection = (value: unknown): LayerSelection | null => {
-  if (!isLayerSelection(value)) {
-    return null;
-  }
-  if (value.source === 'snapshot-node') {
-    return {
-      source: 'snapshot-node',
-      snapshotId: value.snapshotId,
-      nodeId: value.nodeId,
-    };
-  }
-  return { source: value.source, index: value.index };
 };
 
 const defaultElementsAt = (doc: Document, x: number, y: number): readonly Element[] => {

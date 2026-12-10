@@ -1,3 +1,4 @@
+import { newId } from '../ids/uuid';
 import { isRecord } from '../is-record';
 import { parseNodePropsResult } from '../messages/schemas';
 import type { NodePropsRequestPayload, NodePropsResultPayload } from '../messages/types';
@@ -42,14 +43,11 @@ export const isDirectNodePropsErrorReason = (value: unknown): value is DirectNod
 
 let requestIdSequence = 0;
 
-const newRequestId = (): string => {
-  const source = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof source?.randomUUID === 'function') {
-    return source.randomUUID();
-  }
-  requestIdSequence += 1;
-  return `node-props-${Date.now().toString(36)}-${requestIdSequence}`;
-};
+const newRequestId = (): string =>
+  newId('node-props', () => {
+    requestIdSequence += 1;
+    return String(requestIdSequence);
+  });
 
 /**
  * 대상 탭 top frame(frameId: 0)에 props/style 1건을 요청한다.

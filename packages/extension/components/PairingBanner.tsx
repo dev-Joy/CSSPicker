@@ -1,9 +1,8 @@
 import { useState } from 'react';
+import type { PairingAutoStatus } from '../lib/chrome/pairing-auto';
 
 // FR-01·D-23 — `/pair?code=` 자동 수령 결과 대기/성공/실패 표시.
 // 자동 경로가 실패했을 때만 1회 복사 폴백을 제공하며, 토큰 원문은 표시하지 않는다(NFR-05).
-
-export type PairingAutoStatus = 'waiting' | 'success' | 'failed';
 
 export type PairingBannerProps = {
   readonly autoStatus: PairingAutoStatus;

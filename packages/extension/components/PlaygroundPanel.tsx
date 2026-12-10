@@ -183,40 +183,32 @@ export function PlaygroundPanel({
   const prompt = generatePrompt(target, values);
   const isFallback = (key: (typeof fallbackKeys)[number]): boolean => fallbackKeys.includes(key);
 
-  const patchCard = (patch: Partial<PlaygroundValues['card']>): void => {
-    setPreset('custom');
+  // card·field·action·previewState 공통 중첩 spread 갱신. keepPreset 이면 프리셋 선택을 유지한다.
+  const patchGroup = <K extends 'card' | 'field' | 'action' | 'previewState'>(
+    group: K,
+    patch: Partial<PlaygroundValues[K]>,
+    { keepPreset = false }: { readonly keepPreset?: boolean } = {},
+  ): void => {
+    if (!keepPreset) {
+      setPreset('custom');
+    }
     setState((current) => ({
       ...current,
-      values: { ...current.values, card: { ...current.values.card, ...patch } },
+      values: { ...current.values, [group]: { ...current.values[group], ...patch } },
     }));
   };
 
-  const patchField = (patch: Partial<PlaygroundValues['field']>): void => {
-    setPreset('custom');
-    setState((current) => ({
-      ...current,
-      values: { ...current.values, field: { ...current.values.field, ...patch } },
-    }));
-  };
+  const patchCard = (patch: Partial<PlaygroundValues['card']>): void => patchGroup('card', patch);
 
-  const patchAction = (patch: Partial<PlaygroundValues['action']>): void => {
-    setPreset('custom');
-    setState((current) => ({
-      ...current,
-      values: { ...current.values, action: { ...current.values.action, ...patch } },
-    }));
-  };
+  const patchField = (patch: Partial<PlaygroundValues['field']>): void =>
+    patchGroup('field', patch);
+
+  const patchAction = (patch: Partial<PlaygroundValues['action']>): void =>
+    patchGroup('action', patch);
 
   // 미리보기 상태 토글은 프롬프트에 포함되지 않으므로 프리셋 선택을 유지한다.
-  const patchPreviewState = (patch: Partial<PlaygroundValues['previewState']>): void => {
-    setState((current) => ({
-      ...current,
-      values: {
-        ...current.values,
-        previewState: { ...current.values.previewState, ...patch },
-      },
-    }));
-  };
+  const patchPreviewState = (patch: Partial<PlaygroundValues['previewState']>): void =>
+    patchGroup('previewState', patch, { keepPreset: true });
 
   const selectPreset = (id: PresetId): void => {
     setPreset(id);

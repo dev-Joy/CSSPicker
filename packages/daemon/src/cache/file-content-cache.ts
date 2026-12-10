@@ -32,14 +32,17 @@ export type FileContentCacheStats = {
 export type FileContentCache = {
   /** 캐시 키(realpath+mtimeMs+size+ino). 파일 미존재·stat 실패면 null. */
   keyOf(path: string): Promise<string | null>;
-  get(path: string): Promise<FileScanResult>;
+  /** keyOf 와 같되 get 에 재사용할 키 정보를 반환한다(realpath·stat 중복 호출 회피). */
+  keyInfoOf(path: string): Promise<FileKeyInfo | null>;
+  /** info 를 주면 그 키 정보를 재사용하고, 없으면 path 를 다시 realpath·stat 한다. */
+  get(path: string, info?: FileKeyInfo | null): Promise<FileScanResult>;
   stats(): FileContentCacheStats;
   clear(): void;
 };
 
 type CacheEntry = { readonly result: FileScanResult; readonly bytes: number };
 
-type FileKeyInfo = {
+export type FileKeyInfo = {
   readonly key: string;
   readonly realPath: string;
   readonly size: number;
@@ -125,8 +128,10 @@ export const createFileContentCache = (options: FileContentCacheOptions): FileCo
       return (await keyInfoOf(path))?.key ?? null;
     },
 
-    async get(path) {
-      const info = await keyInfoOf(path);
+    keyInfoOf,
+
+    async get(path, known) {
+      const info = known ?? (await keyInfoOf(path));
       if (info === null) {
         return { kind: 'disqualified', reason: 'file-not-found' };
       }

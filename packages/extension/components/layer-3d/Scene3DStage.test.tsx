@@ -431,7 +431,7 @@ describe('Scene3DStage', () => {
       byteLength: 180,
       captureMs: 8,
     };
-    const buildSpy = vi.spyOn(stageSrcdocModule, 'buildStageSrcdoc');
+    const buildSpy = vi.spyOn(stageSrcdocModule, 'assembleStageSrcdoc');
     const onFocusNode = vi.fn();
 
     const mounted = render(

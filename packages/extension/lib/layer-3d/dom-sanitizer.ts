@@ -8,6 +8,7 @@ import {
   type Layer3DPlaneClonePayload,
   type SanitizedCloneNode,
 } from './dom-clone-types';
+import { utf8ByteLength } from '../main-world/dom-clone-snapshot';
 
 // INT-20261206-005146 FR-03·NFR-02·D-10·D-12 — 비신뢰 MAIN world 복제 DOM 파서·allowlist 정제기.
 // 단 하나의 예외도 던지지 않고, 동일 입력에 대해 멱등(idempotent)하게 동작한다.
@@ -171,7 +172,7 @@ const hasControlChars = (value: string): boolean => {
   return false;
 };
 
-const stripControlChars = (value: string): string => {
+export const stripControlChars = (value: string): string => {
   if (!hasControlChars(value)) {
     return value;
   }
@@ -205,27 +206,6 @@ const isContentEditableAttr = (rawAttrs: Record<string, unknown>): boolean => {
     }
   }
   return false;
-};
-
-const utf8ByteLength = (text: string): number => {
-  if (typeof TextEncoder !== 'undefined') {
-    return new TextEncoder().encode(text).byteLength;
-  }
-  let bytes = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code <= 0x7f) {
-      bytes += 1;
-    } else if (code <= 0x7ff) {
-      bytes += 2;
-    } else if (code >= 0xd800 && code <= 0xdbff) {
-      bytes += 4;
-      i += 1;
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
 };
 
 /** http:/https: 단일 유효 origin만 허용한다(와일드카드·경로·쿼리·해시·javascript:/data:/file: 거부). */

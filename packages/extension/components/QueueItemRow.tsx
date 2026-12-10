@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatSourceLocation, normalizeStyleRequest } from '@csspicker/shared';
+import { formatSourceLocation, isTerminal, normalizeStyleRequest } from '@csspicker/shared';
 import type { EditItem } from '../lib/edit-store/types';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { SCOPE_LABELS } from './scope-labels';
@@ -17,9 +17,6 @@ export type QueueItemRowProps = {
   readonly onForceRelease: (item: EditItem) => void;
   readonly onResendUnknown: (item: EditItem) => void;
 };
-
-const isTerminal = (item: EditItem): boolean =>
-  item.status === 'applied' || item.status === 'skipped';
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
 const STYLE_REQUEST_SUMMARY_MAX = 40;
@@ -55,7 +52,7 @@ export function QueueItemRow({
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const claimed = item.status === 'claimed';
-  const terminal = isTerminal(item);
+  const terminal = isTerminal(item.status);
   const unresolved =
     item.warnings?.some((warning) => warning.code === 'definition-location-unresolved') ?? false;
   const protectedArea =
