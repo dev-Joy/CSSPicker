@@ -2,7 +2,6 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
 import { createBaseline } from '../lib/diff/baseline';
-import { installManualRaf } from '../lib/testing/raf';
 import { createEditItem, testStyleContext, UUID_A, UUID_B } from '../lib/testing/edit-item';
 import { EditPanel } from './EditPanel';
 
@@ -67,7 +66,7 @@ const badgesOf = (container: HTMLElement): string[] =>
   );
 
 describe('EditPanel', () => {
-  it('shows selection summary, token hints and declaration rows', () => {
+  it('shows selection summary, token hints and plain language controls', () => {
     const { container } = render(
       <EditPanel
         item={createItem()}
@@ -83,7 +82,13 @@ describe('EditPanel', () => {
     expect(container.querySelector('[data-token-hint="true"]')).toBeNull();
     expect(container.querySelector('[data-token-match-hint="true"]')).toBeNull();
     expect(container.textContent).toContain('기존 토큰 유지 권장: var(--space)');
-    expect(container.querySelector('[data-property="width"]')).not.toBeNull();
+    expect(container.querySelector('[data-property]')).toBeNull();
+    expect(container.querySelector('[data-plain-controls]')).not.toBeNull();
+    expect(container.querySelector('[data-plain-control="card.widthPx"]')).not.toBeNull();
+    const prompt = container.querySelector(
+      'textarea[aria-label="생성 프롬프트"]',
+    ) as HTMLTextAreaElement;
+    expect(prompt.value).toContain('- 폭: `width: 16px`');
   });
 
   it('blocks sending when only a note is present (E-09)', () => {
@@ -135,7 +140,7 @@ describe('EditPanel', () => {
     expect(onChange).toHaveBeenCalledWith({ styleRequest: '글자색 흰색' });
   });
 
-  it('forwards declaration, pseudoState and preview changes', () => {
+  it('forwards plain control, pseudoState and preview changes', () => {
     const onChange = vi.fn();
     const onPreviewToggle = vi.fn();
     const { container } = render(
@@ -147,15 +152,15 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
-    openAdvanced(container);
 
-    const input = container.querySelector('input[aria-label="width 값"]') as HTMLInputElement;
-    act(() => fireInput(input, '24px'));
+    const input = container.querySelector('input[aria-label="폭"]') as HTMLInputElement;
+    act(() => fireInput(input, '480'));
     expect(onChange).toHaveBeenCalledWith({
-      edits: { width: '24px' },
+      edits: { width: '480' },
       units: { width: 'px' },
     });
 
+    openAdvanced(container);
     const pseudo = container.querySelector(
       'select[aria-label="상태(pseudoState)"]',
     ) as HTMLSelectElement;
@@ -170,8 +175,43 @@ describe('EditPanel', () => {
     expect(onPreviewToggle).toHaveBeenCalledWith(false);
   });
 
-  it('cancels a pending slider frame when the changeId switches (E-8)', () => {
-    const raf = installManualRaf();
+  it('drops the declaration rows and renders a prompt for the item (AC-1·AC-7)', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.querySelector('[data-property]')).toBeNull();
+    expect(container.querySelector('code')).toBeNull();
+
+    const prompt = container.querySelector(
+      'textarea[aria-label="생성 프롬프트"]',
+    ) as HTMLTextAreaElement;
+    expect(prompt.readOnly).toBe(true);
+    expect(prompt.value).toContain('/repo/src/App.tsx의 `App` 요소 스타일을');
+    expect(prompt.value).toContain('■ 카드 — `App` (/repo/src/App.tsx)');
+    expect(prompt.value).toContain('■ 제약');
+  });
+
+  it('hides the prompt block when no plain control is exposed', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem({ baseline: createBaseline([], []) })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.querySelector('[data-plain-controls-empty="true"]')).not.toBeNull();
+    expect(container.querySelector('textarea[aria-label="생성 프롬프트"]')).toBeNull();
+  });
+
+  it('rekeys the plain controls when the changeId switches', () => {
     const onChange = vi.fn();
 
     const view = render(
@@ -183,16 +223,15 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
-    openAdvanced(view.container);
+    const cardTab = view.container.querySelector<HTMLButtonElement>(
+      '[data-plain-group-tab="action"]',
+    );
+    act(() => cardTab?.click());
+    expect(
+      view.container.querySelector('[data-plain-group-tab="action"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
 
-    const range = view.container.querySelector(
-      'input[type="range"][aria-label="width 슬라이더"]',
-    ) as HTMLInputElement;
-    expect(range).not.toBeNull();
-    act(() => fireInput(range, '150'));
-    expect(raf.pendingCount()).toBe(1);
-
-    // 같은 property 라도 changeId 가 바뀌면 행을 리마운트해 이전 초안의 대기 값을 버린다.
+    // 같은 baseline 이라도 changeId 가 바뀌면 기본 활성 그룹(card)으로 되돌린다.
     view.rerender(
       <EditPanel
         item={createItem({ changeId: UUID_B })}
@@ -202,8 +241,9 @@ describe('EditPanel', () => {
         onSend={() => undefined}
       />,
     );
-    expect(raf.pendingCount()).toBe(0);
-    raf.flushFrame();
+    expect(
+      view.container.querySelector('[data-plain-group-tab="card"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -437,7 +477,7 @@ describe('EditPanel', () => {
       const content = advancedContentOf(container);
       expect(toggle.getAttribute('aria-expanded')).toBe('false');
       expect(content.hidden).toBe(true);
-      expect(content.querySelector('[data-property="width"]')).not.toBeNull();
+      expect(content.querySelector('[data-property]')).toBeNull();
       expect(content.querySelector('#raw-css')).not.toBeNull();
       expect(content.querySelector('select[aria-label="상태(pseudoState)"]')).not.toBeNull();
       expect(content.querySelector('[data-authored-token-hint="true"]')).not.toBeNull();

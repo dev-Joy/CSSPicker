@@ -27,14 +27,16 @@
 | `BatchQueue` | [`packages/extension/components/BatchQueue.tsx`](../../packages/extension/components/BatchQueue.tsx) | BatchQueue(...) - UI 컴포넌트 |
 | `Breadcrumb` | [`packages/extension/components/Breadcrumb.tsx`](../../packages/extension/components/Breadcrumb.tsx) | Breadcrumb(...) - UI 컴포넌트 |
 | `ConnectionStatus` | [`packages/extension/components/ConnectionStatus.tsx`](../../packages/extension/components/ConnectionStatus.tsx) | ConnectionStatus({ state }: ConnectionStatusProps) - UI 컴포넌트 |
-| `DeclarationRow` | [`packages/extension/components/DeclarationRow.tsx`](../../packages/extension/components/DeclarationRow.tsx) | DeclarationRow(...) - UI 컴포넌트 |
+| `DeclarationRow` | [`packages/extension/components/DeclarationRow.tsx`](../../packages/extension/components/DeclarationRow.tsx) | DeclarationRow(...) - UI 컴포넌트 (INT-20261210-222226: **Edit 모드 미사용** — 선언 행은 쉬운말 컨트롤로 대체, 파일은 후속 재사용 대비 존치) |
 | `EditPanel` | [`packages/extension/components/EditPanel.tsx`](../../packages/extension/components/EditPanel.tsx) | EditPanel(...) - UI 컴포넌트 |
+| `EditPromptPreview` | [`packages/extension/components/EditPromptPreview.tsx`](../../packages/extension/components/EditPromptPreview.tsx) | EditPromptPreview({ value, onNotice? }: EditPromptPreviewProps) - 생성 프롬프트 읽기 전용 textarea(rows=14) + `프롬프트 복사`(공용 `useClipboardCopy`). 빈 문자열이면 렌더하지 않음. |
 | `HoverPinToggle` | [`packages/extension/components/HoverPinToggle.tsx`](../../packages/extension/components/HoverPinToggle.tsx) | HoverPinToggle(...) - UI 컴포넌트 |
 | `InstanceImpactBadge` | [`packages/extension/components/InstanceImpactBadge.tsx`](../../packages/extension/components/InstanceImpactBadge.tsx) | InstanceImpactBadge(...) - UI 컴포넌트 |
 | `KeywordSegment` | [`packages/extension/components/KeywordSegment.tsx`](../../packages/extension/components/KeywordSegment.tsx) | KeywordSegment({ property, options, value, onSelect }: KeywordSegmentProps) - UI 컴포넌트 |
 | `NoteInput` | [`packages/extension/components/NoteInput.tsx`](../../packages/extension/components/NoteInput.tsx) | NoteInput({ value, onChange }: NoteInputProps) - UI 컴포넌트 |
 | `PairingBanner` | [`packages/extension/components/PairingBanner.tsx`](../../packages/extension/components/PairingBanner.tsx) | PairingBanner({ autoStatus, onCopyFallback }: PairingBannerProps) - UI 컴포넌트 |
 | `PickToolbar` | [`packages/extension/components/PickToolbar.tsx`](../../packages/extension/components/PickToolbar.tsx) | PickToolbar({ active, disabled = false, onToggle }: PickToolbarProps) - UI 컴포넌트 |
+| `PlainControlsSection` | [`packages/extension/components/PlainControlsSection.tsx`](../../packages/extension/components/PlainControlsSection.tsx) | PlainControlsSection({ item, onChange }: PlainControlsSectionProps) - Edit 모드 쉬운말 컨트롤 섹션(그룹 탭 `aria-pressed` + 슬라이더·세그먼트·토글 → `DraftPatch`). |
 | `PlaygroundNumberField` | [`packages/extension/components/PlaygroundNumberField.tsx`](../../packages/extension/components/PlaygroundNumberField.tsx) | PlaygroundNumberField(...) - UI 컴포넌트 |
 | `PlaygroundPanel` | [`packages/extension/components/PlaygroundPanel.tsx`](../../packages/extension/components/PlaygroundPanel.tsx) | PlaygroundPanel(...) - UI 컴포넌트 |
 | `QueueItemRow` | [`packages/extension/components/QueueItemRow.tsx`](../../packages/extension/components/QueueItemRow.tsx) | QueueItemRow(...) - UI 컴포넌트 |
@@ -43,8 +45,8 @@
 | `ScopeSelector` | [`packages/extension/components/ScopeSelector.tsx`](../../packages/extension/components/ScopeSelector.tsx) | ScopeSelector(...) - UI 컴포넌트 |
 | `StatusBadge` | [`packages/extension/components/StatusBadge.tsx`](../../packages/extension/components/StatusBadge.tsx) | StatusBadge(...) - UI 컴포넌트 |
 | `StyleRequestInput` | [`packages/extension/components/StyleRequestInput.tsx`](../../packages/extension/components/StyleRequestInput.tsx) | StyleRequestInput({ value, onChange }: StyleRequestInputProps) - UI 컴포넌트 |
-| `UnitSelect` | [`packages/extension/components/UnitSelect.tsx`](../../packages/extension/components/UnitSelect.tsx) | UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) - UI 컴포넌트 |
-| `ValueSlider` | [`packages/extension/components/ValueSlider.tsx`](../../packages/extension/components/ValueSlider.tsx) | ValueSlider({ property, value, unit, onChange }: ValueSliderProps) - UI 컴포넌트 |
+| `UnitSelect` | [`packages/extension/components/UnitSelect.tsx`](../../packages/extension/components/UnitSelect.tsx) | UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) - UI 컴포넌트 (INT-20261210-222226: **Edit 모드 미사용**) |
+| `ValueSlider` | [`packages/extension/components/ValueSlider.tsx`](../../packages/extension/components/ValueSlider.tsx) | ValueSlider({ property, value, unit, onChange }: ValueSliderProps) - UI 컴포넌트 (INT-20261210-222226: **Edit 모드 미사용**) |
 | `BillboardLabel` | [`packages/extension/components/layer-3d/BillboardLabel.tsx`](../../packages/extension/components/layer-3d/BillboardLabel.tsx) | BillboardLabel({ node, cameraPreset, side, maxWidth = 180 }: BillboardLabelProps) - UI 컴포넌트 |
 | `CameraControls` | [`packages/extension/components/layer-3d/CameraControls.tsx`](../../packages/extension/components/layer-3d/CameraControls.tsx) | CameraControls(...) - UI 컴포넌트 |
 | `ComponentTreePanel` | [`packages/extension/components/layer-3d/ComponentTreePanel.tsx`](../../packages/extension/components/layer-3d/ComponentTreePanel.tsx) | ComponentTreePanel(...) - UI 컴포넌트 |
@@ -59,6 +61,7 @@
 | 훅 명칭 | 정의 파일 | 시그니처 / 반환 요약 |
 | :--- | :--- | :--- |
 | `useEditStore` | [`packages/extension/lib/edit-store/use-edit-store.ts`](../../packages/extension/lib/edit-store/use-edit-store.ts) | useEditStore(...) - 커스텀 훅 |
+| `useClipboardCopy` | [`packages/extension/components/use-clipboard-copy.ts`](../../packages/extension/components/use-clipboard-copy.ts) | useClipboardCopy({ text, previewRef, onNotice }: UseClipboardCopyOptions) - PlaygroundPanel·EditPromptPreview 공용 복사 훅(성공/실패 notice + 실패 시 preview focus·select 폴백). |
 | `useNodeProps` | [`packages/extension/lib/layer-3d/use-node-props.ts`](../../packages/extension/lib/layer-3d/use-node-props.ts) | useNodeProps(...) - 커스텀 훅 |
 | `useScreenshotCropTextures` | [`packages/extension/lib/layer-3d/use-screenshot-crop-textures.ts`](../../packages/extension/lib/layer-3d/use-screenshot-crop-textures.ts) | useScreenshotCropTextures(...) - 커스텀 훅 |
 | `useWindowWidth` | [`packages/extension/lib/layer-3d/use-window-width.ts`](../../packages/extension/lib/layer-3d/use-window-width.ts) | useWindowWidth(...) - 커스텀 훅 |
@@ -327,6 +330,21 @@
 | `isPickRequestPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | isPickRequestPayload(...) - 유틸리티 함수 |
 | `isPickResultPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | isPickResultPayload(...) - ISOLATED 수신 측 검증(MAIN world 는 페이지와 같은 신뢰 수준이므로 스키마로 재검증한다). |
 | `runPick` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | runPick(...) - 유틸리티 함수 |
+| `PLAIN_CONTROLS` | [`packages/extension/lib/plain-controls/catalog.ts`](../../packages/extension/lib/plain-controls/catalog.ts) | PLAIN_CONTROLS - INT-20261210-222226 FR-1: Edit 모드 쉬운말 컨트롤 12종 카탈로그(그룹·한글 라벨·종류·CSS 대상 후보·단위·범위). `PLAIN_CONTROL_FALLBACKS`는 Playground `DEFAULT_VALUES` 재사용. |
+| `numberRangeOf` | [`packages/extension/lib/plain-controls/catalog.ts`](../../packages/extension/lib/plain-controls/catalog.ts) | numberRangeOf(key) - 수치 컨트롤의 범위·단위(Playground `NUMBER_CONTROLS` 참조), 그림자·토글은 null. |
+| `activeGroupOf` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | activeGroupOf(baseline) - baseline 매칭 최다 그룹(동률 card→field→action), 전부 0이면 null. |
+| `groupMatchCountsOf` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | groupMatchCountsOf(baseline) - 그룹별 매칭 컨트롤 수. |
+| `isPlainControlMatched` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | isPlainControlMatched(key, baseline) - 대상 후보 속성이 baseline 에 하나라도 있으면 노출(D-02). |
+| `matchedGroupsOf` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | matchedGroupsOf(baseline) - 매칭 ≥1 그룹만 고정 순서로 반환. |
+| `plainPropertyOf` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | plainPropertyOf(key, baseline) - 쓰기 대상 속성(baseline 존재 속성 우선, 없으면 1순위 — SD-3). |
+| `plainRawValueOf` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | plainRawValueOf(key, baseline, edits?) - 대상 속성의 원문 값(편집값 우선, 빈 편집값은 미편집). |
+| `plainValuesOf` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | plainValuesOf(baseline, group, edits?) - 그룹 컨트롤의 유효값·fallback·unsupportedReason(미매칭 제외). |
+| `borderEditValueOf` | [`packages/extension/lib/plain-controls/draft-patch.ts`](../../packages/extension/lib/plain-controls/draft-patch.ts) | borderEditValueOf(property, visible) - 테두리 표시 값(`border`→1px solid/none, `border-width`→1px/0). |
+| `fullWidthEditValueOf` | [`packages/extension/lib/plain-controls/draft-patch.ts`](../../packages/extension/lib/plain-controls/draft-patch.ts) | fullWidthEditValueOf(visible) - 버튼 전체 폭 값(100%/auto). |
+| `patchOfPlainChange` | [`packages/extension/lib/plain-controls/draft-patch.ts`](../../packages/extension/lib/plain-controls/draft-patch.ts) | patchOfPlainChange(key, next, baseline) - 쉬운말 컨트롤 변경 → `DraftPatch`(edits/units, 강조색은 hueToHex). |
+| `editPromptGroupsOf` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | editPromptGroupsOf(baseline, edits?) - 프롬프트 그룹·라인(동일 property 는 card→field→action 순 1회). |
+| `editPromptOf` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | editPromptOf(target, baseline, edits?) - baseline(+편집값)에서 바로 생성 프롬프트를 만든다(노출 0건이면 ''). |
+| `generateEditPrompt` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | generateEditPrompt(input) - FR-6 Edit 모드 생성 프롬프트(순수·결정적, 블록 `\n\n`·후행 개행 없음, 120자 sanitize 재사용). |
 | `isLabelModeLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | isLabelModeLabel(...) - 유틸리티 함수 |
 | `isLinkLayoutLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | isLinkLayoutLabel(...) - 유틸리티 함수 |
 | `isShadowLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | isShadowLabel(...) - 유틸리티 함수 |
@@ -427,6 +445,7 @@ _등록된 자산이 없습니다._
 | `BreadcrumbProps` | [`packages/extension/components/Breadcrumb.tsx`](../../packages/extension/components/Breadcrumb.tsx) | type BreadcrumbProps - 타입 별칭 정의 |
 | `ConnectionStatusProps` | [`packages/extension/components/ConnectionStatus.tsx`](../../packages/extension/components/ConnectionStatus.tsx) | type ConnectionStatusProps - 타입 별칭 정의 |
 | `DeclarationRowProps` | [`packages/extension/components/DeclarationRow.tsx`](../../packages/extension/components/DeclarationRow.tsx) | type DeclarationRowProps - 타입 별칭 정의 |
+| `EditPromptPreviewProps` | [`packages/extension/components/EditPromptPreview.tsx`](../../packages/extension/components/EditPromptPreview.tsx) | type EditPromptPreviewProps - 생성 프롬프트(value) + 선택적 onNotice. |
 | `EditPanelProps` | [`packages/extension/components/EditPanel.tsx`](../../packages/extension/components/EditPanel.tsx) | type EditPanelProps - 타입 별칭 정의 |
 | `HoverPinToggleProps` | [`packages/extension/components/HoverPinToggle.tsx`](../../packages/extension/components/HoverPinToggle.tsx) | type HoverPinToggleProps - 타입 별칭 정의 |
 | `InstanceImpactBadgeProps` | [`packages/extension/components/InstanceImpactBadge.tsx`](../../packages/extension/components/InstanceImpactBadge.tsx) | type InstanceImpactBadgeProps - 타입 별칭 정의 |
@@ -435,6 +454,8 @@ _등록된 자산이 없습니다._
 | `PairingBannerProps` | [`packages/extension/components/PairingBanner.tsx`](../../packages/extension/components/PairingBanner.tsx) | type PairingBannerProps - 타입 별칭 정의 |
 | `PickToolbarProps` | [`packages/extension/components/PickToolbar.tsx`](../../packages/extension/components/PickToolbar.tsx) | type PickToolbarProps - 타입 별칭 정의 |
 | `PlaygroundNumberFieldProps` | [`packages/extension/components/PlaygroundNumberField.tsx`](../../packages/extension/components/PlaygroundNumberField.tsx) | type PlaygroundNumberFieldProps - 타입 별칭 정의 |
+| `PlainControlsSectionProps` | [`packages/extension/components/PlainControlsSection.tsx`](../../packages/extension/components/PlainControlsSection.tsx) | type PlainControlsSectionProps - `{ item: EditItem; onChange: (patch: DraftPatch) => void }`. |
+| `UseClipboardCopyOptions` | [`packages/extension/components/use-clipboard-copy.ts`](../../packages/extension/components/use-clipboard-copy.ts) | type UseClipboardCopyOptions - `{ text; previewRef; onNotice }`. |
 | `PlaygroundPanelProps` | [`packages/extension/components/PlaygroundPanel.tsx`](../../packages/extension/components/PlaygroundPanel.tsx) | type PlaygroundPanelProps - 타입 별칭 정의 |
 | `QueueItemRowProps` | [`packages/extension/components/QueueItemRow.tsx`](../../packages/extension/components/QueueItemRow.tsx) | type QueueItemRowProps - 타입 별칭 정의 |
 | `RangeInputProps` | [`packages/extension/components/RangeInput.tsx`](../../packages/extension/components/RangeInput.tsx) | type RangeInputProps - 타입 별칭 정의 |
@@ -712,6 +733,14 @@ _등록된 자산이 없습니다._
 | `PickRequestPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | type PickRequestPayload - 타입 별칭 정의 |
 | `PickResultPayload` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | type PickResultPayload - 타입 별칭 정의 |
 | `RunPickDeps` | [`packages/extension/lib/pick/run-pick.ts`](../../packages/extension/lib/pick/run-pick.ts) | type RunPickDeps - 타입 별칭 정의 |
+| `EditPromptGroup` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | type EditPromptGroup - 프롬프트 그룹(그룹 키 + 라벨·속성·값 라인). |
+| `EditPromptInput` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | type EditPromptInput - 파일·화면 라벨·컴포넌트명 + groups. |
+| `EditPromptLine` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | type EditPromptLine - `{ label; property; value }`. |
+| `EditPromptTarget` | [`packages/extension/lib/plain-controls/generate-edit-prompt.ts`](../../packages/extension/lib/plain-controls/generate-edit-prompt.ts) | type EditPromptTarget - `{ fileName; screenLabel; componentName }`(null 허용). |
+| `PlainControlKey` | [`packages/extension/lib/plain-controls/catalog.ts`](../../packages/extension/lib/plain-controls/catalog.ts) | type PlainControlKey - 쉬운말 컨트롤 12키 유니언. |
+| `PlainControlKind` | [`packages/extension/lib/plain-controls/catalog.ts`](../../packages/extension/lib/plain-controls/catalog.ts) | type PlainControlKind - 'number' \| 'shadow' \| 'boolean'. |
+| `PlainControlSpec` | [`packages/extension/lib/plain-controls/catalog.ts`](../../packages/extension/lib/plain-controls/catalog.ts) | type PlainControlSpec - 그룹·라벨·종류·대상 후보·단위·범위. |
+| `PlainControlValue` | [`packages/extension/lib/plain-controls/derive.ts`](../../packages/extension/lib/plain-controls/derive.ts) | type PlainControlValue - 키·쓰기 대상 속성·유효값·fallback·unsupportedReason. |
 | `LabelModeLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type LabelModeLabel - 타입 별칭 정의 |
 | `LinkLayoutLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type LinkLayoutLabel - 타입 별칭 정의 |
 | `NumberControlSpec` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type NumberControlSpec - 타입 별칭 정의 |

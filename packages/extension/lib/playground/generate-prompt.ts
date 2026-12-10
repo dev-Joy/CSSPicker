@@ -25,7 +25,7 @@ export const sanitizeSegment = (value: string): string => {
     : flattened;
 };
 
-const GROUP_FALLBACK_LABEL: Record<
+export const GROUP_FALLBACK_LABEL: Record<
   PlaygroundTargetGroup,
   { readonly title: string; readonly name: string }
 > = {

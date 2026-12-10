@@ -1,0 +1,161 @@
+import type { Baseline } from '../diff/baseline';
+import type { DraftPatch } from '../edit-store/types';
+import { SHADOW_VALUE_OF } from '../playground/catalog';
+import { GROUP_FALLBACK_LABEL, sanitizeSegment } from '../playground/generate-prompt';
+import { hueToHex } from '../playground/hue-to-hex';
+import { PLAYGROUND_TARGET_GROUPS } from '../playground/types';
+import type { PlaygroundTargetGroup, ShadowLevel } from '../playground/types';
+import { PLAIN_CONTROLS } from './catalog';
+import type { PlainControlKey } from './catalog';
+import { borderEditValueOf, fullWidthEditValueOf } from './draft-patch';
+import { plainRawValueOf, plainPropertyOf, plainValuesOf } from './derive';
+
+// INT-20261210-222226 — FR-6 Edit 모드 생성 프롬프트(순수·결정적).
+// §6.3 포맷: 블록 구분 '\n\n', 블록 내부 '\n', 후행 개행 없음(generate-prompt.ts 규약 동일).
+// previewState·시각·랜덤·DOM·chrome API 를 읽지 않는다(NFR-1).
+
+export type EditPromptLine = {
+  readonly label: string;
+  readonly property: string;
+  readonly value: string;
+};
+
+export type EditPromptGroup = {
+  readonly group: PlaygroundTargetGroup;
+  readonly lines: readonly EditPromptLine[];
+};
+
+export type EditPromptTarget = {
+  /** item.reactTarget.location.file */
+  readonly fileName: string | null;
+  /** 선택 라벨(선택) */
+  readonly screenLabel: string | null;
+  /** componentChain leaf */
+  readonly componentName: string | null;
+};
+
+export type EditPromptInput = EditPromptTarget & {
+  readonly groups: readonly EditPromptGroup[];
+};
+
+const sanitizedOrNull = (value: string | null): string | null => {
+  if (value === null) return null;
+  const sanitized = sanitizeSegment(value);
+  return sanitized.length === 0 ? null : sanitized;
+};
+
+/** 프롬프트에 적는 값(§6.3) — 수치는 단위 접미, 강조색은 원문 hex, 그림자는 단계값. */
+const promptValueOf = (
+  key: PlainControlKey,
+  value: number | ShadowLevel | boolean,
+  baseline: Baseline,
+  edits?: DraftPatch['edits'],
+): string => {
+  if (key === 'action.accentHue') {
+    const raw = plainRawValueOf(key, baseline, edits);
+    return raw === null || raw.trim().length === 0
+      ? hueToHex(typeof value === 'number' ? value : 0)
+      : raw.trim();
+  }
+  if (typeof value === 'boolean') {
+    if (key === 'card.border') {
+      return borderEditValueOf(plainPropertyOf(key, baseline), value);
+    }
+    return fullWidthEditValueOf(value);
+  }
+  if (typeof value === 'number') {
+    return `${value}${PLAIN_CONTROLS[key].unit ?? ''}`;
+  }
+  return SHADOW_VALUE_OF[value];
+};
+
+const groupHeadingOf = (
+  group: PlaygroundTargetGroup,
+  componentName: string | null,
+  file: string | null,
+): string => {
+  const fallback = GROUP_FALLBACK_LABEL[group];
+  if (componentName === null) {
+    return `■ ${fallback.title} — ${fallback.name}`;
+  }
+  const suffix = file === null ? '' : ` (${file})`;
+  return `■ ${fallback.title} — \`${componentName}\`${suffix}`;
+};
+
+const introOf = (
+  file: string | null,
+  screenLabel: string | null,
+  componentName: string | null,
+): string => {
+  const where = [file, screenLabel].filter((part): part is string => part !== null).join(' ');
+  const subject = componentName === null ? '선택한 요소' : `\`${componentName}\` 요소`;
+  const prefix = where.length === 0 ? '' : `${where}의 `;
+  return `${prefix}${subject} 스타일을 다음과 같이 조정해줘.`;
+};
+
+const constraintsBlockOf = (file: string | null): string =>
+  [
+    '■ 제약',
+    file === null
+      ? '- 변경은 선택 요소의 정의 파일과 해당 화면의 스타일 파일 범위로 한정해줘.'
+      : `- 변경은 ${file} 와 해당 화면의 스타일 파일 범위로 한정해줘.`,
+    '- 공용 컴포넌트·전역 테마 토큰 계약을 바꿔야 하면 영향 범위(다른 화면 동작)를 먼저 설명하고 승인을 받아줘.',
+    '- 기존 동작과 위에 적지 않은 다른 속성 값은 그대로 유지해줘.',
+  ].join('\n');
+
+/**
+ * 노출된 컨트롤의 유효값을 카드 → 필드 → 버튼·링크 순으로 모은다.
+ * 같은 CSS 속성은 앞 그룹 1회만 남기고(border-radius·width 중복 해소), 값 도출 불가 라인은 뺀다.
+ */
+export const editPromptGroupsOf = (
+  baseline: Baseline,
+  edits?: DraftPatch['edits'],
+): readonly EditPromptGroup[] => {
+  const groups: EditPromptGroup[] = [];
+  const seen = new Set<string>();
+  for (const group of PLAYGROUND_TARGET_GROUPS) {
+    const lines: EditPromptLine[] = [];
+    for (const plain of plainValuesOf(baseline, group, edits)) {
+      if (plain.value === null || seen.has(plain.property)) {
+        continue;
+      }
+      seen.add(plain.property);
+      lines.push({
+        label: PLAIN_CONTROLS[plain.key].label,
+        property: plain.property,
+        value: promptValueOf(plain.key, plain.value, baseline, edits),
+      });
+    }
+    if (lines.length > 0) {
+      groups.push({ group, lines });
+    }
+  }
+  return groups;
+};
+
+export const generateEditPrompt = (input: EditPromptInput): string => {
+  if (input.groups.length === 0) {
+    return '';
+  }
+  const file = sanitizedOrNull(input.fileName);
+  const screenLabel = sanitizedOrNull(input.screenLabel);
+  const componentName = sanitizedOrNull(input.componentName);
+
+  const groupBlocks = input.groups.map(({ group, lines }) =>
+    [
+      groupHeadingOf(group, componentName, file),
+      ...lines.map((line) => `- ${line.label}: \`${line.property}: ${line.value}\``),
+    ].join('\n'),
+  );
+
+  return [introOf(file, screenLabel, componentName), ...groupBlocks, constraintsBlockOf(file)].join(
+    '\n\n',
+  );
+};
+
+/** baseline(+편집값)에서 바로 프롬프트를 만든다 — 노출 컨트롤 0건이면 빈 문자열. */
+export const editPromptOf = (
+  target: EditPromptTarget,
+  baseline: Baseline,
+  edits?: DraftPatch['edits'],
+): string => generateEditPrompt({ ...target, groups: editPromptGroupsOf(baseline, edits) });

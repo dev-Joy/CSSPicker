@@ -14,6 +14,8 @@ export type PlaygroundNumberFieldProps = {
   readonly unit?: string;
   /** FR-4 — 계산값 미수집으로 카탈로그 기본값을 쓰는 경우 "기본값" 배지를 표시한다. */
   readonly fallback?: boolean;
+  /** 도출 불가(%·rem·파싱 실패) 컨트롤은 표시만 하고 조작을 막는다. */
+  readonly disabled?: boolean;
   readonly onChange: (value: number) => void;
 };
 
@@ -25,6 +27,7 @@ export function PlaygroundNumberField({
   step = 1,
   unit,
   fallback = false,
+  disabled,
   onChange,
 }: PlaygroundNumberFieldProps) {
   const applyNumber = (parsed: number): void => {
@@ -51,8 +54,9 @@ export function PlaygroundNumberField({
             max={max}
             step={step}
             value={value}
+            disabled={disabled}
             onChange={(event: ChangeEvent<HTMLInputElement>) => commit(event.currentTarget.value)}
-            className="w-16 rounded border border-slate-300 px-1 py-0.5 text-[11px]"
+            className="w-16 rounded border border-slate-300 px-1 py-0.5 text-[11px] disabled:opacity-40"
           />
           {unit === undefined ? null : <span className="text-slate-400">{unit}</span>}
           {fallback ? (
@@ -71,8 +75,9 @@ export function PlaygroundNumberField({
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={applyNumber}
-        className="w-full accent-slate-700"
+        className="w-full accent-slate-700 disabled:opacity-40"
       />
     </div>
   );

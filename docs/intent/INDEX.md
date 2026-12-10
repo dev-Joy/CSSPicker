@@ -5,16 +5,19 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 0 | 1 | 3 | 44 | 2 | **50** |
+| 건수 | 2 | 2 | 3 | 44 | 2 | **53** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261210-222227](planned/INT-20261210-222227-preview-theme-viewport-toggle/intent.md) | 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글 | P2 | 0/1 | 2026-12-10 |
+| [INT-20261210-235655](planned/INT-20261210-235655-remove-layer-3d-view/intent.md) | 3D 레이어 뷰 기능 전면 삭제 — 코드·테스트·메시지 계약·별도 창·공유 스키마 | P2 | 0/1 | 2026-12-10 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
+| [INT-20261210-222226](active/INT-20261210-222226-edit-mode-plain-language-controls/intent.md) | Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공 | P2 | 0/5 | 2026-12-10 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

@@ -35,6 +35,7 @@ import type {
 } from '../lib/playground/types';
 import { KeywordSegment } from './KeywordSegment';
 import { PlaygroundNumberField } from './PlaygroundNumberField';
+import { useClipboardCopy } from './use-clipboard-copy';
 
 // INT-20261209-152451 — FR-1~FR-9 Playground 패널: 프리셋 5종 + 카탈로그 4그룹 컨트롤 +
 // 읽기 전용 프롬프트 미리보기 + 클립보드 복사(실패 시 텍스트 선택 폴백).
@@ -269,21 +270,7 @@ export function PlaygroundPanel({
     }));
   };
 
-  const handleCopy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(prompt);
-      onNotice('프롬프트를 클립보드에 복사했습니다.');
-    } catch {
-      const preview = previewRef.current;
-      if (preview !== null) {
-        preview.focus();
-        preview.select();
-      }
-      onNotice(
-        '클립보드 복사에 실패했습니다 — 미리보기 텍스트를 선택했습니다. 직접 복사(Cmd/Ctrl+C)하세요.',
-      );
-    }
-  };
+  const handleCopy = useClipboardCopy({ text: prompt, previewRef, onNotice });
 
   return (
     <section

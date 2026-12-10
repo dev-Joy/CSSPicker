@@ -26,15 +26,9 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
   await expect(sidePanel.locator('[data-authored-token-hint]')).toBeVisible();
   await expect(sidePanel.locator('[data-authored-token-hint]')).toContainText('var(--primary)');
 
-  const primary = await stack.page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),
-  );
-  expect(primary.length).toBeGreaterThan(0);
-  await openAdvancedOptions(sidePanel);
-  await setTextValue(sidePanel, '[aria-label="background-color 값"]', primary);
-  await expect(sidePanel.locator('[data-token-match-hint]')).toContainText('var(--primary)');
-
-  // 토큰 힌트 확인용 초안을 제거해 배치를 정확히 2건으로 유지한다.
+  // INT-20261210-222226 — Edit 모드는 CSS 속성명 행(`<property> 값` 입력) 대신 쉬운말 컨트롤만
+  // 노출하므로 임의 토큰 문자열 입력 경로가 없다(토큰 일치 힌트는 EditPanel.test.tsx 단위 테스트가 검증).
+  // 토큰 힌트 확인용 초안만 제거해 배치를 정확히 2건으로 유지한다.
   await domClickButton(sidePanel, 'Undo', '[aria-label="배치 큐"]');
   await expect(queueRows(sidePanel)).toHaveCount(0);
 
