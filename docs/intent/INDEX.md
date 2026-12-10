@@ -5,18 +5,20 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 2 | 1 | 3 | 45 | 2 | **53** |
+| 건수 | 2 | 3 | 3 | 45 | 2 | **55** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261210-222227](planned/INT-20261210-222227-preview-theme-viewport-toggle/intent.md) | 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글 | P2 | 0/1 | 2026-12-10 |
 | [INT-20261210-235655](planned/INT-20261210-235655-remove-layer-3d-view/intent.md) | 3D 레이어 뷰 기능 전면 삭제 — 코드·테스트·메시지 계약·별도 창·공유 스키마 | P2 | 0/1 | 2026-12-10 |
+| [INT-20261211-002004](planned/INT-20261211-002004-remove-playground-mode/intent.md) | SidePanel Playground 탭(모드) 제거 | P2 | 0/1 | 2026-12-11 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261211-002003](active/INT-20261211-002003-edit-prompt-style-request-changed-only/intent.md) | Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력 | P1 | 0/7 | 2026-12-11 |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
+| [INT-20261210-222227](active/INT-20261210-222227-preview-theme-viewport-toggle/intent.md) | 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글 | P2 | 0/1 | 2026-12-11 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -28,8 +30,6 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
-| [INT-20261210-222226](done/INT-20261210-222226-edit-mode-plain-language-controls/intent.md) | Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공 | 2026-12-11 | Edit 모드 선언 행(CSS 속성명)을 쉬운말 컨트롤 12종·그룹 탭(baseline 최다 매칭)·생성 프롬프트·복사로 교체하고 `DeclarationRow`·`data-property` 노출을 완전 제거했다(26 files +2475/−480, 커밋 `050557e`). extension 131 files/1041 tests·`typecheck`·`build`(`verify-manifest` ok)·Playwright `ui-shadcn` 20 passed·`packages/shared` diff 0건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
-| [INT-20261210-003123](done/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | 2026-12-10 | 라이트 스테이지(`#f8fafc`)·층 판 경계/그림자·`explodeGap 40`·비선택 spotlight `0.55`·하단 컨트롤 바로 오버레이 제거, 좌측 `ComponentTreePanel`·우측 `NodePropsPanel`(온디맨드 props/computed style 조회·직전 값 diff) 신설과 `controller.selectNode` 단일 소유 트리↔스테이지↔인스펙터 동기화, 50 files +4875/−122(커밋 `41cfdbb`)·`pnpm -r test` 201 files/1711 tests·Playwright `ui-shadcn` 21/21·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261208-210352](done/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | 2026-12-09 | `SKILL.md`에 `claimToken` 전달·`renew_changes`(위임 경계)·E-13(`409 claim-token-mismatch`)·토큰 비노출 반영(+17/−14, 커밋 `20e3048`), tester Pass·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 배포(`./update.sh`) 미실행(AC-10)·211542 개편 후 최종본 재검증 |
@@ -69,6 +69,8 @@
 | [INT-20261209-165952](done/INT-20261209-165952-layer-3d-detached-window-only/intent.md) | 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거) | 2026-12-09 | SidePanel 3D 섹션 [3D 뷰 열기]/[창으로 이동] 버튼 전용화·Overlay 3D 경로(overlay-stage·overlay-sync·TOGGLE_OVERLAY) 제거·`ViewerContainerModeSchema` `['sidepanel','window']` 2값 축소(계약 §6.1.7 선갱신), 34 files +647/−2606(커밋 `9fa42d6`, release `cd01acf` v0.1.124), `pnpm test` shared 160·daemon 508·extension 858·mcp-server 45·e2e 49 passed·Playwright 브라우저 검증 콘솔 오류 0건·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 후속 `INT-20261209-165953`→`165954` |
 | [INT-20261209-165953](done/INT-20261209-165953-layer-3d-screen-texture-stack-redesign/intent.md) | 3D 레이어 뷰 실제 화면 층 쌓기 재설계 및 별도 창 캡처 안정화 | 2026-12-10 | 별도 창 "외곽선·라벨만" 근본 원인(`sandbox=""` srcdoc iframe 첫 로드 전 srcDoc 재설정 → 0×0 레이아웃·스테이지 `minHeight` 340px 고정) 확정·해소: load-gated srcdoc·스테이지 flex 주 영역/컨트롤 오버레이/인스펙터 dock·`fitScaleOf` 중심 기하·노드별 텍스처 소스(clone > screenshot crop > outline)·원인 배지 11코드·캡처 detail 전파/600ms 직렬화/3s 타임아웃·접힘 상태 제스처(커밋 `5f56bda`, main 미머지), test shared 160·daemon 508·extension 896·mcp-server 45·`ui-shadcn` 16 passed·실창 probe AC-05 0.9368/AC-06 0.9857·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: AC-04 크롭 실창 미검증 |
 | [INT-20261209-165954](done/INT-20261209-165954-detached-window-multi-monitor-bounds-restore/intent.md) | 3D 레이어 별도 창 다중 모니터 위치 복원 | 2026-12-10 | `restoreWindowBounds` 신규·복원 계산 교체 + 생성 후 `windows.get` 1회 대조(정책 B), extension test 118/906·typecheck·build(`verify-manifest` ok)·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
+| [INT-20261210-003123](done/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | 2026-12-10 | 라이트 스테이지(`#f8fafc`)·층 판 경계/그림자·`explodeGap 40`·비선택 spotlight `0.55`·하단 컨트롤 바로 오버레이 제거, 좌측 `ComponentTreePanel`·우측 `NodePropsPanel`(온디맨드 props/computed style 조회·직전 값 diff) 신설과 `controller.selectNode` 단일 소유 트리↔스테이지↔인스펙터 동기화, 50 files +4875/−122(커밋 `41cfdbb`)·`pnpm -r test` 201 files/1711 tests·Playwright `ui-shadcn` 21/21·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
+| [INT-20261210-222226](done/INT-20261210-222226-edit-mode-plain-language-controls/intent.md) | Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공 | 2026-12-11 | Edit 모드 선언 행(CSS 속성명)을 쉬운말 컨트롤 12종·그룹 탭(baseline 최다 매칭)·생성 프롬프트·복사로 교체하고 `DeclarationRow`·`data-property` 노출을 완전 제거했다(26 files +2475/−480, 커밋 `050557e`). extension 131 files/1041 tests·`typecheck`·`build`(`verify-manifest` ok)·Playwright `ui-shadcn` 20 passed·`packages/shared` diff 0건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

@@ -1,3 +1,4 @@
+import { normalizeStyleRequest } from '@csspicker/shared';
 import type { Baseline } from '../diff/baseline';
 import type { DraftPatch } from '../edit-store/types';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
@@ -11,6 +12,7 @@ import { borderEditValueOf, fullWidthEditValueOf } from './draft-patch';
 import { plainRawValueOf, plainPropertyOf, plainValuesOf } from './derive';
 
 // INT-20261210-222226 — FR-6 Edit 모드 생성 프롬프트(순수·결정적).
+// INT-20261211-002003 — 자연어 스타일 변경 요청 블록 반영 + 변경된 컨트롤만 나열(changes SSOT).
 // §6.3 포맷: 블록 구분 '\n\n', 블록 내부 '\n', 후행 개행 없음(generate-prompt.ts 규약 동일).
 // previewState·시각·랜덤·DOM·chrome API 를 읽지 않는다(NFR-1).
 
@@ -36,6 +38,14 @@ export type EditPromptTarget = {
 
 export type EditPromptInput = EditPromptTarget & {
   readonly groups: readonly EditPromptGroup[];
+  /** 스타일 변경 요청(자연어) — normalizeStyleRequest 로 정규화하고 120자 절단은 하지 않는다. */
+  readonly styleRequest?: string | null;
+};
+
+export type EditPromptExtra = {
+  /** item.changes 의 property 집합(변경 판정 SSOT — collectChanges 결과). */
+  readonly changedProperties: ReadonlySet<string>;
+  readonly styleRequest?: string | null;
 };
 
 const sanitizedOrNull = (value: string | null): string | null => {
@@ -93,7 +103,19 @@ const introOf = (
   return `${prefix}${subject} 스타일을 다음과 같이 조정해줘.`;
 };
 
-const constraintsBlockOf = (file: string | null): string =>
+const STYLE_REQUEST_HEADING = '■ 스타일 변경 요청(자연어)';
+
+/** 요청을 줄 단위로 나눠 trim·빈 줄 제외 후 `- ` 접두를 붙인다(요청 줄이 없으면 null). */
+const styleRequestBlockOf = (request: string): string | null => {
+  const lines = request
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return null;
+  return [STYLE_REQUEST_HEADING, ...lines.map((line) => `- ${line}`)].join('\n');
+};
+
+const constraintsBlockOf = (file: string | null, hasRequest: boolean): string =>
   [
     '■ 제약',
     file === null
@@ -101,22 +123,28 @@ const constraintsBlockOf = (file: string | null): string =>
       : `- 변경은 ${file} 와 해당 화면의 스타일 파일 범위로 한정해줘.`,
     '- 공용 컴포넌트·전역 테마 토큰 계약을 바꿔야 하면 영향 범위(다른 화면 동작)를 먼저 설명하고 승인을 받아줘.',
     '- 기존 동작과 위에 적지 않은 다른 속성 값은 그대로 유지해줘.',
+    ...(hasRequest ? ['- 스타일 변경 요청은 선택 요소의 CSS 스타일 변경으로만 해석해줘.'] : []),
   ].join('\n');
 
 /**
- * 노출된 컨트롤의 유효값을 카드 → 필드 → 버튼·링크 순으로 모은다.
- * 같은 CSS 속성은 앞 그룹 1회만 남기고(border-radius·width 중복 해소), 값 도출 불가 라인은 뺀다.
+ * 변경된(changedProperties 에 속한) 컨트롤의 유효값을 카드 → 필드 → 버튼·링크 순으로 모은다.
+ * 미변경·원복 컨트롤은 제외한다. 같은 CSS 속성은 앞 그룹 1회만 남기고(border-radius·width 중복 해소), 값 도출 불가 라인은 뺀다.
  */
 export const editPromptGroupsOf = (
   baseline: Baseline,
-  edits?: DraftPatch['edits'],
+  edits: DraftPatch['edits'] | undefined,
+  changedProperties: ReadonlySet<string>,
 ): readonly EditPromptGroup[] => {
   const groups: EditPromptGroup[] = [];
   const seen = new Set<string>();
   for (const group of PLAYGROUND_TARGET_GROUPS) {
     const lines: EditPromptLine[] = [];
     for (const plain of plainValuesOf(baseline, group, edits)) {
-      if (plain.value === null || seen.has(plain.property)) {
+      if (
+        plain.value === null ||
+        !changedProperties.has(plain.property) ||
+        seen.has(plain.property)
+      ) {
         continue;
       }
       seen.add(plain.property);
@@ -134,7 +162,9 @@ export const editPromptGroupsOf = (
 };
 
 export const generateEditPrompt = (input: EditPromptInput): string => {
-  if (input.groups.length === 0) {
+  const request = normalizeStyleRequest(input.styleRequest ?? undefined);
+  const requestBlock = request === undefined ? null : styleRequestBlockOf(request);
+  if (input.groups.length === 0 && requestBlock === null) {
     return '';
   }
   const file = sanitizedOrNull(input.fileName);
@@ -148,14 +178,23 @@ export const generateEditPrompt = (input: EditPromptInput): string => {
     ].join('\n'),
   );
 
-  return [introOf(file, screenLabel, componentName), ...groupBlocks, constraintsBlockOf(file)].join(
-    '\n\n',
-  );
+  return [
+    introOf(file, screenLabel, componentName),
+    ...(requestBlock === null ? [] : [requestBlock]),
+    ...groupBlocks,
+    constraintsBlockOf(file, requestBlock !== null),
+  ].join('\n\n');
 };
 
-/** baseline(+편집값)에서 바로 프롬프트를 만든다 — 노출 컨트롤 0건이면 빈 문자열. */
+/** baseline(+편집값)에서 바로 프롬프트를 만든다 — 변경 0건·요청 없음이면 빈 문자열. */
 export const editPromptOf = (
   target: EditPromptTarget,
   baseline: Baseline,
-  edits?: DraftPatch['edits'],
-): string => generateEditPrompt({ ...target, groups: editPromptGroupsOf(baseline, edits) });
+  edits: DraftPatch['edits'] | undefined,
+  extra: EditPromptExtra,
+): string =>
+  generateEditPrompt({
+    ...target,
+    groups: editPromptGroupsOf(baseline, edits, extra.changedProperties),
+    styleRequest: extra.styleRequest ?? null,
+  });

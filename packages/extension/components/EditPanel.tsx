@@ -89,6 +89,10 @@ export function EditPanel({
     },
     item.baseline,
     item.edits,
+    {
+      changedProperties: new Set(item.changes.map((change) => change.property)),
+      styleRequest: item.styleRequest ?? null,
+    },
   );
 
   return (

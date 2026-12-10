@@ -81,8 +81,9 @@ test('쉬운말 컨트롤로 조정하고 생성 프롬프트를 복사·전송�
   assert.ok(draftChangeId !== null && draftChangeId.length > 0);
   await ensurePreviewEnabled(sidePanel);
 
+  // INT-20261211-002003 — 편집 전(변경 0건·요청 없음)에는 프롬프트를 렌더하지 않는다.
   const prompt = panel.locator('textarea[aria-label="생성 프롬프트"]');
-  await expect(prompt).toBeVisible();
+  await expect(prompt).toBeHidden();
 
   // FR-3·FR-4 — 슬라이더 조작은 미리보기만 갱신하고 큐 행 수는 그대로다.
   await setTextValue(sidePanel, `${MARGIN_CONTROL} input[type="range"]`, '45');

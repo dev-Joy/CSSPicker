@@ -69,7 +69,11 @@ describe('EditPanel', () => {
   it('shows selection summary, token hints and plain language controls', () => {
     const { container } = render(
       <EditPanel
-        item={createItem()}
+        item={createItem({
+          edits: { width: '24' },
+          units: { width: 'px' },
+          changes: [sampleChange],
+        })}
         onChange={() => undefined}
         onPreviewToggle={() => undefined}
         onConfirmInstance={() => undefined}
@@ -88,7 +92,7 @@ describe('EditPanel', () => {
     const prompt = container.querySelector(
       'textarea[aria-label="생성 프롬프트"]',
     ) as HTMLTextAreaElement;
-    expect(prompt.value).toContain('- 폭: `width: 16px`');
+    expect(prompt.value).toContain('- 폭: `width: 24px`');
   });
 
   it('blocks sending when only a note is present (E-09)', () => {
@@ -178,7 +182,11 @@ describe('EditPanel', () => {
   it('drops the declaration rows and renders a prompt for the item (AC-1·AC-7)', () => {
     const { container } = render(
       <EditPanel
-        item={createItem()}
+        item={createItem({
+          edits: { width: '24' },
+          units: { width: 'px' },
+          changes: [sampleChange],
+        })}
         onChange={() => undefined}
         onPreviewToggle={() => undefined}
         onConfirmInstance={() => undefined}
@@ -194,7 +202,45 @@ describe('EditPanel', () => {
     expect(prompt.readOnly).toBe(true);
     expect(prompt.value).toContain('/repo/src/App.tsx의 `App` 요소 스타일을');
     expect(prompt.value).toContain('■ 카드 — `App` (/repo/src/App.tsx)');
+    expect(prompt.value).toContain('- 폭: `width: 24px`');
     expect(prompt.value).toContain('■ 제약');
+  });
+
+  it('reflects the style request but never the note in the prompt (INT-20261211-002003 AC-7)', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem({ styleRequest: '배경색 토마토로', note: '참고용 메모 문구' })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    const prompt = container.querySelector(
+      'textarea[aria-label="생성 프롬프트"]',
+    ) as HTMLTextAreaElement;
+    expect(prompt).not.toBeNull();
+    expect(prompt.value).toContain('■ 스타일 변경 요청(자연어)\n- 배경색 토마토로');
+    expect(prompt.value).toContain(
+      '- 스타일 변경 요청은 선택 요소의 CSS 스타일 변경으로만 해석해줘.',
+    );
+    expect(prompt.value).not.toContain('참고용 메모 문구');
+    // 변경 0건 — 미변경 컨트롤 현재값은 나열하지 않는다.
+    expect(prompt.value).not.toContain('width:');
+  });
+
+  it('hides the prompt when nothing changed and no style request is given', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    expect(container.querySelector('[data-plain-controls]')).not.toBeNull();
+    expect(container.querySelector('textarea[aria-label="생성 프롬프트"]')).toBeNull();
   });
 
   it('hides the prompt block when no plain control is exposed', () => {
