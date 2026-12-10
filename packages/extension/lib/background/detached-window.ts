@@ -3,9 +3,10 @@ import { LOCAL_MATCHES } from '../constants';
 import type { StorageLike } from '../daemon-client/pairing-store';
 import { isRecord } from '../is-record';
 import {
-  clampWindowBounds,
+  MIN_WINDOW_SIZE,
   loadWindowBounds,
   parseWindowBounds,
+  restoreWindowBounds,
   saveWindowBounds,
 } from '../layer-3d/window-bounds';
 import type { DetachedWindowBounds } from '../layer-3d/window-bounds';
@@ -51,6 +52,8 @@ export type DetachedWindowDeps = {
     update(windowId: number, options: { readonly focused: boolean }): Promise<unknown>;
     remove(windowId: number): Promise<void>;
     getLastFocused?(): Promise<WindowBoundsLike>;
+    /** 생성 후 실제 배치 대조용(선택 — 없으면 검증을 생략한다, FR-05). */
+    get?(windowId: number): Promise<WindowBoundsLike | undefined>;
   };
   readonly tabs: {
     get(tabId: number): Promise<{
@@ -189,6 +192,10 @@ const whenReady = async (deps: DetachedWindowDeps): Promise<void> => {
 
 const FALLBACK_WORK_AREA: DetachedWindowBounds = { left: 0, top: 0, width: 0, height: 0 };
 
+/** 창 배치 4필드 동일 여부(불필요한 저장 방지 — FR-04·E-09). */
+const sameBounds = (a: DetachedWindowBounds, b: DetachedWindowBounds): boolean =>
+  a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+
 const createWindow = async (
   deps: DetachedWindowDeps,
   tabId: number,
@@ -203,7 +210,12 @@ const createWindow = async (
     saved = null;
   }
   const area = (await resolveWorkArea(deps, workArea)) ?? FALLBACK_WORK_AREA;
-  const bounds = clampWindowBounds(saved, area);
+  const bounds = restoreWindowBounds(saved, area);
+  // FR-01/FR-03: 저장값을 클램핑 없이 그대로 채택한 경우에만 생성 후 실제 배치를 대조한다.
+  const usedSaved =
+    saved !== null &&
+    saved.width >= MIN_WINDOW_SIZE.width &&
+    saved.height >= MIN_WINDOW_SIZE.height;
   let created: Awaited<ReturnType<DetachedWindowDeps['windows']['create']>>;
   try {
     created = await deps.windows.create({
@@ -228,6 +240,16 @@ const createWindow = async (
     ...(targetOrigin === undefined ? {} : { targetOrigin }),
   });
   await broadcastStatus(deps, tabId, 'open', { popupWindowId, targetWindowId });
+  if (usedSaved && deps.windows.get !== undefined) {
+    try {
+      const actual = parseWindowBounds(await deps.windows.get(popupWindowId));
+      if (actual !== null && !sameBounds(actual, bounds)) {
+        await saveWindowBounds(deps.storage, actual);
+      }
+    } catch {
+      // FR-05·NFR-04: 실제 배치 조회·저장 실패는 창 열기 결과에 영향을 주지 않는다.
+    }
+  }
   return { kind: 'ok', popupWindowId, reused: false };
 };
 

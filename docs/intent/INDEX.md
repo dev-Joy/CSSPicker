@@ -5,14 +5,13 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 1 | 3 | 40 | 2 | **50** |
+| 건수 | 3 | 1 | 3 | 41 | 2 | **50** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261209-152129](planned/INT-20261209-152129-runtime-file-persist-async/intent.md) | 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화 | P2 | 0/6 | 2026-12-09 |
 | [INT-20261209-162739](planned/INT-20261209-162739-sidepanel-slider-browser-e2e/intent.md) | SidePanel 슬라이더·세그먼트 브라우저 실측 E2E 검증 | P2 | 0/1 | 2026-12-09 |
-| [INT-20261209-165954](planned/INT-20261209-165954-detached-window-multi-monitor-bounds-restore/intent.md) | 3D 레이어 별도 창 다중 모니터 위치 복원 | P2 | 0/1 | 2026-12-09 |
 | [INT-20261210-003123](planned/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | P2 | 0/1 | 2026-12-10 |
 
 ## Active (작업 중)
@@ -66,6 +65,7 @@
 | [INT-20261209-152451](done/INT-20261209-152451-playground-prompt-generator/intent.md) | 화면 단위 Playground 컨트롤로 자연어 구현 프롬프트 우선 생성 | 2026-12-09 | SidePanel `편집`/`Playground` 모드 전환·카탈로그 4그룹·프리셋 5종·읽기 전용 프롬프트 미리보기·클립보드 복사(실패 시 텍스트 선택 폴백) 구현, `lib/playground/` 순수 함수 5종 + Step 4a `catalogComputed` 수집(신규 15·수정 7 = 22파일), extension test 110 files/767 pass·`typecheck`·`pnpm lint`·`format:check` Exit 0·Playwright `ui-shadcn` 통과(`packages/shared`·`daemon`·`mcp-server` diff 0줄)·게이트 `조건부-실행` 재판정 PASS |
 | [INT-20261209-165952](done/INT-20261209-165952-layer-3d-detached-window-only/intent.md) | 3D 레이어 뷰 별도 창 전용화 (SidePanel 3D·Overlay 모드 제거) | 2026-12-09 | SidePanel 3D 섹션 [3D 뷰 열기]/[창으로 이동] 버튼 전용화·Overlay 3D 경로(overlay-stage·overlay-sync·TOGGLE_OVERLAY) 제거·`ViewerContainerModeSchema` `['sidepanel','window']` 2값 축소(계약 §6.1.7 선갱신), 34 files +647/−2606(커밋 `9fa42d6`, release `cd01acf` v0.1.124), `pnpm test` shared 160·daemon 508·extension 858·mcp-server 45·e2e 49 passed·Playwright 브라우저 검증 콘솔 오류 0건·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 후속 `INT-20261209-165953`→`165954` |
 | [INT-20261209-165953](done/INT-20261209-165953-layer-3d-screen-texture-stack-redesign/intent.md) | 3D 레이어 뷰 실제 화면 층 쌓기 재설계 및 별도 창 캡처 안정화 | 2026-12-10 | 별도 창 "외곽선·라벨만" 근본 원인(`sandbox=""` srcdoc iframe 첫 로드 전 srcDoc 재설정 → 0×0 레이아웃·스테이지 `minHeight` 340px 고정) 확정·해소: load-gated srcdoc·스테이지 flex 주 영역/컨트롤 오버레이/인스펙터 dock·`fitScaleOf` 중심 기하·노드별 텍스처 소스(clone > screenshot crop > outline)·원인 배지 11코드·캡처 detail 전파/600ms 직렬화/3s 타임아웃·접힘 상태 제스처(커밋 `5f56bda`, main 미머지), test shared 160·daemon 508·extension 896·mcp-server 45·`ui-shadcn` 16 passed·실창 probe AC-05 0.9368/AC-06 0.9857·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: AC-04 크롭 실창 미검증 |
+| [INT-20261209-165954](done/INT-20261209-165954-detached-window-multi-monitor-bounds-restore/intent.md) | 3D 레이어 별도 창 다중 모니터 위치 복원 | 2026-12-10 | `restoreWindowBounds` 신규·복원 계산 교체 + 생성 후 `windows.get` 1회 대조(정책 B), extension test 118/906·typecheck·build(`verify-manifest` ok)·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

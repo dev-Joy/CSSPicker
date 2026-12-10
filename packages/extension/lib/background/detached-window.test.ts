@@ -14,6 +14,7 @@ import {
   onTargetTabRemoved,
   onTargetTabUpdated,
   type DetachedWindowDeps,
+  type WindowBoundsLike,
 } from './detached-window';
 
 const RUNTIME_ID = 'ext-id';
@@ -25,19 +26,26 @@ const popupSender = (tabId: number) => ({
   url: `chrome-extension://ext-id/layer-3d-window.html?tabId=${tabId}&windowId=1`,
 });
 
+type CreateOptions = Parameters<DetachedWindowDeps['windows']['create']>[0];
+
 const createDeps = (overrides: Partial<DetachedWindowDeps> = {}) => {
   const { storage, data } = createMemoryStorage();
   let nextWindowId = 500;
+  let lastCreate: CreateOptions | undefined;
+  const windows = {
+    create: vi.fn(async (options: CreateOptions) => {
+      lastCreate = options;
+      nextWindowId += 1;
+      return { id: nextWindowId, tabs: [{ id: nextWindowId * 10 }] };
+    }),
+    update: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
+    getLastFocused: vi.fn(async () => ({ left: 0, top: 0, width: 1920, height: 1080 })),
+    // 기본값은 "브라우저가 요청한 배치를 그대로 따랐다" — 불필요 저장이 없음을 확인하는 기준.
+    get: vi.fn(async (): Promise<WindowBoundsLike | undefined> => lastCreate),
+  };
   const deps: DetachedWindowDeps = {
-    windows: {
-      create: vi.fn(async () => {
-        nextWindowId += 1;
-        return { id: nextWindowId, tabs: [{ id: nextWindowId * 10 }] };
-      }),
-      update: vi.fn(async () => undefined),
-      remove: vi.fn(async () => undefined),
-      getLastFocused: vi.fn(async () => ({ left: 0, top: 0, width: 1920, height: 1080 })),
-    },
+    windows,
     tabs: {
       get: vi.fn(async (tabId: number) => ({
         id: tabId,
@@ -54,7 +62,7 @@ const createDeps = (overrides: Partial<DetachedWindowDeps> = {}) => {
     extensionOrigin: ORIGIN,
     ...overrides,
   };
-  return { deps, data };
+  return { deps, data, windows };
 };
 
 const open = (deps: DetachedWindowDeps, payload: unknown, sender: object = SIDEPANEL) =>
@@ -353,15 +361,103 @@ describe('detached window lifecycle events', () => {
       expect([...data.keys()]).toEqual([DETACHED_3D_WINDOW_BOUNDS_KEY]);
     });
 
-    it('restores saved bounds clamped to the work area on the next open', async () => {
+    it('restores saved bounds outside the work area on the next open (FR-01·AC-01)', async () => {
       const { deps } = createDeps();
       await deps.storage.set({
         [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 5000, top: 10, width: 800, height: 600 },
       });
+      const setSpy = vi.spyOn(deps.storage, 'set');
       await open(deps, { tabId: 7, workArea: { left: 0, top: 0, width: 1440, height: 900 } });
       expect(deps.windows.create).toHaveBeenCalledWith(
-        expect.objectContaining({ left: 640, top: 10, width: 800, height: 600 }),
+        expect.objectContaining({ left: 5000, top: 10, width: 800, height: 600 }),
       );
+      expect(await deps.storage.get(DETACHED_3D_WINDOW_BOUNDS_KEY)).toEqual({
+        [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 5000, top: 10, width: 800, height: 600 },
+      });
+      expect(setSpy).not.toHaveBeenCalled();
+    });
+
+    it('adopts the actual bounds when the browser moved the created window (FR-04·AC-04)', async () => {
+      const { deps, data, windows } = createDeps();
+      await deps.storage.set({
+        [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 2000, top: 100, width: 900, height: 700 },
+      });
+      windows.get.mockResolvedValueOnce({ left: 100, top: 100, width: 900, height: 700 });
+      const setSpy = vi.spyOn(deps.storage, 'set');
+      expect(
+        await open(deps, { tabId: 7, workArea: { left: 0, top: 0, width: 1440, height: 900 } }),
+      ).toEqual({ kind: 'ok', popupWindowId: 501, reused: false });
+      expect(deps.windows.create).toHaveBeenCalledWith(expect.objectContaining({ left: 2000 }));
+      expect(setSpy).toHaveBeenCalledTimes(1);
+      expect(data.get(DETACHED_3D_WINDOW_BOUNDS_KEY)).toEqual({
+        left: 100,
+        top: 100,
+        width: 900,
+        height: 700,
+      });
+      // AC-06 — 좌표 되끌기 없음(update 는 포커스 전용).
+      expect(deps.windows.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps the requested bounds when windows.get throws (FR-05·E-07)', async () => {
+      const { deps, windows } = createDeps();
+      await deps.storage.set({
+        [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 2000, top: 100, width: 900, height: 700 },
+      });
+      windows.get.mockRejectedValueOnce(new Error('No window'));
+      const setSpy = vi.spyOn(deps.storage, 'set');
+      expect(await open(deps, { tabId: 7 })).toEqual({
+        kind: 'ok',
+        popupWindowId: 501,
+        reused: false,
+      });
+      expect(setSpy).not.toHaveBeenCalled();
+    });
+
+    it('skips reconciliation when windows.get is not provided (FR-05·E-06)', async () => {
+      const { deps: base } = createDeps();
+      const { create, update, remove, getLastFocused } = base.windows;
+      const deps: DetachedWindowDeps = {
+        ...base,
+        windows: { create, update, remove, getLastFocused },
+      };
+      await deps.storage.set({
+        [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 2000, top: 100, width: 900, height: 700 },
+      });
+      const setSpy = vi.spyOn(deps.storage, 'set');
+      expect(await open(deps, { tabId: 7 })).toEqual({
+        kind: 'ok',
+        popupWindowId: 501,
+        reused: false,
+      });
+      expect(setSpy).not.toHaveBeenCalled();
+    });
+
+    it('ignores invalid bounds returned by windows.get (FR-05·E-08)', async () => {
+      const { deps, windows } = createDeps();
+      await deps.storage.set({
+        [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 2000, top: 100, width: 900, height: 700 },
+      });
+      windows.get
+        .mockResolvedValueOnce({ left: 1.5 })
+        .mockResolvedValueOnce({ id: 501 })
+        .mockResolvedValueOnce(undefined);
+      const setSpy = vi.spyOn(deps.storage, 'set');
+      expect(await open(deps, { tabId: 7 })).toMatchObject({ kind: 'ok' });
+      expect(await open(deps, { tabId: 8 })).toMatchObject({ kind: 'ok' });
+      expect(await open(deps, { tabId: 9 })).toMatchObject({ kind: 'ok' });
+      expect(setSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not save when windows.get matches the requested bounds (E-09)', async () => {
+      const { deps, windows } = createDeps();
+      await deps.storage.set({
+        [DETACHED_3D_WINDOW_BOUNDS_KEY]: { left: 2000, top: 100, width: 900, height: 700 },
+      });
+      windows.get.mockResolvedValueOnce({ left: 2000, top: 100, width: 900, height: 700 });
+      const setSpy = vi.spyOn(deps.storage, 'set');
+      expect(await open(deps, { tabId: 7 })).toMatchObject({ kind: 'ok' });
+      expect(setSpy).not.toHaveBeenCalled();
     });
   });
 });

@@ -7,6 +7,7 @@ import {
   clampWindowBounds,
   loadWindowBounds,
   parseWindowBounds,
+  restoreWindowBounds,
   saveWindowBounds,
 } from './window-bounds';
 
@@ -75,6 +76,60 @@ describe('clampWindowBounds (FR-07·E-06)', () => {
     const result = clampWindowBounds(null, { left: 0, top: 0, width: 0, height: Number.NaN });
     expect(result.width).toBe(DEFAULT_WINDOW_SIZE.width);
     expect(result.height).toBe(DEFAULT_WINDOW_SIZE.height);
+  });
+});
+
+describe('restoreWindowBounds (FR-03·E-03)', () => {
+  const multiMonitorWorkArea = { left: 0, top: 0, width: 1440, height: 900 };
+
+  it('keeps a valid saved position on another monitor without clamping (AC-03)', () => {
+    const saved = { left: 2000, top: 100, width: 900, height: 700 };
+    expect(restoreWindowBounds(saved, multiMonitorWorkArea)).toEqual(saved);
+    expect(restoreWindowBounds(saved, multiMonitorWorkArea)).not.toEqual(
+      clampWindowBounds(saved, multiMonitorWorkArea),
+    );
+  });
+
+  it('falls back to clamping below the minimum size (E-03)', () => {
+    expect(
+      restoreWindowBounds({ left: 10, top: 10, width: 100, height: 100 }, multiMonitorWorkArea),
+    ).toEqual({
+      left: 10,
+      top: 10,
+      width: MIN_WINDOW_SIZE.width,
+      height: MIN_WINDOW_SIZE.height,
+    });
+  });
+
+  it('falls back for non-integer, NaN, oversized or non-positive values (E-02)', () => {
+    const invalidBounds = [
+      { left: 1.5, top: 0, width: 900, height: 700 },
+      { left: Number.NaN, top: 0, width: 900, height: 700 },
+      { left: 200_000, top: 0, width: 900, height: 700 },
+      { left: 0, top: 0, width: -10, height: 0 },
+    ];
+    for (const saved of invalidBounds) {
+      expect(restoreWindowBounds(saved, multiMonitorWorkArea)).toEqual(
+        clampWindowBounds(saved, multiMonitorWorkArea),
+      );
+    }
+  });
+
+  it('falls back to the default centered layout for null and undefined (E-01)', () => {
+    const centered = {
+      left: (1440 - DEFAULT_WINDOW_SIZE.width) / 2,
+      top: (900 - DEFAULT_WINDOW_SIZE.height) / 2,
+      width: DEFAULT_WINDOW_SIZE.width,
+      height: DEFAULT_WINDOW_SIZE.height,
+    };
+    expect(restoreWindowBounds(null, multiMonitorWorkArea)).toEqual(centered);
+    expect(restoreWindowBounds(undefined, multiMonitorWorkArea)).toEqual(centered);
+  });
+
+  it('returns exactly the four bounds fields', () => {
+    const savedWithExtraKeys = { left: 2000, top: 100, width: 900, height: 700, dataUrl: 'x' };
+    const restored = restoreWindowBounds(savedWithExtraKeys, multiMonitorWorkArea);
+    expect(Object.keys(restored).sort()).toEqual(['height', 'left', 'top', 'width']);
   });
 });
 

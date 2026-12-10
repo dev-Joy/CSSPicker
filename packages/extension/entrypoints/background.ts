@@ -109,6 +109,7 @@ export default defineBackground(() => {
       update: (windowId, options) => browser.windows.update(windowId, { ...options }),
       remove: (windowId) => browser.windows.remove(windowId),
       getLastFocused: () => browser.windows.getLastFocused(),
+      get: (windowId) => browser.windows.get(windowId),
     },
     tabs: { get: (tabId) => browser.tabs.get(tabId) },
     storage: {

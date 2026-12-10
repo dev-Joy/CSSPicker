@@ -1,11 +1,11 @@
 ---
 id: INT-20261209-165954
 title: 3D 레이어 별도 창 다중 모니터 위치 복원
-status: planned
+status: done
 priority: P2
 created: 2026-12-09
-updated: 2026-12-09
-updated_at: 2026-12-09T19:23:42+09:00
+updated: 2026-12-10
+updated_at: 2026-12-10T17:38:08+09:00
 ---
 
 # Intent: 3D 레이어 별도 창 다중 모니터 위치 복원
@@ -50,4 +50,12 @@ updated_at: 2026-12-09T19:23:42+09:00
 - [x] 복원 정책 — (A) 저장 bounds가 현재 열린 브라우저 창들(windows.getAll) bounds 합집합과 교차하면 그대로 유지, 아니면 클램핑 (B) Chrome windows.create에 저장 좌표를 그대로 넘기고 생성 후 windows.get으로 화면 밖이면 보정 (C) 기타 — 어느 정책으로 할지. → 답변: (B) 저장 좌표 그대로 windows.create + 생성 후 windows.get으로 화면 밖이면 보정 (2026-12-09)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 순수 헬퍼 `restoreWindowBounds` 추가 + 단위 테스트 (S1) (2026-12-10)
+- [x] T-02 [P2] deps `windows.get` 배선 + `createWindow` 복원 경로·생성 후 대조 (S2·S3) (2026-12-10)
+- [x] T-03 [P2] `detached-window.test.ts` 갱신·신규 get 케이스 5종 (S4) (2026-12-10)
+- [x] T-04 [P2] 전체 검증 — extension test·typecheck·build(verify-manifest 권한 4개) (S5) (2026-12-10)
+- [x] T-05 [P2] 회귀 확인(App.test 3D 버튼 전용)·정합성 1-pass (S6) (2026-12-10)
+
+## 결과
+- 저장 bounds 를 클램핑 없이 `windows.create` 에 전달하고 생성 후 `windows.get` 으로 1회 대조(정책 B) — 다른 모니터 위치·크기 복원, 신규 권한·`packages/shared` 변경 0건. 검증: extension test 118/906·typecheck·build(`verify-manifest` ok)·정합성 `조건부-실행` 1-pass PASS_WITH_NOTES.
+- 상세: [result.md](result.md)

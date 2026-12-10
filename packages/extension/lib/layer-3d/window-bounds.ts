@@ -108,3 +108,23 @@ export const saveWindowBounds = async (
   }
   await storage.set({ [DETACHED_3D_WINDOW_BOUNDS_KEY]: parsed });
 };
+
+/**
+ * 저장된 bounds 를 복원용으로 해석한다(FR-01·FR-03). 좌표가 유효하고 최소 크기 이상이면
+ * 현재 화면(workArea)과 교차하지 않아도 그대로 채택해 다중 모니터 위치를 보존하고,
+ * 그 외에는 clampWindowBounds 로 폴백한다.
+ */
+export const restoreWindowBounds = (
+  saved: DetachedWindowBounds | null | undefined,
+  workArea: DisplayWorkArea,
+): DetachedWindowBounds => {
+  const parsed = parseWindowBounds(saved);
+  if (
+    parsed !== null &&
+    parsed.width >= MIN_WINDOW_SIZE.width &&
+    parsed.height >= MIN_WINDOW_SIZE.height
+  ) {
+    return parsed;
+  }
+  return clampWindowBounds(parsed ?? saved, workArea);
+};

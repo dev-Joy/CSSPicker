@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.133] - 2026-12-10
+
+### Changed
+
+- intent: INT-20261209-165954 done 전이 — spec/plan `경로:라인` 참조 87건 정합화, T-01~T-05 완료
+
+### Fixed
+
+- 3D 레이어 별도 창을 다른 모니터로 옮긴 뒤 재오픈하면 SidePanel 기준 workArea 로 좌표가 클램핑되어 원래 모니터로 복원되지 않던 문제 수정 — 저장 bounds 를 `windows.create` 에 그대로 전달하고 생성 후 `windows.get` 대조로 브라우저가 창을 옮긴 경우에만 보정(신규 권한 0, 4필드 단일 저장 경로 유지) (INT-20261209-165954)
+
 ## [0.1.131] - 2026-12-10
 
 ### Added
