@@ -1,7 +1,7 @@
 ---
 id: INT-20261211-002003
 title: Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력
-status: active
+status: done
 priority: P1
 created: 2026-12-11
 updated: 2026-12-11
@@ -57,10 +57,14 @@ updated_at: 2026-12-11T00:20:03+09:00
 - 없음 (미확인 질문이 없습니다)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] `generate-edit-prompt.ts` — EditPromptInput `styleRequest` 수용(`normalizeStyleRequest` 재사용)·`changedProperties` 기반 변경분 한정 그룹·요청 블록(intro 다음)·요청 시 제약 1줄·"그룹 0건 && 요청 없음 → ''" 조건 (plan Step 1, AC-1·2·3·4·5·6)
-- [ ] T-02 [P1] `generate-edit-prompt.test.ts` — 기존 케이스 `changedProperties` 인자 반영·`:93` 단언 변경 + 신규 6건(미변경 제외/요청만/혼합 순서/공백·null/원복/결정성·200자+ 비절단) (plan Step 2) (depends: T-01)
-- [ ] T-03 [P1] `EditPanel.tsx:84-92` — `item.changes`·`item.styleRequest`를 `editPromptOf`에 전달(note 미포함 유지) (plan Step 3, AC-7) (depends: T-01)
-- [ ] T-04 [P1] `EditPanel.test.tsx` — `:178-198` 렌더 단언 갱신·styleRequest 반영/note 미포함 단언 신규·"변경 0건·요청 없음 → textarea 없음" 확인 (plan Step 4) (depends: T-03)
-- [ ] T-05 [P2] `e2e/tests/ui/edit-plain-controls.spec.ts` — 편집 전 hidden 단언·요청 블록 단언 추가(선택, 환경 불가 시 사유 보고) (plan Step 5, AC-8) (depends: T-03)
-- [ ] T-06 [P1] 전체 검증 — extension test·typecheck, 루트 `pnpm lint`·`pnpm format:check` Exit 0 (plan Step 6, AC-9) (depends: T-02, T-04)
-- [ ] T-07 [P3] 수동 재현(선택) — localhost:5173 ZBCButton 요청 "배경색 토마토로" → 요청 블록 표시·미변경 margin 미출력 (plan Step 7) (depends: T-06)
+- [x] T-01 [P1] `generate-edit-prompt.ts` — EditPromptInput `styleRequest` 수용(`normalizeStyleRequest` 재사용)·`changedProperties` 기반 변경분 한정 그룹·요청 블록(intro 다음)·요청 시 제약 1줄·"그룹 0건 && 요청 없음 → ''" 조건 (plan Step 1, AC-1·2·3·4·5·6) (2026-12-11)
+- [x] T-02 [P1] `generate-edit-prompt.test.ts` — 기존 케이스 `changedProperties` 인자 반영·`:93` 단언 변경 + 신규 6건(미변경 제외/요청만/혼합 순서/공백·null/원복/결정성·200자+ 비절단) (plan Step 2) (depends: T-01) (2026-12-11)
+- [x] T-03 [P1] `EditPanel.tsx:84-92` — `item.changes`·`item.styleRequest`를 `editPromptOf`에 전달(note 미포함 유지) (plan Step 3, AC-7) (depends: T-01) (2026-12-11)
+- [x] T-04 [P1] `EditPanel.test.tsx` — `:178-198` 렌더 단언 갱신·styleRequest 반영/note 미포함 단언 신규·"변경 0건·요청 없음 → textarea 없음" 확인 (plan Step 4) (depends: T-03) (2026-12-11)
+- [x] T-05 [P2] `e2e/tests/ui/edit-plain-controls.spec.ts` — 편집 전 hidden 단언·요청 블록 단언 추가(선택, 환경 불가 시 사유 보고) (plan Step 5, AC-8) (depends: T-03) (2026-12-11)
+- [x] T-06 [P1] 전체 검증 — extension test·typecheck, 루트 `pnpm lint`·`pnpm format:check` Exit 0 (plan Step 6, AC-9) (depends: T-02, T-04) (2026-12-11)
+- [-] T-07 [P3] 수동 재현(선택) — localhost:5173 ZBCButton 요청 "배경색 토마토로" → 요청 블록 표시·미변경 margin 미출력 (plan Step 7) (depends: T-06) — 선택 항목 미실행(단위·E2E가 대체)
+
+## 결과
+- 생성 프롬프트에 자연어 스타일 요청 블록 반영·변경된 컨트롤만 출력 완료(커밋 `5893321`, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES). 완료일: 2026-12-11
+- 상세: [result.md](result.md)

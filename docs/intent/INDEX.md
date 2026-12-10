@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 2 | 3 | 3 | 45 | 2 | **55** |
+| 건수 | 2 | 2 | 3 | 46 | 2 | **55** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -16,7 +16,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261211-002003](active/INT-20261211-002003-edit-prompt-style-request-changed-only/intent.md) | Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력 | P1 | 0/7 | 2026-12-11 |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
 | [INT-20261210-222227](active/INT-20261210-222227-preview-theme-viewport-toggle/intent.md) | 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글 | P2 | 0/1 | 2026-12-11 |
 
@@ -34,6 +33,7 @@
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |
 | [INT-20261208-210352](done/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | 2026-12-09 | `SKILL.md`에 `claimToken` 전달·`renew_changes`(위임 경계)·E-13(`409 claim-token-mismatch`)·토큰 비노출 반영(+17/−14, 커밋 `20e3048`), tester Pass·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 배포(`./update.sh`) 미실행(AC-10)·211542 개편 후 최종본 재검증 |
 | [INT-20261208-235225](done/INT-20261208-235225-perf-guard-flaky-sample-hardening/intent.md) | perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99) | 2026-12-09 | `changes.perf.test.ts` 부하를 18라운드×150ms 순차로 확장해 표본 252~257 확보·`samples>=MIN_SAMPLES(50)` 하한 단언 추가(커밋 `108ff8f`), 병렬 6라운드 flake 0건(최대 p99 14.57ms)·daemon 508 tests Exit 0·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 런타임·`packages/shared`·`vitest.config.ts` 변경 0건 |
+| [INT-20261211-002003](done/INT-20261211-002003-edit-prompt-style-request-changed-only/intent.md) | Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력 | 2026-12-11 | `generate-edit-prompt.ts`에 `■ 스타일 변경 요청(자연어)` 블록(intro → 요청 → 그룹 → 제약)·요청 해석 제약 1줄 추가, 그룹은 `item.changes` 기준 변경 컨트롤만 나열, `EditPanel`이 `item.changes`·`item.styleRequest` 전달(note 미포함, 변경 0건·요청 없음 미렌더)(커밋 `5893321`), extension test 134/1092·typecheck exit 0·E2E `edit-plain-controls` 1 passed(깨끗한 worktree)·AC-1~8 Pass·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 루트 lint·format 실패는 커밋 diff 외 귀속(후속: 222227·235655 no-line-ref·`ComponentTreePanel.test.tsx` 포맷)
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |
 | [INT-20261204-120552](done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | 2026-12-05 | ①②③ 문서 동기화·가드레일(`verify-invariants`/`verify-docs`)·6매트릭스 역매핑 스파이크(mapped 6/6, Playwright 1.65.2)·① §6.6.2 확정(`3e5138b`, 621 tests, PASS_WITH_NOTES) |
