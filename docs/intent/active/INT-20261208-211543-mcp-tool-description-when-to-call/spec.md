@@ -1,5 +1,5 @@
 # Spec: MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선)
-- Intent: [INT-20261208-211543](intent.md) | Status: planned | 작성일: 2026-12-08
+- Intent: [INT-20261208-211543](intent.md) | Status: active | 작성일: 2026-12-08
 - Intent updated_at: 2026-12-08T21:15:43+09:00
 
 ## 1. 개요

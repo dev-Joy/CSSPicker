@@ -23,7 +23,7 @@
 ## 3. Intent 태스크 매핑
 | T-NN | 내용 | Step | FR / AC |
 | :--- | :--- | :--- | :--- |
-| T-01 | (착수 시 분해 예정) → 착수 시 아래로 분해 권장: ① description 5건 문구 확정(S1) ② tools.ts 수정(S2) ③ 테스트 보강(S3) ④ vitest·inspector 검증(S4·S5) | S0~S6 | FR-01~FR-09 / AC-01~AC-10 |
+| T-01 | (착수 시 분해 완료 — intent.md T-01~T-07 참조) → ① description 5건 문구 확정(S1) ② tools.ts 수정(S2) ③ 테스트 보강(S3) ④ vitest·inspector 검증(S4·S5) | S0~S6 | FR-01~FR-09 / AC-01~AC-10 |
 - 인계 지시 순서(intent): Q1 확정(S0) → spec/plan 산출(완료) → tools.ts description 5건 수정(S2) → `pnpm --filter @csspicker/mcp-server test`(S4) 및 inspector 확인(S5).
 
 ## 4. 검증 계획 (DoD)
@@ -45,7 +45,7 @@
 - 제약(불변): D-06 보안 문구·claimToken 전달·`409 claim-token-mismatch` 안내 삭제·약화 금지, zod 스키마·도구 이름·동작 변경 금지, 계약 타입 `@csspicker/shared` import 유지(AGENTS.md §4-2), UTF-8 No BOM·LF·EOF 개행·2-space.
 - 결정 근거: D-01(호출 시점 첫 문장 — 폐기 대안: 기능 설명만 유지), D-02(inspector 확인 — 폐기 대안: 단위 테스트 문자열 비교만; 본 plan은 inspector + 최소 토큰 테스트 병행).
 - 범위 밖·전제: zAgentSet `src/skills/z_skill_csspicker/SKILL.md` 개편(zAgentSet INT-20261208-211542), 스키마·동작·데몬 API 변경. 선행 INT-20261206-185959 완료 전제.
-- 미확정: spec §10 Q1(언어) — 미확정 시 S0에서 중단. 가정 A-1(tools/list 데몬 불요)·A-2(inspector 명령 미검증)는 S5에서 실측.
+- 확정: spec §10 Q1(언어) = 영문 유지(2026-12-08). 가정 A-1(tools/list 데몬 불요)·A-2(inspector 명령 미검증)는 S5에서 실측.
 - 리스크: spec §9 R-1~R-5 참조(D-06 손상·장문화·스키마 불일치 예시·zAgentSet 문구 불일치·언어 재작업).
 
 ## 6. 실행 흐름

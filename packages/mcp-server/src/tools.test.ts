@@ -324,4 +324,14 @@ describe('MCP tools (AC-10)', () => {
     expect(result.isError).toBe(true);
     expect(firstText(result)).toContain('Input validation error');
   });
+
+  it('describes when to call each tool and includes a static example input (FR-09)', async () => {
+    const { tools } = await mcp!.client.listTools();
+    for (const name of TOOL_NAMES) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      expect(tool, `missing tool ${name}`).toBeDefined();
+      expect(tool!.description!.startsWith('Call ')).toBe(true);
+      expect(tool!.description).toContain('Example input:');
+    }
+  });
 });

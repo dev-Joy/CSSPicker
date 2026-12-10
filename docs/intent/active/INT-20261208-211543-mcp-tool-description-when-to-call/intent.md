@@ -1,10 +1,10 @@
 ---
 id: INT-20261208-211543
 title: MCP 도구 description에 호출 시점·예시 입력 추가(라우팅 개선)
-status: planned
+status: active
 priority: P2
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-10
 updated_at: 2026-12-08T21:15:43+09:00
 ---
 
@@ -45,7 +45,13 @@ updated_at: 2026-12-08T21:15:43+09:00
 - 관련 intent: zAgentSet INT-20261208-211542(z_skill_csspicker 라우팅·실행 순서 개편), INT-20261206-185959
 
 ## 미해결 질문 (Open questions)
-- [ ] description 언어: 영문 유지 vs 한/영 병기
+- [x] description 언어: 영문 유지 vs 한/영 병기 → 답변: 영문 유지 (2026-12-08 확정, spec.md §10 참조)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] S0 — 선행 확인·언어 확정: spec §10 Q1(description 언어: 영문 유지 vs 한/영 병기) 확정, `git status --short -- packages/mcp-server packages/shared` 0줄 확인, INT-20261206-185959 `docs/intent/done/` 존재 확인
+- [ ] T-02 [P2] S1 — 5개 description 최종 문구·FR-09 마커 확정 및 예시 5건 스키마 대조표 작성 (depends: T-01)
+- [ ] T-03 [P2] S2 — `packages/mcp-server/src/tools.ts` description 5건(`:47`·`:64`·`:77`·`:106`·`:119`) 문자열만 수정, `:48`·`:49` 원문 불변 (FR-01~08) (depends: T-02)
+- [ ] T-04 [P2] S3 — `packages/mcp-server/src/tools.test.ts`에 tools/list 5도구 description 마커 검사 it 1건 추가, 기존 `:95-135`·`:234-237`·`:241-260` 무수정 (FR-09) (depends: T-03)
+- [ ] T-05 [P2] S4·S5 — `pnpm --filter @csspicker/mcp-server test`·`typecheck`·`pnpm lint`·`pnpm format:check`·인코딩(BOM 0·CR 0·EOF 개행) 통과 + shared/mcp-server build 후 `npx @modelcontextprotocol/inspector`로 tools/list 5도구 확인 (AC-01·AC-07~AC-10) (depends: T-04)
+- [ ] T-06 [P2] S6 — `zAgent-conformance-reviewer` 2-pass(1차 순방향 → 2차 반증 전용)로 `PASS` 또는 근거 있는 `PASS_WITH_NOTES` 확보 (depends: T-05)
+- [ ] T-07 [P2] S7 — 진행 기록·`done` 전이(result.md)는 사용자 확인 후, 커밋은 사용자 지시 시 (depends: T-06)
