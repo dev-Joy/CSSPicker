@@ -4,7 +4,7 @@
 ## 결과 요약
 - 근본 원인 확정: 별도 창 "외곽선·라벨만" 증상은 캡처 실패가 아니라 (1) `sandbox=""` srcdoc 복제 iframe(OOPIF)이 첫 로드 완료 전 srcDoc 재설정(ResizeObserver fit 변경) 시 문서 레이아웃 0×0 고정 (2) 스테이지 `minHeight` 340px 고정(창 높이 37.8%)이었다. 진단 E2E 실측: 별도 창 포커스(`lastFocusedType` popup), cloneStatus usable(planesWithRoot 19/24, transparent-wrapper 5), captureVisibleTab 오류 "Either the '<all_urls>' or 'activeTab' permission is required." → `permission-expired`.
 - 해결: load-gated srcdoc·스테이지 flex 주 영역(컨트롤 오버레이·인스펙터 dock·접힘 토글)·`fitScaleOf` 중심 기하·노드별 텍스처 소스(clone > screenshot crop > outline)·원인 배지 11코드·캡처 detail 전파/직렬화/타임아웃·접힘 상태 스테이지 제스처를 구현했다.
-- 변경 규모: 수정 24 files(+1,701/−213, intent·INDEX 제외) + 신규 7 files(1,092줄), 커밋 미확정(작업 트리).
+- 변경 규모: 수정 24 files(+1,701/−213, intent·INDEX 제외) + 신규 7 files(1,092줄), 커밋 `5f56bda`(main 미머지).
 
 ## 변경 산출물
 | 경로 | 변경 | 핵심 내용 1줄 |
@@ -66,4 +66,4 @@
 
 ## 참조
 - 요구: [intent.md](intent.md) · 명세: [spec.md](spec.md) · 계획: [plan.md](plan.md)
-- 워크로그: 미기록(사유: `docs/works/` 디렉터리 부재 — 기록 활성 조건 미충족) · 커밋/PR: - (미확정)
+- 워크로그: 미기록(사유: `docs/works/` 디렉터리 부재 — 기록 활성 조건 미충족) · 커밋/PR: `5f56bda` (브랜치 feature/INT-20261209-165953-layer-3d-screen-texture-stack-redesign, main 미머지)
