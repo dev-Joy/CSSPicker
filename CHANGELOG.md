@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.131] - 2026-12-10
+
+### Added
+
+- description 호출 시점·예시 입력 마커 검사 테스트(FR-09)
+- intent 문서: INT-20261210-003123(3D 레이어 뷰 시각·정보 패널 재설계) 등록, INT-20261210-003124 취소(003123으로 병합)
+
+### Changed
+
+- MCP 도구 5종(list_pending_changes·mark_changes_applied·get_screenshot·release_changes·renew_changes) description 첫 문장을 호출 시점으로 시작하고 정적 예시 입력(Example input) 추가 — D-06 보안 문구·claimToken·409 안내 원문 유지 (INT-20261208-211543)
+
 ## [0.1.129] - 2026-12-10
 
 ### Added
