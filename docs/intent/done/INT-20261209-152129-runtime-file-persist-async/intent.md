@@ -1,7 +1,7 @@
 ---
 id: INT-20261209-152129
 title: 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화
-status: active
+status: done
 priority: P2
 created: 2026-12-09
 updated: 2026-12-10
@@ -95,9 +95,16 @@ updated_at: 2026-12-10T19:21:00+09:00
 
 ## 태스크 (Tasks)
 
-- [ ] T-01 [P2] `packages/daemon/src/runtime-file.ts` 동기 쓰기 5종(`:32`·`:33`·`:48`·`:49`·`:50`)과 실패 정리 `unlinkSync`(`:53`)를 `fs/promises` 기반으로 전환 + `FsDeps`(`fs-deps.ts`)에 비동기 쓰기 표면(`writeFile`·`rename`·`chmod`·`mkdir`·`unlink`) 추가
-- [ ] T-02 [P2] `manual-bindings.ts` `persist()`(`:78-90`)를 async로 전환해 `set()`(`:109-125`) 체인에 `await` 연결, `delete()`(`:126-134`) 반환 타입 정합화 및 `routes/project-roots.ts:74` 호출부 `await` 반영 (depends: T-01)
-- [ ] T-03 [P2] `scripts/verify-invariants.mjs` `SYNC_FS_ALLOWLIST`에서 `runtime-file.ts` 제거(7→6) + `scripts/verify-invariants.test.mjs:41-53` 기대값·목록 동기화 (depends: T-01)
-- [ ] T-04 [P2] 같은 파일 소비처 연쇄 정합화 — `readRuntimeFile`·`removeRuntimeFile`·`ensureRuntimeDir` 및 `token.ts`·`server.ts`(부팅·종료)·`pair-cli.ts`·관련 테스트, 범위는 Q-01·Q-02 확정 결과를 따른다 (depends: T-01)
-- [ ] T-05 [P2] 실패 시맨틱·권한 회귀 테스트 — EACCES/EPERM·ENOSPC 주입, `0600` 파일·`0700` 디렉터리 보존, 실패 시 tmp 잔여 0건, `persist()` 실패가 요청 성공(200)으로 수렴하는지 (depends: T-02)
-- [ ] T-06 [P2] 동시 `PUT`/`DELETE` 인터리빙 테스트(Q-03 확정 계약 기준) 및 해당 경로 p95/p99 실측·전 패키지 회귀(`pnpm lint`·`pnpm typecheck`·`pnpm --filter @csspicker/daemon test`·`pnpm test:e2e:core`) (depends: T-02, T-05)
+- [x] T-01 [P2] `packages/daemon/src/runtime-file.ts` 동기 쓰기 5종(`:32`·`:33`·`:48`·`:49`·`:50`)과 실패 정리 `unlinkSync`(`:53`)를 `fs/promises` 기반으로 전환 + `FsDeps`(`fs-deps.ts`)에 비동기 쓰기 표면(`writeFile`·`rename`·`chmod`·`mkdir`·`unlink`) 추가 (2026-12-10)
+- [x] T-02 [P2] `manual-bindings.ts` `persist()`(`:78-90`)를 async로 전환해 `set()`(`:109-125`) 체인에 `await` 연결, `delete()`(`:126-134`) 반환 타입 정합화 및 `routes/project-roots.ts:74` 호출부 `await` 반영 (depends: T-01) (2026-12-10)
+- [x] T-03 [P2] `scripts/verify-invariants.mjs` `SYNC_FS_ALLOWLIST`에서 `runtime-file.ts` 제거(7→6) + `scripts/verify-invariants.test.mjs:41-53` 기대값·목록 동기화 (depends: T-01) (2026-12-10)
+- [x] T-04 [P2] 같은 파일 소비처 연쇄 정합화 — `readRuntimeFile`·`removeRuntimeFile`·`ensureRuntimeDir` 및 `token.ts`·`server.ts`(부팅·종료)·`pair-cli.ts`·관련 테스트, 범위는 Q-01·Q-02 확정 결과를 따른다 (depends: T-01) (2026-12-10)
+- [x] T-05 [P2] 실패 시맨틱·권한 회귀 테스트 — EACCES/EPERM·ENOSPC 주입, `0600` 파일·`0700` 디렉터리 보존, 실패 시 tmp 잔여 0건, `persist()` 실패가 요청 성공(200)으로 수렴하는지 (depends: T-02) (2026-12-10)
+- [x] T-06 [P2] 동시 `PUT`/`DELETE` 인터리빙 테스트(Q-03 확정 계약 기준) 및 해당 경로 p95/p99 실측·전 패키지 회귀(`pnpm lint`·`pnpm typecheck`·`pnpm --filter @csspicker/daemon test`·`pnpm test:e2e:core`) (depends: T-02, T-05) (2026-12-10)
+
+## 결과 (Result)
+
+- `runtime-file.ts` 전체 `fs/promises` 전환(원자성 순서 유지)·`loadOrCreatePairingToken`만 async·`project-roots` persist 직렬화 큐, `SYNC_FS_ALLOWLIST` 7→6(커밋 `bdb5a08`, 릴리스 `74409f5` v0.1.137, main 머지 2026-12-10).
+- 검증: `pnpm lint`·`typecheck`·`test`·`build` Exit 0·`format:check` 통과, shared 160·daemon 519·extension 906·mcp-server 46 통과, `e2e:core` 31/31.
+- 정합성 `필수(하드)` ②+④ 2-pass + 재판정 1회 — 1차 `FAIL`(라벨 오참조 교정, 수정 루프 1/3) → 재판정 `PASS`, 2차 반증 `PASS_WITH_NOTES`.
+- 상세: [result.md](result.md)
