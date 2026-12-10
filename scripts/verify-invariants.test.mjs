@@ -38,10 +38,9 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
     });
   });
 
-  it('allowlist 7개 초기화·CLI·래퍼 파일은 오탐 0건이다 (음성)', () => {
+  it('allowlist 6개 초기화·CLI·래퍼 파일은 오탐 0건이다 (음성)', () => {
     const allowlist = [
       'packages/daemon/src/fs-deps.ts',
-      'packages/daemon/src/runtime-file.ts',
       'packages/daemon/src/token.ts',
       'packages/daemon/src/pair-cli.ts',
       'packages/daemon/src/server.ts',
@@ -55,6 +54,18 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
         rel,
       );
     }
+  });
+
+  it('allowlist 에서 제외된 runtime-file.ts 의 동기 fs 호출을 차단한다 (양성)', () => {
+    const violations = findSyncFsViolations(
+      'packages/daemon/src/runtime-file.ts',
+      lines('fs.writeFileSync(tmp, c);'),
+    );
+    assertViolation(violations, {
+      rule: 'no-daemon-request-sync-fs',
+      file: 'packages/daemon/src/runtime-file.ts',
+      line: 1,
+    });
   });
 
   it('테스트·testing 헬퍼·주석·비데몬 경로는 오탐 0건이다 (음성)', () => {

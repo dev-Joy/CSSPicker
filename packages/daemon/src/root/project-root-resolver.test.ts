@@ -52,7 +52,7 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
       source: 'manual-binding',
     });
     expect(cwdCalls).toEqual([]);
-    manual.delete('http://localhost:5173');
+    await manual.delete('http://localhost:5173');
 
     // ① 포트 cwd 로 모노레포 루트를 먼저 확정한 뒤, 루트 내부 힌트로 정밀화
     expect(await resolver.resolve(input)).toEqual({
@@ -134,7 +134,7 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
     expect(cwdCalls).toEqual([5173, 3000, 5173]);
 
     await manual.set('http://localhost:5173', tree.root);
-    manual.delete('http://localhost:5173');
+    await manual.delete('http://localhost:5173');
     await resolver.resolve({ origin: 'http://localhost:5173' });
     expect(cwdCalls).toEqual([5173, 3000, 5173, 5173]);
   });

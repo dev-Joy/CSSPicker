@@ -165,7 +165,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
 
   // E-20 · E-21: 살아 있는 기존 데몬이면 거부, stale 이면 덮어쓴다.
   // 중복 확인은 토큰 파일을 읽기만 하며, 파일이 없으면 프로브를 생략하고 기동을 계속한다.
-  const existing = readRuntimeFile(homeDir, deps.fs);
+  const existing = await readRuntimeFile(homeDir, deps.fs);
   if (existing !== null && deps.isPidAlive(existing.pid)) {
     const existingToken = readPairingToken(homeDir, deps.fs);
     if (existingToken !== null && (await deps.probeHealth(existing.port, existingToken))) {
@@ -173,7 +173,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     }
   }
 
-  const token = loadOrCreatePairingToken(homeDir, {
+  const token = await loadOrCreatePairingToken(homeDir, {
     fs: deps.fs,
     rotate: options.rotateToken === true,
   });
@@ -297,7 +297,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   hub = attachWsHub(server, { port, token, extensionIds, logger });
 
   try {
-    writeRuntimeFile(homeDir, { pid: deps.pid, port, version: readDaemonVersion() }, deps.fs);
+    await writeRuntimeFile(homeDir, { pid: deps.pid, port, version: readDaemonVersion() }, deps.fs);
   } catch (error) {
     await hub.close();
     await closeServer(server);
@@ -328,7 +328,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
       clearInterval(sweepTimer);
       await hub?.close();
       await closeServer(server);
-      removeRuntimeFile(homeDir, deps.pid, deps.fs);
+      await removeRuntimeFile(homeDir, deps.pid, deps.fs);
       store.dispose();
       logger.info('daemon stopped', { port });
     })();

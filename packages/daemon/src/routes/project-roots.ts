@@ -60,7 +60,7 @@ export const createProjectRootsRoutes = (deps: {
   {
     method: 'DELETE',
     path: '/project-roots',
-    handler: ({ res, url }) => {
+    handler: async ({ res, url }) => {
       const parsed = DeleteProjectRootQuerySchema.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) {
         sendZodError(res, parsed.error);
@@ -71,7 +71,8 @@ export const createProjectRootsRoutes = (deps: {
         sendJson(res, 400, invalid('origin', 'origin must be an http(s) origin'));
         return;
       }
-      const body: DeleteProjectRootResponse = { deleted: deps.projectRoots.delete(originKey) };
+      const deleted = await deps.projectRoots.delete(originKey);
+      const body: DeleteProjectRootResponse = { deleted };
       sendJson(res, 200, body);
     },
   },

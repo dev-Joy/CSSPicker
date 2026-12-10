@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ProjectRootsResponseSchema, PutProjectRootResponseSchema } from '@csspicker/shared';
+import { nodeFsDeps } from '../fs-deps.js';
 import { runtimeDirPath } from '../runtime-file.js';
 import {
   createTempHome,
@@ -97,5 +98,36 @@ describe('/project-roots', () => {
       (await daemon.request({ path: '/project-roots' })).json(),
     );
     expect(list.bindings.map((b) => b.origin)).toEqual(['http://127.0.0.1:3000']);
+  });
+
+  it('answers PUT/DELETE 200 and logs a warning when project-roots.json cannot be persisted', async () => {
+    const errno = (code: string) => Object.assign(new Error(code), { code });
+    daemon = await startTestDaemon({
+      deps: {
+        fs: {
+          ...nodeFsDeps,
+          writeFile: async (p, d, o) => {
+            if (p.includes('project-roots.json')) {
+              throw errno('EACCES');
+            }
+            await nodeFsDeps.writeFile(p, d, o);
+          },
+        },
+      },
+    });
+    const put = await daemon.json('PUT', '/project-roots', {
+      origin: 'http://localhost:3000',
+      projectRoot: daemon.homeDir,
+    });
+    expect(put.status).toBe(200);
+    const del = await daemon.request({
+      method: 'DELETE',
+      path: `/project-roots?origin=${encodeURIComponent('http://localhost:3000')}`,
+    });
+    expect(del.status).toBe(200);
+    expect(del.json()).toEqual({ deleted: true });
+    expect(daemon.logs.some((line) => line.includes('failed to persist project-roots.json'))).toBe(
+      true,
+    );
   });
 });

@@ -18,7 +18,7 @@ export type ManualBindingStore = {
   get(origin: string): ProjectRootBinding | undefined;
   /** 실존 절대 디렉터리만 허용(realpath 저장). Origin·경로가 유효하지 않으면 null. */
   set(origin: string, projectRoot: string): Promise<ProjectRootBinding | null>;
-  delete(origin: string): boolean;
+  delete(origin: string): Promise<boolean>;
   /** 바인딩 변경(set/delete) 구독 — resolver 캐시 무효화용. 해제 함수 반환. */
   onChange(listener: (originKey: string) => void): () => void;
 };
@@ -75,18 +75,23 @@ export const createManualBindingStore = async (
     options.logger.warn('failed to load project-roots.json', { error });
   }
 
-  const persist = (): void => {
+  // 기록 직렬화 큐 — 각 기록은 실행 시점 메모리 스냅샷을 쓴다(last-write-wins).
+  let persistQueue: Promise<void> = Promise.resolve();
+  const writeSnapshot = async (): Promise<void> => {
     const content: ProjectRootsResponse = { bindings: [...bindings.values()] };
-    try {
-      writePrivateFileAtomic(
-        options.homeDir,
-        PROJECT_ROOTS_FILE_NAME,
-        `${JSON.stringify(content, null, 2)}\n`,
-        options.fs,
-      );
-    } catch (error) {
+    await writePrivateFileAtomic(
+      options.homeDir,
+      PROJECT_ROOTS_FILE_NAME,
+      `${JSON.stringify(content, null, 2)}\n`,
+      options.fs,
+    );
+  };
+  /** 실패는 경고 로그로 흡수하며 반환 Promise 는 reject 되지 않는다. */
+  const persist = (): Promise<void> => {
+    persistQueue = persistQueue.then(writeSnapshot).catch((error: unknown) => {
       options.logger.warn('failed to persist project-roots.json', { error });
-    }
+    });
+    return persistQueue;
   };
 
   const notify = (originKey: string): void => {
@@ -119,16 +124,18 @@ export const createManualBindingStore = async (
         updatedAt: new Date(now()).toISOString(),
       };
       bindings.set(key, binding);
-      persist();
+      const persisted = persist();
       notify(key);
+      await persisted;
       return { ...binding };
     },
-    delete(origin) {
+    async delete(origin) {
       const key = keyOf(origin);
       const deleted = key !== null && bindings.delete(key);
       if (key !== null && deleted) {
-        persist();
+        const persisted = persist();
         notify(key);
+        await persisted;
       }
       return deleted;
     },

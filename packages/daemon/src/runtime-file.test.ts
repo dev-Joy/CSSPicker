@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
@@ -21,18 +21,18 @@ describe('runtime-file', () => {
     await removeTempHome(home);
   });
 
-  it('writes runtime.json { pid, port, version } with mode 0600 inside a 0700 directory', () => {
+  it('writes runtime.json { pid, port, version } with mode 0600 inside a 0700 directory', async () => {
     const data = { pid: 4242, port: 19525, version: '0.1.0' };
-    const path = writeRuntimeFile(home, data);
+    const path = await writeRuntimeFile(home, data);
     expect(path).toBe(runtimeFilePath(home));
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(statSync(runtimeDirPath(home)).mode & 0o777).toBe(0o700);
     expect(readdirSync(runtimeDirPath(home))).toEqual(['runtime.json']);
-    expect(readRuntimeFile(home)).toEqual(data);
+    expect(await readRuntimeFile(home)).toEqual(data);
   });
 
-  it('never writes a token into runtime.json, even if one is passed', () => {
-    writeRuntimeFile(home, {
+  it('never writes a token into runtime.json, even if one is passed', async () => {
+    await writeRuntimeFile(home, {
       pid: 1,
       port: 19520,
       version: '0.1.0',
@@ -44,27 +44,32 @@ describe('runtime-file', () => {
     expect(JSON.parse(raw)).toEqual({ pid: 1, port: 19520, version: '0.1.0' });
   });
 
-  it('writes atomically: tmp file → chmod 0600 → rename', () => {
+  it('writes atomically: tmp file → chmod 0600 → rename', async () => {
     const calls: string[] = [];
     const fs: FsDeps = {
       ...nodeFsDeps,
-      writeFileSync: (p, d, o) => {
+      mkdir: async (p, o) => {
+        calls.push(`mkdir:${p.endsWith('.tmp') ? 'tmp' : 'other'}:${o.mode?.toString(8)}`);
+        await nodeFsDeps.mkdir(p, o);
+      },
+      writeFile: async (p, d, o) => {
         calls.push(`write:${p.endsWith('.tmp') ? 'tmp' : 'target'}:${o.mode?.toString(8)}`);
-        nodeFsDeps.writeFileSync(p, d, o);
+        await nodeFsDeps.writeFile(p, d, o);
       },
-      chmodSync: (p, m) => {
+      chmod: async (p, m) => {
         calls.push(`chmod:${p.endsWith('.tmp') ? 'tmp' : 'other'}:${m.toString(8)}`);
-        nodeFsDeps.chmodSync(p, m);
+        await nodeFsDeps.chmod(p, m);
       },
-      renameSync: (a, b) => {
+      rename: async (a, b) => {
         calls.push(
           `rename:${a.endsWith('.tmp') ? 'tmp' : 'other'}->${b.endsWith('runtime.json') ? 'target' : 'other'}`,
         );
-        nodeFsDeps.renameSync(a, b);
+        await nodeFsDeps.rename(a, b);
       },
     };
-    writeRuntimeFile(home, { pid: 1, port: 19520, version: '0.1.0' }, fs);
+    await writeRuntimeFile(home, { pid: 1, port: 19520, version: '0.1.0' }, fs);
     expect(calls).toEqual([
+      'mkdir:other:700',
       'chmod:other:700',
       'write:tmp:600',
       'chmod:tmp:600',
@@ -72,53 +77,177 @@ describe('runtime-file', () => {
     ]);
   });
 
-  it('removes the tmp file and rethrows when rename fails', () => {
+  it('removes the tmp file and rethrows when rename fails', async () => {
     const fs: FsDeps = {
       ...nodeFsDeps,
-      renameSync: () => {
+      rename: async () => {
         throw new Error('rename failed');
       },
     };
-    expect(() => writeRuntimeFile(home, { pid: 1, port: 19520, version: '0.1.0' }, fs)).toThrow(
-      'rename failed',
-    );
+    await expect(
+      writeRuntimeFile(home, { pid: 1, port: 19520, version: '0.1.0' }, fs),
+    ).rejects.toThrow('rename failed');
     expect(readdirSync(runtimeDirPath(home))).toEqual([]);
   });
 
-  it('rejects invalid data without leaking any secret-looking value', () => {
+  it('rejects invalid data without leaking any secret-looking value', async () => {
     const secret = 'short-token';
-    expect(() =>
+    await expect(
       writeRuntimeFile(home, { pid: 1, port: 0, version: secret } as unknown as Parameters<
         typeof writeRuntimeFile
       >[1]),
-    ).toThrow(expect.objectContaining({ message: expect.not.stringContaining(secret) as unknown }));
+    ).rejects.toMatchObject({ message: expect.not.stringContaining(secret) as unknown });
   });
 
-  it('returns null for missing, corrupt or invalid runtime.json', () => {
-    expect(readRuntimeFile(home)).toBeNull();
+  it('returns null for missing, corrupt or invalid runtime.json', async () => {
+    expect(await readRuntimeFile(home)).toBeNull();
     mkdirSync(runtimeDirPath(home), { recursive: true });
     writeFileSync(runtimeFilePath(home), '{not json');
-    expect(readRuntimeFile(home)).toBeNull();
+    expect(await readRuntimeFile(home)).toBeNull();
     writeFileSync(runtimeFilePath(home), JSON.stringify({ pid: 1, port: 1 }));
-    expect(readRuntimeFile(home)).toBeNull();
+    expect(await readRuntimeFile(home)).toBeNull();
     writeFileSync(
       runtimeFilePath(home),
       JSON.stringify({ pid: 1, port: 1, version: '0.1.0', token: 'x' }),
     );
-    expect(readRuntimeFile(home)).not.toBeNull();
+    expect(await readRuntimeFile(home)).not.toBeNull();
   });
 
-  it('removes runtime.json only when the pid matches', () => {
-    writeRuntimeFile(home, { pid: 77, port: 19520, version: '0.1.0' });
-    expect(removeRuntimeFile(home, 78)).toBe(false);
-    expect(readRuntimeFile(home)).not.toBeNull();
-    expect(removeRuntimeFile(home, 77)).toBe(true);
-    expect(readRuntimeFile(home)).toBeNull();
-    expect(removeRuntimeFile(home, 77)).toBe(false);
+  it('removes runtime.json only when the pid matches', async () => {
+    await writeRuntimeFile(home, { pid: 77, port: 19520, version: '0.1.0' });
+    expect(await removeRuntimeFile(home, 78)).toBe(false);
+    expect(await readRuntimeFile(home)).not.toBeNull();
+    expect(await removeRuntimeFile(home, 77)).toBe(true);
+    expect(await readRuntimeFile(home)).toBeNull();
+    expect(await removeRuntimeFile(home, 77)).toBe(false);
   });
 
   it('requires an absolute homeDir', () => {
     expect(() => runtimeFilePath(join('relative', 'home'))).toThrow('absolute');
+  });
+});
+
+describe('runtime-file async write failures (FR-8 · AC-7)', () => {
+  let home: string;
+  beforeEach(async () => {
+    home = await createTempHome();
+  });
+  afterEach(async () => {
+    await removeTempHome(home);
+  });
+
+  const errno = (code: string) => Object.assign(new Error(code), { code });
+  const data = { pid: 1, port: 19520, version: '0.1.0' };
+  const tmpFiles = (): string[] =>
+    readdirSync(runtimeDirPath(home)).filter((name) => name.endsWith('.tmp'));
+
+  it('rejects on writeFile EACCES without leaving tmp or target', async () => {
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      writeFile: async () => {
+        throw errno('EACCES');
+      },
+    };
+    await expect(writeRuntimeFile(home, data, fs)).rejects.toMatchObject({ code: 'EACCES' });
+    expect(tmpFiles()).toEqual([]);
+    expect(existsSync(runtimeFilePath(home))).toBe(false);
+  });
+
+  it('rejects on tmp chmod EPERM and removes the tmp file', async () => {
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      chmod: async (p, m) => {
+        if (p.endsWith('.tmp')) {
+          throw errno('EPERM');
+        }
+        await nodeFsDeps.chmod(p, m);
+      },
+    };
+    await expect(writeRuntimeFile(home, data, fs)).rejects.toMatchObject({ code: 'EPERM' });
+    expect(tmpFiles()).toEqual([]);
+    expect(existsSync(runtimeFilePath(home))).toBe(false);
+  });
+
+  it('rejects on ENOSPC after a partial write and removes the tmp file', async () => {
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      writeFile: async (p, d, o) => {
+        await nodeFsDeps.writeFile(p, d.slice(0, 3), o);
+        throw errno('ENOSPC');
+      },
+    };
+    await expect(writeRuntimeFile(home, data, fs)).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(tmpFiles()).toEqual([]);
+    expect(existsSync(runtimeFilePath(home))).toBe(false);
+  });
+
+  it('rejects on rename EXDEV and keeps the existing runtime.json intact', async () => {
+    const previous = { pid: 2, port: 19521, version: '0.0.9' };
+    await writeRuntimeFile(home, previous);
+    const before = readFileSync(runtimeFilePath(home), 'utf8');
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      rename: async () => {
+        throw errno('EXDEV');
+      },
+    };
+    await expect(writeRuntimeFile(home, data, fs)).rejects.toMatchObject({ code: 'EXDEV' });
+    expect(tmpFiles()).toEqual([]);
+    expect(readFileSync(runtimeFilePath(home), 'utf8')).toBe(before);
+    expect(await readRuntimeFile(home)).toEqual(previous);
+  });
+
+  it('rethrows the original error when tmp cleanup also fails', async () => {
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      rename: async () => {
+        throw errno('EXDEV');
+      },
+      unlink: async () => {
+        throw errno('EBUSY');
+      },
+    };
+    await expect(writeRuntimeFile(home, data, fs)).rejects.toMatchObject({ code: 'EXDEV' });
+    expect(existsSync(runtimeFilePath(home))).toBe(false);
+  });
+
+  it('rejects on runtime dir mkdir EACCES', async () => {
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      mkdir: async () => {
+        throw errno('EACCES');
+      },
+    };
+    await expect(writeRuntimeFile(home, data, fs)).rejects.toMatchObject({ code: 'EACCES' });
+    expect(existsSync(runtimeDirPath(home))).toBe(false);
+  });
+
+  it('never uses synchronous fs for write → read → remove', async () => {
+    let syncCalls = 0;
+    const forbidden = (): never => {
+      syncCalls += 1;
+      throw new Error('synchronous fs must not be used by runtime-file');
+    };
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      existsSync: forbidden,
+      realpathSync: forbidden,
+      readFileSync: forbidden,
+      statSync: forbidden,
+      readlinkSync: forbidden,
+      readdirSync: forbidden,
+      writeFileSync: forbidden,
+      renameSync: forbidden,
+      chmodSync: forbidden,
+      mkdirSync: forbidden,
+      unlinkSync: forbidden,
+    };
+    const runtime = { pid: 88, port: 19522, version: '0.1.0' };
+    await writeRuntimeFile(home, runtime, fs);
+    expect(await readRuntimeFile(home, fs)).toEqual(runtime);
+    expect(await removeRuntimeFile(home, 88, fs)).toBe(true);
+    expect(await readRuntimeFile(home, fs)).toBeNull();
+    expect(syncCalls).toBe(0);
   });
 });
 

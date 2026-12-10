@@ -25,36 +25,36 @@ describe('pairing token (§6.1.10 · AC-04)', () => {
     expect(generatePairingToken()).not.toBe(token);
   });
 
-  it('creates pairing-token with mode 0600 and a trailing newline on first load', () => {
-    const token = loadOrCreatePairingToken(home);
+  it('creates pairing-token with mode 0600 and a trailing newline on first load', async () => {
+    const token = await loadOrCreatePairingToken(home);
     const path = pairingTokenFilePath(home);
     expect(path.endsWith('pairing-token')).toBe(true);
     expect(readFileSync(path, 'utf8')).toBe(`${token}\n`);
     expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 
-  it('reuses the persisted token across loads and only rotates when asked', () => {
-    const first = loadOrCreatePairingToken(home);
-    expect(loadOrCreatePairingToken(home)).toBe(first);
-    const rotated = loadOrCreatePairingToken(home, { rotate: true });
+  it('reuses the persisted token across loads and only rotates when asked', async () => {
+    const first = await loadOrCreatePairingToken(home);
+    expect(await loadOrCreatePairingToken(home)).toBe(first);
+    const rotated = await loadOrCreatePairingToken(home, { rotate: true });
     expect(rotated).not.toBe(first);
-    expect(loadOrCreatePairingToken(home)).toBe(rotated);
+    expect(await loadOrCreatePairingToken(home)).toBe(rotated);
   });
 
-  it('recreates an empty token file', () => {
+  it('recreates an empty token file', async () => {
     const path = pairingTokenFilePath(home);
-    loadOrCreatePairingToken(home);
+    await loadOrCreatePairingToken(home);
     writeFileSync(path, '');
-    const recreated = loadOrCreatePairingToken(home);
+    const recreated = await loadOrCreatePairingToken(home);
     expect(recreated).toMatch(/^[0-9a-f]{64}$/);
     expect(readFileSync(path, 'utf8')).toBe(`${recreated}\n`);
   });
 
-  it('reads the token without creating or rotating the file', () => {
+  it('reads the token without creating or rotating the file', async () => {
     expect(readPairingToken(home)).toBeNull();
     expect(existsSync(pairingTokenFilePath(home))).toBe(false);
 
-    const token = loadOrCreatePairingToken(home);
+    const token = await loadOrCreatePairingToken(home);
     expect(readPairingToken(home)).toBe(token);
     expect(readFileSync(pairingTokenFilePath(home), 'utf8')).toBe(`${token}\n`);
   });

@@ -21,7 +21,7 @@ export const runPairCli = async (options: RunPairCliOptions): Promise<number> =>
   const fs = options.fs ?? nodeFsDeps;
   const pidAlive = options.isPidAlive ?? isPidAlive;
 
-  const runtime = readRuntimeFile(options.homeDir, fs);
+  const runtime = await readRuntimeFile(options.homeDir, fs);
   if (runtime === null) {
     options.writeErr(
       `[csspicker-daemon] daemon is not running (${runtimeFilePath(options.homeDir)} not found); start it first.\n`,

@@ -1,11 +1,11 @@
 ---
 id: INT-20261209-152129
 title: 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화
-status: planned
+status: active
 priority: P2
 created: 2026-12-09
-updated: 2026-12-09
-updated_at: 2026-12-09T15:21:29+09:00
+updated: 2026-12-10
+updated_at: 2026-12-10T19:21:00+09:00
 ---
 
 # Intent: 요청 경로 동기 쓰기 잔존 — runtime-file.ts 영속 쓰기 비동기화
@@ -89,9 +89,9 @@ updated_at: 2026-12-09T15:21:29+09:00
 
 ## 미해결 질문 (Open questions)
 
-- [ ] Q-01: `SYNC_FS_ALLOWLIST`가 파일 단위 전면 예외이므로 `runtime-file.ts` 제거는 `readRuntimeFile`(`:79`·`:82`)·`removeRuntimeFile`(`:100`)·`ensureRuntimeDir`(`:32`·`:33`)까지 async화를 강제한다 — 이번 intent에서 파일 전체를 전환할지, 쓰기 경로만 먼저 전환하고 allowlist 제거(7→6)는 read/remove 전환과 함께 후속 intent로 분리할지?
-- [ ] Q-02: `token.ts`(`loadOrCreatePairingToken`·`readPairingToken`, `:18-49`)를 같은 회차에 async로 전환할지(부팅·CLI 호출부 연쇄 변경), 아니면 `writePrivateFileAtomic` async 전환 후 `token.ts`는 동기 래퍼를 유지하고 allowlist에 남길지?
-- [ ] Q-03: 동시 `PUT`/`DELETE` 순서 계약을 이번에 정의할지(예: 단일 persist 직렬화 큐로 last-write-wins 보장), 아니면 235226과 동일하게 "순서 계약 없음·파일 원자성만 보장"을 유지할지?
+- [x] Q-01: `SYNC_FS_ALLOWLIST`가 파일 단위 전면 예외이므로 `runtime-file.ts` 제거는 `readRuntimeFile`(`:79`·`:82`)·`removeRuntimeFile`(`:100`)·`ensureRuntimeDir`(`:32`·`:33`)까지 async화를 강제한다 — 이번 intent에서 파일 전체를 전환할지, 쓰기 경로만 먼저 전환하고 allowlist 제거(7→6)는 read/remove 전환과 함께 후속 intent로 분리할지? → 답변: 파일 전체 전환 — `readRuntimeFile`·`removeRuntimeFile`·`ensureRuntimeDir`까지 `fs/promises`로 전환하고 같은 회차에 allowlist 7→6 완료, `server.ts`·`pair-cli.ts` 호출부 `await` 추가(호출부 모두 기존 async 함수 내부 실측) (2026-12-10)
+- [x] Q-02: `token.ts`(`loadOrCreatePairingToken`·`readPairingToken`, `:18-49`)를 같은 회차에 async로 전환할지(부팅·CLI 호출부 연쇄 변경), 아니면 `writePrivateFileAtomic` async 전환 후 `token.ts`는 동기 래퍼를 유지하고 allowlist에 남길지? → 답변: 생성만 async — `loadOrCreatePairingToken`만 async 전환·`server.ts:176` `await`, `readPairingToken`은 동기 유지로 `token.ts`는 allowlist 잔류(토큰 내용·`0600`·로그 비노출 불변) (2026-12-10)
+- [x] Q-03: 동시 `PUT`/`DELETE` 순서 계약을 이번에 정의할지(예: 단일 persist 직렬화 큐로 last-write-wins 보장), 아니면 235226과 동일하게 "순서 계약 없음·파일 원자성만 보장"을 유지할지? → 답변: persist 직렬화 큐 — 매니저 내부 단일 Promise 체인으로 쓰기를 순차 실행, 각 쓰기는 실행 시점 메모리 상태 스냅샷(last-write-wins, 파일 항상 유효·최종 메모리 상태와 일치), 신규 의존성 없음 (2026-12-10)
 
 ## 태스크 (Tasks)
 

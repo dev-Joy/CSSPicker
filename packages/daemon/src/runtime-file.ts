@@ -27,30 +27,33 @@ export const runtimeFilePath = (homeDir: string): string =>
   join(runtimeDirPath(homeDir), RUNTIME_FILE_NAME);
 
 /** `~/.csspicker` 를 0700으로 보장한다. */
-export const ensureRuntimeDir = (homeDir: string, fs: FsDeps = nodeFsDeps): string => {
+export const ensureRuntimeDir = async (
+  homeDir: string,
+  fs: FsDeps = nodeFsDeps,
+): Promise<string> => {
   const dir = runtimeDirPath(homeDir);
-  fs.mkdirSync(dir, { recursive: true, mode: RUNTIME_DIR_MODE });
-  fs.chmodSync(dir, RUNTIME_DIR_MODE);
+  await fs.mkdir(dir, { recursive: true, mode: RUNTIME_DIR_MODE });
+  await fs.chmod(dir, RUNTIME_DIR_MODE);
   return dir;
 };
 
 /** `~/.csspicker/<fileName>` 에 0600 원자 기록한다(임시 파일 → chmod 0600 → rename). */
-export const writePrivateFileAtomic = (
+export const writePrivateFileAtomic = async (
   homeDir: string,
   fileName: string,
   content: string,
   fs: FsDeps = nodeFsDeps,
-): string => {
-  const dir = ensureRuntimeDir(homeDir, fs);
+): Promise<string> => {
+  const dir = await ensureRuntimeDir(homeDir, fs);
   const target = join(dir, fileName);
   const tmp = join(dir, `${fileName}.${process.pid}.tmp`);
   try {
-    fs.writeFileSync(tmp, content, { encoding: 'utf8', mode: PRIVATE_FILE_MODE, flag: 'w' });
-    fs.chmodSync(tmp, PRIVATE_FILE_MODE);
-    fs.renameSync(tmp, target);
+    await fs.writeFile(tmp, content, { encoding: 'utf8', mode: PRIVATE_FILE_MODE, flag: 'w' });
+    await fs.chmod(tmp, PRIVATE_FILE_MODE);
+    await fs.rename(tmp, target);
   } catch (error) {
     try {
-      fs.unlinkSync(tmp);
+      await fs.unlink(tmp);
     } catch {
       // 임시 파일이 없으면 무시
     }
@@ -59,27 +62,35 @@ export const writePrivateFileAtomic = (
   return target;
 };
 
-export const writeRuntimeFile = (
+export const writeRuntimeFile = async (
   homeDir: string,
   data: RuntimeFile,
   fs: FsDeps = nodeFsDeps,
-): string => {
+): Promise<string> => {
   const parsed = RuntimeFileSchema.safeParse(data);
   if (!parsed.success) {
     // 토큰 등 비밀 값이 오류 메시지에 섞이지 않도록 상세 issues 를 노출하지 않는다.
     throw new Error('invalid runtime file data');
   }
-  return writePrivateFileAtomic(homeDir, RUNTIME_FILE_NAME, `${JSON.stringify(parsed.data)}\n`, fs);
+  return await writePrivateFileAtomic(
+    homeDir,
+    RUNTIME_FILE_NAME,
+    `${JSON.stringify(parsed.data)}\n`,
+    fs,
+  );
 };
 
 /** 미존재·손상·스키마 불일치 시 null. */
-export const readRuntimeFile = (homeDir: string, fs: FsDeps = nodeFsDeps): RuntimeFile | null => {
+export const readRuntimeFile = async (
+  homeDir: string,
+  fs: FsDeps = nodeFsDeps,
+): Promise<RuntimeFile | null> => {
   const path = runtimeFilePath(homeDir);
   try {
-    if (!fs.existsSync(path)) {
+    if (!(await fs.exists(path))) {
       return null;
     }
-    const parsed = RuntimeFileSchema.safeParse(JSON.parse(fs.readFileSync(path, 'utf8')));
+    const parsed = RuntimeFileSchema.safeParse(JSON.parse(await fs.readFile(path, 'utf8')));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -87,17 +98,17 @@ export const readRuntimeFile = (homeDir: string, fs: FsDeps = nodeFsDeps): Runti
 };
 
 /** 기록된 pid 가 일치할 때만 삭제한다(다른 데몬의 파일 보호). 삭제 여부를 반환. */
-export const removeRuntimeFile = (
+export const removeRuntimeFile = async (
   homeDir: string,
   pid: number,
   fs: FsDeps = nodeFsDeps,
-): boolean => {
-  const current = readRuntimeFile(homeDir, fs);
+): Promise<boolean> => {
+  const current = await readRuntimeFile(homeDir, fs);
   if (current === null || current.pid !== pid) {
     return false;
   }
   try {
-    fs.unlinkSync(runtimeFilePath(homeDir));
+    await fs.unlink(runtimeFilePath(homeDir));
     return true;
   } catch {
     return false;

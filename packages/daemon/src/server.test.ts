@@ -67,7 +67,7 @@ describe('startDaemon', () => {
 
   it('binds 127.0.0.1 and writes runtime.json { pid, port, version } with mode 0600', async () => {
     const daemon = track(await startTestDaemon());
-    const runtime = readRuntimeFile(daemon.homeDir);
+    const runtime = await readRuntimeFile(daemon.homeDir);
     expect(runtime).toEqual({
       pid: process.pid,
       port: daemon.handle.port,
@@ -96,7 +96,7 @@ describe('startDaemon', () => {
     const tokenPath = join(homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME);
     expect(readFileSync(tokenPath, 'utf8')).toBe(`${first.handle.token}\n`);
     await first.stop();
-    expect(readRuntimeFile(homeDir)).toBeNull();
+    expect(await readRuntimeFile(homeDir)).toBeNull();
 
     const second = track(await startTestDaemon({ homeDir }));
     expect(second.handle.token).toBe(first.handle.token);
@@ -180,7 +180,7 @@ describe('startDaemon', () => {
     }
     expect(daemon.handle.port).toBeGreaterThan(port);
     expect(daemon.handle.port).toBeLessThanOrEqual(port + 2);
-    expect(readRuntimeFile(daemon.homeDir)?.port).toBe(daemon.handle.port);
+    expect((await readRuntimeFile(daemon.homeDir))?.port).toBe(daemon.handle.port);
   });
 
   it('fails with PortRangeExhaustedError and writes no runtime.json when the range is full', async () => {
@@ -196,7 +196,7 @@ describe('startDaemon', () => {
         logger: createLogger({ sink: () => {} }),
       }),
     ).rejects.toBeInstanceOf(PortRangeExhaustedError);
-    expect(readRuntimeFile(homeDir)).toBeNull();
+    expect(await readRuntimeFile(homeDir)).toBeNull();
   });
 
   it('refuses to start when a live daemon already owns runtime.json', async () => {
@@ -208,19 +208,19 @@ describe('startDaemon', () => {
         logger: createLogger({ sink: () => {} }),
       }),
     ).rejects.toBeInstanceOf(DaemonAlreadyRunningError);
-    expect(readRuntimeFile(daemon.homeDir)?.port).toBe(daemon.handle.port);
+    expect((await readRuntimeFile(daemon.homeDir))?.port).toBe(daemon.handle.port);
   });
 
   it('skips the duplicate probe when pairing-token is absent and keeps starting (AC-04)', async () => {
     const homeDir = await createTempHome();
     cleanups.push(() => removeTempHome(homeDir));
-    writeRuntimeFile(homeDir, { pid: process.pid, port: 1, version: '0.0.0' });
+    await writeRuntimeFile(homeDir, { pid: process.pid, port: 1, version: '0.0.0' });
     expect(existsSync(join(homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME))).toBe(false);
 
     const probeHealth = vi.fn(async () => true);
     const daemon = track(await startTestDaemon({ homeDir, deps: { probeHealth } }));
     expect(probeHealth).not.toHaveBeenCalled();
-    expect(readRuntimeFile(homeDir)).toMatchObject({
+    expect(await readRuntimeFile(homeDir)).toMatchObject({
       pid: process.pid,
       port: daemon.handle.port,
     });
@@ -249,9 +249,9 @@ describe('startDaemon', () => {
   it('overwrites a stale runtime.json (dead pid)', async () => {
     const homeDir = await createTempHome();
     cleanups.push(() => removeTempHome(homeDir));
-    writeRuntimeFile(homeDir, { pid: 999_999, port: 1, version: '0.0.0' });
+    await writeRuntimeFile(homeDir, { pid: 999_999, port: 1, version: '0.0.0' });
     const daemon = track(await startTestDaemon({ homeDir, deps: { isPidAlive: () => false } }));
-    expect(readRuntimeFile(homeDir)).toMatchObject({
+    expect(await readRuntimeFile(homeDir)).toMatchObject({
       pid: process.pid,
       port: daemon.handle.port,
     });

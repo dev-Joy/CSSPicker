@@ -85,7 +85,7 @@ describe('runPairCli (§6.4.3 · E-28)', () => {
 
   it('exits 1 when runtime.json is stale, the token is missing or the daemon rejects it (401)', async () => {
     const staleHome = await newHome();
-    writeRuntimeFile(staleHome, { pid: 999_999, port: 4000, version: '0.1.0' });
+    await writeRuntimeFile(staleHome, { pid: 999_999, port: 4000, version: '0.1.0' });
     expect(await run(staleHome, true).code).toBe(1);
 
     home = undefined;
@@ -103,7 +103,11 @@ describe('runPairCli (§6.4.3 · E-28)', () => {
 
   it('exits 1 when the daemon port is closed (ECONNREFUSED)', async () => {
     const homeDir = await newHome();
-    writeRuntimeFile(homeDir, { pid: process.pid, port: await getFreePort(), version: '0.1.0' });
+    await writeRuntimeFile(homeDir, {
+      pid: process.pid,
+      port: await getFreePort(),
+      version: '0.1.0',
+    });
     writeFileSync(pairingTokenFilePath(homeDir), `${'a'.repeat(64)}\n`);
     const { code, stderr } = run(homeDir, true);
     expect(await code).toBe(1);

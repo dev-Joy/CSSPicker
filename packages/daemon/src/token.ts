@@ -32,10 +32,10 @@ export const readPairingToken = (homeDir: string, fs: FsDeps = nodeFsDeps): stri
  * 영속 토큰을 로드한다. 부재·손상이면 새로 생성해 0600 원자 기록한다.
  * `rotate: true` 면 기존 값을 덮어쓴다. 기록은 runtime-file 의 원자 기록(tmp→0600→rename)을 재사용한다.
  */
-export const loadOrCreatePairingToken = (
+export const loadOrCreatePairingToken = async (
   homeDir: string,
   options: { readonly fs?: FsDeps; readonly rotate?: boolean } = {},
-): string => {
+): Promise<string> => {
   const fs = options.fs ?? nodeFsDeps;
   if (options.rotate !== true) {
     const existing = readPairingToken(homeDir, fs);
@@ -44,7 +44,7 @@ export const loadOrCreatePairingToken = (
     }
   }
   const token = generatePairingToken();
-  writePrivateFileAtomic(homeDir, PAIRING_TOKEN_FILE_NAME, `${token}\n`, fs);
+  await writePrivateFileAtomic(homeDir, PAIRING_TOKEN_FILE_NAME, `${token}\n`, fs);
   return token;
 };
 

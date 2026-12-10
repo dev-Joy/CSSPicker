@@ -40,15 +40,11 @@ const SYNC_FS_SCAN_DIRS = ['packages/daemon/src'];
 const SYNC_FS_EXCLUDED_PREFIX = 'packages/daemon/src/testing/';
 const SYNC_FS_RE =
   /\b(?:readFile|writeFile|appendFile|readdir|mkdir|mkdtemp|realpath|readlink|lstat|stat|exists|access|open|rename|copyFile|rm|rmdir|unlink|chmod|chown|symlink)Sync\s*\(|\[\s*['"][A-Za-z]+Sync['"]\s*\]/;
-// 저장소 전역 공용 지점(초기화·CLI·공용 래퍼·영속 래퍼)만 예외 — runtime-file.ts는 PUT /project-roots 영속 경로에서도 동기 쓰기. 키: 저장소 상대 posix 경로.
+// 저장소 전역 공용 지점(초기화·CLI·공용 래퍼·토큰 영속)만 예외. 키: 저장소 상대 posix 경로.
 const SYNC_FS_ALLOWLIST = new Map([
   [
     'packages/daemon/src/fs-deps.ts',
     '공통 fs 의존성 어댑터 — 동기 구현을 감싸 비동기 계약으로 노출(INT-20261206-130548 잔여)',
-  ],
-  [
-    'packages/daemon/src/runtime-file.ts',
-    '부팅 runtime.json 로드 및 set() 영속 쓰기(INT-20261206-130548 잔여)',
   ],
   [
     'packages/daemon/src/token.ts',

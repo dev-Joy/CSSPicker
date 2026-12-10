@@ -36,6 +36,18 @@ export type FsDeps = {
   readFile(path: string, encoding: 'utf8'): Promise<string>;
   readdir(path: string): Promise<string[]>;
   readlink(path: string): Promise<string>;
+  writeFile(
+    path: string,
+    data: string,
+    options: { readonly encoding: 'utf8'; readonly mode?: number; readonly flag?: string },
+  ): Promise<void>;
+  rename(oldPath: string, newPath: string): Promise<void>;
+  chmod(path: string, mode: number): Promise<void>;
+  mkdir(
+    path: string,
+    options: { readonly recursive?: boolean; readonly mode?: number },
+  ): Promise<void>;
+  unlink(path: string): Promise<void>;
 };
 
 /** 요청 경로 모듈이 실제로 쓰는 비동기 fs 표면. */
@@ -71,4 +83,11 @@ export const nodeFsDeps: FsDeps = {
   readFile: (path, encoding) => fsp.readFile(path, encoding),
   readdir: (path) => fsp.readdir(path),
   readlink: (path) => fsp.readlink(path),
+  writeFile: (path, data, options) => fsp.writeFile(path, data, options),
+  rename: (oldPath, newPath) => fsp.rename(oldPath, newPath),
+  chmod: (path, mode) => fsp.chmod(path, mode),
+  mkdir: async (path, options) => {
+    await fsp.mkdir(path, options);
+  },
+  unlink: (path) => fsp.unlink(path),
 };
