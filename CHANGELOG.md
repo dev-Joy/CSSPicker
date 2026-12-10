@@ -2,6 +2,14 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.137] - 2026-12-10
+
+### Changed
+
+- daemon: `runtime-file.ts` 영속 쓰기·읽기·삭제를 `fs/promises` 기반 비동기로 전환(원자적 쓰기 순서·0600/0700 권한 유지), `SYNC_FS_ALLOWLIST` 7→6건 축소
+- daemon: 페어링 토큰 생성(`loadOrCreatePairingToken`) 비동기화
+- daemon: `project-roots.json` 저장을 직렬화 큐로 처리(최종 메모리 상태 기준 last-write-wins), DELETE 라우트가 저장 완료를 대기
+
 ## [0.1.135] - 2026-12-10
 
 ### Changed
