@@ -750,6 +750,226 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     },
   );
 
+  it('classifies a code-less SW failure by its detail and forwards the detail (INT-20261209-165953 FR-01)', async () => {
+    const win = createBridgeWindow();
+    const detail = 'This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.';
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB) {
+        return Promise.resolve({ kind: 'error', detail });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'SNAPSHOT_3D_RESULT',
+      payload: { snapshot: snapshot3dOf() },
+    });
+    await features.whenIdle();
+
+    const result = sendRuntime.mock.calls.find(
+      ([message]) => (message as { type?: string }).type === 'SNAPSHOT_3D_RESULT',
+    )?.[0] as
+      | { payload?: { baseScreenshotError?: string; baseScreenshotErrorDetail?: string } }
+      | undefined;
+    expect(result?.payload?.baseScreenshotError).toBe('quota');
+    expect(result?.payload?.baseScreenshotErrorDetail).toBe(detail);
+
+    features.destroy();
+  });
+
+  it('serializes visible-tab captures at least 600ms apart (INT-20261209-165953)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const win = createBridgeWindow();
+    const captureTimes: number[] = [];
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB) {
+        captureTimes.push(Date.now());
+        return Promise.resolve({ kind: 'ok', dataUrl: 'data:image/png;base64,AAA' });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    for (let index = 0; index < 2; index += 1) {
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'SNAPSHOT_3D_RESULT',
+        payload: { snapshot: snapshot3dOf() },
+      });
+    }
+    for (let step = 0; step < 20 && captureTimes.length < 2; step += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await features.whenIdle();
+
+    expect(captureTimes).toHaveLength(2);
+    expect((captureTimes[1] ?? 0) - (captureTimes[0] ?? 0)).toBeGreaterThanOrEqual(600);
+
+    features.destroy();
+  });
+
+  it('times out a silent capture response so the next capture proceeds (INT-20261209-165953)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const win = createBridgeWindow();
+    let captureCalls = 0;
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB) {
+        captureCalls += 1;
+        // 첫 호출은 SW 가 응답하지 않는다.
+        return captureCalls === 1
+          ? new Promise<never>(() => undefined)
+          : Promise.resolve({ kind: 'ok', dataUrl: 'data:image/png;base64,BBB' });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    for (let index = 0; index < 2; index += 1) {
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'SNAPSHOT_3D_RESULT',
+        payload: { snapshot: snapshot3dOf() },
+      });
+    }
+    for (let step = 0; step < 80 && captureCalls < 2; step += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await vi.advanceTimersByTimeAsync(100);
+    await features.whenIdle();
+
+    expect(captureCalls).toBe(2);
+    const results = sendRuntime.mock.calls
+      .map(([message]) => message as { type?: string; payload?: Record<string, unknown> })
+      .filter((message) => message.type === 'SNAPSHOT_3D_RESULT');
+    expect(results).toHaveLength(2);
+    expect(results[0]?.payload?.['baseScreenshotError']).toBe('capture-failed');
+    const second = results[1]?.payload?.['snapshot'] as { baseScreenshotDataUrl?: string };
+    expect(second.baseScreenshotDataUrl).toBe('data:image/png;base64,BBB');
+    // 무응답 이후에도 오버레이는 복원된다.
+    expect(document.getElementById(OVERLAY_HOST_ID)?.style.visibility).toBe('');
+
+    features.destroy();
+  });
+
+  it('waits the capture interval before hiding the overlay (INT-20261209-165953)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const win = createBridgeWindow();
+    const visibilityAtCapture: string[] = [];
+    const captureTimes: number[] = [];
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB) {
+        captureTimes.push(Date.now());
+        visibilityAtCapture.push(document.getElementById(OVERLAY_HOST_ID)?.style.visibility ?? '');
+        return Promise.resolve({ kind: 'ok', dataUrl: 'data:image/png;base64,AAA' });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    for (let index = 0; index < 2; index += 1) {
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'SNAPSHOT_3D_RESULT',
+        payload: { snapshot: snapshot3dOf() },
+      });
+    }
+    // 첫 캡처 완료 후 두 번째 캡처 전 간격 대기 동안 오버레이는 숨겨지지 않는다.
+    const visibilityDuringWait: string[] = [];
+    for (let step = 0; step < 20 && visibilityAtCapture.length < 2; step += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+      // 첫 캡처 이후 600ms 간격 대기 구간 안에서만 표본을 수집한다.
+      if (visibilityAtCapture.length === 1 && Date.now() < (captureTimes[0] ?? 0) + 600) {
+        visibilityDuringWait.push(document.getElementById(OVERLAY_HOST_ID)?.style.visibility ?? '');
+      }
+    }
+    await features.whenIdle();
+
+    expect(visibilityAtCapture).toEqual(['hidden', 'hidden']);
+    expect(visibilityDuringWait.length).toBeGreaterThan(0);
+    expect(visibilityDuringWait.every((value) => value === '')).toBe(true);
+
+    features.destroy();
+  });
+
+  it('clears the pending capture interval timer on destroy without capturing again (INT-20261209-165953)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const win = createBridgeWindow();
+    let captureCalls = 0;
+    const sendRuntime = vi.fn((message: unknown) => {
+      const record = message as { type?: string };
+      if (record.type === RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB) {
+        captureCalls += 1;
+        return Promise.resolve({ kind: 'ok', dataUrl: 'data:image/png;base64,AAA' });
+      }
+      return undefined;
+    });
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    for (let index = 0; index < 2; index += 1) {
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'SNAPSHOT_3D_RESULT',
+        payload: { snapshot: snapshot3dOf() },
+      });
+    }
+    for (let step = 0; step < 10 && captureCalls < 1; step += 1) {
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    await vi.advanceTimersByTimeAsync(50);
+    expect(captureCalls).toBe(1);
+
+    features.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(captureCalls).toBe(1);
+  });
+
   it('shows and clears the 2D highlight for HIGHLIGHT_2D_NODE (FR-15)', () => {
     const win = createBridgeWindow();
     const features = installContentFeatures({
@@ -1145,6 +1365,8 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
         snapshot: snapshot3dOf(),
         snapshotId: 'snap-direct-1',
         cloneBundle,
+        // INT-20261209-165953 FR-01 — MAIN world 가 보낸 원 오류 요약은 신뢰하지 않고 제거한다.
+        baseScreenshotErrorDetail: 'forged by MAIN world',
       },
     });
 
@@ -1153,6 +1375,7 @@ describe('installContentFeatures — 3D capture & dirty (FR-12·FR-14)', () => {
     if (response?.kind === 'ok') {
       expect(response.result.snapshotId).toBe('snap-direct-1');
       expect(response.result.cloneBundle?.planes).toHaveLength(1);
+      expect('baseScreenshotErrorDetail' in response.result).toBe(false);
     }
     // 복제 성공 시 captureVisibleTab 및 SW 중계 모두 호출하지 않는다.
     expect(sendRuntime).not.toHaveBeenCalled();

@@ -1,70 +1,21 @@
-import type { BrowserContext, Page } from '@playwright/test';
-import { test, expect, type Stack } from '../../fixtures/stack';
+import { test, expect } from '../../fixtures/stack';
+import { collectDetachedWindowErrors, pickAndOpen3DWindow } from '../../support/layer-3d';
 import {
-  activateFixtureTab,
   DETACHED_3D_WINDOW_PATH,
   domClickButton,
   domClickSelector,
-  open3DWindow,
   openSidePanel,
 } from '../../support/ui';
 
 // INT-20261209-165952 — SidePanel 은 3D 를 렌더하지 않는다. Pick·편집 패널까지만 기다리고
-// 3D 렌더 검증은 [3D 뷰 열기]로 연 별도 창(popup)에서 수행한다.
-const pickNestedLeaf = async (stack: Stack, sidePanel: Page): Promise<void> => {
-  const leaf = stack.page.getByTestId('nested-layer-6');
-  await leaf.scrollIntoViewIfNeeded();
-  const box = await leaf.boundingBox();
-  expect(box).not.toBeNull();
-  if (box === null) {
-    return;
-  }
-
-  await activateFixtureTab(stack);
-  await domClickButton(sidePanel, 'Pick 시작');
-  await expect(sidePanel.getByRole('button', { name: 'Pick 끄기' })).toBeVisible();
-  await stack.page.locator('#__csspicker_overlay_host__').waitFor({ state: 'attached' });
-
-  await stack.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
-};
-
-/** 별도 창 페이지의 pageerror·console error 를 창 생성 시점부터 수집한다. */
-const collectWindowErrors = (context: BrowserContext, extensionId: string): string[] => {
-  const errors: string[] = [];
-  const prefix = `chrome-extension://${extensionId}${DETACHED_3D_WINDOW_PATH}`;
-  context.on('page', (page) => {
-    const isWindowPage = (): boolean => page.url().startsWith(prefix);
-    page.on('pageerror', (error) => {
-      if (isWindowPage()) {
-        errors.push(`pageerror: ${error.message}`);
-      }
-    });
-    page.on('console', (message) => {
-      if (message.type() === 'error' && isWindowPage()) {
-        errors.push(`console.error: ${message.text()}`);
-      }
-    });
-  });
-  return errors;
-};
-
-const pickAndOpen3DWindow = async (stack: Stack, sidePanel: Page): Promise<Page> => {
-  await pickNestedLeaf(stack, sidePanel);
-  const button = sidePanel.locator('[data-layer3d-window-button]');
-  await expect(button).toHaveText('3D 뷰 열기');
-  await expect(button).toHaveAttribute('data-window-open', 'false');
-  const popup = await open3DWindow(stack, sidePanel);
-  await popup.locator('[data-scene-root]').waitFor({ timeout: 20_000 });
-  return popup;
-};
+// 3D 렌더 검증은 [3D 뷰 열기]로 연 별도 창(popup)에서 수행한다(헬퍼: e2e/support/layer-3d.ts).
 
 // INT-20261206-005146 — AC-01, AC-06, AC-07, AC-08 (INT-20261209-165952 AC-10: 별도 창 대상):
 // 실제 컴포넌트 복제 DOM 평면 렌더, sandbox="" + 엄격 CSP 격리, 스냅샷 생성 시간(≤200ms)·크기(≤2MB) 검증.
 test('별도 3D 창이 sandbox="" iframe에 실제 컴포넌트 복제 평면을 격리 렌더하고 성능·크기 예산을 지킨다 (AC-01·AC-06·AC-07·AC-08·AC-10)', async ({
   stack,
 }) => {
-  const windowErrors = collectWindowErrors(stack.context, stack.extensionId);
+  const windowErrors = collectDetachedWindowErrors(stack.context, stack.extensionId);
   const sidePanel = await openSidePanel(stack);
   const captureStart = Date.now();
   const popup = await pickAndOpen3DWindow(stack, sidePanel);
@@ -90,6 +41,32 @@ test('별도 3D 창이 sandbox="" iframe에 실제 컴포넌트 복제 평면을
   expect(srcdoc).toMatch(/\.s\d+\{[^}]+\}/);
   expect(srcdoc).toContain('data-srcdoc-stage=');
   expect(srcdoc).toContain('data-srcdoc-scene=');
+
+  // INT-20261209-165953 회귀: 첫 load 전 srcdoc 재설정으로 iframe 문서가 0×0 에 고정되면 복제 판이
+  // 그려지지 않는다. iframe 문서 레이아웃 폭 > 0 이고 크기가 0 이 아닌 복제 평면이 1개 이상이어야 한다.
+  // (하네스 viewport 에뮬레이션 때문에 innerWidth 대신 getBoundingClientRect 로 판정하며, 같은 이유로
+  // 바깥 히트박스 대비 위치 오차는 E2E 에서 단언하지 않는다 — 실 창(viewport:null) 프로브로 확인.)
+  const stageFrame = iframe.contentFrame();
+  const readFrameLayout = () =>
+    stageFrame.locator('html').evaluate((html) => {
+      const nonZeroPlanes = [...html.querySelectorAll('[data-plane-id]')].filter((plane) => {
+        const rect = plane.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      }).length;
+      return { htmlWidth: html.getBoundingClientRect().width, nonZeroPlanes };
+    });
+  await expect
+    .poll(
+      async () => {
+        const layout = await readFrameLayout();
+        return layout.htmlWidth > 0 && layout.nonZeroPlanes >= 1;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  const frameLayout = await readFrameLayout();
+  expect(frameLayout.htmlWidth).toBeGreaterThan(0);
+  expect(frameLayout.nonZeroPlanes).toBeGreaterThanOrEqual(1);
 
   // AC-08: 직렬화된 srcdoc/번들 페이로드 크기 ≤ 2MB 및 캡처 시간 예산 검증
   const payloadBytes = Buffer.byteLength(srcdoc, 'utf8');
@@ -140,7 +117,7 @@ test('별도 3D 창이 sandbox="" iframe에 실제 컴포넌트 복제 평면을
 test('별도 3D 창의 카메라 동기화·단축키·층 편집이 동작하고 SidePanel 버튼이 창 수명을 따른다 (AC-02·AC-03·AC-05·AC-10)', async ({
   stack,
 }) => {
-  const windowErrors = collectWindowErrors(stack.context, stack.extensionId);
+  const windowErrors = collectDetachedWindowErrors(stack.context, stack.extensionId);
   const sidePanel = await openSidePanel(stack);
   const popup = await pickAndOpen3DWindow(stack, sidePanel);
 
@@ -246,5 +223,133 @@ test('별도 3D 창의 카메라 동기화·단축키·층 편집이 동작하�
   await expect(windowButton).toHaveAttribute('data-window-open', 'false');
 
   // AC-10: 별도 창 pageerror·console error 0건
+  expect(windowErrors).toEqual([]);
+});
+
+// INT-20261209-165953 — AC-02·AC-03·AC-05·AC-06:
+// 스테이지가 별도 창 주 영역을 차지하고(스크롤 없음), 노드별 텍스처 판(clone/screenshot)을 depth 별로 쌓으며,
+// 컨트롤·인스펙터를 접으면 스테이지가 창 너비를 채운다.
+test('별도 3D 창 스테이지가 주 영역을 차지하고 텍스처 판을 depth별로 쌓는다 (INT-20261209-165953 AC-02·AC-03·AC-05·AC-06)', async ({
+  stack,
+}) => {
+  const windowErrors = collectDetachedWindowErrors(stack.context, stack.extensionId);
+  const sidePanel = await openSidePanel(stack);
+  const popup = await pickAndOpen3DWindow(stack, sidePanel);
+
+  // 기본 별도 창 크기 재현(영속 컨텍스트 기본 viewport 는 1280×900).
+  await popup.setViewportSize({ width: 1120, height: 760 });
+  await expect(popup.locator('[data-detached-empty]')).toHaveCount(0, { timeout: 20_000 });
+  await expect(popup.locator('[data-layer3d-stage] [data-texture-source]').first()).toBeAttached({
+    timeout: 15_000,
+  });
+
+  const measureLayout = () =>
+    popup.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('[data-layer3d-stage]');
+      const rect = stage?.getBoundingClientRect() ?? null;
+      return {
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollHeight: document.documentElement.scrollHeight,
+        stage:
+          rect === null ? null : { width: rect.width, height: rect.height, bottom: rect.bottom },
+      };
+    });
+
+  // AC-05: 스테이지가 창 높이의 60% 이상을 차지하고 하단까지 채우며 문서 스크롤이 없다.
+  await expect
+    .poll(async () => {
+      const layout = await measureLayout();
+      return layout.stage === null ? 0 : layout.stage.height / layout.innerHeight;
+    })
+    .toBeGreaterThanOrEqual(0.6);
+  const layout = await measureLayout();
+  expect(layout.stage).not.toBeNull();
+  if (layout.stage !== null) {
+    expect(layout.innerHeight - layout.stage.bottom).toBeLessThanOrEqual(16);
+  }
+  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.innerHeight + 1);
+
+  // AC-02: 텍스처 판(clone/screenshot)이 1개 이상이거나, 없으면 원인 배지가 보인다.
+  const textured = popup.locator(
+    '[data-layer3d-stage] [data-texture-source="clone"], [data-layer3d-stage] [data-texture-source="screenshot"]',
+  );
+  const noticeBadge = popup.locator('[data-capture-error], [data-clone-fallback]');
+  // 크롭·복제 판 확정은 비동기이므로 텍스처 판 또는 원인 배지가 나타날 때까지 대기한다.
+  await expect
+    .poll(async () => (await textured.count()) + (await noticeBadge.count()), { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  const texturedCount = await textured.count();
+  if (texturedCount > 0) {
+    await expect(popup.locator('[data-scene-backdrop]')).not.toHaveAttribute(
+      'data-backdrop-kind',
+      'grid',
+    );
+  } else {
+    await expect(noticeBadge.first()).toBeVisible();
+  }
+
+  // AC-03: depth 가 다른 clone 판은 서로 다른 translateZ 로 쌓인다.
+  const cloneStack = await popup.evaluate(() => {
+    const nodes = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-layer3d-stage] [data-texture-source="clone"]',
+      ),
+    ];
+    return {
+      depths: [...new Set(nodes.map((node) => node.getAttribute('data-node-depth')))].length,
+      transforms: [...new Set(nodes.map((node) => node.style.transform))].length,
+    };
+  });
+  if (cloneStack.depths >= 2) {
+    expect(cloneStack.transforms).toBeGreaterThanOrEqual(2);
+  }
+
+  await test.info().attach('layer-3d-stage.png', {
+    body: await popup.screenshot(),
+    contentType: 'image/png',
+  });
+
+  // AC-06: 컨트롤·인스펙터를 접으면 스테이지가 창 너비 90% 이상을 차지한다.
+  await domClickSelector(popup, '[data-toggle-controls]');
+  await domClickSelector(popup, '[data-toggle-inspector]');
+  await expect(popup.locator('[data-camera-panel]')).toBeHidden();
+  await expect(popup.locator('[data-inspector-dock]')).toBeHidden();
+  await expect(popup.locator('[data-toggle-controls]')).toHaveAttribute('aria-expanded', 'false');
+  await expect
+    .poll(async () => {
+      const collapsed = await measureLayout();
+      return collapsed.stage === null ? 0 : collapsed.stage.width / collapsed.innerWidth;
+    })
+    .toBeGreaterThanOrEqual(0.9);
+  // 접혀도 카메라 표면은 DOM 에 남는다(FR-08).
+  await expect(popup.locator('[data-camera-surface]')).toBeAttached();
+
+  // FR-08: 접힌 상태에서도 스테이지 위 드래그 회전·휠 줌이 sceneTransform 을 갱신한다.
+  const readSceneTransform = (): Promise<string> =>
+    popup.evaluate(
+      () => document.querySelector<HTMLElement>('[data-scene-root]')?.style.transform ?? '',
+    );
+  const collapsedTransform = await readSceneTransform();
+  expect(collapsedTransform.length).toBeGreaterThan(0);
+  await popup.evaluate(() => {
+    const gesture = document.querySelector<HTMLElement>('[data-stage-gesture]');
+    if (gesture === null) {
+      return;
+    }
+    const init = { button: 0, pointerId: 1, bubbles: true } as const;
+    gesture.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: 200, clientY: 200 }));
+    gesture.dispatchEvent(new PointerEvent('pointermove', { ...init, clientX: 260, clientY: 240 }));
+    gesture.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: 260, clientY: 240 }));
+  });
+  await expect.poll(() => readSceneTransform()).not.toBe(collapsedTransform);
+  const draggedTransform = await readSceneTransform();
+  await popup.evaluate(() => {
+    document
+      .querySelector<HTMLElement>('[data-stage-gesture]')
+      ?.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true }));
+  });
+  await expect.poll(() => readSceneTransform()).not.toBe(draggedTransform);
+
   expect(windowErrors).toEqual([]);
 });

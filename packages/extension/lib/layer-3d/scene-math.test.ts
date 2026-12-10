@@ -8,6 +8,7 @@ import {
   clampExplodeGap,
   composeSceneTransform,
   filterVisibleLayerNodes,
+  fitScaleOf,
   inDepthRange,
   portalBandZOf,
   sceneTransformOf,
@@ -123,5 +124,23 @@ describe('filterVisibleLayerNodes', () => {
     expect(result.visibleNodes.map((n) => n.nodeId)).toEqual(['w1', 'w2', 'off']);
     expect(result.clusterCounts.size).toBe(0);
     expect(result.maxBaseDepth).toBe(2);
+  });
+});
+
+describe('fitScaleOf (INT-20261209-165953 FR-07)', () => {
+  it('fits the viewport into the stage with a margin and caps at 1', () => {
+    expect(fitScaleOf({ width: 640, height: 450 }, { width: 1280, height: 900 })).toBeCloseTo(0.45);
+    expect(fitScaleOf({ width: 640, height: 900 }, { width: 1280, height: 900 }, 1)).toBe(0.5);
+    expect(fitScaleOf({ width: 4000, height: 4000 }, { width: 1280, height: 900 })).toBe(1);
+  });
+
+  it('clamps to 0.1 and returns 1 for non-finite or non-positive inputs', () => {
+    expect(fitScaleOf({ width: 10, height: 10 }, { width: 1280, height: 900 })).toBe(0.1);
+    expect(fitScaleOf({ width: 0, height: 400 }, { width: 1280, height: 900 })).toBe(1);
+    expect(fitScaleOf({ width: 400, height: 400 }, { width: Number.NaN, height: 900 })).toBe(1);
+    expect(fitScaleOf({ width: 400, height: 400 }, { width: 1280, height: -1 })).toBe(1);
+    expect(
+      fitScaleOf({ width: Number.POSITIVE_INFINITY, height: 400 }, { width: 1280, height: 900 }),
+    ).toBe(1);
   });
 });

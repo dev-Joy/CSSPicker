@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
 import type { Snapshot3DResultPayload } from '../../lib/messages/types';
 import { hasUsableCloneBundle } from '../../lib/layer-3d/direct-transport';
@@ -8,10 +8,19 @@ import {
   cameraAnglesOf,
   composeSceneTransform,
   filterVisibleLayerNodes,
+  fitScaleOf,
   portalBandZOf,
   spotlightOpacityOf,
   translateZOf,
 } from '../../lib/layer-3d/scene-math';
+import {
+  cloneStatusOf,
+  clonedNodeIdsOf,
+  textureNoticeOf,
+  textureSourceOf,
+} from '../../lib/layer-3d/texture-source';
+import type { ScreenshotCropDeps } from '../../lib/layer-3d/screenshot-crop';
+import { useScreenshotCropTextures } from '../../lib/layer-3d/use-screenshot-crop-textures';
 import { BillboardLabel } from './BillboardLabel';
 
 // FR-13·§6.7 — 독립 CSS 3D Scene. perspective + transform-style: preserve-3d 는 이 컨테이너에만 적용하고
@@ -34,6 +43,10 @@ export type Scene3DStageProps = {
   readonly extraRotation?: Scene3DRotation;
   /** E-16 — baseScreenshotDataUrl 이 없을 때의 캡처 실패 사유(그리드 폴백 배지). */
   readonly baseScreenshotError?: Snapshot3DResultPayload['baseScreenshotError'];
+  /** INT-20261209-165953 FR-01 — 캡처 실패 원 오류 요약(배지 title 로만 노출, 메모리 전용). */
+  readonly baseScreenshotErrorDetail?: string;
+  /** 테스트 주입용 — 스크린샷 크롭 브라우저 의존(미지정 시 OffscreenCanvas 구현). */
+  readonly cropDeps?: ScreenshotCropDeps;
   readonly onSelectNode: (nodeId: string) => void;
   readonly onFocusNode?: (nodeId: string) => void;
 };
@@ -52,13 +65,11 @@ const GRID_PATTERN = [
   'repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.22) 0 1px, transparent 1px 24px)',
 ].join(', ');
 
-const CAPTURE_ERROR_LABEL: Readonly<Record<string, string>> = {
-  'capture-failed': '캡처 실패',
-  quota: '호출 한도 초과',
-  unsupported: '지원되지 않는 탭',
-  'target-tab-not-active': '원본 탭 비활성',
-  'permission-expired': '캡처 권한 만료',
-};
+type StageSize = { readonly width: number; readonly height: number };
+
+/** stage-srcdoc 과 동일한 뷰포트 정규화(R-B1 — 바깥 판과 iframe 판 기하 일치). */
+const safeViewportLength = (value: number): number =>
+  Math.max(1, Number.isFinite(value) ? value : 1);
 
 const kindOf = (node: Layer3DSnapshot['nodes'][number]): LayerKind => {
   if (node.portalGroupId !== undefined) {
@@ -88,23 +99,90 @@ export function Scene3DStage({
   pan = { x: 0, y: 0 },
   extraRotation,
   baseScreenshotError,
+  baseScreenshotErrorDetail,
+  cropDeps,
   onSelectNode,
   onFocusNode,
 }: Scene3DStageProps) {
   const gap = viewState.explodeGap;
   const preset = viewState.cameraPreset;
   const angles = cameraAnglesOf(preset);
-  const sceneTransform = composeSceneTransform(preset, zoom, pan, extraRotation);
+
+  // INT-20261209-165953 FR-07 — 스테이지 크기를 관측해 원본 뷰포트를 스테이지 중심에 맞춤 배율로 배치한다.
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<StageSize | null>(null);
+  useEffect(() => {
+    const element = stageRef.current;
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries.at(-1)?.contentRect;
+      if (rect === undefined) {
+        return;
+      }
+      // R-B2 — 1px 이상 바뀔 때만 갱신해 렌더 반복을 막는다.
+      setStageSize((current) =>
+        current !== null &&
+        Math.abs(current.width - rect.width) < 1 &&
+        Math.abs(current.height - rect.height) < 1
+          ? current
+          : { width: rect.width, height: rect.height },
+      );
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const vw = safeViewportLength(snapshot.viewport.width);
+  const vh = safeViewportLength(snapshot.viewport.height);
+  const fit = stageSize === null ? 1 : fitScaleOf(stageSize, { width: vw, height: vh });
+  const sceneTransform = composeSceneTransform(preset, zoom * fit, pan, extraRotation);
+
   const backdrop = backdropOf(snapshot);
   const isScreenshot = snapshot.baseScreenshotDataUrl !== undefined;
   const cloneActive = hasUsableCloneBundle(cloneBundle);
-  const showTransparentHitbox = cloneActive && !isDragging;
+  const backdropKind = isScreenshot ? 'screenshot' : cloneActive ? 'clone' : 'grid';
 
   const { visibleNodes, clusterCounts, maxBaseDepth } = useMemo(
     () => filterVisibleLayerNodes(snapshot, viewState),
     [snapshot, viewState],
   );
   const portalOrder = snapshot.portalGroupIds;
+
+  // INT-20261209-165953 FR-03·FR-06 — 텍스처 판을 얻지 못한(outline) 노드가 있을 때만 원인 배지를 1회 표시한다.
+  const cloned = useMemo(() => clonedNodeIdsOf(cloneBundle), [cloneBundle]);
+  // FR-05·NFR-06 — 복제 평면이 없는 노드만 스냅샷 단위로 1회 크롭한다(드래그·필터 변경 시 재계산 없음).
+  const cropNodes = useMemo(
+    () =>
+      cloneActive ? snapshot.nodes.filter((node) => !cloned.has(node.nodeId)) : snapshot.nodes,
+    [snapshot.nodes, cloned, cloneActive],
+  );
+  const { textures: cropTextures, pending: cropPending } = useScreenshotCropTextures(
+    {
+      dataUrl: snapshot.baseScreenshotDataUrl,
+      nodes: cropNodes,
+      viewport: snapshot.viewport,
+    },
+    cropDeps,
+  );
+  // FR-06 — 뷰포트 밖 노드는 노드 단위 "뷰포트 밖" 배지(E-01)로만 안내하고 스테이지 배지 판정·비율에서 제외한다.
+  const onscreenNodes = visibleNodes.filter((node) => !node.isOffscreen);
+  const outlineNodeIds = new Set(
+    onscreenNodes
+      .filter((node) => textureSourceOf(node.nodeId, cloned, cropTextures) === 'outline')
+      .map((node) => node.nodeId),
+  );
+  const outlineCount = outlineNodeIds.size;
+  const notice = textureNoticeOf({
+    ...(cloneBundle === undefined ? {} : { cloneBundle }),
+    ...(baseScreenshotError === undefined ? {} : { baseScreenshotError }),
+    outlineCount,
+    totalCount: onscreenNodes.length,
+    outlineNodeIds,
+  });
+  const cloneStatus = cloneStatusOf(cloneBundle);
+  // 크롭이 진행 중이면 outline 판정이 확정되지 않았으므로 배지를 보류한다(깜빡임 방지).
+  const showNotice = notice !== null && outlineCount > 0 && !cropPending;
 
   const portalZOf = (portalGroupId: string): number => {
     const index = Math.max(0, portalOrder.indexOf(portalGroupId));
@@ -166,19 +244,34 @@ export function Scene3DStage({
 
   const srcdoc = cloneActive ? (isDragging ? frozenSrcdoc : liveSrcdoc) : null;
 
+  // INT-20261209-165953 — sandbox iframe(OOPIF)는 첫 load 전에 srcdoc 이 재설정되면 문서 레이아웃이 0×0 으로
+  // 고정된다. 첫 load 전 변경은 보류하고 load 후 최신 값을 1회 적용한다(iframe 언마운트 시 게이트 초기화).
+  const [frameSrcdoc, setFrameSrcdoc] = useState<string | null>(null);
+  const [frameLoaded, setFrameLoaded] = useState(false);
+  if (srcdoc === null) {
+    if (frameSrcdoc !== null || frameLoaded) {
+      setFrameSrcdoc(null);
+      setFrameLoaded(false);
+    }
+  } else if (frameSrcdoc === null || (frameLoaded && frameSrcdoc !== srcdoc)) {
+    setFrameSrcdoc(srcdoc);
+  }
+
   return (
     <div
+      ref={stageRef}
       data-layer3d-stage=""
       aria-label="3D 레이어 뷰"
       style={{
         position: 'relative',
-        minHeight: '340px',
+        height: '100%',
+        minHeight: '240px',
         overflow: 'hidden',
         borderRadius: '6px',
         border: '1px solid #cbd5e1',
         background: '#0f172a',
         perspective: '1200px',
-        perspectiveOrigin: `${snapshot.viewport.width / 2}px ${snapshot.viewport.height / 2}px`,
+        perspectiveOrigin: '50% 50%',
         touchAction: 'none',
       }}
     >
@@ -187,7 +280,8 @@ export function Scene3DStage({
           data-clone-stage=""
           title="3D 컴포넌트 복제 스테이지"
           sandbox=""
-          srcDoc={srcdoc}
+          srcDoc={frameSrcdoc ?? srcdoc}
+          onLoad={() => setFrameLoaded(true)}
           style={{
             position: 'absolute',
             inset: 0,
@@ -204,7 +298,12 @@ export function Scene3DStage({
         data-scene-root=""
         style={{
           position: 'absolute',
-          inset: 0,
+          left: '50%',
+          top: '50%',
+          width: `${vw}px`,
+          height: `${vh}px`,
+          marginLeft: `${-vw / 2}px`,
+          marginTop: `${-vh / 2}px`,
           transform: sceneTransform,
           transformOrigin: 'center center',
           transformStyle: 'preserve-3d',
@@ -212,7 +311,7 @@ export function Scene3DStage({
       >
         <div
           data-scene-backdrop=""
-          data-backdrop-kind={isScreenshot ? 'screenshot' : 'grid'}
+          data-backdrop-kind={backdropKind}
           style={{
             position: 'absolute',
             left: 0,
@@ -221,7 +320,7 @@ export function Scene3DStage({
             height: `${snapshot.viewport.height}px`,
             transform: 'translateZ(0px)',
             pointerEvents: 'none',
-            backgroundImage: backdrop,
+            backgroundImage: backdropKind === 'clone' ? 'none' : backdrop,
             backgroundSize: isScreenshot ? 'cover' : 'auto',
             backgroundRepeat: 'no-repeat',
             opacity: isScreenshot ? 0.45 : 0.6,
@@ -238,6 +337,19 @@ export function Scene3DStage({
           const opacity =
             spotlight && viewState.selectedNodeId !== null ? spotlightOpacityOf(selected) : 1;
           const clusterCount = clusterCounts.get(node.nodeId) ?? 0;
+          // INT-20261209-165953 FR-04·E-03 — 노드 단위 텍스처 소스. 복제 평면이 있는 노드만 투명 히트박스.
+          const source = textureSourceOf(node.nodeId, cloned, cropTextures);
+          const crop = source === 'screenshot' ? cropTextures.get(node.nodeId) : undefined;
+          const showTransparentHitbox = source === 'clone' && !isDragging;
+          const border = showTransparentHitbox
+            ? selected
+              ? style.border
+              : '1px solid transparent'
+            : node.isOffscreen
+              ? '1px dashed #f59e0b'
+              : style.border;
+          // absolute 자식은 padding box 기준이므로 크롭 배치를 테두리 두께만큼 보정한다.
+          const borderWidth = Number.parseFloat(border) || 0;
           return (
             <button
               key={node.nodeId}
@@ -247,6 +359,7 @@ export function Scene3DStage({
               data-node-depth={node.depth}
               data-offscreen={node.isOffscreen ? 'true' : 'false'}
               data-hitbox-mode={showTransparentHitbox ? 'transparent' : 'box'}
+              data-texture-source={source}
               {...(node.portalGroupId === undefined
                 ? {}
                 : { 'data-portal-band': node.portalGroupId })}
@@ -263,18 +376,13 @@ export function Scene3DStage({
                 transform: `translateZ(${z}px)`,
                 transformStyle: 'preserve-3d',
                 opacity,
-                border: showTransparentHitbox
-                  ? selected
-                    ? style.border
-                    : '1px solid transparent'
-                  : node.isOffscreen
-                    ? '1px dashed #f59e0b'
-                    : style.border,
-                background: showTransparentHitbox
-                  ? 'transparent'
-                  : node.isOffscreen
-                    ? 'rgba(245, 158, 11, 0.08)'
-                    : style.background,
+                border,
+                background:
+                  showTransparentHitbox || crop !== undefined
+                    ? 'transparent'
+                    : node.isOffscreen
+                      ? 'rgba(245, 158, 11, 0.08)'
+                      : style.background,
                 borderRadius: '2px',
                 boxShadow: selected ? '0 0 0 2px #22d3ee' : 'none',
                 cursor: 'pointer',
@@ -283,6 +391,22 @@ export function Scene3DStage({
                 pointerEvents: 'auto',
               }}
             >
+              {crop === undefined ? null : (
+                <span
+                  data-plane-texture="screenshot"
+                  style={{
+                    position: 'absolute',
+                    left: `${crop.dx - borderWidth}px`,
+                    top: `${crop.dy - borderWidth}px`,
+                    width: `${crop.dw}px`,
+                    height: `${crop.dh}px`,
+                    backgroundImage: `url("${crop.url}")`,
+                    backgroundSize: '100% 100%',
+                    backgroundRepeat: 'no-repeat',
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
               <span
                 data-node-name=""
                 style={{
@@ -372,14 +496,25 @@ export function Scene3DStage({
       >
         {preset} · rotateX({angles.rotateX}°) rotateZ({angles.rotateZ}°)
       </span>
-      {baseScreenshotError === undefined ? null : (
+      {!showNotice ? null : (
         <span
-          data-capture-error={baseScreenshotError}
+          {...(baseScreenshotError === undefined
+            ? {}
+            : { 'data-capture-error': baseScreenshotError })}
+          {...(cloneStatus !== 'usable' && notice.codes.includes(cloneStatus)
+            ? { 'data-clone-fallback': cloneStatus }
+            : {})}
+          {...(baseScreenshotErrorDetail === undefined
+            ? {}
+            : {
+                title: baseScreenshotErrorDetail,
+                'data-capture-error-detail': baseScreenshotErrorDetail,
+              })}
           role="status"
           style={{
             position: 'absolute',
             left: '6px',
-            top: '6px',
+            bottom: '22px',
             font: '10px/1.4 system-ui, sans-serif',
             color: '#fde68a',
             background: 'rgba(180, 83, 9, 0.82)',
@@ -388,8 +523,7 @@ export function Scene3DStage({
             padding: '1px 6px',
           }}
         >
-          스크린샷 캡처 실패 — 그리드 배경으로 표시 (
-          {CAPTURE_ERROR_LABEL[baseScreenshotError] ?? baseScreenshotError})
+          {notice.text}
         </span>
       )}
     </div>

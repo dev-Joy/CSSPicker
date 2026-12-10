@@ -7,6 +7,7 @@ import {
   createRecaptureScheduler,
   isDirtyByRect,
   runCaptureSequence,
+  type CaptureSequenceResult,
 } from '../layer-3d/capture-sequence';
 import {
   DIRECT_CLONE_CHUNK_SIZE,
@@ -131,6 +132,10 @@ const resolvableSelector = (selector: string): string => {
 
 const SELECTOR_QUERY_LIMIT = 64;
 const DIRECT_CAPTURE_TIMEOUT_MS = 5000;
+/** INT-20261209-165953 — captureVisibleTab 호출 간 최소 간격(초당 2회 한도 경합 방지). */
+const VISIBLE_CAPTURE_MIN_INTERVAL_MS = 600;
+/** INT-20261209-165953 — SW captureVisibleTab 무응답 시 큐를 풀기 위한 응답 대기 상한(직접 응답 5s 이내). */
+const VISIBLE_CAPTURE_RESPONSE_TIMEOUT_MS = 3000;
 const PORT_PAYLOAD_TTL_MS = 15_000;
 
 export const installContentFeatures = (deps: InstallContentDeps): ContentFeatures => {
@@ -211,6 +216,36 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let highlightVisibleBeforeCapture = false;
   let trackedRects: Array<{ readonly selector: string; readonly rect: LayerRect }> = [];
   let snapshotTask: Promise<void> = Promise.resolve();
+  let lastVisibleCaptureAt = Number.NEGATIVE_INFINITY;
+  let captureQueue: Promise<unknown> = Promise.resolve();
+  let captureDestroyed = false;
+  const captureTimers = new Set<{ readonly timer: unknown; readonly resolve: () => void }>();
+
+  /** 취소 가능한 대기 타이머. destroy 시 일괄 정리(clearTimeout + resolve)된다. */
+  const captureDelay = (ms: number): { readonly done: Promise<void>; cancel(): void } => {
+    let entry: { readonly timer: unknown; readonly resolve: () => void } | null = null;
+    const done = new Promise<void>((resolve) => {
+      const current = {
+        timer: timers.setTimeout(() => {
+          captureTimers.delete(current);
+          resolve();
+        }, ms),
+        resolve,
+      };
+      entry = current;
+      captureTimers.add(current);
+    });
+    return {
+      done,
+      cancel: () => {
+        if (entry !== null) {
+          timers.clearTimeout(entry.timer);
+          captureTimers.delete(entry);
+          entry = null;
+        }
+      },
+    };
+  };
 
   const previewStyleElement = (): HTMLStyleElement | null =>
     deps.doc.querySelector<HTMLStyleElement>(PREVIEW_STYLE_SELECTOR);
@@ -266,12 +301,17 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
 
   const requestVisibleTabCapture = async (): Promise<string | null> => {
     let response: unknown;
+    // 무응답이면 타임아웃으로 null(capture-failed) 처리해 캡처 큐가 영구 대기하지 않게 한다.
+    const timeout = captureDelay(VISIBLE_CAPTURE_RESPONSE_TIMEOUT_MS);
     try {
-      response = await Promise.resolve(
-        deps.sendRuntime({ type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB }),
-      );
+      response = await Promise.race([
+        Promise.resolve(deps.sendRuntime({ type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB })),
+        timeout.done.then(() => undefined),
+      ]);
     } catch {
       return null;
+    } finally {
+      timeout.cancel();
     }
     if (!isRecord(response)) {
       return null;
@@ -282,10 +322,40 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (code === 'TARGET_TAB_NOT_ACTIVE' || code === 'ACTIVE_TAB_PERMISSION_EXPIRED') {
         throw new Error(code);
       }
-      return null;
+      // INT-20261209-165953 FR-01 — 원 오류 요약을 던져 quota·unsupported 를 분류할 수 있게 한다.
+      const detail = response['detail'];
+      throw new Error(typeof detail === 'string' && detail.length > 0 ? detail : 'capture-failed');
     }
     const dataUrl = response['dataUrl'];
     return typeof dataUrl === 'string' && dataUrl.length > 0 ? dataUrl : null;
+  };
+
+  /**
+   * INT-20261209-165953 — 캡처 시퀀스(hide → capture → restore) 전체를 직렬화하고 호출 간 최소 간격을 보장한다
+   * (StrictMode·재캡처 경합). 간격 대기는 hide 이전에 수행해 오버레이가 추가로 숨겨지지 않게 한다.
+   */
+  const runSerializedCaptureSequence = (): Promise<CaptureSequenceResult> => {
+    const run = captureQueue.then(async (): Promise<CaptureSequenceResult> => {
+      const wait = lastVisibleCaptureAt + VISIBLE_CAPTURE_MIN_INTERVAL_MS - Date.now();
+      if (wait > 0) {
+        await captureDelay(wait).done;
+      }
+      if (captureDestroyed) {
+        return { fallback: 'grid-pattern', error: 'capture-failed' };
+      }
+      try {
+        return await runCaptureSequence({
+          hide: prepareCaptureHide,
+          requestCapture: requestVisibleTabCapture,
+          restore: restoreAfterCapture,
+          nextFrame,
+        });
+      } finally {
+        lastVisibleCaptureAt = Date.now();
+      }
+    });
+    captureQueue = run.catch(() => undefined);
+    return run;
   };
 
   const trackSnapshotRects = (snapshot: Layer3DSnapshot): void => {
@@ -375,14 +445,11 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   ): Promise<Snapshot3DResultPayload> => {
     if (hasUsableCloneBundle(incoming.cloneBundle)) {
       trackSnapshotRects(incoming.snapshot);
-      return incoming;
+      // MAIN world 가 보낸 원 오류 요약은 신뢰하지 않는다(INT-20261209-165953 FR-01).
+      const { baseScreenshotErrorDetail: _untrusted, ...trusted } = incoming;
+      return trusted;
     }
-    const result = await runCaptureSequence({
-      hide: prepareCaptureHide,
-      requestCapture: requestVisibleTabCapture,
-      restore: restoreAfterCapture,
-      nextFrame,
-    });
+    const result = await runSerializedCaptureSequence();
     const completed: Layer3DSnapshot =
       result.dataUrl === undefined
         ? incoming.snapshot
@@ -393,6 +460,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       ...(incoming.snapshotId === undefined ? {} : { snapshotId: incoming.snapshotId }),
       ...(incoming.cloneBundle === undefined ? {} : { cloneBundle: incoming.cloneBundle }),
       ...(result.error === undefined ? {} : { baseScreenshotError: result.error }),
+      ...(result.errorDetail === undefined
+        ? {}
+        : { baseScreenshotErrorDetail: result.errorDetail }),
     };
   };
 
@@ -856,6 +926,13 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         view.removeEventListener('resize', onResize);
       }
       dirtyScheduler.cancel();
+      // 캡처 간격·응답 대기 타이머를 정리하고 대기 중인 큐 작업을 풀어 준다(이후 캡처는 수행하지 않음).
+      captureDestroyed = true;
+      for (const entry of [...captureTimers]) {
+        timers.clearTimeout(entry.timer);
+        entry.resolve();
+      }
+      captureTimers.clear();
       restoreAfterCapture();
       for (const waiter of directWaiters.splice(0, directWaiters.length)) {
         timers.clearTimeout(waiter.timer);

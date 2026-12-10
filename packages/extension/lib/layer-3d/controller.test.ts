@@ -70,6 +70,55 @@ describe('layer 3D controller', () => {
     expect(controller.getState().baseScreenshotError).toBe('quota');
   });
 
+  it('clears the capture error and detail once a later result secures a texture (INT-20261209-165953)', () => {
+    const controller = createController();
+    controller.applySnapshot({
+      snapshot: snapshotOf(),
+      baseScreenshotError: 'capture-failed',
+      baseScreenshotErrorDetail: 'Tabs cannot be edited right now',
+    });
+    expect(controller.getState().baseScreenshotErrorDetail).toBe('Tabs cannot be edited right now');
+
+    // 텍스처 없는 후속 결과는 오류·detail 을 보존한다.
+    controller.applySnapshot({ snapshot: snapshotOf() });
+    expect(controller.getState().baseScreenshotError).toBe('capture-failed');
+    expect(controller.getState().baseScreenshotErrorDetail).toBe('Tabs cannot be edited right now');
+
+    // 스크린샷 확보 → 오류·detail 해제.
+    controller.applySnapshot({
+      snapshot: { ...snapshotOf(), baseScreenshotDataUrl: 'data:image/png;base64,AAA' },
+    });
+    expect(controller.getState().baseScreenshotError).toBeNull();
+    expect(controller.getState().baseScreenshotErrorDetail).toBeNull();
+
+    // 복제 번들 확보 → 오류·detail 해제.
+    controller.applySnapshot({
+      snapshot: snapshotOf(),
+      baseScreenshotError: 'quota',
+      baseScreenshotErrorDetail: 'quota exceeded',
+    });
+    controller.applySnapshot({
+      snapshot: snapshotOf(),
+      cloneBundle: {
+        schemaVersion: 1,
+        targetOrigin: 'http://localhost:5173',
+        styleTable: [],
+        planes: [
+          {
+            nodeId: 'root',
+            width: 10,
+            height: 10,
+            root: { kind: 'element', tag: 'div', styleIdx: 0, children: [] },
+          },
+        ],
+        byteLength: 10,
+        captureMs: 1,
+      },
+    });
+    expect(controller.getState().baseScreenshotError).toBeNull();
+    expect(controller.getState().baseScreenshotErrorDetail).toBeNull();
+  });
+
   it('marks dirty and debounces auto recapture to a single request (AC-09)', () => {
     const requestCapture = vi.fn();
     const controller = createController({ requestCapture });

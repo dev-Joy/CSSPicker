@@ -5,6 +5,14 @@ export type ChromeTabLike = {
   readonly id?: number;
   readonly url?: string;
   readonly windowId?: number;
+  readonly active?: boolean;
+};
+
+/** INT-20261209-165953 — 진단 E2E 의 창 포커스 기록용 최소 창 표면. */
+export type ChromeWindowLike = {
+  readonly id?: number;
+  readonly type?: string;
+  readonly focused?: boolean;
 };
 
 export type ChromeRuntimeMessageSender = {
@@ -31,9 +39,16 @@ export type ChromeLike = {
       options?: { readonly frameId?: number },
     ): Promise<unknown>;
     update(tabId: number, props: Record<string, unknown>): Promise<unknown>;
+    get(tabId: number): Promise<ChromeTabLike>;
+    captureVisibleTab(
+      windowId: number | undefined,
+      options?: { readonly format?: 'png' | 'jpeg' },
+    ): Promise<string>;
   };
   readonly windows: {
     update(windowId: number, props: Record<string, unknown>): Promise<unknown>;
+    getAll(filter?: { readonly windowTypes?: readonly string[] }): Promise<ChromeWindowLike[]>;
+    getLastFocused(): Promise<ChromeWindowLike>;
   };
   readonly runtime: {
     readonly onMessage: {

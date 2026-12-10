@@ -9,6 +9,7 @@ import { draftFrom3DNode } from '../edit-store/layer-3d-select';
 import type { EditItem } from '../edit-store/types';
 import type { Snapshot3DResultPayload, SnapshotDirtyReason } from '../messages/types';
 import type { Layer3DCloneBundle } from './dom-clone-types';
+import { hasUsableCloneBundle } from './direct-transport';
 import { DEFAULT_3D_VIEW_STATE, mergeViewState } from './view-state';
 
 // FR-13~FR-15 — 3D 레이어 뷰 상태 컨트롤러(순수 DI, 렌더 라이브러리 미의존).
@@ -40,6 +41,8 @@ export type Layer3DControllerState = {
   readonly dirtyReason: SnapshotDirtyReason | null;
   readonly truncated: boolean;
   readonly baseScreenshotError: Snapshot3DResultPayload['baseScreenshotError'] | null;
+  /** INT-20261209-165953 FR-01 — 캡처 실패 원 오류 요약(메모리 전용). */
+  readonly baseScreenshotErrorDetail: string | null;
   readonly lastMode: Layer3DMode;
   readonly capturePending: boolean;
 };
@@ -96,6 +99,7 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
     dirtyReason: null,
     truncated: false,
     baseScreenshotError: null,
+    baseScreenshotErrorDetail: null,
     lastMode: DEFAULT_MODE,
     capturePending: false,
   };
@@ -202,6 +206,10 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
         candidate !== null && snapshot.nodes.some((node) => node.nodeId === candidate)
           ? candidate
           : null;
+      // INT-20261209-165953 — 이번 결과로 텍스처(복제·스크린샷)가 확보되면 이전 실패 배지를 지운다.
+      const textured =
+        hasUsableCloneBundle(result.cloneBundle) ||
+        (snapshot.baseScreenshotDataUrl?.length ?? 0) > 0;
       patchState({
         snapshot,
         cloneBundle: result.cloneBundle ?? null,
@@ -213,8 +221,11 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
         truncated: snapshot.truncated,
         lastMode: snapshot.mode,
         capturePending: false,
-        // 캡처 실패 사유는 스냅샷에 없으므로 마지막 값을 보존한다(E-16 배지).
-        baseScreenshotError: result.baseScreenshotError ?? state.baseScreenshotError,
+        // 캡처 실패 사유는 스냅샷에 없으므로 텍스처 미확보 시 마지막 값을 보존한다(E-16 배지).
+        baseScreenshotError:
+          result.baseScreenshotError ?? (textured ? null : state.baseScreenshotError),
+        baseScreenshotErrorDetail:
+          result.baseScreenshotErrorDetail ?? (textured ? null : state.baseScreenshotErrorDetail),
       });
     },
 
@@ -276,6 +287,7 @@ export const createLayer3DController = (deps: Layer3DControllerDeps): Layer3DCon
         dirtyReason: null,
         truncated: false,
         baseScreenshotError: null,
+        baseScreenshotErrorDetail: null,
         capturePending: false,
       });
     },

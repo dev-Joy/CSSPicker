@@ -72,6 +72,31 @@ export const composeSceneTransform = (
   return `${base} rotateX(${rx}deg) rotateZ(${rz}deg)`;
 };
 
+export type SceneSize = {
+  readonly width: number;
+  readonly height: number;
+};
+
+const isPositiveFinite = (value: number): boolean => Number.isFinite(value) && value > 0;
+
+/**
+ * INT-20261209-165953 FR-07 — 원본 뷰포트를 스테이지 안에 맞추는 배율(최대 1, 최소 0.1).
+ * 입력이 유한하지 않거나 0 이하이면 1을 반환한다.
+ */
+export const fitScaleOf = (stage: SceneSize, viewport: SceneSize, margin = 0.9): number => {
+  if (
+    !isPositiveFinite(stage.width) ||
+    !isPositiveFinite(stage.height) ||
+    !isPositiveFinite(viewport.width) ||
+    !isPositiveFinite(viewport.height) ||
+    !isPositiveFinite(margin)
+  ) {
+    return 1;
+  }
+  const raw = Math.min(stage.width / viewport.width, stage.height / viewport.height) * margin;
+  return Math.min(1, Math.max(0.1, raw));
+};
+
 /** 래퍼 클러스터 접기 · 깊이 범위 · 뷰포트 밖 필터링 및 Portal 제외 최대 기본 깊이 계산. */
 export const filterVisibleLayerNodes = (
   snapshot: Layer3DSnapshot,

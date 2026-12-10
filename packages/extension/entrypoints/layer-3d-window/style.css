@@ -5,3 +5,14 @@
 body {
   min-height: 100vh;
 }
+
+/* INT-20261209-165953 FR-07 — 스테이지가 창 높이를 채우도록 루트 체인에 높이를 준다. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}

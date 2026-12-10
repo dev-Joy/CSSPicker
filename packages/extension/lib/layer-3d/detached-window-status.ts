@@ -20,7 +20,7 @@ export const TARGET_NAVIGATED_TEXT =
   '대상 페이지가 이동되었거나 접근 권한을 벗어났습니다. SidePanel에서 다시 열어 재연결해 주세요' as const;
 export const TARGET_NOT_ACTIVE_TEXT = '원본 탭을 활성화한 뒤 다시 캡처해 주세요' as const;
 export const PERMISSION_EXPIRED_TEXT =
-  '페이지 이동으로 배경 캡처 권한이 만료되었습니다. 대상 탭에서 확장 아이콘을 다시 클릭해 권한을 복구하거나 배경 캡처 없이 계속 볼 수 있습니다' as const;
+  '배경 캡처 권한(activeTab)이 없거나 만료되었습니다. 대상 탭에서 확장 아이콘을 클릭해 권한을 부여한 뒤 [스냅샷 갱신]을 누르거나, 배경 캡처 없이 계속 볼 수 있습니다' as const;
 
 export const bannerOf = (source: DetachedWindowBannerSource): DetachedWindowBanner | null => {
   switch (source) {

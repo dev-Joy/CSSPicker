@@ -519,6 +519,12 @@ export const parseSnapshot3DResult = (
     return fail();
   }
   const snapshotId = isNonEmptyString(value['snapshotId']) ? value['snapshotId'] : undefined;
+  // INT-20261209-165953 FR-01 — 원 오류 요약은 1~160자 문자열만 수용하고 그 외 값은 버린다(fail 아님).
+  const rawDetail = value['baseScreenshotErrorDetail'];
+  const errorDetail =
+    typeof rawDetail === 'string' && rawDetail.length >= 1 && rawDetail.length <= 160
+      ? rawDetail
+      : undefined;
   const cloneBundle =
     value['cloneBundle'] === undefined
       ? undefined
@@ -530,6 +536,7 @@ export const parseSnapshot3DResult = (
     ...(typeof error === 'string'
       ? { baseScreenshotError: error as Snapshot3DResultPayload['baseScreenshotError'] }
       : {}),
+    ...(errorDetail === undefined ? {} : { baseScreenshotErrorDetail: errorDetail }),
   });
 };
 

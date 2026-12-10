@@ -1,6 +1,8 @@
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Layer3DSnapshot, Layer3DViewState } from '@csspicker/shared';
 import type { Layer3DCloneBundle } from '../../lib/layer-3d/dom-clone-types';
+import type { ScreenshotCropDeps } from '../../lib/layer-3d/screenshot-crop';
 import * as stageSrcdocModule from '../../lib/layer-3d/stage-srcdoc';
 import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
 import { create3DNode, create3DSnapshot, test3DReactTarget } from '../../lib/testing/layer-3d';
@@ -204,7 +206,7 @@ describe('Scene3DStage', () => {
       />,
     );
     const badge = failed.container.querySelector('[data-capture-error="quota"]');
-    expect(badge?.textContent).toContain('스크린샷 캡처 실패 — 그리드 배경으로 표시');
+    expect(badge?.textContent).toContain('텍스처 없음 — 외곽선으로 표시');
     expect(badge?.textContent).toContain('호출 한도 초과');
     failed.unmount();
 
@@ -216,6 +218,106 @@ describe('Scene3DStage', () => {
       />,
     );
     expect(ok.container.querySelector('[data-capture-error]')).toBeNull();
+  });
+
+  it('labels the texture notice with clone fallback and capture detail (INT-20261209-165953 FR-03·FR-06)', () => {
+    const fallbackBundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: [],
+      planes: [],
+      byteLength: 10,
+      captureMs: 1,
+      fallbackReason: 'non-react',
+    };
+    const detail = "Either the '<all_urls>' or 'activeTab' permission is required.";
+    const failed = render(
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState()}
+        cloneBundle={fallbackBundle}
+        baseScreenshotError="permission-expired"
+        baseScreenshotErrorDetail={detail}
+        onSelectNode={() => undefined}
+      />,
+    );
+    const badge = failed.container.querySelector<HTMLElement>(
+      '[data-capture-error="permission-expired"]',
+    );
+    expect(badge).not.toBeNull();
+    expect(badge?.getAttribute('data-clone-fallback')).toBe('non-react');
+    expect(badge?.getAttribute('data-capture-error-detail')).toBe(detail);
+    expect(badge?.title).toBe(detail);
+    expect(badge?.style.bottom).toBe('22px');
+    expect(badge?.textContent).toBe(
+      '텍스처 없음 — 외곽선으로 표시 (React 페이지가 아님 · 캡처 권한 만료) · 원본 탭에서 확장 아이콘을 눌러 권한을 다시 부여하세요',
+    );
+    failed.unmount();
+
+    // 모든 표시 노드가 복제 평면이면(outline 0개) 배지를 표시하지 않는다.
+    const snapshot = snapshotOf();
+    const fullBundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: ['color:red'],
+      planes: snapshot.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        width: node.rect.width,
+        height: node.rect.height,
+        root: { kind: 'element', tag: 'div', styleIdx: 0, children: [] },
+      })),
+      byteLength: 10,
+      captureMs: 1,
+    };
+    const cloned = render(
+      <Scene3DStage
+        snapshot={snapshot}
+        viewState={viewState()}
+        cloneBundle={fullBundle}
+        baseScreenshotError="quota"
+        onSelectNode={() => undefined}
+      />,
+    );
+    expect(cloned.container.querySelector('[data-capture-error]')).toBeNull();
+    expect(cloned.container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('shows the budget-exceeded badge when a usable bundle leaves an outlined plane over budget (FR-06)', () => {
+    const snapshot = snapshotOf();
+    const bundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: ['color:red'],
+      planes: snapshot.nodes.map((node) =>
+        node.nodeId === 'user-1'
+          ? {
+              nodeId: node.nodeId,
+              width: node.rect.width,
+              height: node.rect.height,
+              skippedReason: 'budget-exceeded' as const,
+            }
+          : {
+              nodeId: node.nodeId,
+              width: node.rect.width,
+              height: node.rect.height,
+              root: { kind: 'element', tag: 'div', styleIdx: 0, children: [] },
+            },
+      ),
+      byteLength: 10,
+      captureMs: 1,
+    };
+    const { container } = render(
+      <Scene3DStage
+        snapshot={snapshot}
+        viewState={viewState()}
+        cloneBundle={bundle}
+        onSelectNode={() => undefined}
+      />,
+    );
+    const badge = container.querySelector<HTMLElement>('[role="status"]');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toContain('복제 예산 초과');
+    expect(badge?.textContent?.startsWith('일부 레이어 텍스처 없음')).toBe(true);
   });
 
   it('applies camera transforms only inside the stage scene', () => {
@@ -334,5 +436,304 @@ describe('Scene3DStage', () => {
     expect(draggingBtn.style.background).not.toBe('transparent');
 
     buildSpy.mockRestore();
+  });
+
+  it('holds clone srcdoc changes until the first iframe load, then applies the latest once (INT-20261209-165953)', () => {
+    const bundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: ['color:red'],
+      planes: [
+        {
+          nodeId: 'user-1',
+          width: 200,
+          height: 100,
+          root: { kind: 'element', tag: 'div', styleIdx: 0, children: [] },
+        },
+      ],
+      byteLength: 10,
+      captureMs: 1,
+    };
+    const stageOf = (selectedNodeId: string | null, cloneBundle: Layer3DCloneBundle | null) => (
+      <Scene3DStage
+        snapshot={snapshotOf()}
+        viewState={viewState({ selectedNodeId })}
+        cloneBundle={cloneBundle}
+        onSelectNode={() => undefined}
+      />
+    );
+    const frameOf = (container: HTMLElement) =>
+      container.querySelector<HTMLIFrameElement>('iframe[data-clone-stage]');
+
+    const mounted = render(stageOf(null, bundle));
+    const initial = frameOf(mounted.container)?.getAttribute('srcdoc');
+    expect(initial).toBeTruthy();
+
+    // 첫 load 전 변경은 보류된다.
+    mounted.rerender(stageOf('user-1', bundle));
+    expect(frameOf(mounted.container)?.getAttribute('srcdoc')).toBe(initial);
+    mounted.rerender(stageOf('slot-1', bundle));
+    expect(frameOf(mounted.container)?.getAttribute('srcdoc')).toBe(initial);
+
+    // load 후 최신 값이 적용되고, 이후 변경은 즉시 반영된다.
+    act(() => {
+      frameOf(mounted.container)?.dispatchEvent(new Event('load'));
+    });
+    const latest = frameOf(mounted.container)?.getAttribute('srcdoc');
+    expect(latest).not.toBe(initial);
+    mounted.rerender(stageOf('user-1', bundle));
+    const afterLoad = frameOf(mounted.container)?.getAttribute('srcdoc');
+    expect(afterLoad).not.toBe(latest);
+
+    // iframe 언마운트·재마운트 시 게이트가 초기화되어 다시 보류된다.
+    mounted.rerender(stageOf('user-1', null));
+    expect(frameOf(mounted.container)).toBeNull();
+    mounted.rerender(stageOf('user-1', bundle));
+    const remounted = frameOf(mounted.container)?.getAttribute('srcdoc');
+    expect(remounted).toBe(afterLoad);
+    mounted.rerender(stageOf(null, bundle));
+    expect(frameOf(mounted.container)?.getAttribute('srcdoc')).toBe(remounted);
+  });
+
+  describe('texture planes (INT-20261209-165953)', () => {
+    const planeRoot = { kind: 'element', tag: 'div', styleIdx: 0, children: [] } as const;
+    const partialBundle: Layer3DCloneBundle = {
+      schemaVersion: 1,
+      targetOrigin: 'http://localhost:5173',
+      styleTable: ['color:red'],
+      planes: [
+        { nodeId: 'user-1', width: 200, height: 100, root: planeRoot },
+        { nodeId: 'slot-1', width: 80, height: 40, root: planeRoot },
+        { nodeId: 'lib-1', width: 200, height: 100, skippedReason: 'transparent-wrapper' },
+      ],
+      byteLength: 10,
+      captureMs: 1,
+    };
+
+    it('stacks clone planes by depth and keeps root-less nodes as outline boxes (AC-03·E-03)', () => {
+      const { container } = render(
+        <Scene3DStage
+          snapshot={snapshotOf()}
+          viewState={viewState()}
+          cloneBundle={partialBundle}
+          onSelectNode={() => undefined}
+        />,
+      );
+
+      const user = container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+      const slot = container.querySelector('[data-node-id="slot-1"]') as HTMLElement;
+      expect(user.getAttribute('data-texture-source')).toBe('clone');
+      expect(slot.getAttribute('data-texture-source')).toBe('clone');
+      expect(user.getAttribute('data-hitbox-mode')).toBe('transparent');
+      expect(user.style.transform).not.toBe(slot.style.transform);
+
+      const lib = container.querySelector('[data-node-id="lib-1"]') as HTMLElement;
+      expect(lib.getAttribute('data-texture-source')).toBe('outline');
+      expect(lib.getAttribute('data-hitbox-mode')).toBe('box');
+      expect(lib.style.background).not.toBe('transparent');
+
+      const backdrop = container.querySelector('[data-scene-backdrop]') as HTMLElement;
+      expect(backdrop.getAttribute('data-backdrop-kind')).toBe('clone');
+      expect(backdrop.style.backgroundImage).toBe('none');
+    });
+
+    it('centers the scene root on the stage with the viewport size (R-B1)', () => {
+      const { container } = render(
+        <Scene3DStage
+          snapshot={snapshotOf()}
+          viewState={viewState()}
+          onSelectNode={() => undefined}
+        />,
+      );
+      const stage = container.querySelector('[data-layer3d-stage]') as HTMLElement;
+      expect(stage.style.height).toBe('100%');
+      expect(stage.style.minHeight).toBe('240px');
+      expect(stage.style.perspectiveOrigin).toBe('50% 50%');
+      const scene = container.querySelector('[data-scene-root]') as HTMLElement;
+      expect(scene.style.left).toBe('50%');
+      expect(scene.style.top).toBe('50%');
+      expect(scene.style.width).toBe('1280px');
+      expect(scene.style.height).toBe('720px');
+      expect(scene.style.marginLeft).toBe('-640px');
+      expect(scene.style.marginTop).toBe('-360px');
+    });
+
+    it('renders screenshot crop textures sized to the node rect and revokes them on unmount (FR-05·R-04)', async () => {
+      let counter = 0;
+      const deps = {
+        loadImage: vi.fn(async () => ({ width: 1280, height: 720 })),
+        cropToBlob: vi.fn(async () => new Blob(['x'])),
+        createObjectURL: vi.fn(() => {
+          counter += 1;
+          return `blob:crop-${counter}`;
+        }),
+        revokeObjectURL: vi.fn(),
+      } satisfies ScreenshotCropDeps;
+
+      const mounted = render(
+        <Scene3DStage
+          snapshot={snapshotOf({ baseScreenshotDataUrl: 'data:image/png;base64,AAA' })}
+          viewState={viewState()}
+          baseScreenshotError="quota"
+          cropDeps={deps}
+          onSelectNode={() => undefined}
+        />,
+      );
+      await act(async () => {
+        for (let index = 0; index < 10; index += 1) {
+          await Promise.resolve();
+        }
+      });
+
+      const user = mounted.container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+      expect(user.getAttribute('data-texture-source')).toBe('screenshot');
+      const texture = user.querySelector<HTMLElement>('[data-plane-texture="screenshot"]');
+      expect(texture).not.toBeNull();
+      expect(texture?.style.width).toBe('200px');
+      expect(texture?.style.height).toBe('100px');
+      // 1.5px 테두리 button 의 padding box 기준이므로 테두리 두께만큼 음수 보정한다.
+      expect(texture?.style.left).toBe('-1.5px');
+      expect(texture?.style.top).toBe('-1.5px');
+      expect(texture?.style.backgroundImage).toContain('blob:crop-');
+      // 모든 표시 노드가 텍스처를 얻으면 원인 배지는 표시하지 않는다(FR-06).
+      expect(mounted.container.querySelector('[data-capture-error]')).toBeNull();
+
+      const created = deps.createObjectURL.mock.calls.length;
+      expect(created).toBeGreaterThan(0);
+      mounted.unmount();
+      expect(deps.revokeObjectURL).toHaveBeenCalledTimes(created);
+    });
+
+    it('holds the notice while cropping and labels partial outline after crop (FR-03·FR-06)', async () => {
+      let resolveImage: (value: { width: number; height: number }) => void = () => undefined;
+      let calls = 0;
+      const deps = {
+        loadImage: vi.fn(
+          () =>
+            new Promise<{ width: number; height: number }>((resolve) => {
+              resolveImage = resolve;
+            }),
+        ),
+        // 첫 노드(user-1)만 크롭 실패 → outline 으로 남는다.
+        cropToBlob: vi.fn(async () => {
+          calls += 1;
+          return calls === 1 ? null : new Blob(['x']);
+        }),
+        createObjectURL: vi.fn(() => `blob:crop-${calls}`),
+        revokeObjectURL: vi.fn(),
+      } satisfies ScreenshotCropDeps;
+
+      const mounted = render(
+        <Scene3DStage
+          snapshot={snapshotOf({ baseScreenshotDataUrl: 'data:image/png;base64,AAA' })}
+          viewState={viewState()}
+          baseScreenshotError="quota"
+          cropDeps={deps}
+          onSelectNode={() => undefined}
+        />,
+      );
+      // 크롭 진행 중에는 모든 노드가 outline 이어도 배지를 보류한다.
+      expect(mounted.container.querySelector('[data-capture-error]')).toBeNull();
+
+      await act(async () => {
+        resolveImage({ width: 1280, height: 720 });
+        for (let index = 0; index < 10; index += 1) {
+          await Promise.resolve();
+        }
+      });
+
+      const user = mounted.container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+      expect(user.getAttribute('data-texture-source')).toBe('outline');
+      const badge = mounted.container.querySelector<HTMLElement>('[data-capture-error="quota"]');
+      expect(badge?.textContent?.startsWith('일부 레이어 텍스처 없음 — 외곽선으로 표시')).toBe(
+        true,
+      );
+      mounted.unmount();
+    });
+
+    describe('offscreen nodes stay out of the stage notice (FR-06·E-01)', () => {
+      const nonReactBundle: Layer3DCloneBundle = {
+        schemaVersion: 1,
+        targetOrigin: 'http://localhost:5173',
+        styleTable: [],
+        planes: [],
+        byteLength: 10,
+        captureMs: 1,
+        fallbackReason: 'non-react',
+      };
+      // sx=500 노드(fail-1)만 크롭 실패 → onscreen outline 으로 남는다.
+      const cropDepsOf = () =>
+        ({
+          loadImage: vi.fn(async () => ({ width: 1280, height: 720 })),
+          cropToBlob: vi.fn(async (_image: unknown, rect: { sx: number }) =>
+            rect.sx === 500 ? null : new Blob(['x']),
+          ),
+          createObjectURL: vi.fn(() => 'blob:crop'),
+          revokeObjectURL: vi.fn(),
+        }) satisfies ScreenshotCropDeps;
+      const flush = async () => {
+        await act(async () => {
+          for (let index = 0; index < 10; index += 1) {
+            await Promise.resolve();
+          }
+        });
+      };
+
+      it('hides the stage notice when only offscreen nodes are outlined', async () => {
+        const mounted = render(
+          <Scene3DStage
+            snapshot={snapshotOf({ baseScreenshotDataUrl: 'data:image/png;base64,AAA' })}
+            viewState={viewState({ showOffscreenNodes: true })}
+            cloneBundle={nonReactBundle}
+            cropDeps={cropDepsOf()}
+            onSelectNode={() => undefined}
+          />,
+        );
+        await flush();
+
+        const user = mounted.container.querySelector('[data-node-id="user-1"]') as HTMLElement;
+        expect(user.getAttribute('data-texture-source')).toBe('screenshot');
+        const offscreen = mounted.container.querySelector('[data-node-id="off-1"]') as HTMLElement;
+        expect(offscreen.getAttribute('data-texture-source')).toBe('outline');
+        expect(offscreen.querySelector('[data-offscreen-badge]')?.textContent).toBe('뷰포트 밖');
+        expect(mounted.container.querySelector('[role="status"]')).toBeNull();
+        mounted.unmount();
+      });
+
+      it('keeps the stage notice when an onscreen node is also outlined', async () => {
+        const base = snapshotOf({ baseScreenshotDataUrl: 'data:image/png;base64,AAA' });
+        const mounted = render(
+          <Scene3DStage
+            snapshot={{
+              ...base,
+              nodes: [
+                ...base.nodes,
+                create3DNode({
+                  nodeId: 'fail-1',
+                  componentName: 'Banner',
+                  depth: 1,
+                  rect: { x: 500, y: 300, width: 100, height: 50 },
+                }),
+              ],
+            }}
+            viewState={viewState({ showOffscreenNodes: true })}
+            cloneBundle={nonReactBundle}
+            cropDeps={cropDepsOf()}
+            onSelectNode={() => undefined}
+          />,
+        );
+        await flush();
+
+        const failed = mounted.container.querySelector('[data-node-id="fail-1"]') as HTMLElement;
+        expect(failed.getAttribute('data-texture-source')).toBe('outline');
+        const badge = mounted.container.querySelector<HTMLElement>('[role="status"]');
+        expect(badge).not.toBeNull();
+        expect(badge?.getAttribute('data-clone-fallback')).toBe('non-react');
+        expect(badge?.textContent?.startsWith('일부 레이어 텍스처 없음 — 외곽선으로 표시')).toBe(
+          true,
+        );
+        mounted.unmount();
+      });
+    });
   });
 });

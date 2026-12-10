@@ -87,4 +87,18 @@ describe('buildStageSrcdoc', () => {
     });
     expect(withUnsafeBackdrop).not.toContain('data-srcdoc-backdrop');
   });
+
+  it('centers the scene on the stage with the viewport size and a 50% origin (INT-20261209-165953 R-B1)', () => {
+    const html = buildStageSrcdoc({
+      bundle: sampleBundle(),
+      planes: [],
+      viewport: { width: 1280, height: 900 },
+      sceneTransform: 'rotateX(55deg) scale(0.5)',
+    });
+    expect(html).toContain('perspective-origin:50% 50%');
+    expect(html).toContain(
+      'data-srcdoc-scene="" style="position:absolute;left:50%;top:50%;width:1280px;height:900px;margin:-450px 0 0 -640px;transform:rotateX(55deg) scale(0.5);transform-origin:center center;',
+    );
+    expect(html).not.toContain('inset:0');
+  });
 });

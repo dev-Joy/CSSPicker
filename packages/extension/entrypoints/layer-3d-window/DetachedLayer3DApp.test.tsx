@@ -34,6 +34,7 @@ type DirectResult = {
   snapshot: Layer3DSnapshot;
   snapshotId?: string;
   baseScreenshotError?: string;
+  baseScreenshotErrorDetail?: string;
 };
 
 const createBridges = (
@@ -290,14 +291,100 @@ describe('DetachedLayer3DApp (INT-20261206-005147)', () => {
 
   it('keeps rendering with the grid fallback badge when capture permission expired', async () => {
     const harness = createBridges({
-      direct: { snapshot: snapshotOf(), baseScreenshotError: 'permission-expired' },
+      direct: {
+        snapshot: snapshotOf(),
+        baseScreenshotError: 'permission-expired',
+        baseScreenshotErrorDetail: "Either the '<all_urls>' or 'activeTab' permission is required.",
+      },
     });
     const { container } = await mount(harness);
 
     expect(container.querySelector('[data-layer3d-stage]')).not.toBeNull();
-    expect(container.querySelector('[data-capture-error="permission-expired"]')).not.toBeNull();
+    const badge = container.querySelector('[data-capture-error="permission-expired"]');
+    expect(badge).not.toBeNull();
+    // INT-20261209-165953 FR-01 — 원 오류 요약이 배지 detail 로 전달된다.
+    expect(badge?.getAttribute('data-capture-error-detail')).toBe(
+      "Either the '<all_urls>' or 'activeTab' permission is required.",
+    );
     expect(container.querySelector('[data-detached-banner="warning"]')?.textContent).toBe(
       PERMISSION_EXPIRED_TEXT,
+    );
+  });
+
+  it('toggles the camera overlay and inspector dock while keeping CameraControls mounted (INT-20261209-165953 FR-07·FR-08)', async () => {
+    const harness = createBridges();
+    const { container } = await mount(harness);
+
+    const controlsToggle = container.querySelector<HTMLButtonElement>('[data-toggle-controls]');
+    const inspectorToggle = container.querySelector<HTMLButtonElement>('[data-toggle-inspector]');
+    const panel = container.querySelector<HTMLElement>('[data-camera-panel]');
+    const dock = container.querySelector<HTMLElement>('[data-inspector-dock]');
+    expect(controlsToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(inspectorToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(panel?.hidden).toBe(false);
+    expect(dock?.hidden).toBe(false);
+    expect(container.querySelector('[data-stage-area] [data-layer3d-stage]')).not.toBeNull();
+
+    act(() => {
+      controlsToggle?.click();
+      inspectorToggle?.click();
+    });
+    expect(controlsToggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(inspectorToggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector<HTMLElement>('[data-camera-panel]')?.hidden).toBe(true);
+    expect(container.querySelector<HTMLElement>('[data-inspector-dock]')?.hidden).toBe(true);
+    // 접혀도 카메라 표면과 단축키 소유 컴포넌트는 DOM 에 남는다.
+    expect(container.querySelector('[data-camera-panel] [data-camera-surface]')).not.toBeNull();
+    expect(container.querySelector('[data-layer3d-stage]')).not.toBeNull();
+
+    // FR-08 — 접힌 상태에서도 스테이지 위 드래그 회전·휠 줌이 sceneTransform 을 바꾼다.
+    const sceneTransform = (): string =>
+      container.querySelector<HTMLElement>('[data-scene-root]')?.style.transform ?? '';
+    const gesture = container.querySelector<HTMLElement>('[data-stage-gesture]');
+    expect(gesture).not.toBeNull();
+    const before = sceneTransform();
+    act(() => {
+      gesture?.dispatchEvent(
+        new PointerEvent('pointerdown', { button: 0, clientX: 10, clientY: 10, bubbles: true }),
+      );
+      gesture?.dispatchEvent(
+        new PointerEvent('pointermove', { clientX: 50, clientY: 40, bubbles: true }),
+      );
+      gesture?.dispatchEvent(
+        new PointerEvent('pointerup', { clientX: 50, clientY: 40, bubbles: true }),
+      );
+    });
+    const rotated = sceneTransform();
+    expect(rotated).not.toBe(before);
+    act(() => {
+      gesture?.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true }));
+    });
+    expect(sceneTransform()).not.toBe(rotated);
+
+    // 드래그 직후의 click 은 노드 선택으로 처리하지 않고, 이동 없는 클릭은 선택한다.
+    const node = container.querySelector<HTMLButtonElement>('[data-node-id="root"]');
+    act(() => {
+      node?.click();
+    });
+    expect(node?.getAttribute('aria-pressed')).toBe('false');
+    act(() => {
+      node?.dispatchEvent(
+        new PointerEvent('pointerdown', { button: 0, clientX: 5, clientY: 5, bubbles: true }),
+      );
+      node?.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5, bubbles: true }));
+      node?.click();
+    });
+    expect(container.querySelector('[data-node-id="root"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    act(() => {
+      controlsToggle?.click();
+    });
+    expect(controlsToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector<HTMLElement>('[data-camera-panel]')?.hidden).toBe(false);
+    expect(harness.runtimeSend).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: expect.stringMatching(/STORAGE/i) }),
     );
   });
 

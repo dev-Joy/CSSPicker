@@ -1,10 +1,10 @@
 ---
 id: INT-20261209-165953
 title: 3D 레이어 뷰 실제 화면 층 쌓기 재설계 및 별도 창 캡처 안정화
-status: planned
+status: done
 priority: P2
 created: 2026-12-09
-updated: 2026-12-09
+updated: 2026-12-10
 updated_at: 2026-12-09T16:59:53+09:00
 ---
 
@@ -52,4 +52,13 @@ updated_at: 2026-12-09T16:59:53+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] (착수 시 분해 예정) (2026-12-10)
+  - [x] T-01a [P2] 캡처 실패 재현·원인 확정 (plan Step 1 · FR-01, AC-01) (2026-12-10)
+  - [x] T-01b [P2] 원인별 대책·원인 코드별 배지 (plan Step 2~3 · FR-02, FR-03, AC-02) (depends: T-01a) (2026-12-10)
+  - [x] T-01c [P2] 텍스처 판 렌더·스크린샷 크롭 (plan Step 4~5 · FR-04~FR-06, AC-03, AC-04) (depends: T-01b) (2026-12-10)
+  - [x] T-01d [P2] 3D 스테이지 주 영역 레이아웃 (plan Step 6 · FR-07, AC-05, AC-06) (2026-12-10)
+  - [x] T-01e [P2] E2E 갱신·전체 검증 (plan Step 7~8 · FR-08, FR-09, AC-07~AC-10) (depends: T-01c, T-01d) (2026-12-10)
+
+## 결과 (Result)
+- 별도 창 "외곽선·라벨만" 원인(srcdoc iframe 0×0 레이아웃·스테이지 340px 고정)을 확정·해소하고, 노드별 텍스처 소스(clone > screenshot crop > outline)·원인 배지 11코드·스테이지 주 영역 레이아웃·캡처 detail 전파/직렬화를 구현 완료(Tier 3, pnpm test·ui-shadcn 16 passed, 정합성 2-pass PASS_WITH_NOTES). 완료일: 2026-12-10
+- 상세: [result.md](result.md)

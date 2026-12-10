@@ -17,6 +17,8 @@ export type CaptureSequenceResult = {
   readonly dataUrl?: string;
   readonly fallback: 'none' | 'grid-pattern';
   readonly error?: CaptureErrorKind;
+  /** INT-20261209-165953 FR-01 — 분류 코드가 아닌 원 오류 메시지 요약(≤160자, 메모리 전용). */
+  readonly errorDetail?: string;
 };
 
 export type CaptureSequenceDeps = {
@@ -24,6 +26,21 @@ export type CaptureSequenceDeps = {
   requestCapture(): string | null | undefined | Promise<string | null | undefined>;
   restore(): void | Promise<void>;
   nextFrame(): void | Promise<void>;
+};
+
+const ERROR_DETAIL_MAX_LENGTH = 160;
+
+/** SW 분류 코드 문자열이 아닌 비어 있지 않은 원 오류 메시지만 요약(앞 160자)으로 남긴다. */
+const errorDetailOf = (cause: unknown): string | undefined => {
+  const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+  if (
+    message.length === 0 ||
+    message === 'TARGET_TAB_NOT_ACTIVE' ||
+    message === 'ACTIVE_TAB_PERMISSION_EXPIRED'
+  ) {
+    return undefined;
+  }
+  return message.slice(0, ERROR_DETAIL_MAX_LENGTH);
 };
 
 const classifyFailure = (cause: unknown): CaptureErrorKind => {
@@ -53,6 +70,7 @@ export const runCaptureSequence = async (
 ): Promise<CaptureSequenceResult> => {
   let dataUrl: string | null = null;
   let error: CaptureErrorKind | undefined;
+  let errorDetail: string | undefined;
 
   try {
     await deps.hide();
@@ -65,6 +83,7 @@ export const runCaptureSequence = async (
       }
     } catch (cause) {
       error = classifyFailure(cause);
+      errorDetail = errorDetailOf(cause);
     }
   } catch {
     error = 'capture-failed';
@@ -79,7 +98,12 @@ export const runCaptureSequence = async (
   if (dataUrl !== null) {
     return { dataUrl, fallback: 'none' };
   }
-  return error === undefined ? { fallback: 'grid-pattern' } : { fallback: 'grid-pattern', error };
+  if (error === undefined) {
+    return { fallback: 'grid-pattern' };
+  }
+  return errorDetail === undefined
+    ? { fallback: 'grid-pattern', error }
+    : { fallback: 'grid-pattern', error, errorDetail };
 };
 
 export const RECAPTURE_DEBOUNCE_MS = 500 as const;

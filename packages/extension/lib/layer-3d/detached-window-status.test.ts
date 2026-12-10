@@ -30,7 +30,7 @@ describe('bannerOf (FR-06)', () => {
       message: PERMISSION_EXPIRED_TEXT,
       invalidates: false,
     });
-    expect(PERMISSION_EXPIRED_TEXT).toContain('배경 캡처 권한이 만료되었습니다');
+    expect(PERMISSION_EXPIRED_TEXT).toContain('배경 캡처 권한(activeTab)이 없거나 만료되었습니다');
   });
 
   it('returns null for non-banner states and ordinary capture errors', () => {

@@ -228,6 +228,8 @@ export type Snapshot3DResultPayload = {
     | 'unsupported'
     | 'target-tab-not-active'
     | 'permission-expired';
+  /** INT-20261209-165953 FR-01 — 캡처 실패 원 오류 요약(≤160자, 제어문자 제거, 메모리 전용). */
+  readonly baseScreenshotErrorDetail?: string;
 };
 
 export type PrepareCapturePayload = {

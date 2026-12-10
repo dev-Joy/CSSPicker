@@ -114,6 +114,36 @@ describe('runCaptureSequence (AC-09)', () => {
     });
     expect(result.error).toBe('unsupported');
   });
+
+  it('keeps the raw failure message as errorDetail except for SW codes (INT-20261209-165953 FR-01)', async () => {
+    const run = (message: string) =>
+      runCaptureSequence({
+        hide: vi.fn(),
+        nextFrame: vi.fn(),
+        requestCapture: () => {
+          throw new Error(message);
+        },
+        restore: vi.fn(),
+      });
+
+    const quota = await run(
+      'This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.',
+    );
+    expect(quota).toEqual({
+      fallback: 'grid-pattern',
+      error: 'quota',
+      errorDetail: 'This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.',
+    });
+
+    const long = await run('x'.repeat(200));
+    expect(long.error).toBe('capture-failed');
+    expect(long.errorDetail).toBe('x'.repeat(160));
+
+    for (const code of ['TARGET_TAB_NOT_ACTIVE', 'ACTIVE_TAB_PERMISSION_EXPIRED']) {
+      expect('errorDetail' in (await run(code))).toBe(false);
+    }
+    expect('errorDetail' in (await run(''))).toBe(false);
+  });
 });
 
 describe('isDirtyByRect', () => {

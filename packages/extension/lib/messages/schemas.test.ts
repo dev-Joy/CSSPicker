@@ -313,6 +313,36 @@ describe('feature payload guards', () => {
     expect(parseSnapshot3DResult({ snapshot: { mode: 'full-page' } }).ok).toBe(false);
   });
 
+  it('accepts baseScreenshotErrorDetail only as a 1..160 char string (INT-20261209-165953 FR-01)', () => {
+    const snapshot = {
+      mode: 'full-page',
+      nodes: [],
+      wrapperClusters: [],
+      portalGroupIds: [],
+      viewport: { width: 1, height: 1, devicePixelRatio: 1 },
+      viewportOnlyBase: true,
+      truncated: false,
+      snapshotDirty: false,
+    };
+    const detail = "Either the '<all_urls>' or 'activeTab' permission is required.";
+    const accepted = parseSnapshot3DResult({
+      snapshot,
+      baseScreenshotError: 'capture-failed',
+      baseScreenshotErrorDetail: detail,
+    });
+    expect(accepted.ok ? accepted.value.baseScreenshotErrorDetail : null).toBe(detail);
+
+    const tooLong = parseSnapshot3DResult({ snapshot, baseScreenshotErrorDetail: 'x'.repeat(161) });
+    expect(tooLong.ok).toBe(true);
+    expect(tooLong.ok ? 'baseScreenshotErrorDetail' in tooLong.value : true).toBe(false);
+
+    for (const invalid of [42, null, '', { message: 'boom' }]) {
+      const parsed = parseSnapshot3DResult({ snapshot, baseScreenshotErrorDetail: invalid });
+      expect(parsed.ok).toBe(true);
+      expect(parsed.ok ? 'baseScreenshotErrorDetail' in parsed.value : true).toBe(false);
+    }
+  });
+
   it('validates and truncates LAYER_STACK_REQUEST/RESULT payloads (AC-8)', () => {
     expect(parseLayerStackRequest({ requestId: 'req-1', x: 10, y: 20 })).toEqual({
       ok: true,

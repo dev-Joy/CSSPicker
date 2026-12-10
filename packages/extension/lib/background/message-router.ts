@@ -61,7 +61,7 @@ export type CaptureErrorCode = (typeof CAPTURE_ERROR_CODES)[keyof typeof CAPTURE
 
 export type CaptureResult =
   | { readonly kind: 'ok'; readonly dataUrl: string }
-  | { readonly kind: 'error'; readonly code?: CaptureErrorCode };
+  | { readonly kind: 'error'; readonly code?: CaptureErrorCode; readonly detail?: string };
 
 /**
  * captureVisibleTab 권한 오류(activeTab 소멸 등) 판정. Chrome 버전별 문구 차이가 있어
@@ -184,16 +184,40 @@ const handleCapture = async (
       // E-01 — 탭이 다른 창으로 이동했으면 최신 windowId 로 캡처한다.
       windowId = tab.windowId ?? windowId;
     } catch {
-      return { kind: 'error' };
+      return { kind: 'error', detail: 'tab-lookup-failed' };
     }
   }
   try {
     return { kind: 'ok', dataUrl: await deps.captureVisibleTab(windowId) };
   } catch (cause) {
+    // INT-20261209-165953 FR-01 — 원 오류 요약(detail)을 함께 회신해 content 가 사유를 분류한다.
+    const detail = summarizeCaptureError(cause);
+    const withDetail = detail === undefined ? {} : { detail };
     return isActiveTabPermissionError(cause)
-      ? { kind: 'error', code: CAPTURE_ERROR_CODES.ACTIVE_TAB_PERMISSION_EXPIRED }
-      : { kind: 'error' };
+      ? {
+          kind: 'error',
+          code: CAPTURE_ERROR_CODES.ACTIVE_TAB_PERMISSION_EXPIRED,
+          ...withDetail,
+        }
+      : { kind: 'error', ...withDetail };
   }
+};
+
+const CAPTURE_ERROR_DETAIL_MAX_LENGTH = 160;
+
+/**
+ * INT-20261209-165953 FR-01 — captureVisibleTab 원 오류를 제어문자 제거·trim·160자 절단한 요약으로 만든다.
+ * 메모리 전용(storage·로그 기록 금지). 빈 문자열·비문자열 원인은 undefined.
+ */
+export const summarizeCaptureError = (cause: unknown): string | undefined => {
+  const message =
+    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : undefined;
+  if (message === undefined) {
+    return undefined;
+  }
+  // oxlint-disable-next-line no-control-regex -- 제어문자 제거가 목적이다.
+  const summary = message.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return summary.length === 0 ? undefined : summary.slice(0, CAPTURE_ERROR_DETAIL_MAX_LENGTH);
 };
 
 /** 처리 대상이 아니면 null(다른 리스너·SidePanel 이 처리). */

@@ -149,8 +149,9 @@ export const buildStageSrcdoc = (input: BuildStageSrcdocInput): string => {
     `<style>${styleRules.join('\n')}</style>`,
     '</head>',
     '<body>',
-    `<div data-srcdoc-stage="" style="position:relative;width:100%;height:100%;overflow:hidden;perspective:1200px;perspective-origin:${vw / 2}px ${vh / 2}px;pointer-events:none;">`,
-    `<div data-srcdoc-scene="" style="position:absolute;inset:0;transform:${safeTransform};transform-origin:center center;transform-style:preserve-3d;pointer-events:none;">`,
+    // INT-20261209-165953 R-B1 — 바깥 [data-scene-root] 와 동일 기하(스테이지 중심 배치 + 50% 원점)여야 판이 겹친다.
+    `<div data-srcdoc-stage="" style="position:relative;width:100%;height:100%;overflow:hidden;perspective:1200px;perspective-origin:50% 50%;pointer-events:none;">`,
+    `<div data-srcdoc-scene="" style="position:absolute;left:50%;top:50%;width:${vw}px;height:${vh}px;margin:${-vh / 2}px 0 0 ${-vw / 2}px;transform:${safeTransform};transform-origin:center center;transform-style:preserve-3d;pointer-events:none;">`,
     backdropHtml,
     planeHtmlParts.join(''),
     '</div>',
