@@ -201,6 +201,62 @@ describe('createWorkspaceIsolationFilter', () => {
     );
   });
 
+  describe('documentTarget items (spec §6.1.11, INT-20261211-140648)', () => {
+    const documentTarget = {
+      kind: 'single-html' as const,
+      documentPath: '/',
+      selector: '#cta',
+      selectorUnique: true,
+      matchCount: 1,
+      classTokens: ['btn'],
+      styleRules: [{ styleIndex: 0, selectorText: '.btn', declarations: ['color: red'] }],
+    };
+    const singleHtml = (verification: SourceAnchorVerification): PendingChange => {
+      const input = draftInput();
+      return pendingChange({
+        reactTarget: {
+          ...input.reactTarget,
+          fiberKey: 'unknown',
+          componentChain: [],
+          location: { file: '', line: 1, column: 1, source: 'unresolved' },
+        },
+        documentTarget,
+        verification,
+      });
+    };
+
+    it('(a) includes an unresolved-location item whose projectRoot is confirmed and keeps documentTarget', async () => {
+      const item = singleHtml({
+        confidence: 'ambiguous',
+        projectRoot: projectA,
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'file-not-found',
+      });
+      const result = await filter.apply([item], projectA);
+      expect(ids(result.included)).toEqual([item.id]);
+      expect(result.included[0]?.documentTarget).toEqual(documentTarget);
+      expect(ids((await filter.apply([item], projectB)).included)).toEqual([]);
+    });
+
+    it('(b) known limitation: excludes an unresolved-location item without a confirmed projectRoot', async () => {
+      const item = singleHtml({
+        confidence: 'ambiguous',
+        rootResolutionSource: 'unresolved',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'file-not-found',
+      });
+      expect(ids((await filter.apply([item], projectA)).included)).toEqual([]);
+      // workspaceRoot 생략 시에는 반환되며 documentTarget 도 보존된다.
+      const omitted = await filter.apply([item]);
+      expect(omitted.included[0]?.documentTarget).toEqual(documentTarget);
+    });
+  });
+
   const nestedProject = (): { repo: string; app: string } => {
     const app = join(projectA, 'apps', 'web');
     write(join(app, 'package.json'), '{}');

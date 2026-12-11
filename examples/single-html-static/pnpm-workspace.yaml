@@ -1,0 +1,3 @@
+# 데몬 projectRoot 확정용 워크스페이스 경계 마커(다른 examples Fixture와 동일). 설치 대상 아님 — package.json·node_modules 없음.
+packages:
+  - '.'

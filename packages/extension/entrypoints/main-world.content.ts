@@ -24,6 +24,7 @@ export default defineContentScript({
           ? runPick(payload, {
               doc: document,
               isExcluded: isOwnCollectorElement,
+              collectDocumentTarget: window.self === window.top, // iframe 제외(spec §6.1.11)
               onResolved(pickId, element) {
                 pickBindings.set(pickId, {
                   element,

@@ -268,6 +268,30 @@ describe('EditStoreProvider', () => {
     expect(resent?.changeId).not.toBe('unknown-item');
   });
 
+  it('keeps documentTarget on resend (INT-20261211-140648)', () => {
+    setup(createBatch());
+    const documentTarget = {
+      kind: 'single-html' as const,
+      documentPath: '/',
+      selector: '#cta',
+      selectorUnique: true,
+      matchCount: 1,
+      classTokens: ['btn'],
+      styleRules: [],
+    };
+    const unknown = createEditItem({
+      changeId: 'unknown-doc-item',
+      serverId: 'server-unknown-doc',
+      status: 'pending',
+      documentTarget,
+    });
+    act(() => store?.resendUnknown(unknown));
+    const resent = store?.state.items.find(
+      (item) => item.status === 'draft' && item.changeId !== 'unknown-doc-item',
+    );
+    expect(resent?.documentTarget).toEqual(documentTarget);
+  });
+
   it('resets only drafts of the active tab', () => {
     setup(createBatch());
     const draft = createEditItem({ changeId: 'draft', tabId: 101, status: 'draft' });

@@ -43,6 +43,41 @@ describe('runPick', () => {
     });
   });
 
+  it('attaches documentTarget only when the Fiber is not found (spec §6.1.11)', () => {
+    document.body.innerHTML = '<button id="cta" class="btn">Go</button>';
+    const button = document.getElementById('cta')!;
+    const result = runPick(
+      { requestId: 'd1', x: 0, y: 0 },
+      { doc: document, elementAt: () => button, devtoolsHook: undefined },
+    );
+    expect(isPickResultPayload(result)).toBe(true);
+    expect(result).toMatchObject({
+      ok: true,
+      reactTarget: { fiberKey: 'unknown' },
+      documentTarget: { kind: 'single-html', selector: '#cta', selectorUnique: true },
+    });
+    const skipped = runPick(
+      { requestId: 'd2', x: 0, y: 0 },
+      {
+        doc: document,
+        elementAt: () => button,
+        devtoolsHook: undefined,
+        collectDocumentTarget: false,
+      },
+    );
+    expect('documentTarget' in skipped).toBe(false);
+  });
+
+  it('omits documentTarget for React targets (NFR-1)', () => {
+    const { target } = createReact18Scenario(document);
+    const result = runPick(
+      { requestId: 'd3', x: 0, y: 0 },
+      { doc: document, elementAt: () => target, devtoolsHook: undefined },
+    );
+    expect(result.ok).toBe(true);
+    expect('documentTarget' in result).toBe(false);
+  });
+
   it('preserves selected chain ancestor and invokes onResolved without coordinate fallback (AC-3)', () => {
     const scenario = createLayerChainScenario(document);
     const parent = scenario.target.parentElement as HTMLElement;
@@ -160,5 +195,16 @@ describe('payload guards', () => {
     expect(isPickRequestPayload({ requestId: 'a', x: 1, y: 2, scope: 'bogus' })).toBe(false);
     expect(isPickRequestPayload({ requestId: '', x: 1, y: 2 })).toBe(false);
     expect(isPickRequestPayload({ requestId: 'a', x: Number.NaN, y: 2 })).toBe(false);
+  });
+
+  it('rejects PICK_RESULT with an invalid documentTarget', () => {
+    document.body.innerHTML = '<p id="p">x</p>';
+    const p = document.getElementById('p')!;
+    const result = runPick(
+      { requestId: 'g', x: 0, y: 0 },
+      { doc: document, elementAt: () => p, devtoolsHook: undefined },
+    );
+    expect(isPickResultPayload(result)).toBe(true);
+    expect(isPickResultPayload({ ...result, documentTarget: { kind: 'vue' } })).toBe(false);
   });
 });

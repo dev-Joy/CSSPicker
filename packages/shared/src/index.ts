@@ -67,6 +67,16 @@ export {
   type CssValueUnit,
 } from './schemas/css-declaration-diff.js';
 export {
+  DOCUMENT_TARGET_KINDS,
+  DOCUMENT_TARGET_LIMITS,
+  DocumentStyleRuleSchema,
+  DocumentTargetKindSchema,
+  DocumentTargetSchema,
+  type DocumentStyleRule,
+  type DocumentTarget,
+  type DocumentTargetKind,
+} from './schemas/document-target.js';
+export {
   AppliedRequestSchema,
   AppliedResponseSchema,
   ClaimRequestSchema,

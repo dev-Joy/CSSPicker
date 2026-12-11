@@ -5,7 +5,8 @@ export type FixtureName =
   | 'vite-react19-shadcn-tw4'
   | 'next16-react19-antd5'
   | 'vite-react18-mui-v5'
-  | 'monorepo-pnpm-app';
+  | 'monorepo-pnpm-app'
+  | 'single-html-static';
 
 export type NextMode = 'turbopack' | 'webpack';
 
@@ -66,6 +67,20 @@ export const FIXTURES: Record<FixtureName, FixtureEntry> = {
     program: 'node',
     args: (port) => viteArgs(port),
     readyTimeoutMs: 45_000,
+  },
+  // INT-20261211-140648 — 비React 단일 HTML(정적 서버, 설치 불필요).
+  'single-html-static': {
+    dir: 'examples/single-html-static',
+    cwd: join(repoRoot, 'examples/single-html-static'),
+    program: 'node',
+    args: (port) => [
+      join(repoRoot, 'e2e/scripts/serve-static.mjs'),
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(port),
+    ],
+    readyTimeoutMs: 10_000,
   },
 };
 

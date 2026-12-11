@@ -37,6 +37,18 @@ import {
 } from '../testing/sourcemap-server.js';
 import { createChangePipeline, type ChangePipeline, type PipelineFs } from './change-pipeline.js';
 
+const documentTarget = {
+  kind: 'single-html' as const,
+  documentPath: '/',
+  selector: '#cta',
+  selectorUnique: true,
+  matchCount: 1,
+  classTokens: ['btn'],
+  styleRules: [{ styleIndex: 0, selectorText: '.btn', declarations: ['color: red'] }],
+};
+
+const UNRESOLVED_LOCATION: SourceLocation = { file: '', line: 1, column: 1, source: 'unresolved' };
+
 describe('createChangePipeline without resolution deps (Step 3 behavior)', () => {
   it('assigns id, createdAt, pending status and normalizes origin', async () => {
     const pipeline = createChangePipeline({ now: () => 0, randomUUID: () => 'id-1' });
@@ -57,6 +69,13 @@ describe('createChangePipeline without resolution deps (Step 3 behavior)', () =>
     });
     expect(change.verification).toBeUndefined();
     expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('passes documentTarget through unchanged (spec §6.1.11)', async () => {
+    const pipeline = createChangePipeline();
+    const change = await pipeline.process({ ...draftInput(), documentTarget });
+    expect(change.documentTarget).toEqual(documentTarget);
+    expect('documentTarget' in (await pipeline.process(draftInput()))).toBe(false);
   });
 
   it('keeps an unparseable origin as-is and never fills in before (§6.8)', async () => {
@@ -131,6 +150,14 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
     server.set(path, { body: `${'\n'.repeat(9)}    x();\n${inlineSourceMapComment(map)}\n` });
     return `${server.origin}${path}?t=1733240000`;
   };
+
+  it('unresolved location + documentTarget: no reverse mapping, location and documentTarget kept (spec §6.1.11)', async () => {
+    cwdResult = { cwd: tree.root, source: 'port-process-cwd' };
+    const change = await pipeline.process(withLocation(UNRESOLVED_LOCATION, { documentTarget }));
+    expect(change.reactTarget.location).toEqual(UNRESOLVED_LOCATION);
+    expect(change.documentTarget).toEqual(documentTarget);
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
 
   it('Vite /@fs/ inline map → original file:line:column, absolute walkup root, rawFile kept', async () => {
     const url = serveViteApp();
