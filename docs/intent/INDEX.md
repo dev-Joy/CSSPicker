@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 3 | 2 | 3 | 50 | 2 | **60** |
+| 건수 | 3 | 1 | 3 | 51 | 2 | **60** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,7 +18,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
-| [INT-20261211-140649](active/INT-20261211-140649-tanstack-start-ssr-fixture/intent.md) | TanStack Start SSR fixture 및 좌표 역매핑 검증 | P2 | 0/1 | 2026-12-11 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -80,6 +79,7 @@
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 | [INT-20261208-135602](done/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | 2026-12-08 | stale 산출물 줄을 `- <경로> — built at <시각> (local)`로 1줄 변경(경로·시각·stale 판정·`newer source`/`build`/shared note 보존, `packages/`·의존성·스크립트 변경 0건), `pnpm typecheck:e2e` exit 0·`pnpm test:e2e:core` 21 passed(2회)·`grep -rn "(built " e2e/` 0건·`npx oxfmt --check` 통과, Playwright 1.65.2 프레임 정규식 실측 산출물 줄 NO MATCH(개선)·`newer source` 줄 MATCH(범위 밖), AC-3는 Node 22 타입 스트리핑 문자열 단언+실출력 관찰로 대체(사유 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
+| [INT-20261211-140649](done/INT-20261211-140649-tanstack-start-ssr-fixture/intent.md) | TanStack Start SSR fixture 및 좌표 역매핑 검증 | 2026-12-11 | TanStack Start SSR fixture(`examples/tanstack-start-react19-vite8`, `@tanstack/react-start ^1.170.1`·vite `^8.4.2`·react `19.3.1`·Tailwind v4) 신설·E2E fixture 등록 5종 확장·클릭 좌표 원본 파일 역매핑 파일 단위 검증(커밋 `c36e0a5`, 릴리스 `0773443` v0.1.159), `pnpm test` 170 files/1,406 passed·E2E `tanstack-start` 3 passed(remap `src/components/SubscribeButton.tsx:9:7`, `warnings: none`)·코어 회귀 31 passed, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: zAgentSet fixture 목록·`014558` 사전 드리프트·Vite 8 `vite:command-lock` |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

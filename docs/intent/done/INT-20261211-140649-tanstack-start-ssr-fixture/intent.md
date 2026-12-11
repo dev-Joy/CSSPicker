@@ -1,7 +1,7 @@
 ---
 id: INT-20261211-140649
 title: TanStack Start SSR fixture 및 좌표 역매핑 검증
-status: active
+status: done
 priority: P2
 created: 2026-12-11
 updated: 2026-12-11
@@ -40,4 +40,8 @@ updated_at: 2026-12-11T15:37:26+09:00
 - [x] 대상 TanStack Start fixture의 버전·렌더 경로와 좌표 역매핑의 정답 비교 기준은 무엇인가? → 답변: 호환 최신·파일 단위 (2026-12-11)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] Spec/Plan Gate를 통과하고 TanStack Start SSR fixture 및 좌표 역매핑 검증 기준을 명세한다.
+- [x] T-01 [P2] Spec/Plan Gate를 통과하고 TanStack Start SSR fixture 및 좌표 역매핑 검증 기준을 명세한다. (완료: 2026-12-11)
+
+## 결과
+- TanStack Start SSR fixture(`examples/tanstack-start-react19-vite8`) 신설·E2E fixture 등록 5종 확장·클릭 좌표의 원본 파일 역매핑을 파일 단위로 검증(커밋 `c36e0a5`, 릴리스 `0773443` v0.1.159). E2E `tanstack-start` 3 passed·코어 회귀 31 passed·`pnpm test` 1,406 passed, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES. 완료일: 2026-12-11
+- 상세: [result.md](result.md)
