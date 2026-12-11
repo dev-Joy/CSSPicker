@@ -1,10 +1,10 @@
 ---
 id: INT-20261204-014558
 title: CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체)
-status: active
+status: done
 priority: P2
 created: 2026-12-04
-updated: 2026-12-08
+updated: 2026-12-11
 updated_at: 2026-12-08T23:22:21+09:00
 ---
 
@@ -72,8 +72,13 @@ updated_at: 2026-12-08T23:22:21+09:00
 - [x] T-04 [P2] 3단계: `z_skill_csspicker` 설계·연동 계약 확정(정책 매트릭스·domirror 보완 매핑·`mcp-servers.json` 엔트리) 및 zAgentSet 저장소 작업 인계 (depends: T-01) (2026-12-05, `e735a98`)
 - [x] T-05 [P2] 3단계: 2D Pick → 데몬 → MCP → `z_skill_csspicker` 반영 E2E(E-3·E-10 보완 시나리오 포함) + 운영 `/pair?code=` 자동 페어링 + claimed 강제 해제 UI 확인·재선점 E2E (depends: T-03, T-04) (2026-12-05, `e735a98`)
 - [x] T-06 [P2] 5단계: `examples/vite-react18-mui-v5`·`examples/monorepo-pnpm-app` 추가 + `pnpm test:e2e` 전체(symlink·3D·엣지) (depends: T-05) (2026-12-05, `e735a98` — macOS 30 passed + 1 X-14 expected fail)
-- [ ] T-07 [P2] 5단계: macOS·Windows(네이티브/WSL) 실환경 E2E 크로스 검증 — macOS Pass 완료, `windows`·`wsl-hybrid` 장비 미가용 미실행(Not run) (Next Webpack X-14는 2026-12-08 해소·`test.fail` 제거 완료 — `INT-20261208-014828`) (depends: T-06)
-- [x] T-08 [P2] 5단계: 사용자 승인 후 `z_skill_domirror` 폐기 정리 + zAgentSet `update.sh` 배포 — zAgentSet `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제·배포 완료(후속 확인: Windows 호스트 Hyper-V VM 재검증, `zAgentSet/README.md:205` MCP 5종 문구 정리) (depends: T-07) (2026-12-05)
+- [-] T-07 [P2] 5단계: macOS·Windows(네이티브/WSL) 실환경 E2E 크로스 검증 — macOS Pass 완료, `windows`·`wsl-hybrid` 장비 미가용 미실행(Not run) (Next Webpack X-14는 2026-12-08 해소·`test.fail` 제거 완료 — `INT-20261208-014828`) (depends: T-06) → 분리: IDEA-20261211-213806 (2026-12-11)
+- [x] T-08 [P2] 5단계: 사용자 승인 후 `z_skill_domirror` 폐기 정리 + zAgentSet `update.sh` 배포 — zAgentSet `z_skill_csspicker`·`csspicker` MCP 등록 및 `z_skill_domirror` 삭제·배포 완료(후속 확인: Windows 호스트 Hyper-V VM 재검증, `zAgentSet/README.md:205` MCP 5종 문구 정리) (depends: T-07) (2026-12-05) → 후속 확인 분리: IDEA-20261211-213807 (2026-12-11)
 
 > 진행 메모 (2026-12-08): `planned` → `active` 전이. 이번 실행 대상은 plan Step 8 ② — `INT-20261206-011544`(E-9 `path-outside-project-root` 데몬 사전 차단)·`INT-20261206-005538`(`styleRequest` 단독 항목·순수 데이터 확장) 연계 E2E 보강(두 intent 모두 `done`). T-07(Windows/WSL)은 장비 미가용으로 잔여 유지.
 > 진행 메모 (2026-12-08 Step 8-2 완료): 연계 E2E 보강 완료 — `pnpm test:e2e:core` 31 passed·전체 `pnpm test:e2e` 2회 실행(1회차 47 passed + 1 failed — `ui/token-batch` hoverPredicate 타임아웃, 기존 flaky `INT-20261208-125716` 동일 시그니처·단독 재실행 3.2s 통과 / 2회차 48 passed Exit 0, flaky·skip 0), `domirror-gaps.spec.ts` 16 tests, UI 스위트 11개(`style-request.spec.ts` 신규). spec §6.3.3 #6에 `rawCss` 단독 항목 중복 판정 제외 규칙 1줄 추가(planner Q2·정합성 2-pass F-2). Step 8-3(문서 대조 + `result.md` 생성)은 잔여 — `active` 유지. 위 `- 인계 지시:` ③ 문구는 본 메모로 대체(현행 상태 기준).
+
+## 결과 (Outcome)
+- T-01~T-06·T-08 완료(2026-12-05 커밋 `e735a98` — macOS `pnpm test:e2e:core` 20 passed + 1 X-14 expected fail, `pnpm test:e2e` 30 passed + 1 X-14 expected fail; 2026-12-08 Step 8-2 연계 E2E 보강 — `pnpm test:e2e:core` 31 passed·`pnpm test:e2e` 2회차 48 passed Exit 0). 완료일: 2026-12-11.
+- T-07(Windows 네이티브·WSL 실환경 크로스 검증)은 장비 미가용으로 사용자 결정(2026-12-11)에 따라 IDEA-20261211-213806으로 분리, T-08 후속 확인은 IDEA-20261211-213807로 분리했다(Windows/WSL 미검증 잔여 리스크).
+- 상세: [result.md](result.md)

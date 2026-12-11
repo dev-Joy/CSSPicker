@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 3 | 1 | 3 | 51 | 2 | **60** |
+| 건수 | 3 | 0 | 3 | 52 | 2 | **60** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -17,7 +17,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -36,6 +35,7 @@
 | [INT-20261211-002003](done/INT-20261211-002003-edit-prompt-style-request-changed-only/intent.md) | Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력 | 2026-12-11 | `generate-edit-prompt.ts`에 `■ 스타일 변경 요청(자연어)` 블록(intro → 요청 → 그룹 → 제약)·요청 해석 제약 1줄 추가, 그룹은 `item.changes` 기준 변경 컨트롤만 나열, `EditPanel`이 `item.changes`·`item.styleRequest` 전달(note 미포함, 변경 0건·요청 없음 미렌더)(커밋 `5893321`), extension test 134/1092·typecheck exit 0·E2E `edit-plain-controls` 1 passed(깨끗한 worktree)·AC-1~8 Pass·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 루트 lint·format 실패는 커밋 diff 외 귀속(후속: 222227·235655 no-line-ref·`ComponentTreePanel.test.tsx` 포맷) |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |
+| [INT-20261204-014558](done/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | 2026-12-11 | Fixture 4종·Playwright E2E 하네스·`z_skill_csspicker` 연동 계약(커밋 `e735a98`) 및 zAgentSet `csspicker` MCP 등록·`z_skill_domirror` 삭제·배포 완료, macOS `test:e2e:core` 31 passed·`test:e2e` 48 passed(2026-12-08 Step 8-2); T-07 Windows/WSL 크로스 검증은 장비 미가용으로 IDEA-20261211-213806 분리·T-08 후속 확인은 IDEA-20261211-213807 분리 |
 | [INT-20261204-120552](done/INT-20261204-120552-spec-sync-security-hardening-and-sourcemap-spike/intent.md) | 통합 Spec 동기화·보안/계약 보완·도구 채택 및 역매핑 스파이크 | 2026-12-05 | ①②③ 문서 동기화·가드레일(`verify-invariants`/`verify-docs`)·6매트릭스 역매핑 스파이크(mapped 6/6, Playwright 1.65.2)·① §6.6.2 확정(`3e5138b`, 621 tests, PASS_WITH_NOTES) |
 | [INT-20261206-005146](done/INT-20261206-005146-layer-3d-real-component-planes/intent.md) | 3D 레이어 뷰 실제 컴포넌트 렌더 층(react-anatomy 스타일) | 2026-12-07 | SidePanel·Overlay 배경 `z=0` 회전 동기화(T-01), 자기 박스 전용 computed-style diff 복제·allowlist 정제/민감정보 마스킹·단일 `sandbox=""` iframe `srcdoc`+동적 `<meta CSP>`·직접 통신/Port 청킹·LOD/단축키·Overlay CSP 폴백(T-02), `'snapshot-node'` 바인딩·LRU 20 재수집 폴백(T-03) 및 `THIRD_PARTY_NOTICES.md`·`145500/spec.md` 정합화 완료(`pnpm test` 156/1,160+·Playwright `layer-3d-planes.spec.ts` 2 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 | [INT-20261206-005537](done/INT-20261206-005537-sidepanel-long-path-wrap/intent.md) | 사이드패널 긴 소스 경로 줄바꿈 미적용으로 가로 넘침 | 2026-12-06 | `QueueItemRow`·`EditPanel`·`ScopeSelector` `[overflow-wrap:anywhere]`/`min-w-0` 적용 및 200자+ 회귀 테스트 3건 추가(테스트 87/542·`ego-browser` 360px `scrollWidth <= clientWidth`·게이트 PASS_WITH_NOTES) |
