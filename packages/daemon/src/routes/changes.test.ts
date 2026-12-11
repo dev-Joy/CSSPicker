@@ -245,6 +245,39 @@ describe('/changes endpoints (AC-05)', () => {
     ).toEqual([]);
   });
 
+  it('POST /changes and GET /changes/pending preserve documentTarget and reject over-limit values with 400 (INT-20261211-140648)', async () => {
+    daemon = await startTestDaemon();
+    const documentTarget = {
+      kind: 'single-html' as const,
+      documentPath: '/',
+      selector: '#cta',
+      selectorUnique: true,
+      matchCount: 1,
+      classTokens: ['btn'],
+      styleRules: [{ styleIndex: 0, selectorText: '.btn', declarations: ['color: red'] }],
+    };
+    const withTarget = { ...draftInput(), documentTarget };
+    const without = draftInput();
+    const changes = await post(daemon, [withTarget, without]);
+    const byClientId = new Map(changes.map((change) => [change.clientChangeId, change]));
+    expect(byClientId.get(withTarget.clientChangeId)?.documentTarget).toEqual(documentTarget);
+    expect('documentTarget' in byClientId.get(without.clientChangeId)!).toBe(false);
+
+    const pending = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending' })).json(),
+    );
+    const stored = new Map(pending.changes.map((change) => [change.clientChangeId, change]));
+    expect(stored.get(withTarget.clientChangeId)?.documentTarget).toEqual(documentTarget);
+
+    const res = await daemon.json('POST', '/changes', {
+      items: [
+        { ...draftInput(), documentTarget: { ...documentTarget, selector: 'a'.repeat(513) } },
+      ],
+    });
+    expect(res.status).toBe(400);
+    InvalidRequestErrorSchema.parse(res.json());
+  });
+
   it('GET /changes/pending is read-only and POST /changes/claim claims items + emits change:claimed', async () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();

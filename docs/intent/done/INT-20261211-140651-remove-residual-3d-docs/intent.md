@@ -1,7 +1,7 @@
 ---
 id: INT-20261211-140651
 title: 3D 삭제 후 문서 잔존 정리
-status: planned
+status: done
 priority: P2
 created: 2026-12-11
 updated: 2026-12-11
@@ -44,4 +44,10 @@ updated_at: 2026-12-11T15:39:30+09:00
 - [x] 명시된 문서 위치 외의 역사적 3D 언급도 함께 제거할지, 지정 위치에 한정할지 명세 단계에서 정해야 한다. → 답변: 역사 기록도 수정 — 완료된 intent 문서·결과의 3D 언급도 찾아 수정하거나 제거 (2026-12-11)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] Spec/Plan Gate를 통과하고 3D 문서 잔존의 제거·보존 범위와 인덱스 재생성 검증 기준을 명세한다.
+- [x] T-01 [P2] Spec/Plan Gate를 통과하고 3D 문서 잔존의 제거·보존 범위와 인덱스 재생성 검증 기준을 명세한다. (2026-12-11)
+
+## 결과
+- README 5곳·공유 계약 spec 5행의 3D 서술을 정리하고 `COMPONENTS.md`를 재생성(633자산·깨진 링크 0)했다. AC-1~AC-6 Pass·정합성 게이트 `조건부-실행` 1-pass PASS.
+- 역사 기록은 보존(`docs/intent` 3D 파일 71 불변, done/cancel diff는 FR-2 대상 1파일만), 코드·`packages` 변경 0건.
+- 상세: [result.md](result.md)
+

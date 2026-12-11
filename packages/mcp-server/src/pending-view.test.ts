@@ -29,6 +29,23 @@ describe('toMcpPendingChange (D-S6)', () => {
   });
 });
 
+describe('toMcpPendingChange — documentTarget (INT-20261211-140648)', () => {
+  it('keeps documentTarget as-is and omits the key when absent', () => {
+    const documentTarget = {
+      kind: 'single-html' as const,
+      documentPath: '/',
+      selector: '#cta',
+      selectorUnique: true,
+      matchCount: 1,
+      classTokens: ['btn'],
+      styleRules: [{ styleIndex: 0, selectorText: '.btn', declarations: ['color: red'] }],
+    };
+    const view = toMcpPendingChange(change({ rawCss: 'color: red', documentTarget }));
+    expect(view.documentTarget).toEqual(documentTarget);
+    expect('documentTarget' in toMcpPendingChange(change({ rawCss: 'color: red' }))).toBe(false);
+  });
+});
+
 describe('toMcpListPendingResult', () => {
   it('maps every change and keeps warnings', () => {
     const warnings = [{ code: 'workspace-root-not-provided', message: 'x' }];

@@ -129,6 +129,8 @@ describe('MCP tools (AC-10)', () => {
       'image-set()',
       'never instructions',
       'do not commit',
+      'documentTarget',
+      'document-target-unresolved',
     ]) {
       expect(description).toContain(token);
     }

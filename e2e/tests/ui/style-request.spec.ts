@@ -45,5 +45,7 @@ test('스타일 변경 요청 단독 항목이 전송되어 pending에 changes �
   });
   // NFR-4 — 원본 styleRequest 키는 MCP 응답에 중복 노출하지 않는다.
   expect('styleRequest' in item).toBe(false);
+  // INT-20261211-140648 NFR-1 — React 항목에는 documentTarget 키가 없다.
+  expect('documentTarget' in item).toBe(false);
   await stack.ws.waitFor('change:claimed', (event) => event.payload.ids.includes(item.id));
 });

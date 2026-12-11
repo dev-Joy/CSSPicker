@@ -77,5 +77,11 @@ export default defineConfig<E2ECustomOptions>({
       testMatch: ['**/ui/**/*.spec.ts'],
       timeout: 180_000,
     },
+    {
+      name: 'single-html',
+      use: { fixtureName: 'single-html-static', pairingMode: 'code' },
+      testMatch: ['**/single-html/**/*.spec.ts'],
+      timeout: 180_000,
+    },
   ],
 });

@@ -7,6 +7,7 @@ import {
 } from '../constants.js';
 import { normalizeStyleRequest } from '../normalize/style-request.js';
 import { CssDeclarationDiffSchema } from './css-declaration-diff.js';
+import { DocumentTargetSchema } from './document-target.js';
 import { ReactTargetSchema } from './react-target.js';
 import { ChangeStatusSchema } from './source-location.js';
 import { StyleContextSchema } from './style-context.js';
@@ -29,6 +30,7 @@ export const PendingChangeBaseSchema = z.object({
   status: ChangeStatusSchema,
   skipReason: z.string().optional(), // status === 'skipped' 시 필수(refine)
   reactTarget: ReactTargetSchema,
+  documentTarget: DocumentTargetSchema.optional(), // spec §6.1.11 — Fiber 미탐지 시에만 존재
   styleContext: StyleContextSchema,
   changes: z.array(CssDeclarationDiffSchema).max(MAX_CHANGES_PER_ITEM), // 실제 변경 속성만
   rawCss: z.string().max(MAX_RAW_CSS_LENGTH).optional(), // 사용자 직접 작성 Raw CSS (② 입력)

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko" data-fixture-hydrated="true">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>CSSPicker 단일 HTML 정적 Fixture</title>
+    <!-- INT-20261211-140648 — 비React 단일 HTML(빌드·CDN·node_modules 없음). E2E 전용 정적 서빙. -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 24px;
+      }
+      .card {
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        padding: 16px;
+      }
+    </style>
+    <style>
+      .cta-button {
+        background: #2563eb;
+        color: #fff;
+        padding: 8px 16px;
+      }
+      .feature-list li {
+        line-height: 1.6;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1 class="title">단일 HTML 페이지</h1>
+      <ul class="feature-list">
+        <li>정적 서빙</li>
+        <li>style 블록</li>
+        <li>정적 class</li>
+      </ul>
+      <button id="cta" class="cta-button" type="button">구독하기</button>
+    </main>
+  </body>
+</html>

@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.162] - 2026-12-11
+
+### Added
+
+- 비React 단일 HTML 페이지 지원을 위한 `documentTarget` 문서 좌표 스키마·스타일 수집기와 Pick 경로 연동
+
+### Changed
+
+- 3D 레이어 뷰 삭제 후 README·공유 계약 spec·공유 자산 인덱스(`COMPONENTS.md`)의 잔존 3D 서술을 정리하고 인덱스를 재생성(633자산·깨진 링크 0)
+- INT-20261204-014558 완료 전이 및 후속 아이디어를 INT-20261211-214413(단일 HTML projectRoot 보강)·INT-20261211-214414(Windows/WSL E2E 크로스 검증) intent로 분리 등록
+
 ## [0.1.161] - 2026-12-11
 
 ### Changed

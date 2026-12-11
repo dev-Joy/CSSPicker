@@ -1,12 +1,15 @@
 import {
+  DocumentTargetSchema,
   PREVIEW_STYLE_ID,
   ReactTargetSchema,
   StyleContextSchema,
   type ChangeScope,
   type ChangeWarning,
+  type DocumentTarget,
   type ReactTarget,
   type StyleContext,
 } from '@csspicker/shared';
+import { collectDocumentTarget } from '../document-target/collect-document-target';
 import { resolveReactTarget } from '../fiber/resolve-react-target';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { detectStyleContext, type StyleSheetLike } from '../style/detect-style-system';
@@ -32,6 +35,8 @@ export type PickResultPayload =
       readonly reactTarget: ReactTarget;
       readonly styleContext: StyleContext;
       readonly warnings: ChangeWarning[];
+      /** spec §6.1.11 — Fiber 미탐지(fiberKey 'unknown') 시에만 존재. */
+      readonly documentTarget?: DocumentTarget;
     }
   | {
       readonly requestId: string;
@@ -79,7 +84,9 @@ export const isPickResultPayload = (value: unknown): value is PickResultPayload 
     record.ok === true &&
     ReactTargetSchema.safeParse(record.reactTarget).success &&
     StyleContextSchema.safeParse(record.styleContext).success &&
-    Array.isArray(record.warnings)
+    Array.isArray(record.warnings) &&
+    (record.documentTarget === undefined ||
+      DocumentTargetSchema.safeParse(record.documentTarget).success)
   );
 };
 
@@ -92,6 +99,8 @@ export type RunPickDeps = {
   readonly onResolved?: (pickId: string, element: Element) => void;
   readonly sheets?: Iterable<StyleSheetLike>;
   readonly devtoolsHook?: unknown;
+  /** documentTarget 수집 여부(기본 true). iframe 등 top frame 이 아니면 false. */
+  readonly collectDocumentTarget?: boolean;
 };
 
 export const runPick = (payload: PickRequestPayload, deps: RunPickDeps): PickResultPayload => {
@@ -131,5 +140,16 @@ export const runPick = (payload: PickRequestPayload, deps: RunPickDeps): PickRes
     deps.doc,
     deps.sheets === undefined ? {} : { sheets: deps.sheets },
   );
-  return { requestId: payload.requestId, ok: true, reactTarget, styleContext, warnings };
+  const documentTarget =
+    reactTarget.fiberKey === 'unknown' && deps.collectDocumentTarget !== false
+      ? collectDocumentTarget(element, deps.doc)
+      : undefined;
+  return {
+    requestId: payload.requestId,
+    ok: true,
+    reactTarget,
+    styleContext,
+    warnings,
+    ...(documentTarget === undefined ? {} : { documentTarget }),
+  };
 };

@@ -4,6 +4,7 @@ import type {
   ChangeScope,
   ChangeWarning,
   ColorScheme,
+  DocumentTarget,
   HoverPinMode,
   LayerRect,
   ReactTarget,
@@ -69,6 +70,7 @@ type Selection = {
   readonly reactTarget: ReactTarget;
   readonly styleContext: StyleContext;
   readonly warnings: readonly ChangeWarning[];
+  readonly documentTarget?: DocumentTarget;
 };
 
 type ActiveTab = {
@@ -234,6 +236,7 @@ const draftFromContext = (
       mountTokens: context.targetKeySet,
     },
     ...(selection.warnings.length === 0 ? {} : { warnings: selection.warnings }),
+    ...(selection.documentTarget === undefined ? {} : { documentTarget: selection.documentTarget }),
   };
 };
 
@@ -508,6 +511,7 @@ function SidePanel() {
         readonly reactTarget: ReactTarget;
         readonly styleContext: StyleContext;
         readonly warnings: readonly ChangeWarning[];
+        readonly documentTarget?: DocumentTarget;
       },
       tabId: number | null,
       frameId: number,
@@ -526,6 +530,7 @@ function SidePanel() {
         reactTarget: payload.reactTarget,
         styleContext: payload.styleContext,
         warnings: payload.warnings,
+        ...(payload.documentTarget === undefined ? {} : { documentTarget: payload.documentTarget }),
       };
       const fiberMissing = payload.warnings.some(
         (warning) => warning.code === 'react-fiber-not-found',

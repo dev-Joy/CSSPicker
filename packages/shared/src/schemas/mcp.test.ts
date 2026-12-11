@@ -45,6 +45,20 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
     ).toBe(false);
   });
 
+  it('passes documentTarget through (INT-20261211-140648)', () => {
+    const documentTarget = {
+      kind: 'single-html' as const,
+      documentPath: '/',
+      selector: '#cta',
+      selectorUnique: true,
+      matchCount: 1,
+      classTokens: ['btn'],
+      styleRules: [{ styleIndex: 0, selectorText: '.btn', declarations: ['color: red'] }],
+    };
+    const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), documentTarget });
+    expect(parsed.documentTarget).toEqual(documentTarget);
+  });
+
   it('does not keep a raw styleRequest key after parsing', () => {
     const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleRequest: 'x' });
     expect('styleRequest' in parsed).toBe(false);

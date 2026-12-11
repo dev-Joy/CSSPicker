@@ -5,6 +5,7 @@ import type {
   ChangeWarning,
   CssDeclarationDiff,
   CssValueUnit,
+  DocumentTarget,
   HoverPinMode,
   PendingChangeDraftInput,
   PseudoState,
@@ -30,6 +31,8 @@ export type EditItem = {
   readonly pageUrl: string;
   readonly status: ChangeStatus;
   readonly reactTarget: ReactTarget;
+  /** spec §6.1.11 — 비React 단일 HTML 문서 좌표(Fiber 미탐지 pick 에만 존재). */
+  readonly documentTarget?: DocumentTarget;
   readonly styleContext: StyleContext;
   readonly baseline: Baseline;
   /** 편집 패널의 속성별 입력 원문(property → 사용자 입력). changes 는 여기서 파생한다. */
@@ -138,6 +141,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     pageUrl: item.pageUrl,
     tabId: item.tabId,
     reactTarget: item.reactTarget,
+    ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
     styleContext: item.styleContext,
     changes,
     ...(rawCss.length === 0 ? {} : { rawCss: item.rawCss }),

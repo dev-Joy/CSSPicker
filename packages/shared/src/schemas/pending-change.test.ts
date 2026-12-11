@@ -12,11 +12,23 @@ import {
   sampleDraftInput,
   samplePendingChange,
 } from '../testing/fixtures.js';
+import type { DocumentTarget } from './document-target.js';
 import {
   ChangeWarningSchema,
+  PendingChangeBaseSchema,
   PendingChangeDraftInputSchema,
   PendingChangeSchema,
 } from './pending-change.js';
+
+const sampleDocumentTarget = (): DocumentTarget => ({
+  kind: 'single-html',
+  documentPath: '/',
+  selector: '#cta',
+  selectorUnique: true,
+  matchCount: 1,
+  classTokens: ['btn'],
+  styleRules: [{ styleIndex: 0, selectorText: '.btn', declarations: ['color: red'] }],
+});
 
 describe('PendingChangeSchema', () => {
   it('accepts a valid pending change', () => {
@@ -333,5 +345,37 @@ describe('ChangeWarningSchema', () => {
   it('requires code and message', () => {
     expect(ChangeWarningSchema.safeParse({ code: 'x', message: 'y' }).success).toBe(true);
     expect(ChangeWarningSchema.safeParse({ code: 'x' }).success).toBe(false);
+  });
+});
+
+describe('documentTarget (spec §6.1.11, INT-20261211-140648)', () => {
+  it('keeps existing fixtures valid and omits the key when absent', () => {
+    const parsed = PendingChangeSchema.parse(samplePendingChange());
+    expect('documentTarget' in parsed).toBe(false);
+    const draft = PendingChangeDraftInputSchema.parse(sampleDraftInput());
+    expect('documentTarget' in draft).toBe(false);
+  });
+
+  it('accepts documentTarget on Base, PendingChange and Draft input', () => {
+    const documentTarget = sampleDocumentTarget();
+    expect(PendingChangeBaseSchema.safeParse(samplePendingChange({ documentTarget })).success).toBe(
+      true,
+    );
+    expect(
+      PendingChangeSchema.parse(samplePendingChange({ documentTarget })).documentTarget,
+    ).toEqual(documentTarget);
+    expect(
+      PendingChangeDraftInputSchema.parse({ ...sampleDraftInput(), documentTarget }).documentTarget,
+    ).toEqual(documentTarget);
+  });
+
+  it('rejects documentTarget over its limits', () => {
+    const documentTarget = { ...sampleDocumentTarget(), selector: 'a'.repeat(513) };
+    expect(PendingChangeSchema.safeParse(samplePendingChange({ documentTarget })).success).toBe(
+      false,
+    );
+    expect(
+      PendingChangeDraftInputSchema.safeParse({ ...sampleDraftInput(), documentTarget }).success,
+    ).toBe(false);
   });
 });
