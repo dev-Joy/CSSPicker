@@ -16,6 +16,7 @@ const REQUIRED_FIXTURES = [
   'examples/vite-react19-shadcn-tw4',
   'examples/next16-react19-antd5',
   'examples/vite-react18-mui-v5',
+  'examples/tanstack-start-react19-vite8',
   'examples/monorepo-pnpm-app',
 ].flatMap((dir) => [
   { path: join(repoRoot, dir, 'package.json'), setup: 'pnpm e2e:setup' },

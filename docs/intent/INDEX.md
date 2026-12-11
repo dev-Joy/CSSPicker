@@ -5,13 +5,12 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 1 | 3 | 50 | 2 | **60** |
+| 건수 | 3 | 2 | 3 | 50 | 2 | **60** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261211-140648](planned/INT-20261211-140648-non-react-single-html-support/intent.md) | 비React 단일 HTML 지원 | P2 | 0/1 | 2026-12-11 |
-| [INT-20261211-140649](planned/INT-20261211-140649-tanstack-start-ssr-fixture/intent.md) | TanStack Start SSR fixture 및 좌표 역매핑 검증 | P2 | 0/1 | 2026-12-11 |
 | [INT-20261211-140650](planned/INT-20261211-140650-pending-change-style-props/intent.md) | 변경 내역에 스타일 결정 props 전달 | P2 | 0/1 | 2026-12-11 |
 | [INT-20261211-140651](planned/INT-20261211-140651-remove-residual-3d-docs/intent.md) | 3D 삭제 후 문서 잔존 정리 | P2 | 0/1 | 2026-12-11 |
 
@@ -19,6 +18,7 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261204-014558](active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | P2 | 7/8 | 2026-12-08 |
+| [INT-20261211-140649](active/INT-20261211-140649-tanstack-start-ssr-fixture/intent.md) | TanStack Start SSR fixture 및 좌표 역매핑 검증 | P2 | 0/1 | 2026-12-11 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

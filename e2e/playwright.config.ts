@@ -67,6 +67,11 @@ export default defineConfig<E2ECustomOptions>({
       testMatch: ['**/symlink.spec.ts', '**/fixture-smoke.spec.ts'],
     },
     {
+      name: 'tanstack-start',
+      use: { fixtureName: 'tanstack-start-react19-vite8' },
+      testMatch: ['**/tanstack-resolution.spec.ts', '**/fixture-smoke.spec.ts'],
+    },
+    {
       name: 'ui-shadcn',
       use: { fixtureName: 'vite-react19-shadcn-tw4', pairingMode: 'code' },
       testMatch: ['**/ui/**/*.spec.ts'],

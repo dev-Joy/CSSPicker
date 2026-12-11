@@ -40,12 +40,14 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 
 | 패키지 | 버전 범위 | 라이선스 | 저장소 | 사용처 |
 | :--- | :--- | :--- | :--- | :--- |
-| `react` | `18.3.1`, `19.3.1` | MIT | https://github.com/facebook/react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next16-react19-antd5`, `monorepo-pnpm-app` |
-| `react-dom` | `18.3.1`, `19.3.1` | MIT | https://github.com/facebook/react | 동일 |
-| `vite` | `^7.3.8` | MIT | https://github.com/vitejs/vite | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `monorepo-pnpm-app` |
-| `@vitejs/plugin-react` | `^5.2.0` | MIT | https://github.com/vitejs/vite-plugin-react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `monorepo-pnpm-app` |
-| `tailwindcss` | `^4.3.5` | MIT | https://github.com/tailwindlabs/tailwindcss | `vite-react19-shadcn-tw4` |
-| `@tailwindcss/vite` | `^4.3.5` | MIT | https://github.com/tailwindlabs/tailwindcss | `vite-react19-shadcn-tw4` |
+| `react` | `18.3.1`, `19.3.1` | MIT | https://github.com/facebook/react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next16-react19-antd5`, `tanstack-start-react19-vite8`, `monorepo-pnpm-app` |
+| `react-dom` | `18.3.1`, `19.3.1` | MIT | https://github.com/facebook/react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next16-react19-antd5`, `tanstack-start-react19-vite8`, `monorepo-pnpm-app` |
+| `vite` | `^7.3.8`, `^8.4.2` | MIT | https://github.com/vitejs/vite | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `tanstack-start-react19-vite8`, `monorepo-pnpm-app` |
+| `@vitejs/plugin-react` | `^5.2.0`, `^6.3.1` | MIT | https://github.com/vitejs/vite-plugin-react | `vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `tanstack-start-react19-vite8`, `monorepo-pnpm-app` |
+| `tailwindcss` | `^4.3.5` | MIT | https://github.com/tailwindlabs/tailwindcss | `vite-react19-shadcn-tw4`, `tanstack-start-react19-vite8` |
+| `@tailwindcss/vite` | `^4.3.5` | MIT | https://github.com/tailwindlabs/tailwindcss | `vite-react19-shadcn-tw4`, `tanstack-start-react19-vite8` |
+| `@tanstack/react-start` | `^1.170.1` | MIT | https://github.com/TanStack/router | `tanstack-start-react19-vite8` |
+| `@tanstack/react-router` | `1.171.0` | MIT | https://github.com/TanStack/router | `tanstack-start-react19-vite8` |
 | `next` | `16.5.0` | MIT | https://github.com/vercel/next.js | `next16-react19-antd5` |
 | `antd` | `^5.29.3` | MIT | https://github.com/ant-design/ant-design | `next16-react19-antd5` |
 | `@ant-design/cssinjs` | `^2.2.0` | MIT | https://github.com/ant-design/cssinjs | `next16-react19-antd5` |

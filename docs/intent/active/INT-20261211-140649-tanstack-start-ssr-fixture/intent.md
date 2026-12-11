@@ -1,7 +1,7 @@
 ---
 id: INT-20261211-140649
 title: TanStack Start SSR fixture 및 좌표 역매핑 검증
-status: planned
+status: active
 priority: P2
 created: 2026-12-11
 updated: 2026-12-11

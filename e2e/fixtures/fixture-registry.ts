@@ -5,6 +5,7 @@ export type FixtureName =
   | 'vite-react19-shadcn-tw4'
   | 'next16-react19-antd5'
   | 'vite-react18-mui-v5'
+  | 'tanstack-start-react19-vite8'
   | 'monorepo-pnpm-app';
 
 export type NextMode = 'turbopack' | 'webpack';
@@ -56,6 +57,13 @@ export const FIXTURES: Record<FixtureName, FixtureEntry> = {
   'vite-react18-mui-v5': {
     dir: 'examples/vite-react18-mui-v5',
     cwd: join(repoRoot, 'examples/vite-react18-mui-v5'),
+    program: 'node',
+    args: (port) => viteArgs(port),
+    readyTimeoutMs: 45_000,
+  },
+  'tanstack-start-react19-vite8': {
+    dir: 'examples/tanstack-start-react19-vite8',
+    cwd: join(repoRoot, 'examples/tanstack-start-react19-vite8'),
     program: 'node',
     args: (port) => viteArgs(port),
     readyTimeoutMs: 45_000,
