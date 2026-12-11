@@ -1,7 +1,7 @@
 ---
 id: INT-20261211-002004
 title: SidePanel Playground 탭(모드) 제거
-status: planned
+status: done
 priority: P2
 created: 2026-12-11
 updated: 2026-12-11
@@ -48,4 +48,15 @@ updated_at: 2026-12-11T00:20:04+09:00
 - 없음 (미확인 질문이 없습니다)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Step 0 사전조건 확인·드리프트 재grep·규칙 4 HITL (spec §9.2)
+- [x] T-02 [P2] Playground 전용 파일 삭제 (Step 1, AC-3) (depends: T-01)
+- [x] T-03 [P2] App 모드 분기 평탄화 (Step 2, AC-1·AC-2) (depends: T-02)
+- [x] T-04 [P2] `catalogComputed` 경로 제거 (Step 3, AC-5) (depends: T-03)
+- [x] T-05 [P2] `generate-prompt.ts` 정리 (Step 4, AC-4) (depends: T-02)
+- [x] T-06 [P2] `App.test.tsx` 정리 (Step 5, AC-1·AC-2) (depends: T-03)
+- [x] T-07 [P3] 주석·`COMPONENTS.md` 정리 (Step 6, AC-7) (depends: T-02)
+- [x] T-08 [P2] 전체 검증·브라우저 확인 (Step 7, AC-6·AC-8·AC-9) (depends: T-04, T-05, T-06, T-07)
+
+## 결과
+- SidePanel Playground 모드·전용 코드·E2E·`catalogComputed` 경로 제거 완료(삭제 9·수정 13파일, 전량 검증 Exit 0·E2E 46/46·Playwright SidePanel 런타임 검증 통과, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES). 완료일: 2026-12-11
+- 상세: [result.md](result.md)
