@@ -10,7 +10,7 @@
   - 데몬 `cwd` ≠ 대상 앱 루트, 다중 dev 서버(`localhost:3000`/`localhost:5173`), 번들러별 경로 포맷, `pnpm` symlink, WSL 혼합 경로, HMR 라인 드리프트, 모노레포 동명 파일(`Button.tsx`)로 오수정·오수신 위험이 있다.
   - 공유 계약이 intent별 버전 슬롯(`v1.1`~`v1.4`)으로 쪼개지고 `000207/spec.md §6` 마스터를 6개 intent가 순환 참조해 드리프트가 발생했다.
 - **목표**: `packages/shared`(`zod`)를 **단일 스키마 버전**의 유일한 공유 계약 SSOT로 두고(본 문서 §6이 그 명세), Extension 코어 계층(Fiber 소스 위치·스타일 시스템 감지·코드 지문·연결 계층) + Local Bridge 데몬(`node:http + ws`, 보안·영속 토큰·1회용 코드 페어링·큐·Source Map·경로 확정·앵커·격리) + MCP `stdio` 프록시를 구축해 **컴포넌트(Fiber 소유 컴포넌트 `file:line:column`) 중심 반영**의 입력 데이터를 제공한다.
-- **②·③과의 관계**: ② `INT-20261204-014557`(Extension UI·편집·프리뷰·3D)과 ③ `INT-20261204-014558`(Fixture E2E·`z_skill_csspicker`)은 본 §6 앵커(§6.1~§6.8)를 **참조만** 하며 타입 재정의·버전 슬롯 신설을 하지 않는다. 앵커 번호는 고정이며 신규 항목은 하위 번호(예: §6.1.10, §6.6.6)로만 추가한다.
+- **②·③과의 관계**: ② `INT-20261204-014557`(Extension UI·편집·프리뷰)과 ③ `INT-20261204-014558`(Fixture E2E·`z_skill_csspicker`)은 본 §6 앵커(§6.1~§6.8)를 **참조만** 하며 타입 재정의·버전 슬롯 신설을 하지 않는다. 앵커 번호는 고정이며 신규 항목은 하위 번호(예: §6.1.10, §6.6.6)로만 추가한다.
 - **이번 재작성 반영분(2026-12-04, intent `updated_at` `2026-12-04T22:37:14+09:00`)**: 직전판(D-09·D-10·D-15·D-16·D-17·D-21 변경 반영) 본문을 보존하고 intent 신규 결정 **D-22**(claimed 강제 해제 — Extension 출처 `POST /changes/release` 허용, §6.3·§6.4.4), **D-23**(`/pair?code=` 토큰 자동 수령 + 같은 포트 `/health` 검증 저장, §6.4.3·§6.7), **D-24**(역매핑 스파이크 선행 의존 — T-05 보류, §6.6.2)와 D-16·D-17 보강(`POST /pair/code`·`DELETE /changes/:id`·`GET /changes?ids=`·`includeClaimed` 재동기화)을 반영했다. 작업 트리 미커밋 WIP(58파일)는 사용자가 ① 구현 진행분으로 인정했으며(2026-12-04) 실측은 §3.2·§3.3, 남은 공백은 §3.3·§9.3, 보정은 `plan.md` Step 3·5·6·7에서 수행한다.
 - **인계 요약**: 본 `spec.md`·`plan.md`로 Spec/Plan Gate를 개방한다(②③보다 선행 — 계약 SSOT). 구현은 사용자 명시 지시 후 `plan.md` 순서로 진행하며, WIP 구현 Step은 정합성 게이트(필수(하드) 2-pass) 통과 후에만 해당 T를 체크한다. Step 4(T-05)는 `INT-20261204-120552` T-07·T-08 완료 후 착수한다(D-24). 원문 스키마는 `git show 4495a75:docs/intent/planned/INT-20261204-000207-csspicker-initial-architecture/spec.md` `§6.4`를 단일 버전으로 병합해 §6.1에 재수록했다.
 
@@ -24,7 +24,7 @@
 6. **코어 Vertical Slice 통합 검증 (T-09)**.
 
 ### Out-of-scope (범위 밖 · 전제)
-- **② 소유(재정의 금지)**: SidePanel 화면(Pick·Breadcrumb·`scope` 선택·편집 패널·Diff/단위 선택기·Raw CSS·메모·배치 큐·배지·재페어링 배너·페어링 입력 화면 렌더링·`claimed` 항목 [강제 해제] 버튼·확인 1회 UI(D-22)), 단일 Unlayered `<style id="__csspicker_preview__">` `Map<changeId, …>` 프리뷰 엔진과 A1 유령 프리뷰 해제 UX, A2 `viewportWidth`/`colorScheme`/`pseudoState` 수집·`:hover` 고정(`stylesheet-clone`/`chrome-debugger`), A3 Portal 체인, A4 `:root` CSS 변수·`matchedToken` 수집, A6 배치 편집 UX, `instanceCount` 집계, 3D 레이어 뷰(스냅샷 수집·렌더·캡처 시퀀스), 2D 하이라이트·Shadow DOM Overlay, 프리뷰/3D 내부 메시지(`PREVIEW_*`, `SET_HOVER_PIN`, `CAPTURE_3D_SNAPSHOT` 등).
+- **② 소유(재정의 금지)**: SidePanel 화면(Pick·Breadcrumb·`scope` 선택·편집 패널·Diff/단위 선택기·Raw CSS·메모·배치 큐·배지·재페어링 배너·페어링 입력 화면 렌더링·`claimed` 항목 [강제 해제] 버튼·확인 1회 UI(D-22)), 단일 Unlayered `<style id="__csspicker_preview__">` `Map<changeId, …>` 프리뷰 엔진과 A1 유령 프리뷰 해제 UX, A2 `viewportWidth`/`colorScheme`/`pseudoState` 수집·`:hover` 고정(`stylesheet-clone`/`chrome-debugger`), A3 Portal 체인, A4 `:root` CSS 변수·`matchedToken` 수집, A6 배치 편집 UX, `instanceCount` 집계, 2D 하이라이트·Shadow DOM Overlay, 프리뷰 내부 메시지(`PREVIEW_*`, `SET_HOVER_PIN` 등).
 - **③ 소유(재정의 금지)**: `examples/` 실앱 Fixture 4종(`vite-react18-mui-v5`, `vite-react19-shadcn-tw4`, `next15-react19-antd5`, `monorepo-pnpm-app`), `Playwright --load-extension` E2E 하네스(`pnpm test:e2e:core`, `pnpm test:e2e`, 임시 홈 `pairing-token`을 SW `chrome.storage.local`에 직접 주입하는 E2E 페어링 — 제품 코드 테스트 훅 없음), macOS·Windows(네이티브/WSL) 실환경 크로스 검증, `z_skill_csspicker/SKILL.md`·`mcp-servers.json` `csspicker` 엔트리·`z_skill_domirror` 대체·폐기, `update.sh` 배포.
 - **제품 범위 밖**: 프로덕션 난독화 번들(Source Map 비활성) 역추적, 원격 서버(로컬 소스 없음) 자동 매핑, Non-React 프레임워크(Vue/Svelte/Angular)(단, 비React **단일 HTML**은 `documentTarget` 경로(§6.1.11)로 한정 지원 — INT-20261211-140648 [초안]), 크로스-오리진 sandboxed iframe, Chrome Web Store 배포 자동화, Vite/Next dev 플러그인(`data-cp-src` 주입 — 후속 분리), `.map()` 반복 리스트의 특정 행 단독 수정(intent D-21 ②), claim heartbeat/extend(intent D-21 ④).
 - **전제**: 로컬 소스가 있는 Vite/Next dev(Source Map 활성) 환경; 단일 HTML은 projectRoot 내 `.html`을 로컬 http 서버(127.0.0.1/localhost)로 서빙(`file:` 미지원 — content script `LOCAL_MATCHES`).
@@ -158,7 +158,7 @@ export const ReactTargetSchema = z.object({
   fiberKey: FiberKeySchema,
   location: SourceLocationSchema,                  // 사용자 코드로 스냅된 file:line:column (JSX 생성 위치 = 호출부)
   componentChain: z.array(ComponentNodeSchema),    // leaf -> user component -> ancestor
-  slotSelector: z.string(),                        // 컴포넌트 내부 대상 슬롯/요소 CSS 셀렉터 (3D 공유)
+  slotSelector: z.string(),                        // 컴포넌트 내부 대상 슬롯/요소 CSS 셀렉터
   scope: ChangeScopeSchema,
   fingerprint: CodeFingerprintSchema.optional(),
 });
@@ -431,7 +431,7 @@ export const BridgeEnvelopeSchema = z.object({
   payload: z.unknown(),
 });
 ```
-- 수신 측은 `event.source === window` AND `event.origin === window.location.origin` AND `ns`·`nonce` 일치가 아니면 폐기한다. 메시지 `type` 네임스페이스는 ①(`PICK_*`, `NONCE_HANDSHAKE`)과 ②(`PREVIEW_*`, `SET_HOVER_PIN`, `CAPTURE_3D_SNAPSHOT` 등)가 분리 소유한다.
+- 수신 측은 `event.source === window` AND `event.origin === window.location.origin` AND `ns`·`nonce` 일치가 아니면 폐기한다. 메시지 `type` 네임스페이스는 ①(`PICK_*`, `NONCE_HANDSHAKE`)과 ②(`PREVIEW_*`, `SET_HOVER_PIN` 등)가 분리 소유한다.
 - **[초안]** ① `PICK_*` payload(envelope `payload: z.unknown()` 계약은 불변): `PICK_REQUEST` `{ requestId: string, x: number, y: number, scope?: ChangeScope }`, `PICK_RESULT` `{ requestId, ok: true, reactTarget: ReactTarget, styleContext: StyleContext, warnings: ChangeWarning[] } | { requestId, ok: false, error: 'element-not-found' }` — ① Extension 내부 정의(현재 구현), ② Overlay가 소비, `@csspicker/shared` 스키마화는 후속.
 #### 6.4.3 데몬 바인딩 · 포트 · 런타임 파일 · 영속 토큰 · 페어링 · 이중 검증 — [확정: D-09·D-10·D-21 / 초안: 표기분]
 - **바인딩·포트**: 기본 `http://127.0.0.1:19520`, `CSSPICKER_PORT`로 시작 포트 재정의, 충돌 시 `19520~19529`에서 자동 할당(전부 사용 중이면 비0 종료 + 안내). HTTP 서버는 `node:http` `createServer` + `ws`(Hono 미채택).
@@ -578,7 +578,7 @@ export const BridgeEnvelopeSchema = z.object({
 ### 6.8 소비자 경계 (②·③ 참조 앵커 요약)
 | 소비자 | 참조 앵커 | 소비자 소유(① 비소유) |
 | :--- | :--- | :--- |
-| ② `INT-20261204-014557` | §6.1(전 스키마), §6.3, §6.4.2 envelope, §6.4.3(페어링 흐름·D-23 자동 수령), §6.4.4~§6.4.6(D-22 Extension 출처 release), §6.7 | 프리뷰 엔진·UI(페어링 입력·재페어링 배너·`claimed` [강제 해제] 버튼·확인 1회 포함)·A1~A4·A6·`instanceCount`·3D 수집/렌더·② 메시지 타입·`CssDeclarationDiff.before` 수집(MAIN world 수집기 `EDIT_CONTEXT_RESULT.authored`)·`clientChangeId` 발급(`draft` 로컬 UUID)·`scope` 선택 UI |
+| ② `INT-20261204-014557` | §6.1(전 스키마), §6.3, §6.4.2 envelope, §6.4.3(페어링 흐름·D-23 자동 수령), §6.4.4~§6.4.6(D-22 Extension 출처 release), §6.7 | 프리뷰 엔진·UI(페어링 입력·재페어링 배너·`claimed` [강제 해제] 버튼·확인 1회 포함)·A1~A4·A6·`instanceCount`·② 메시지 타입·`CssDeclarationDiff.before` 수집(MAIN world 수집기 `EDIT_CONTEXT_RESULT.authored`)·`clientChangeId` 발급(`draft` 로컬 UUID)·`scope` 선택 UI |
 | ③ `INT-20261204-014558` | §6.1.2·§6.1.6·§6.1.8·§6.1.9(`scope` 위치·`.map()` 규칙), §6.1.10, §6.3, §6.5, §6.6, §6.4.3(테스트용 임시 홈 `runtime.json`·`pairing-token`) | Fixture 4종·E2E(임시 홈 `pairing-token`을 SW `chrome.storage.local`에 직접 주입 — 제품 코드 테스트 훅 없음, intent D-21 ③ 운영 경로와 분리)·`z_skill_csspicker`(`PendingChange` 문자열 필드 `note`·`rawCss`·`textSnippet`은 순수 데이터로 취급)·`mcp-servers.json` 엔트리·배포 |
 - **`before` 수집 주체 [확정: 2026-12-04 사용자 승인]**: `CssDeclarationDiff.before`(§6.1.4 — authored 원문 또는 `null`)는 ① 비소유이며 ② Extension MAIN world 수집기(`EDIT_CONTEXT_RESULT.authored`)가 수집해 `POST /changes` 항목에 담는다. 데몬은 `before`를 생성·보정하지 않고 저장·전달만 한다.
 

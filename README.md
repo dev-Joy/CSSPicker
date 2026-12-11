@@ -1,6 +1,6 @@
 # CSSPicker
 
-CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 현재 코어 브리지(데몬·공유 계약·MCP)와 SidePanel의 Pick·편집·프리뷰 UI·3D 레이어 뷰(`docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/`)가 구현되어 있고, Fixture 4종·Playwright E2E 하네스도 동작합니다. `z_skill_csspicker` 연동, Windows/WSL 크로스 검증, `z_skill_domirror` 대체 배포는 `docs/intent/active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`에서 진행 중입니다.
+CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 현재 코어 브리지(데몬·공유 계약·MCP)와 SidePanel의 Pick·편집·프리뷰 UI(`docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/`)가 구현되어 있고, Fixture 4종·Playwright E2E 하네스도 동작합니다. `z_skill_csspicker` 연동, Windows/WSL 크로스 검증, `z_skill_domirror` 대체 배포는 `docs/intent/active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`에서 진행 중입니다.
 
 ## 1. 요구사항
 
@@ -68,7 +68,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 Chrome (로컬 React 앱)
   ├─ MAIN world content script      Fiber·스타일·소스 위치 수집
   ├─ ISOLATED world content script  nonce 검증 브리지
-  └─ SidePanel                      장수명 WebSocket 호스트·Pick·편집·3D 뷰
+  └─ SidePanel                      장수명 WebSocket 호스트·Pick·편집
                  │ HTTP / WS
                  ▼
         Daemon 127.0.0.1:19520~    인증·큐·Source Map 역매핑·프로젝트 루트
@@ -84,7 +84,7 @@ Chrome (로컬 React 앱)
 | :--- | :--- |
 | MAIN world content script | 페이지 JS 컨텍스트에서 React Fiber와 computed 스타일을 읽어 Pick 결과를 만듭니다. |
 | ISOLATED world content script | 세션 nonce로 MAIN world 메시지를 검증하고 Extension 런타임으로 중계합니다. |
-| SidePanel | 데몬과의 장수명 WebSocket 연결을 호스트하고, 연결 상태·재페어링 배너·Pick 토글·Breadcrumb·변경 범위(`scope`) 선택·CSS 편집·배치 큐·3D 레이어 뷰를 제공합니다. |
+| SidePanel | 데몬과의 장수명 WebSocket 연결을 호스트하고, 연결 상태·재페어링 배너·Pick 토글·Breadcrumb·변경 범위(`scope`) 선택·CSS 편집·배치 큐를 제공합니다. |
 | Daemon | `127.0.0.1`에 바인딩되어 인증, 변경 큐, Source Map 역매핑, 프로젝트 루트 확정을 담당합니다. |
 | MCP server | stdio로 에이전트에 도구 5종을 노출하고 데몬 HTTP API를 프록시합니다. |
 
@@ -158,7 +158,6 @@ pnpm --filter @csspicker/extension build
 4. **프리뷰 확인** — `프리뷰` 체크로 페이지에 즉시 적용해 확인합니다. 선택을 바꾸면 초안은 배치 큐에 남습니다.
 5. **전송** — `Pending 일괄 전송`을 누르면 현재 탭의 전송 가능한 초안이 데몬으로 전송되고 상태가 `초안 → 대기`로 바뀝니다. 큐에서 `프리뷰`·`Undo`·`강제 해제`·`동기화 불확실` 재전송을 관리하고, `전체 탭 보기`로 다른 탭 초안까지 볼 수 있습니다.
 6. **에이전트 반영** — 에이전트가 MCP `list_pending_changes({ claim: true })`로 항목을 선점하고 소스에 반영한 뒤 `mark_changes_applied`로 종료합니다. 장기 작업은 `renew_changes`로 선점을 연장합니다(5.4 참조).
-7. **3D 레이어 뷰(선택)** — Pick 후 캡처된 스냅샷에서 층을 골라 `이 층 편집`으로 같은 편집 흐름을 이어갑니다. 레이아웃이 바뀌면 `[스냅샷 갱신]`으로 다시 캡처합니다.
 
 > **팁**: 데몬을 재시작해도 토큰은 `~/.csspicker/pairing-token`에 유지되므로 Extension 재페어링 없이 다시 연결됩니다. 반대로 Chrome을 재시작하면 `chrome.storage.session`이 비워지므로 재페어링이 필요합니다.
 
@@ -230,7 +229,7 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | 구현됨 | Extension MV3 manifest, background 라우팅, MAIN/ISOLATED 브리지, Fiber·스타일 수집 로직 |
 | 구현됨 | Extension 포트 프로브(`/health` `service` 확인)·백오프 재프로브·재동기화, 페어링 저장 모듈(`chrome.storage.session` + `TRUSTED_CONTEXTS`) |
 | 구현됨 | SidePanel 2D Pick 트리거·Breadcrumb·`scope` 선택·자연어 스타일 요청(`styleRequest`)·CSS 편집(Diff·단위·Raw CSS·메모·고급 옵션)·배치 전송 큐 |
-| 구현됨 | 프리뷰 엔진·Shadow DOM Overlay·`:hover` 고정·3D 레이어 뷰 |
+| 구현됨 | 프리뷰 엔진·Shadow DOM Overlay·`:hover` 고정 |
 | 구현됨 | SidePanel 자동 페어링 대기·재페어링 배너(`PairingBanner`, 토큰 수동 입력 UI 없음) |
 | 구현됨 | 툴바 `action` 아이콘 클릭 → SidePanel 열기(`openPanelOnActionClick`) |
 | 구현됨 | Fixture 4종(`examples/`)·Playwright E2E 하네스(`e2e/`, `test:e2e:core`·`test:e2e`) |
