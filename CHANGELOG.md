@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.161] - 2026-12-11
+
+### Changed
+
+- fixture intent spec 현행화(UI 스펙 10개·고지 15종·버전 표기)
+- e2e README에 Vite dev 서버 command-lock 제약·대응 추가
+
 ## [0.1.160] - 2026-12-11
 
 ### Changed

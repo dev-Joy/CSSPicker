@@ -114,6 +114,13 @@ cd - && git worktree remove ../csspicker-baseline
   띄우면 `.next` 캐시 경합으로 준비 타임아웃이 날 수 있다.
 - 산출물은 `e2e/.artifacts/`(gitignored)에만 쓰며 trace는 off다. 페어링 토큰은 로그·리포트에 남기지 않는다.
 
+### 알려진 제약 — Vite dev 서버 command-lock
+
+- Vite 8은 프로젝트별 `vite:command-lock`을 사용하므로 같은 Fixture에 dev 서버가 이미 떠 있으면 새 기동이 거부된다
+  (`Found another Vite dev process … Pass --bypass-lock`). E2E는 `workers: 1` 순차 실행이라 정상 흐름에는 영향이 없으나,
+  중단된 이전 실행이 남긴 프로세스가 있으면 기동이 실패한다.
+- 대응: 잔존 프로세스를 종료한 뒤 재실행한다. `--bypass-lock`은 동시 기동 충돌 위험이 있어 기본 사용하지 않는다.
+
 ## token-batch flaky 재발 관측 (INT-20261207-213140)
 
 - 원칙: retry 도입·`--retries`·timeout/`expect.timeout`/`expect.poll` timeout 상향으로 실패를 숨기지 않으며, 관측 없이 원인을 추정하지 않는다.
