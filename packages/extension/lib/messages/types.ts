@@ -30,38 +30,24 @@ export const FEATURE_MESSAGE_TYPES = {
   SET_PREVIEW_EMULATION: 'SET_PREVIEW_EMULATION',
   PREVIEW_EMULATION_RESULT: 'PREVIEW_EMULATION_RESULT',
   HIGHLIGHT_2D_NODE: 'HIGHLIGHT_2D_NODE',
-  SNAPSHOT_DIRTY: 'SNAPSHOT_DIRTY',
   LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
   LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
 } as const;
-
-/** INT-20261206-005146 — 3D 스냅샷 바인딩 기반 비좌표 대상 참조. */
-export type SnapshotNodeRef = {
-  readonly snapshotId: string;
-  readonly nodeId: string;
-};
 
 /** ISOLATED → MAIN 편집 컨텍스트 수집 지시(envelope.payload). */
 export type EditContextRequestPayload = {
   readonly pickId: string;
   /** FR-03 — Breadcrumb 층 재선택 시 ① componentChain 인덱스(0 = leaf). */
   readonly layerIndex?: number;
-  /** FR-15 — 3D 노드 rect 중심 좌표. 있으면 Pick 캐시 대신 이 좌표로 컨텍스트를 재수집한다. */
-  readonly point?: { readonly x: number; readonly y: number };
-  /** INT-20261206-005146 — 3D 층 비좌표 대상 참조(좌표 재 hit-test 금지). */
-  readonly snapshotNode?: SnapshotNodeRef;
 };
 
-/** ISOLATED → MAIN 브리지 요청: Pick 좌표(또는 snapshotNode) + ① 결과(선택) + 층 재선택 인덱스(선택). */
+/** ISOLATED → MAIN 브리지 요청: Pick 좌표 + ① 결과(선택) + 층 재선택 인덱스(선택). */
 export type EditContextBridgeRequest = {
   readonly pickId: string;
   readonly point?: { readonly x: number; readonly y: number };
-  readonly snapshotNode?: SnapshotNodeRef;
   readonly reactTarget?: ReactTarget;
   readonly layerIndex?: number;
-  /** FR-15 — point/snapshotNode 기반 3D 재수집 시 결과에 reactTarget 을 포함하도록 지시한다. */
-  readonly includeTarget?: boolean;
   /** FR-2·FR-3 — 층 식별자 기반 Pick 요청 여부(바인딩 미보유 시 좌표 폴백 금지). */
   readonly fromLayerSelection?: boolean;
 };
@@ -95,15 +81,11 @@ export type EditContextResult = {
   readonly rect?: LayerRect;
 };
 
-export const EDIT_CONTEXT_ERROR_CODES = [
-  'PICK_EXPIRED',
-  'SNAPSHOT_NODE_EVICTED',
-  'SNAPSHOT_NODE_UNMOUNTED',
-] as const;
+export const EDIT_CONTEXT_ERROR_CODES = ['PICK_EXPIRED'] as const;
 
 export type EditContextErrorCode = (typeof EDIT_CONTEXT_ERROR_CODES)[number];
 
-/** FR-3·INT-20261206-005146 — 바인딩 만료/축출/언마운트 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). */
+/** FR-3 — Pick 바인딩 만료(LRU 축출) 시 MAIN 이 회신하는 오류 payload(좌표 폴백 금지). */
 export type EditContextErrorResult = {
   readonly pickId: string;
   readonly ok: false;
@@ -220,13 +202,6 @@ export type Highlight2DNodePayload = {
   readonly tabId: number;
   readonly nodeId: string | null;
   readonly rect?: LayerRect;
-};
-
-export type SnapshotDirtyReason = 'css-edit-rect-changed' | 'scroll' | 'resize';
-
-export type SnapshotDirtyPayload = {
-  readonly tabId: number;
-  readonly reason: SnapshotDirtyReason;
 };
 
 /** ISOLATED → MAIN — 우클릭 층 목록 팝업용 좌표 스택 컴포넌트 이름 조회 요청(1회 왕복). */

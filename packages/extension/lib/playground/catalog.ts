@@ -103,7 +103,7 @@ export const SHADOW_BY_LABEL = {
   강함: 'strong',
 } as const satisfies Record<ShadowLabel, ShadowLevel>;
 
-export const LABEL_MODE_LABELS = {
+const LABEL_MODE_LABELS = {
   top: '상단 라벨(세로)',
   inline: '인라인 라벨(가로)',
   placeholder: '라벨 없이 placeholder만',

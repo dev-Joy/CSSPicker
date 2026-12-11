@@ -167,7 +167,7 @@ describe('verify-invariants 규칙: no-inner-html', () => {
     }
   });
 
-  it('D-04 allowlist 경로만 통과하고 동일 라인의 일반 경로는 차단한다 (F-5)', () => {
+  it('일반 경로의 innerHTML 대입은 no-inner-html 위반으로 차단한다 (F-5)', () => {
     const line = 'el.innerHTML = html;';
     assertViolation(
       findInnerHtmlViolations('packages/extension/lib/overlay/other.ts', lines(line)),

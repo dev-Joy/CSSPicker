@@ -1,6 +1,6 @@
 import { isHashedClassToken } from '../fingerprint/collect-fingerprint';
 
-// FR-04 — 컴포넌트 루트 기준 대상 슬롯/요소 CSS 셀렉터(3D 공유). 루트 미상이면 body 하위 경로.
+// FR-04 — 컴포넌트 루트 기준 대상 슬롯/요소 CSS 셀렉터. 루트 미상이면 body 하위 경로.
 
 const MAX_SEGMENTS = 6;
 const MAX_CLASSES_PER_SEGMENT = 2;

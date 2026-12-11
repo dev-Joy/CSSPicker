@@ -9,7 +9,7 @@ export type ProviderTabs = Pick<ChromeTabsApi, 'onActivated' | 'onRemoved'>;
 export type BrowserBridgeSource = {
   readonly runtime: { sendMessage(message: unknown): Promise<unknown> };
   readonly tabs: ProviderTabs;
-  /** INT-20261206-005147 — SidePanel 호스트 창 식별(별도 3D 창 탭 활성화 무시용). */
+  /** INT-20261206-005147 — SidePanel 호스트 창 식별(호스트 창 밖 탭 활성화 무시용). */
   readonly windows?: { getCurrent(): Promise<{ readonly id?: number }> };
 };
 
@@ -21,7 +21,7 @@ export type EditStoreProviderBridges = {
 type ActivatedListener = Parameters<ProviderTabs['onActivated']['addListener']>[0];
 
 /**
- * INT-20261206-005147 E-07 — SidePanel 호스트 창(windowId) 밖의 탭 활성화(별도 3D popup 창 포커스 등)를
+ * INT-20261206-005147 E-07 — SidePanel 호스트 창(windowId) 밖의 탭 활성화(다른 창 포커스 등)를
  * 무시해 activeTabId·Pick 가드 오염을 막는다. 호스트 창 확인 전이거나 windowId 가 없으면 그대로 통과한다.
  */
 export const filterActivatedByHostWindow = (

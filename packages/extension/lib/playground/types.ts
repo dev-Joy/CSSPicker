@@ -1,5 +1,3 @@
-import type { ReactTarget, StyleContext } from '@csspicker/shared';
-
 // INT-20261209-152451 — Playground 모드 타입 SSOT(as const 유니언).
 // 공유 계약 타입은 @csspicker/shared 에서만 import 하고 여기서 재정의하지 않는다.
 
@@ -103,10 +101,4 @@ export type PlaygroundTarget = {
   readonly cssVariables: ReadonlyArray<{ readonly name: string; readonly value: string }>;
   readonly groups: PlaygroundGroupTargets;
   readonly fallbackKeys: readonly PlaygroundControlKey[];
-};
-
-/** SidePanel 의 로컬 Selection(App.tsx) 구조적 부분집합 — Selection 타입은 export 하지 않는다. */
-export type PlaygroundSelection = {
-  readonly reactTarget: Pick<ReactTarget, 'fiberKey' | 'location' | 'componentChain'>;
-  readonly styleContext: Pick<StyleContext, 'cssVariables'>;
 };

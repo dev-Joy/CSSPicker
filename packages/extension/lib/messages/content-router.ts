@@ -1,6 +1,6 @@
 import { isRecord } from '../is-record';
 
-// ISOLATED(content) 수신 디스패처. 핸들러 맵을 주입식으로 등록해 이후 배치(preview·hover·3D)가
+// ISOLATED(content) 수신 디스패처. 핸들러 맵을 주입식으로 등록해 이후 배치(preview·hover)가
 // 같은 리스너에 타입만 추가할 수 있게 한다.
 
 export type ContentMessageHandler = (payload: unknown) => void;

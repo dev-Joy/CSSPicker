@@ -10,9 +10,6 @@ export type HighlightRect = {
 export type Highlight = {
   show(rect: HighlightRect, label: string): void;
   hide(): void;
-  /** 마지막 표시 박스를 다시 보여준다(캡처 후 복원용). */
-  restore(): void;
-  isVisible(): boolean;
   destroy(): void;
 };
 
@@ -56,17 +53,12 @@ export const createHighlight = (doc: Document, shadow: ShadowRoot): Highlight =>
   label.style.cssText = LABEL_STYLE;
   shadow.append(box, label);
 
-  let last: { readonly rect: HighlightRect; readonly label: string } | null = null;
-  let visible = false;
-
   const hide = (): void => {
-    visible = false;
     box.style.display = 'none';
     label.style.display = 'none';
   };
 
   const render = (rect: HighlightRect, text: string): void => {
-    visible = true;
     box.style.display = 'block';
     box.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
     box.style.width = `${rect.width}px`;
@@ -82,16 +74,9 @@ export const createHighlight = (doc: Document, shadow: ShadowRoot): Highlight =>
         hide();
         return;
       }
-      last = { rect, label: text };
       render(rect, text);
     },
     hide,
-    restore() {
-      if (last !== null) {
-        render(last.rect, last.label);
-      }
-    },
-    isVisible: () => visible,
     destroy() {
       box.remove();
       label.remove();

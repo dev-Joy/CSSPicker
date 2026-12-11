@@ -64,7 +64,6 @@ export type FeatureRouter = {
 /** ① 소유 — ② 라우터가 절대 가로채지 않는다(① 리스너 우선). */
 const CORE_OWNED_TYPES: readonly string[] = [
   RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST,
-  RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB,
   RUNTIME_MESSAGE_TYPES.BRIDGE_SESSION,
   RUNTIME_MESSAGE_TYPES.PAIR_TOKEN,
   RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED,
@@ -90,7 +89,6 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
-  FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
 ];
 
 /** content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강하는 결과 타입(§6.4). */
@@ -99,7 +97,6 @@ const TAB_ID_ENRICHED_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.TAB_NAVIGATED,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
-  FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
 ];
 
 const isListed = (list: readonly string[], type: string): boolean => list.includes(type);
@@ -303,7 +300,7 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       if (type !== RUNTIME_MESSAGE_TYPES.PICK_RESULT && !isListed(TO_SIDEPANEL_TYPES, type)) {
         return false;
       }
-      // SNAPSHOT_DIRTY 는 content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 보강한다(§6.4).
+      // TAB_ID_ENRICHED_TYPES(PICK_STATE·PREVIEW_SET_RESULT 등)는 content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 보강한다(§6.4).
       const forwardedPayload =
         isListed(TAB_ID_ENRICHED_TYPES, type) && isRecord(message['payload'])
           ? { ...message['payload'], tabId: sender.tab.id }

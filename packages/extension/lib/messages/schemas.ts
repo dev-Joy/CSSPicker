@@ -33,8 +33,6 @@ import {
   type SetHoverPinPayload,
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
-  type SnapshotDirtyPayload,
-  type SnapshotNodeRef,
   type TabNavigatedPayload,
 } from './types';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
@@ -58,9 +56,6 @@ const parseTabIdOnly = (value: unknown): ParseResult<{ readonly tabId: number }>
 
 const isPoint = (value: unknown): value is { readonly x: number; readonly y: number } =>
   isRecord(value) && isFiniteNumber(value['x']) && isFiniteNumber(value['y']);
-
-const isSnapshotNodeRef = (value: unknown): value is SnapshotNodeRef =>
-  isRecord(value) && isNonEmptyString(value['snapshotId']) && isNonEmptyString(value['nodeId']);
 
 export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickModePayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
@@ -98,22 +93,7 @@ export const parseEditContextRequest = (value: unknown): ParseResult<EditContext
   if (layerIndex === null) {
     return fail();
   }
-  const point = value['point'];
-  if (point !== undefined && !isPoint(point)) {
-    return fail();
-  }
-  const snapshotNode = value['snapshotNode'];
-  if (snapshotNode !== undefined && !isSnapshotNodeRef(snapshotNode)) {
-    return fail();
-  }
-  return ok({
-    pickId: value['pickId'],
-    ...(layerIndex === undefined ? {} : { layerIndex }),
-    ...(isPoint(point) ? { point: { x: point.x, y: point.y } } : {}),
-    ...(isSnapshotNodeRef(snapshotNode)
-      ? { snapshotNode: { snapshotId: snapshotNode.snapshotId, nodeId: snapshotNode.nodeId } }
-      : {}),
-  });
+  return ok({ pickId: value['pickId'], ...(layerIndex === undefined ? {} : { layerIndex }) });
 };
 
 export const parseEditContextBridgeRequest = (
@@ -126,18 +106,11 @@ export const parseEditContextBridgeRequest = (
   if (point !== undefined && !isPoint(point)) {
     return fail();
   }
-  const snapshotNode = value['snapshotNode'];
-  if (snapshotNode !== undefined && !isSnapshotNodeRef(snapshotNode)) {
-    return fail();
-  }
-  if (!isPoint(point) && !isSnapshotNodeRef(snapshotNode)) {
+  if (!isPoint(point)) {
     return fail();
   }
   const layerIndex = layerIndexOf(value['layerIndex']);
   if (layerIndex === null) {
-    return fail();
-  }
-  if (value['includeTarget'] !== undefined && typeof value['includeTarget'] !== 'boolean') {
     return fail();
   }
   if (
@@ -149,11 +122,7 @@ export const parseEditContextBridgeRequest = (
   const request: EditContextBridgeRequest = {
     pickId: value['pickId'],
     ...(isPoint(point) ? { point: { x: point.x, y: point.y } } : {}),
-    ...(isSnapshotNodeRef(snapshotNode)
-      ? { snapshotNode: { snapshotId: snapshotNode.snapshotId, nodeId: snapshotNode.nodeId } }
-      : {}),
     ...(layerIndex === undefined ? {} : { layerIndex }),
-    ...(value['includeTarget'] === true ? { includeTarget: true } : {}),
     ...(value['fromLayerSelection'] === true ? { fromLayerSelection: true } : {}),
   };
   const reactTarget = value['reactTarget'];
@@ -505,17 +474,6 @@ export const parseHighlight2DNode = (value: unknown): ParseResult<Highlight2DNod
     return ok({ tabId: value['tabId'], nodeId: value['nodeId'], rect: rect.data });
   }
   return ok({ tabId: value['tabId'], nodeId: value['nodeId'] });
-};
-
-export const parseSnapshotDirty = (value: unknown): ParseResult<SnapshotDirtyPayload> => {
-  if (!isRecord(value) || !isInteger(value['tabId'])) {
-    return fail();
-  }
-  const reason = value['reason'];
-  if (reason !== 'css-edit-rect-changed' && reason !== 'scroll' && reason !== 'resize') {
-    return fail();
-  }
-  return ok({ tabId: value['tabId'], reason });
 };
 
 export const MAX_LAYER_STACK_ITEMS = 64;

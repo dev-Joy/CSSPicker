@@ -8,7 +8,6 @@ export type StatusBadgeProps = {
   readonly definitionLocationUnresolved?: boolean;
   readonly protectedArea?: boolean;
   readonly unknownAfterSync?: boolean;
-  readonly snapshotDirty?: boolean;
   readonly detachedTarget?: boolean;
 };
 
@@ -34,7 +33,6 @@ export function StatusBadge({
   definitionLocationUnresolved = false,
   protectedArea = false,
   unknownAfterSync = false,
-  snapshotDirty = false,
   detachedTarget = false,
 }: StatusBadgeProps) {
   return (
@@ -66,11 +64,6 @@ export function StatusBadge({
           data-badge="unknown-after-sync"
         >
           동기화 불확실
-        </span>
-      ) : null}
-      {snapshotDirty ? (
-        <span className="rounded bg-amber-100 px-1 text-amber-800" data-badge="snapshot-dirty">
-          레이아웃 변경됨
         </span>
       ) : null}
       {detachedTarget ? (

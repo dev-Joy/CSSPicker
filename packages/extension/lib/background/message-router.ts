@@ -3,7 +3,7 @@ import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { daemonFetch, type DaemonFetchResult, type FetchLike } from '../daemon-client/daemon-fetch';
 import { loadPairing, savePairing, type StorageLike } from '../daemon-client/pairing-store';
 
-// FR-07 — Background Service Worker 라우팅(단발 HTTP·captureVisibleTab·tab:removed). 장수명 WS 없음(§6.4.1).
+// FR-07 — Background Service Worker 라우팅(단발 HTTP·tab:removed). 장수명 WS 없음(§6.4.1).
 // chrome.* 접근은 entrypoints/background.ts 어댑터가 주입한다.
 
 export type MessageSenderLike = {
@@ -38,39 +38,9 @@ export const createTabSessionRegistry = (): TabSessionRegistry => {
 export type BackgroundDeps = {
   readonly storage: StorageLike;
   readonly fetchFn: FetchLike;
-  readonly captureVisibleTab: (windowId: number | undefined) => Promise<string>;
   /** 확장 페이지(SidePanel 등)로 내부 이벤트 발행. */
   readonly broadcast: (message: unknown) => Promise<void>;
   readonly sessions: TabSessionRegistry;
-  /**
-   * INT-20261206-005147 FR-04 — 캡처 직전 대상 탭의 활성 여부·최신 windowId 조회(`tabs.get`).
-   * 미주입 시 기존 동작(sender 창 캡처)을 유지한다.
-   */
-  readonly getTab?: (
-    tabId: number,
-  ) => Promise<{ readonly active?: boolean; readonly windowId?: number }>;
-};
-
-/** INT-20261206-005147 FR-04·D-05 — 캡처 실패 분류 코드. */
-export const CAPTURE_ERROR_CODES = {
-  TARGET_TAB_NOT_ACTIVE: 'TARGET_TAB_NOT_ACTIVE',
-  ACTIVE_TAB_PERMISSION_EXPIRED: 'ACTIVE_TAB_PERMISSION_EXPIRED',
-} as const;
-
-export type CaptureErrorCode = (typeof CAPTURE_ERROR_CODES)[keyof typeof CAPTURE_ERROR_CODES];
-
-export type CaptureResult =
-  | { readonly kind: 'ok'; readonly dataUrl: string }
-  | { readonly kind: 'error'; readonly code?: CaptureErrorCode; readonly detail?: string };
-
-/**
- * captureVisibleTab 권한 오류(activeTab 소멸 등) 판정. Chrome 버전별 문구 차이가 있어
- * 'activeTab'·'<all_urls>'·'permission' 키워드로 판정하고, 불일치 시 일반 실패로 강등된다.
- */
-export const isActiveTabPermissionError = (cause: unknown): boolean => {
-  const message =
-    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : undefined;
-  return message !== undefined && /activeTab|<all_urls>|permission/i.test(message);
 };
 
 /** 1..65535 정수 여부(§6.4.3-3). */
@@ -161,65 +131,6 @@ const handleDaemonRequest = async (
   );
 };
 
-const handleCapture = async (
-  record: Record<string, unknown>,
-  sender: MessageSenderLike,
-  deps: BackgroundDeps,
-): Promise<CaptureResult> => {
-  // content 발신(sender.tab 존재)은 record.windowId 를 신뢰하지 않는다(하드닝).
-  let windowId =
-    sender.tab !== undefined
-      ? sender.tab.windowId
-      : typeof record.windowId === 'number'
-        ? record.windowId
-        : undefined;
-  const targetTabId = sender.tab?.id;
-  if (deps.getTab !== undefined && targetTabId !== undefined) {
-    try {
-      const tab = await deps.getTab(targetTabId);
-      if (tab.active !== true) {
-        // E-02 — 대상 탭이 비활성이면 타 탭 오캡처를 막기 위해 캡처하지 않는다.
-        return { kind: 'error', code: CAPTURE_ERROR_CODES.TARGET_TAB_NOT_ACTIVE };
-      }
-      // E-01 — 탭이 다른 창으로 이동했으면 최신 windowId 로 캡처한다.
-      windowId = tab.windowId ?? windowId;
-    } catch {
-      return { kind: 'error', detail: 'tab-lookup-failed' };
-    }
-  }
-  try {
-    return { kind: 'ok', dataUrl: await deps.captureVisibleTab(windowId) };
-  } catch (cause) {
-    // INT-20261209-165953 FR-01 — 원 오류 요약(detail)을 함께 회신해 content 가 사유를 분류한다.
-    const detail = summarizeCaptureError(cause);
-    const withDetail = detail === undefined ? {} : { detail };
-    return isActiveTabPermissionError(cause)
-      ? {
-          kind: 'error',
-          code: CAPTURE_ERROR_CODES.ACTIVE_TAB_PERMISSION_EXPIRED,
-          ...withDetail,
-        }
-      : { kind: 'error', ...withDetail };
-  }
-};
-
-const CAPTURE_ERROR_DETAIL_MAX_LENGTH = 160;
-
-/**
- * INT-20261209-165953 FR-01 — captureVisibleTab 원 오류를 제어문자 제거·trim·160자 절단한 요약으로 만든다.
- * 메모리 전용(storage·로그 기록 금지). 빈 문자열·비문자열 원인은 undefined.
- */
-export const summarizeCaptureError = (cause: unknown): string | undefined => {
-  const message =
-    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : undefined;
-  if (message === undefined) {
-    return undefined;
-  }
-  // oxlint-disable-next-line no-control-regex -- 제어문자 제거가 목적이다.
-  const summary = message.replace(/[\u0000-\u001f\u007f]/g, '').trim();
-  return summary.length === 0 ? undefined : summary.slice(0, CAPTURE_ERROR_DETAIL_MAX_LENGTH);
-};
-
 /** 처리 대상이 아니면 null(다른 리스너·SidePanel 이 처리). */
 export const handleRuntimeMessage = (
   message: unknown,
@@ -233,8 +144,6 @@ export const handleRuntimeMessage = (
   switch (record.type) {
     case RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST:
       return handleDaemonRequest(record, deps);
-    case RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB:
-      return handleCapture(record, sender, deps);
     case RUNTIME_MESSAGE_TYPES.PAIR_TOKEN:
       return handlePairToken(record, sender, deps);
     case RUNTIME_MESSAGE_TYPES.BRIDGE_SESSION: {

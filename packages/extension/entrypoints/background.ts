@@ -19,7 +19,7 @@ import { createBackgroundFeatureRouter } from '../lib/background/feature-router'
 import { hardenPairingStorage } from '../lib/background/pairing-storage-init';
 import { enableActionOpensSidePanel } from '../lib/chrome/sidepanel-action';
 
-// spec §6.7·FR-07 — 단발 HTTP(토큰 첨부)·captureVisibleTab 라우팅·tab:removed. 장수명 연결은 SidePanel 이 호스트한다.
+// spec §6.7·FR-07 — 단발 HTTP(토큰 첨부)·tab:removed 라우팅. 장수명 연결은 SidePanel 이 호스트한다.
 // 이 파일은 chrome.* 를 lib 의 주입식 라우터에 연결하는 얇은 어댑터다.
 export default defineBackground(() => {
   void hardenPairingStorage(browser.storage.session, browser.storage.local);
@@ -32,16 +32,10 @@ export default defineBackground(() => {
       remove: (key) => browser.storage.session.remove(key),
     },
     fetchFn: ((url, init) => fetch(url, init)) as FetchLike,
-    captureVisibleTab: (windowId) =>
-      browser.tabs.captureVisibleTab(windowId ?? browser.windows.WINDOW_ID_CURRENT, {
-        format: 'png',
-      }),
     broadcast: async (message) => {
       await browser.runtime.sendMessage(message);
     },
     sessions: createTabSessionRegistry(),
-    // INT-20261206-005147 FR-04 — 캡처 직전 대상 탭 활성 여부·최신 windowId 확인.
-    getTab: (tabId) => browser.tabs.get(tabId),
   };
 
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {

@@ -59,7 +59,7 @@ const SYNC_FS_ALLOWLIST = new Map([
   ],
 ]);
 
-/** no-inner-html: 프로덕션 소스 innerHTML/outerHTML 금지(D-04 예외 1파일). */
+/** no-inner-html: 프로덕션 소스 innerHTML/outerHTML 금지(예외 allowlist 현재 없음). */
 const INNER_HTML_SCAN_DIRS = [
   'packages/extension/components',
   'packages/extension/entrypoints',

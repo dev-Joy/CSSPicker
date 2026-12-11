@@ -93,24 +93,6 @@ describe('feature background router', () => {
     });
   });
 
-  it('enriches SNAPSHOT_DIRTY with the sender tabId for schema parsing (FR-14)', () => {
-    const deps = createDeps();
-    const router = createFeatureRouter(deps);
-
-    expect(
-      router.handle(
-        { type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY, payload: { reason: 'scroll' } },
-        { tab: { id: 42 }, frameId: 0 },
-      ),
-    ).toBe(true);
-    expect(deps.broadcast).toHaveBeenCalledWith({
-      type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
-      payload: { reason: 'scroll', tabId: 42 },
-      tabId: 42,
-      frameId: 0,
-    });
-  });
-
   it('relays ① PICK_RESULT to the SidePanel', () => {
     const deps = createDeps();
     const router = createFeatureRouter(deps);
@@ -131,7 +113,6 @@ describe('feature background router', () => {
     const router = createFeatureRouter(deps);
     for (const type of [
       RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST,
-      RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB,
       RUNTIME_MESSAGE_TYPES.BRIDGE_SESSION,
       RUNTIME_MESSAGE_TYPES.PAIR_TOKEN,
       RUNTIME_MESSAGE_TYPES.TAB_REMOVED,
@@ -630,14 +611,19 @@ describe('feature background router', () => {
     it('keeps relaying content results when sender checks are enabled', () => {
       const deps = createDeps();
       const router = createSecureRouter(deps);
+      const payload = { changeId: 'c1', marked: 1, detached: false };
       expect(
         router.handle(
-          { type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY, payload: { reason: 'scroll' } },
+          { type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT, payload },
           { id: RUNTIME_ID, tab: { id: 42 }, frameId: 0, url: 'http://localhost:5173/' },
         ),
       ).toBe(true);
       expect(deps.broadcast).toHaveBeenCalledWith(
-        expect.objectContaining({ type: FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY, tabId: 42 }),
+        expect.objectContaining({
+          type: FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
+          payload: { ...payload, tabId: 42 },
+          tabId: 42,
+        }),
       );
     });
 

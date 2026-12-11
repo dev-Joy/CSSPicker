@@ -26,19 +26,6 @@ describe('isLayerSelection', () => {
     expect(isLayerSelection(null)).toBe(false);
     expect(isLayerSelection(undefined)).toBe(false);
   });
-
-  it('validates snapshot-node selections (INT-20261206-005146)', () => {
-    const valid = { source: 'snapshot-node', snapshotId: 'snap-1', nodeId: 'n-0' };
-    expect(isLayerSelection(valid)).toBe(true);
-
-    expect(isLayerSelection({ source: 'snapshot-node', snapshotId: '', nodeId: 'n-0' })).toBe(
-      false,
-    );
-    expect(isLayerSelection({ source: 'snapshot-node', snapshotId: 'snap-1', nodeId: '' })).toBe(
-      false,
-    );
-    expect(isLayerSelection({ source: 'snapshot-node', snapshotId: 'snap-1' })).toBe(false);
-  });
 });
 
 describe('resolveLayerTarget', () => {
@@ -172,42 +159,5 @@ describe('resolveLayerTarget', () => {
     expect(
       resolveLayerTarget({ selection: { source: 'chain', index: 0 } }, { doc: document }),
     ).toEqual({ ok: false, reason: 'missing-point' });
-  });
-
-  it('resolves snapshot-node without coordinates and rejects disconnected elements', () => {
-    const el = document.createElement('div');
-    document.body.append(el);
-    let elementsAtCalled = false;
-
-    expect(
-      resolveLayerTarget(
-        {
-          selection: { source: 'snapshot-node', snapshotId: 'snap-1', nodeId: 'n-1' },
-        },
-        {
-          doc: document,
-          elementsAt: () => {
-            elementsAtCalled = true;
-            return [];
-          },
-          resolveSnapshotNode: (snapshotId, nodeId) =>
-            snapshotId === 'snap-1' && nodeId === 'n-1' ? el : null,
-        },
-      ),
-    ).toEqual({ ok: true, element: el });
-    expect(elementsAtCalled).toBe(false);
-
-    el.remove();
-    expect(
-      resolveLayerTarget(
-        {
-          selection: { source: 'snapshot-node', snapshotId: 'snap-1', nodeId: 'n-1' },
-        },
-        {
-          doc: document,
-          resolveSnapshotNode: () => el,
-        },
-      ),
-    ).toEqual({ ok: false, reason: 'target-not-found' });
   });
 });

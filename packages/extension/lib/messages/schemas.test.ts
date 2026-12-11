@@ -95,9 +95,6 @@ describe('feature payload guards', () => {
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 64 }).ok).toBe(false);
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: -1 }).ok).toBe(false);
     expect(parseEditContextRequest({ pickId: 'p1', layerIndex: 1.5 }).ok).toBe(false);
-    const withPoint = parseEditContextRequest({ pickId: '3d-1', point: { x: 4, y: 6 } });
-    expect(withPoint.ok ? withPoint.value.point : null).toEqual({ x: 4, y: 6 });
-    expect(parseEditContextRequest({ pickId: '3d-1', point: { x: '4', y: 6 } }).ok).toBe(false);
     const bridge = parseEditContextBridgeRequest({
       pickId: 'p1',
       point: { x: 1, y: 2 },

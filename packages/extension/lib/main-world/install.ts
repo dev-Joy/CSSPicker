@@ -45,8 +45,6 @@ export type MainWorldCollectorDeps = {
   readonly sheets?: Iterable<StyleSheetLike>;
   /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 바인딩 저장소. */
   readonly pickBindings?: LruMap<string, PickBinding>;
-  /** INT-20261206-005146 — snapshotId 별 (nodeId → Element) LRU 20 바인딩 저장소. */
-  readonly snapshotBindings?: LruMap<string, ReadonlyMap<string, Element>>;
 };
 
 const elementAtPoint = (doc: Document, x: number, y: number): Element | null => {
@@ -132,10 +130,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
   /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 저장소. */
   const pickBindings =
     deps.pickBindings ?? createLruMap<string, PickBinding>(DEFAULT_PICK_LRU_LIMIT);
-  /** INT-20261206-005146 — snapshotId 별 (nodeId → Element) LRU 20 저장소. */
-  const snapshotBindings =
-    deps.snapshotBindings ??
-    createLruMap<string, ReadonlyMap<string, Element>>(DEFAULT_PICK_LRU_LIMIT);
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -182,47 +176,11 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       if (!request.ok) {
         return;
       }
-      const { layerIndex, snapshotNode, point } = request.value;
-      const includeTarget = request.value.includeTarget === true;
+      const { layerIndex, point } = request.value;
       const fromLayerSelection = request.value.fromLayerSelection === true;
 
       let element: Element;
-      if (snapshotNode !== undefined) {
-        // INT-20261206-005146 — 3D snapshot-node 비좌표 바인딩 해결(좌표 재 hit-test 금지).
-        const nodes = snapshotBindings.get(snapshotNode.snapshotId);
-        if (nodes === undefined) {
-          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, {
-            pickId: request.value.pickId,
-            ok: false,
-            error: 'SNAPSHOT_NODE_EVICTED',
-          });
-          return;
-        }
-        const boundElement = nodes.get(snapshotNode.nodeId);
-        if (boundElement === undefined || !boundElement.isConnected) {
-          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, {
-            pickId: request.value.pickId,
-            ok: false,
-            error: 'SNAPSHOT_NODE_UNMOUNTED',
-          });
-          return;
-        }
-        element = boundElement;
-      } else if (includeTarget) {
-        if (point === undefined) {
-          return;
-        }
-        // FR-15 — 3D point 재수집은 요청 좌표로 직접 재탐색한다.
-        const pickElement = resolveElement(point.x, point.y);
-        if (pickElement === null) {
-          return;
-        }
-        pickBindings.set(request.value.pickId, {
-          element: pickElement,
-          fiber: findFiber(pickElement)?.fiber ?? null,
-        });
-        element = pickElement;
-      } else if (layerIndex !== undefined || fromLayerSelection) {
+      if (layerIndex !== undefined || fromLayerSelection) {
         // FR-2·FR-3 — 바인딩 미보유(축출·이전 pickId) 시 좌표 폴백 금지, PICK_EXPIRED 반환.
         const bound = pickBindings.get(request.value.pickId);
         if (bound === undefined) {
@@ -279,9 +237,7 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         ...context,
         ...(viewportHeight === undefined ? {} : { viewportHeight }),
         ...(rect === undefined ? {} : { rect }),
-        ...(layerIndex === undefined && !includeTarget && snapshotNode === undefined
-          ? {}
-          : { reactTarget }),
+        ...(layerIndex === undefined ? {} : { reactTarget }),
       };
       postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, result);
     },

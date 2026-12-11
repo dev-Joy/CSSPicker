@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CONTROL_LABELS,
   DEFAULT_VALUES,
-  LABEL_MODE_LABELS,
   LABEL_MODE_OPTIONS,
   LINK_LAYOUT_LABELS,
   LINK_LAYOUT_OPTIONS,
@@ -70,7 +69,11 @@ describe('playground catalog', () => {
       expect(CONTROL_LABELS[key].length).toBeGreaterThan(0);
     }
     expect(SHADOW_OPTIONS).toEqual(Object.values(SHADOW_LABELS));
-    expect(LABEL_MODE_OPTIONS).toEqual(Object.values(LABEL_MODE_LABELS));
+    expect(LABEL_MODE_OPTIONS).toEqual([
+      '상단 라벨(세로)',
+      '인라인 라벨(가로)',
+      '라벨 없이 placeholder만',
+    ]);
     expect(LINK_LAYOUT_OPTIONS).toEqual(Object.values(LINK_LAYOUT_LABELS));
   });
 
@@ -78,7 +81,7 @@ describe('playground catalog', () => {
     for (const level of SHADOW_LEVELS) {
       expect(shadowLevelOfLabel(SHADOW_LABELS[level])).toBe(level);
     }
-    expect(labelModeOfLabel(LABEL_MODE_LABELS.placeholder)).toBe('placeholder');
+    expect(labelModeOfLabel('라벨 없이 placeholder만')).toBe('placeholder');
     expect(linkLayoutOfLabel(LINK_LAYOUT_LABELS.horizontal)).toBe('horizontal');
     expect(shadowLevelOfLabel('알 수 없음')).toBeNull();
     expect(labelModeOfLabel('알 수 없음')).toBeNull();

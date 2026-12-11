@@ -35,9 +35,6 @@ describe('StatusBadge', () => {
     const unknown = render(<StatusBadge status="pending" unknownAfterSync />);
     expect(unknown.container.textContent).toContain('동기화 불확실');
     unknown.unmount();
-
-    const dirty = render(<StatusBadge status="pending" snapshotDirty />);
-    expect(dirty.container.textContent).toContain('레이아웃 변경됨');
   });
 
   it('shows the protected-area warning badge (NEW-02)', () => {

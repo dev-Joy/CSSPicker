@@ -17,7 +17,6 @@ export const FORCE_HOVER_ATTR = 'data-cp-force-hover' as const;
 /** Extension 내부 chrome.runtime 메시지 타입(① 소유, 데몬·MAIN↔ISOLATED 계약 아님). */
 export const RUNTIME_MESSAGE_TYPES = {
   DAEMON_REQUEST: 'csspicker:daemon-request',
-  CAPTURE_VISIBLE_TAB: 'csspicker:capture-visible-tab',
   BRIDGE_SESSION: 'csspicker:bridge-session',
   PICK_REQUEST: 'csspicker:pick-request',
   PICK_RESULT: 'csspicker:pick-result',

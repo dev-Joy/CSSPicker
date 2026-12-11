@@ -99,7 +99,7 @@ describe('createEditStoreProviderBridges (B1)', () => {
       }
     };
 
-    fire({ tabId: 900, windowId: 2 }); // 별도 3D popup 창 포커스
+    fire({ tabId: 900, windowId: 2 }); // 호스트 창 밖 다른 창 포커스
     fire({ tabId: 8, windowId: 1 });
     fire({ tabId: 9 });
     expect(received).toEqual([8, 9]);

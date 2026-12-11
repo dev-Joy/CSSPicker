@@ -6,14 +6,12 @@ import {
   createTabSessionRegistry,
   handleRuntimeMessage,
   handleTabRemoved,
-  summarizeCaptureError,
   type BackgroundDeps,
 } from './message-router';
 
 const createDeps = (overrides: Partial<BackgroundDeps> = {}): BackgroundDeps => ({
   storage: createMemoryStorage({ [PAIRING_STORAGE_KEY]: { port: 19523, token: 'tok' } }).storage,
   fetchFn: vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) })),
-  captureVisibleTab: vi.fn(async () => 'data:image/png;base64,AAA'),
   broadcast: vi.fn(async () => undefined),
   sessions: createTabSessionRegistry(),
   ...overrides,
@@ -41,117 +39,6 @@ describe('background message router', () => {
       ),
     ).toEqual({ kind: 'error', status: 0 });
     expect(deps.fetchFn).not.toHaveBeenCalled();
-  });
-
-  it('routes captureVisibleTab using the sender window', async () => {
-    const deps = createDeps();
-    const result = await handleRuntimeMessage(
-      { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
-      { tab: { id: 7, windowId: 3 } },
-      deps,
-    );
-    expect(result).toEqual({ kind: 'ok', dataUrl: 'data:image/png;base64,AAA' });
-    expect(deps.captureVisibleTab).toHaveBeenCalledWith(3);
-  });
-
-  it('refuses to capture when the target tab is not active (E-02)', async () => {
-    const deps = createDeps({ getTab: vi.fn(async () => ({ active: false, windowId: 3 })) });
-    const result = await handleRuntimeMessage(
-      { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
-      { tab: { id: 7, windowId: 3 } },
-      deps,
-    );
-    expect(result).toEqual({ kind: 'error', code: 'TARGET_TAB_NOT_ACTIVE' });
-    expect(deps.getTab).toHaveBeenCalledWith(7);
-    expect(deps.captureVisibleTab).not.toHaveBeenCalled();
-  });
-
-  it('captures the latest window of a moved target tab and ignores record.windowId (E-01)', async () => {
-    const deps = createDeps({ getTab: vi.fn(async () => ({ active: true, windowId: 9 })) });
-    await handleRuntimeMessage(
-      { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB, windowId: 99 },
-      { tab: { id: 7, windowId: 3 } },
-      deps,
-    );
-    expect(deps.captureVisibleTab).toHaveBeenCalledWith(9);
-  });
-
-  it('classifies activeTab permission errors and keeps other failures code-less with detail (D-05·FR-01)', async () => {
-    const permissionDeps = createDeps({
-      getTab: vi.fn(async () => ({ active: true, windowId: 3 })),
-      captureVisibleTab: vi.fn(async () => {
-        throw new Error("Either the '<all_urls>' or 'activeTab' permission is required.");
-      }),
-    });
-    expect(
-      await handleRuntimeMessage(
-        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
-        { tab: { id: 7, windowId: 3 } },
-        permissionDeps,
-      ),
-    ).toEqual({
-      kind: 'error',
-      code: 'ACTIVE_TAB_PERMISSION_EXPIRED',
-      detail: "Either the '<all_urls>' or 'activeTab' permission is required.",
-    });
-
-    const otherDeps = createDeps({
-      captureVisibleTab: vi.fn(async () => {
-        throw new Error('Tabs cannot be edited right now');
-      }),
-    });
-    expect(
-      await handleRuntimeMessage(
-        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
-        { tab: { id: 7, windowId: 3 } },
-        otherDeps,
-      ),
-    ).toEqual({ kind: 'error', detail: 'Tabs cannot be edited right now' });
-  });
-
-  it('returns a tab-lookup-failed error when the target tab lookup fails', async () => {
-    const deps = createDeps({
-      getTab: vi.fn(async () => {
-        throw new Error('No tab with id');
-      }),
-    });
-    expect(
-      await handleRuntimeMessage(
-        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
-        { tab: { id: 7, windowId: 3 } },
-        deps,
-      ),
-    ).toEqual({ kind: 'error', detail: 'tab-lookup-failed' });
-    expect(deps.captureVisibleTab).not.toHaveBeenCalled();
-  });
-
-  it('propagates a quota failure message as detail without a code (FR-01)', async () => {
-    const deps = createDeps({
-      captureVisibleTab: vi.fn(async () => {
-        throw new Error('This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.');
-      }),
-    });
-    expect(
-      await handleRuntimeMessage(
-        { type: RUNTIME_MESSAGE_TYPES.CAPTURE_VISIBLE_TAB },
-        { tab: { id: 7, windowId: 3 } },
-        deps,
-      ),
-    ).toEqual({
-      kind: 'error',
-      detail: 'This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.',
-    });
-  });
-
-  it('summarizeCaptureError strips control characters, trims and truncates to 160 chars', () => {
-    expect(summarizeCaptureError(new Error('  line1\nline2\t\u0000end\u007f  '))).toBe(
-      'line1line2end',
-    );
-    expect(summarizeCaptureError('a'.repeat(200))).toBe('a'.repeat(160));
-    expect(summarizeCaptureError('  \n\t ')).toBeUndefined();
-    expect(summarizeCaptureError(new Error(''))).toBeUndefined();
-    expect(summarizeCaptureError({ message: 'not an error' })).toBeUndefined();
-    expect(summarizeCaptureError(undefined)).toBeUndefined();
   });
 
   it('returns null for messages it does not own', () => {

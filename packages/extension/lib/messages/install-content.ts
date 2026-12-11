@@ -198,17 +198,8 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
-      if (parsed.value.snapshotNode !== undefined) {
-        // INT-20261206-005146 — 3D snapshot-node 비좌표 요청은 좌표 없이 MAIN world 로 중계한다.
-        channel.post(FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST, {
-          pickId: parsed.value.pickId,
-          snapshotNode: parsed.value.snapshotNode,
-          includeTarget: true,
-        });
-        return;
-      }
       const cached = picks.get(parsed.value.pickId);
-      const point = parsed.value.point ?? cached?.point;
+      const point = cached?.point;
       if (point === undefined) {
         fireAndForget(() =>
           deps.sendRuntime({
@@ -218,13 +209,11 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         );
         return;
       }
-      const includeTarget = parsed.value.point !== undefined;
       channel.post(FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST, {
         pickId: parsed.value.pickId,
         point,
         ...(cached?.reactTarget === undefined ? {} : { reactTarget: cached.reactTarget }),
         ...(parsed.value.layerIndex === undefined ? {} : { layerIndex: parsed.value.layerIndex }),
-        ...(includeTarget ? { includeTarget: true } : {}),
         ...(cached?.layerSelection === undefined ? {} : { fromLayerSelection: true }),
       });
     }),

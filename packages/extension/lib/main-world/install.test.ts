@@ -95,31 +95,7 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     uninstall();
   });
 
-  it('returns a reactTarget for point-based includeTarget requests (NEW-03)', () => {
-    const win = createBridgeWindow();
-    const scenario = createLayerChainScenario(document);
-    const uninstall = installMainWorldCollector({
-      win,
-      doc: document,
-      nonce: () => NONCE,
-      elementAt: () => scenario.target,
-    });
-
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'EDIT_CONTEXT_REQUEST',
-      payload: { pickId: '3d-1', point: { x: 4, y: 6 }, includeTarget: true },
-    });
-    const result = results(win).at(-1);
-    expect(result?.pickId).toBe('3d-1');
-    expect(result?.reactTarget).toBeDefined();
-    expect(result?.targetKeySet.length).toBeGreaterThan(0);
-
-    uninstall();
-  });
-
-  it('keeps pickId-scoped fibers so a 3D point request does not corrupt Breadcrumb layers (F-01)', () => {
+  it("keeps pickId-scoped fibers so another pick's point request does not corrupt Breadcrumb layers (F-01)", () => {
     const win = createBridgeWindow();
     const scenarioA = createLayerChainScenario(document);
     const scenarioB = createLayerChainScenario(document);
@@ -141,12 +117,12 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
       type: 'EDIT_CONTEXT_REQUEST',
       payload: { pickId: 'pick-a', point: { x: 4, y: 6 } },
     });
-    // 3D 편집 point 요청은 자기 pickId 항목만 갱신한다.
+    // 다른 pickId 의 point 요청은 자기 pickId 항목만 바인딩한다.
     win.emit({
       ns: BRIDGE_NS,
       nonce: NONCE,
       type: 'EDIT_CONTEXT_REQUEST',
-      payload: { pickId: 'pick-b', point: { x: 200, y: 6 }, includeTarget: true },
+      payload: { pickId: 'pick-b', point: { x: 200, y: 6 } },
     });
     win.emit({
       ns: BRIDGE_NS,
@@ -169,10 +145,12 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     overlay.id = OVERLAY_HOST_ID;
     document.body.append(overlay);
     let overlayPresent = true;
+    const pickBindings = createLruMap<string, PickBinding>(20);
     const uninstall = installMainWorldCollector({
       win,
       doc: document,
       nonce: () => NONCE,
+      pickBindings,
       elementsAt: () => (overlayPresent ? [overlay, scenario.target] : [scenario.target]),
     });
 
@@ -180,7 +158,7 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
       ns: BRIDGE_NS,
       nonce: NONCE,
       type: 'EDIT_CONTEXT_REQUEST',
-      payload: { pickId: 'open', point: { x: 4, y: 6 }, includeTarget: true },
+      payload: { pickId: 'open', point: { x: 4, y: 6 } },
     });
     const withOverlay = results(win).at(-1);
 
@@ -189,15 +167,22 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
       ns: BRIDGE_NS,
       nonce: NONCE,
       type: 'EDIT_CONTEXT_REQUEST',
-      payload: { pickId: 'closed', point: { x: 4, y: 6 }, includeTarget: true },
+      payload: { pickId: 'closed', point: { x: 4, y: 6 } },
     });
     const withoutOverlay = results(win).at(-1);
 
-    expect(withOverlay?.reactTarget?.componentChain[0]?.name).toBe('CustomButton');
-    expect(withOverlay?.reactTarget?.location.file).toBe(
-      withoutOverlay?.reactTarget?.location.file,
-    );
+    expect(pickBindings.get('open')?.element).toBe(scenario.target);
+    expect(pickBindings.get('closed')?.element).toBe(scenario.target);
     expect(withOverlay?.targetKeySet).toEqual(withoutOverlay?.targetKeySet);
+
+    // 후속 층 재선택도 overlay 가 아닌 페이지 Fiber 기준이어야 한다(FR-03 시나리오: layerIndex 1 = MuiPaper).
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'open', point: { x: 4, y: 6 }, layerIndex: 1 },
+    });
+    expect(results(win).at(-1)?.reactTarget?.componentChain[0]?.name).toBe('MuiPaper');
 
     uninstall();
   });
@@ -233,6 +218,41 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     const res = results(win).at(-1);
     expect(res?.pickId).toBe('pick-bound');
     expect(res?.rect).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+    expect(res?.reactTarget).toBeUndefined();
+
+    uninstall();
+  });
+
+  it('returns a reactTarget when layerIndex and fromLayerSelection are sent together (AC-4)', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => scenario.target,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-both', point: { x: 4, y: 6 } },
+    });
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: {
+        pickId: 'pick-both',
+        point: { x: 4, y: 6 },
+        layerIndex: 1,
+        fromLayerSelection: true,
+      },
+    });
+    const both = results(win).at(-1);
+    expect(both?.pickId).toBe('pick-both');
+    expect(both?.reactTarget).toBeDefined();
 
     uninstall();
   });
@@ -366,147 +386,6 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
       requestId: 'stack-1',
       items: [{ index: 0, componentName: 'CustomButton' }, { index: 1 }],
     });
-
-    uninstall();
-  });
-
-  it('resolves snapshot-node bindings without hit-testing including offscreen/occluded nodes (AC-05)', () => {
-    const win = createBridgeWindow();
-    const scenario = createLayerChainScenario(document);
-    // 뷰포트 밖 rect 시뮬레이션
-    scenario.target.getBoundingClientRect = () =>
-      ({
-        left: 2000,
-        top: 3000,
-        width: 80,
-        height: 32,
-        x: 2000,
-        y: 3000,
-        right: 2080,
-        bottom: 3032,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    const elementsAt = vi.fn(() => [scenario.target]);
-    const elementAt = vi.fn(() => scenario.target);
-    const snapshotBindings = createLruMap<string, ReadonlyMap<string, Element>>(20);
-    snapshotBindings.set('snap-1', new Map([['node-1', scenario.target]]));
-
-    const uninstall = installMainWorldCollector({
-      win,
-      doc: document,
-      nonce: () => NONCE,
-      elementsAt,
-      elementAt,
-      snapshotBindings,
-    });
-
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'EDIT_CONTEXT_REQUEST',
-      payload: {
-        pickId: '3d-snap-1',
-        snapshotNode: { snapshotId: 'snap-1', nodeId: 'node-1' },
-        includeTarget: true,
-      },
-    });
-
-    expect(elementsAt).not.toHaveBeenCalled();
-    expect(elementAt).not.toHaveBeenCalled();
-    const res = results(win).at(-1);
-    expect(res?.pickId).toBe('3d-snap-1');
-    expect(res?.reactTarget?.componentChain[0]?.name).toBe('CustomButton');
-    expect(res?.rect).toEqual({ x: 2000, y: 3000, width: 80, height: 32 });
-
-    uninstall();
-  });
-
-  it('returns SNAPSHOT_NODE_EVICTED after 21 bindings (LRU 20) and SNAPSHOT_NODE_UNMOUNTED when detached without hit-testing', () => {
-    const win = createBridgeWindow();
-    const scenario = createLayerChainScenario(document);
-    scenario.target.getBoundingClientRect = () =>
-      ({
-        left: 10,
-        top: 20,
-        width: 80,
-        height: 32,
-        x: 10,
-        y: 20,
-        right: 90,
-        bottom: 52,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    const elementsAt = vi.fn(() => [scenario.target]);
-    const elementAt = vi.fn(() => scenario.target);
-    const snapshotBindings = createLruMap<string, ReadonlyMap<string, Element>>(20);
-
-    const uninstall = installMainWorldCollector({
-      win,
-      doc: document,
-      nonce: () => NONCE,
-      elementsAt,
-      elementAt,
-      snapshotBindings,
-    });
-
-    const snapshotIds: string[] = [];
-    const lastNodeId = 'node-1';
-    for (let i = 0; i < 21; i += 1) {
-      const snapshotId = `snap-${i}`;
-      snapshotBindings.set(snapshotId, new Map([[lastNodeId, scenario.target]]));
-      snapshotIds.push(snapshotId);
-    }
-
-    expect(snapshotBindings.size).toBe(20);
-    expect(snapshotBindings.has(snapshotIds[0] as string)).toBe(false);
-
-    elementsAt.mockClear();
-    elementAt.mockClear();
-
-    // 1. LRU 축출된 snapshotId → SNAPSHOT_NODE_EVICTED (좌표 재 hit-test 0회)
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'EDIT_CONTEXT_REQUEST',
-      payload: {
-        pickId: '3d-evicted',
-        snapshotNode: { snapshotId: snapshotIds[0] as string, nodeId: lastNodeId },
-      },
-    });
-    const evicted = win.posted
-      .map((message) => message as { type?: string; payload?: unknown })
-      .filter((message) => message.type === 'EDIT_CONTEXT_RESULT')
-      .at(-1)?.payload as EditContextErrorResult | undefined;
-    expect(evicted).toEqual({
-      pickId: '3d-evicted',
-      ok: false,
-      error: 'SNAPSHOT_NODE_EVICTED',
-    });
-    expect(elementsAt).not.toHaveBeenCalled();
-    expect(elementAt).not.toHaveBeenCalled();
-
-    // 2. DOM에서 제거된 요소 → SNAPSHOT_NODE_UNMOUNTED (좌표 재 hit-test 0회)
-    scenario.target.remove();
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'EDIT_CONTEXT_REQUEST',
-      payload: {
-        pickId: '3d-unmounted',
-        snapshotNode: { snapshotId: snapshotIds[20] as string, nodeId: lastNodeId },
-      },
-    });
-    const unmounted = win.posted
-      .map((message) => message as { type?: string; payload?: unknown })
-      .filter((message) => message.type === 'EDIT_CONTEXT_RESULT')
-      .at(-1)?.payload as EditContextErrorResult | undefined;
-    expect(unmounted).toEqual({
-      pickId: '3d-unmounted',
-      ok: false,
-      error: 'SNAPSHOT_NODE_UNMOUNTED',
-    });
-    expect(elementsAt).not.toHaveBeenCalled();
-    expect(elementAt).not.toHaveBeenCalled();
 
     uninstall();
   });
