@@ -180,7 +180,7 @@
 - **E-06 `SNAPSHOT_DIRTY` 인접 케이스**: `background-router.test.ts:517`은 `detached 3D window senders` describe 안에 있으나 `SNAPSHOT_DIRTY`(2D 계약)를 검증한다. describe 제거 시 2D 검증을 상위 describe로 옮겨 보존한다.
 - **E-07 SidePanel fiber 미감지 표시**: `App.tsx:1181` 정의는 `:1239`(2D 선택 요소 섹션)·`:1261`에서도 사용되므로 보존하고, 3D 섹션 내 사용 `:1313`만 제거한다. `:818`(`PREVIEW_SET_RESULT`의 `detachedTarget`)도 2D이므로 보존한다.
 - **E-08 allowlist 공백화**: `verify-invariants.mjs:75` 항목 제거 후 allowlist가 빈 Set이 되므로 `INNER_HTML_ALLOWLIST.has(rel)` 판정(`:198`)은 그대로 두고 `verify-invariants.test.mjs:173`·`:176`의 해당 경로 단언만 제거한다. 대안(allowlist 인자 자체 제거)은 `:360` 호출부·테스트 시그니처까지 확산되므로 채택하지 않는다.
-- **E-09 계약 절 번호 보존**: §6.1.7을 삭제하지 않고 `LayerRect` 1줄짜리 절로 축약하는 이유는 `core-contract spec.md:599`·`:728`이 `§6.1.8`을 참조하기 때문이다. `LayerRect`를 문서에서 지우면 shared에 남는 계약이 문서화되지 않는 드리프트가 생긴다.
+- **E-09 계약 절 번호 보존**: §6.1.7을 삭제하지 않고 `LayerRect` 1줄짜리 절로 축약하는 이유는 `core-contract spec.md` §6.8·§9.5가 `§6.1.8`을 참조하기 때문이다. `LayerRect`를 문서에서 지우면 shared에 남는 계약이 문서화되지 않는 드리프트가 생긴다.
 - **E-10 워킹트리 오염**: 착수 시점에 `INT-20261210-222226` 진행분 등 미커밋 변경이 있다(기준 HEAD `006e54e`). 3D 삭제 커밋에 무관 변경이 섞이지 않도록 착수 전 정리·분리한다.
 - **E-11 빌드 산출물 추적 여부**: `packages/extension/output/`은 `.gitignore:18`로 추적되지 않으므로 `git rm` 대상이 아니라 파일 삭제 후 재빌드 검증으로 처리한다.
 - **E-12 3D 완료 intent 문서**: `done` 문서는 수정하지 않는다(D-03). 3D 삭제로 링크가 죽어도 이력 보존이 우선이다.

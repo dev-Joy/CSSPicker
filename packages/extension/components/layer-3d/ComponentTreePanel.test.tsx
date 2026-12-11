@@ -338,9 +338,9 @@ describe('ComponentTreePanel (FR-05)', () => {
     expect(container.querySelector('[data-tree-selection-hidden]')?.textContent).toContain(
       '표시되지 않습니다',
     );
-    expect(container.querySelector('[data-tree-hidden-count]')?.getAttribute('data-tree-hidden-count')).toBe(
-      '1',
-    );
+    expect(
+      container.querySelector('[data-tree-hidden-count]')?.getAttribute('data-tree-hidden-count'),
+    ).toBe('1');
 
     // 가시 집합 밖 선택은 검색어를 지우지 않는다(검색 결과만 좁힌다).
     setSearch(container.querySelector('[data-tree-search]') as HTMLInputElement, 'nav');

@@ -14,7 +14,7 @@
 > 공통 규칙: 각 Step은 파일 단위로 원자적이며, 삭제 전 `rg`로 잔존 참조를 재확인한다. 롤백은 파일 단위 git 복원(`git restore --source=HEAD --staged --worktree <경로>`)으로 하고, 신규 산출물은 재빌드로 복원한다.
 
 ### Step 1 — 계약 문서 §6.1.7 선갱신
-- 대상: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:278-332`(`:278` 제목, `:279-330` 코드블록, `:331-332` 초안 주석).
+- 대상: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6.1.7 전체(제목, 코드블록, 초안 주석).
 - 작업: 3D 스키마 정의(`Layer3DMode`·`CameraPreset`·`ViewerContainerMode`·`Layer3DNode`·`WrapperCluster`·`Layer3DSnapshot`·`Layer3DViewState`와 표)를 제거하고 `LayerRectSchema`(`:280`) 1줄만 남긴다. 절 번호 `6.1.7`은 유지하고 `6.1.8`(`:333`)을 당기지 않는다(`:599`·`:728` 참조 보존).
 - 검증: `rg -n "Layer3D|ViewerContainerMode|WrapperCluster|CameraPreset" <대상 파일>` → 0건, `rg -c "^#### 6\.1\.8" <대상 파일>` → 1, `rg -n "LayerRectSchema" <대상 파일>` → 1건 이상.
 - 롤백: `git restore --source=HEAD --staged --worktree <대상 파일>`.
@@ -99,7 +99,7 @@
 | :--- | :--- | :--- | :--- |
 | R-01 | 2D 공유 심볼(`LayerRect`·`HIGHLIGHT_2D_NODE`·`SNAPSHOT_DIRTY`·`LAYER_STACK_*`) 오삭제 | 2D 하이라이트·breadcrumb·dirty 추적 회귀 | 삭제 전 `rg` 재확인, AC-05·NFR-01 |
 | R-02 | `PREPARE_CAPTURE_HIDE`·`RESTORE_AFTER_CAPTURE` 무조건 삭제(D-08 위반) | 2D 캡처 가시성 회귀 | 3D 제거 후 `rg` 판정, dead일 때만 제거, 결과 기록(AC-11) |
-| R-03 | 계약 문서 절 번호 붕괴 | `core-contract spec.md:599`·`:728`의 `§6.1.8` 참조 드리프트 | 절 번호 유지·`LayerRect` 1줄 잔존(E-09) |
+| R-03 | 계약 문서 절 번호 붕괴 | `core-contract spec.md` §6.8·§9.5의 `§6.1.8` 참조 드리프트 | 절 번호 유지·`LayerRect` 1줄 잔존(E-09) |
 | R-04 | `dom-clone-snapshot.ts` 2D 소비 오판 | 2D 편집 컨텍스트 복제 경로 손실 | 실측 2D 소비 0건(유일 import `install-content.ts:33`) 재확인 |
 | R-05 | E2E 헬퍼 고아화(`perf-cdp.ts`) | `typecheck:e2e` 실패 | D-07 동반 삭제, AC-09 |
 | R-06 | `verify-invariants.test.mjs` allowlist 단언 잔존 | `lint:invariants` 실패 | FR-10 동반 수정(E-08), AC-10 |

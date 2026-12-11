@@ -84,8 +84,8 @@
 - **규칙 4 ②**: 파괴적 변경(사용자 기능 소멸) — Stage 5 진입 전 HITL 1회. 결정 D-02(Playground 유지 대안 기각)·D-03(병행 진행 기각) 준수.
 - **선행·동시 intent 충돌**: 002003(완료 전이 `664da8b`, `generate-edit-prompt.ts`의 `lib/playground/*` import 재확인), 222227(active·미커밋, App.tsx·App.test.tsx·schemas.ts·types.ts 공유), 235655(planned, 3D 블록이 Playground 삼항 편집 분기 내부) — Step 0에서 커밋 선행·재grep.
 - **후속 정합 필요(이번 intent에서 문서 수정 금지)**:
-  - INT-20261210-222227 `spec.md:148` AC-01 "Edit·Playground 양 모드" 서술 → 편집 탭 단독으로 정합 필요(222227 done 전이 시 또는 본 intent 완료 후).
-  - INT-20261210-235655 `spec.md:9,29,139` "Playground 유지" 서술 → 착수 순서에 따라 정합 필요(본 intent 선완료 시 235655 spec 갱신, 235655 선완료 시 본 Step 2는 3D 섹션 부재 상태 평탄화).
+  - INT-20261210-222227 `spec.md` §8 AC-01 "Edit·Playground 양 모드" 서술 → 편집 탭 단독으로 정합 필요(222227 done 전이 시 또는 본 intent 완료 후).
+  - INT-20261210-235655 `spec.md` §1·§2 Out-of-scope·§5 NFR-01 "Playground 유지" 서술 → 착수 순서에 따라 정합 필요(본 intent 선완료 시 235655 spec 갱신, 235655 선완료 시 본 Step 2는 3D 섹션 부재 상태 평탄화).
   - done intent INT-20261209-152451 문서는 이력으로 보존(수정 금지).
 - **과삭제 위험**: `lib/playground/` 공유 4모듈·`PlaygroundNumberField`·`use-clipboard-copy` 삭제 시 편집 탭 파손 — spec §3.6 목록 고정.
 - **계약 경계**: `catalogComputed`는 extension 내부 전용(shared·daemon·mcp-server 0건, 수동 파서) → `AGENTS.md §4-2` 순서 비적용. shared 변경이 생기면 즉시 중단·재산정.
