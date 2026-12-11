@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.155] - 2026-12-11
+
+### Added
+
+- 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글(`PreviewEmulationToggle`)과 디버거 세션 첨부 관리(`attachment-manager`)·미리보기 에뮬레이션 모듈 추가
+
+### Changed
+
+- 3D 레이어 뷰 기능을 컴포넌트·main-world 수집기·공유 스키마·E2E·CDP 성능 가드까지 전면 삭제하고 관련 계약 문서·`THIRD_PARTY_NOTICES.md`를 정리
+- 사이드패널 Playground 탭(모드)을 제거하고 메시지 스키마·plain-controls 카탈로그·Edit 컨텍스트·프롬프트 생성 경로를 그에 맞춰 축소
+- lint·format 실패를 해소(intent 문서 줄번호 참조를 `§` 표기로 치환, 테스트 파일 포맷 정리)
+
 ## [0.1.140] - 2026-12-10
 
 ### Changed
