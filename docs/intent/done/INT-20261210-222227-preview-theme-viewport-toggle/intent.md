@@ -1,7 +1,7 @@
 ---
 id: INT-20261210-222227
 title: 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글
-status: active
+status: done
 priority: P2
 created: 2026-12-10
 updated: 2026-12-11
@@ -42,12 +42,16 @@ updated_at: 2026-12-10T22:24:43+09:00
 - [x] Mobile 390 전환 방식: chrome.debugger Emulation.setDeviceMetricsOverride(권한 추가) vs 브라우저 창 크기 조절(chrome.windows.update) vs 사이드패널 내 축소 미리보기 → 답변: 기기 에뮬레이션 — chrome.debugger Emulation.setDeviceMetricsOverride(폭 390px), Light/Dark와 같은 debugger 권한 공유 (2026-12-10)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
-  - [ ] T-01a [P2] 전제 확인 — 원 요구·intent 답변 재확인, `debugger` 선언(`wxt.config.ts:13`)·`Emulation.` 0건·`git status` clean·INT-20261210-222226 진행 상태 점검 (plan Step 1)
-  - [ ] T-01b [P2] 탭별 debugger attach 관리자 신설 — 클라이언트 집합 acquire/release, 첫 attach·마지막 detach, `onDetach` 단일 수신 분배 (plan Step 2) (depends: T-01a)
-  - [ ] T-01c [P2] hover-pin 관리자 경유 전환 — `createForceHoverSession`·`releaseOne` 무조건 detach 제거, 외부 detach 폴백 보존 (plan Step 3) (depends: T-01b)
-  - [ ] T-01d [P2] 에뮬레이션 서비스 — 탭별 `colorScheme`·`viewport` 상태, `Emulation.setEmulatedMedia`·`setDeviceMetricsOverride(390)`·clear, 전부 해제 시 release (plan Step 4) (depends: T-01c)
-  - [ ] T-01e [P2] 메시지 타입·파서 — `SET_PREVIEW_EMULATION`·`PREVIEW_EMULATION_RESULT` 타입과 `parseSetPreviewEmulation`·`parsePreviewEmulationResult` (plan Step 5) (depends: T-01a)
-  - [ ] T-01f [P2] SW 라우팅·수명주기 — 발신자·탭 검증 후 서비스 호출, 결과 브로드캐스트, 탭 제거·네비게이션 유지·외부 detach 정리 (plan Step 6) (depends: T-01d, T-01e)
-  - [ ] T-01g [P2] 사이드패널 토글 UI — `PreviewEmulationToggle` Light/Dark·Desktop/Mobile 390 2그룹, 낙관적 표시·실패 원복·한글 오류 1줄 (plan Step 7) (depends: T-01f)
-  - [ ] T-01h [P2] 전체 검증·수동 브라우저 확인 — extension test·typecheck·build(verify-manifest), `pnpm lint`, shared/manifest diff 0건, AC-11 수동 (plan Step 8) (depends: T-01g)
+- [x] T-01 [P2] (착수 시 분해 예정) (2026-12-11)
+  - [x] T-01a [P2] 전제 확인 — 원 요구·intent 답변 재확인, `debugger` 선언(`wxt.config.ts:13`)·`Emulation.` 0건·`git status` clean·INT-20261210-222226 진행 상태 점검 (plan Step 1) (2026-12-11)
+  - [x] T-01b [P2] 탭별 debugger attach 관리자 신설 — 클라이언트 집합 acquire/release, 첫 attach·마지막 detach, `onDetach` 단일 수신 분배 (plan Step 2) (depends: T-01a) (2026-12-11)
+  - [x] T-01c [P2] hover-pin 관리자 경유 전환 — `createForceHoverSession`·`releaseOne` 무조건 detach 제거, 외부 detach 폴백 보존 (plan Step 3) (depends: T-01b) (2026-12-11)
+  - [x] T-01d [P2] 에뮬레이션 서비스 — 탭별 `colorScheme`·`viewport` 상태, `Emulation.setEmulatedMedia`·`setDeviceMetricsOverride(390)`·clear, 전부 해제 시 release (plan Step 4) (depends: T-01c) (2026-12-11)
+  - [x] T-01e [P2] 메시지 타입·파서 — `SET_PREVIEW_EMULATION`·`PREVIEW_EMULATION_RESULT` 타입과 `parseSetPreviewEmulation`·`parsePreviewEmulationResult` (plan Step 5) (depends: T-01a) (2026-12-11)
+  - [x] T-01f [P2] SW 라우팅·수명주기 — 발신자·탭 검증 후 서비스 호출, 결과 브로드캐스트, 탭 제거·네비게이션 유지·외부 detach 정리 (plan Step 6) (depends: T-01d, T-01e) (2026-12-11)
+  - [x] T-01g [P2] 사이드패널 토글 UI — `PreviewEmulationToggle` Light/Dark·Desktop/Mobile 390 2그룹, 낙관적 표시·실패 원복·한글 오류 1줄 (plan Step 7) (depends: T-01f) (2026-12-11)
+  - [x] T-01h [P2] 전체 검증·수동 브라우저 확인 — extension test·typecheck·build(verify-manifest), `pnpm lint`, shared/manifest diff 0건, AC-11 수동 (plan Step 8) (depends: T-01g) (2026-12-11) — AC-11 제외 충족: 수동 브라우저 확인 미수행(사유: spec §9 R-05 Playwright CDP 점유 충돌로 자동화 불가, plan §4 "미수행 시 사유 기록" 허용, 사용자 승인), 그 외 항목 exit 0
+
+## 결과
+- 탭별 debugger attach 관리자·에뮬레이션 서비스·사이드패널 Light/Dark·Desktop/Mobile 390 토글 구현 완료(커밋 `d668142`, AC-01~10 Pass·AC-11 수동 미수행, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES). 완료일: 2026-12-11
+- 상세: [result.md](result.md)
