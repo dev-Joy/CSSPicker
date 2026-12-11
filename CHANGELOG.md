@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.159] - 2026-12-11
+
+### Added
+
+- TanStack Start(SSR) E2E fixture(`examples/tanstack-start-react19-vite8`) 추가
+- 파일 단위 좌표 역매핑 E2E 스펙(`e2e/tests/core/tanstack-resolution.spec.ts`) 추가
+
+### Changed
+
+- E2E fixture 등록 5종 확장(fixture registry·global-setup·설치 스크립트·Playwright project)
+- fixture spec·서드파티 고지·intent 인덱스 문서 동기화
+
 ## [0.1.155] - 2026-12-11
 
 ### Added
