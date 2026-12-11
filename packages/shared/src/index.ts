@@ -130,24 +130,7 @@ export {
   type TooManyRequestsReason,
   type UnauthorizedError,
 } from './schemas/http.js';
-export {
-  CameraPresetSchema,
-  Layer3DModeSchema,
-  Layer3DNodeSchema,
-  Layer3DSnapshotSchema,
-  Layer3DViewStateSchema,
-  LayerRectSchema,
-  ViewerContainerModeSchema,
-  WrapperClusterSchema,
-  type CameraPreset,
-  type Layer3DMode,
-  type Layer3DNode,
-  type Layer3DSnapshot,
-  type Layer3DViewState,
-  type LayerRect,
-  type ViewerContainerMode,
-  type WrapperCluster,
-} from './schemas/layer-3d.js';
+export { LayerRectSchema, type LayerRect } from './schemas/layer-3d.js';
 export {
   GetScreenshotArgsSchema,
   ListPendingChangesArgsSchema,

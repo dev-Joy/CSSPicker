@@ -53,37 +53,3 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@mui/material` | `^5.18.0` | MIT | https://github.com/mui/material-ui | `vite-react18-mui-v5` |
 | `@emotion/react` | `^11.14.0` | MIT | https://github.com/emotion-js/emotion | `vite-react18-mui-v5` |
 | `@emotion/styled` | `^11.14.1` | MIT | https://github.com/emotion-js/emotion | `vite-react18-mui-v5` |
-
-## 차용 오픈소스 코드 (Borrowed Code)
-
-| 프로젝트 | 참조 커밋 | 라이선스 | 저장소 | 차용 범위 (CSSPicker 적용 파일) |
-| :--- | :--- | :--- | :--- | :--- |
-| `charpeni/react-anatomy` | `6738e2c` | MIT | https://github.com/charpeni/react-anatomy | computed-style DOM 복제 스냅샷 및 3D Scene Stage 개념·로직 일부 개조 (`packages/extension/lib/main-world/dom-clone-snapshot.ts`, `packages/extension/lib/layer-3d/stage-srcdoc.ts`, `packages/extension/components/layer-3d/Scene3DStage.tsx`) |
-
-- 번들 폰트 및 서드파티 에셋은 차용하지 않았으며, 3D 스테이지 iframe CSP에서 `font-src 'none'`으로 외부·번들 폰트 로드를 차단합니다.
-
-### `charpeni/react-anatomy` MIT License
-
-```text
-MIT License
-
-Copyright (c) 2026 Nicolas Charpentier
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```

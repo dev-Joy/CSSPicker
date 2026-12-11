@@ -93,21 +93,6 @@ describe('feature background router', () => {
     });
   });
 
-  it('routes CAPTURE_3D_SNAPSHOT with the SidePanel top-level tabId', () => {
-    const deps = createDeps();
-    const router = createFeatureRouter(deps);
-    const payload = { mode: 'subtree-focus' as const };
-
-    expect(
-      router.handle({ type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, tabId: 101, payload }, {}),
-    ).toBe(true);
-    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
-      101,
-      { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, payload },
-      { frameId: 0 },
-    );
-  });
-
   it('enriches SNAPSHOT_DIRTY with the sender tabId for schema parsing (FR-14)', () => {
     const deps = createDeps();
     const router = createFeatureRouter(deps);
@@ -588,21 +573,14 @@ describe('feature background router', () => {
     });
   });
 
-  describe('detached 3D window senders (INT-20261206-005147 FR-08)', () => {
+  describe('extension page sender checks', () => {
     const RUNTIME_ID = 'ext-id';
     const ORIGIN = 'chrome-extension://ext-id/';
-    const popupSender = (boundTabId: number) => ({
-      id: RUNTIME_ID,
-      tab: { id: 900 },
-      frameId: 0,
-      url: `chrome-extension://ext-id/layer-3d-window.html?tabId=${boundTabId}&windowId=1`,
-    });
     const createSecureRouter = (deps: FeatureRouterDeps) =>
       createFeatureRouter({ ...deps, runtimeId: RUNTIME_ID, extensionOrigin: ORIGIN });
 
     it('classifies extension page senders', () => {
       expect(isExtensionPageSender({ id: RUNTIME_ID }, RUNTIME_ID, ORIGIN)).toBe(true);
-      expect(isExtensionPageSender(popupSender(5), RUNTIME_ID, ORIGIN)).toBe(true);
       expect(
         isExtensionPageSender(
           { id: RUNTIME_ID, tab: { id: 5 }, url: 'http://localhost:5173/' },
@@ -613,39 +591,40 @@ describe('feature background router', () => {
       expect(isExtensionPageSender({ id: 'other' }, RUNTIME_ID, ORIGIN)).toBe(false);
     });
 
-    it('forwards CAPTURE_3D_SNAPSHOT from the popup window to its bound content tab', () => {
+    it('rejects tab-targeted commands from extension pages hosted in a tab', () => {
       const deps = createDeps();
       const router = createSecureRouter(deps);
-      const payload = { mode: 'subtree-focus' as const };
+      const tabbedPageSender = {
+        id: RUNTIME_ID,
+        tab: { id: 900 },
+        frameId: 0,
+        url: 'chrome-extension://ext-id/page.html',
+      };
+      const message = {
+        type: FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE,
+        payload: { tabId: 101, enabled: true },
+      };
 
-      expect(
-        router.handle(
-          { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, tabId: 5, payload },
-          popupSender(5),
-        ),
-      ).toBe(true);
-      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
-        5,
-        { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, payload },
-        { frameId: 0 },
-      );
-      expect(deps.broadcast).not.toHaveBeenCalled();
-    });
-
-    it('rejects popup commands targeting a tab other than the bound one', () => {
-      const deps = createDeps();
-      const router = createSecureRouter(deps);
+      expect(isExtensionPageSender(tabbedPageSender, RUNTIME_ID, ORIGIN)).toBe(true);
+      expect(router.handle(message, tabbedPageSender)).toBe(false);
       expect(
         router.handle(
           {
-            type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
-            tabId: 6,
-            payload: { mode: 'subtree-focus' },
+            type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+            payload: {
+              tabId: 101,
+              enabled: true,
+              mode: 'stylesheet-clone' as const,
+              mountTokens: ['i-a'],
+            },
           },
-          popupSender(5),
+          tabbedPageSender,
         ),
       ).toBe(false);
       expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+
+      expect(router.handle(message, { id: RUNTIME_ID })).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(101, message, { frameId: 0 });
     });
 
     it('keeps relaying content results when sender checks are enabled', () => {
@@ -671,21 +650,6 @@ describe('feature background router', () => {
           { id: 'other' },
         ),
       ).toBe(false);
-      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('does not intercept detached window control messages', () => {
-      const deps = createDeps();
-      const router = createSecureRouter(deps);
-      for (const type of [
-        FEATURE_MESSAGE_TYPES.OPEN_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.FOCUS_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.CLOSE_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.QUERY_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.LAYER3D_WINDOW_SELECTED,
-      ]) {
-        expect(router.handle({ type, payload: { tabId: 5 } }, { id: RUNTIME_ID })).toBe(false);
-      }
       expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
     });
   });

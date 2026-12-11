@@ -1,21 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_3D_VIEW_STATE } from '../layer-3d/view-state';
 import {
   MAX_CATALOG_COMPUTED_KEYS,
-  parseCapture3DSnapshot,
-  parseDetached3DWindowStatus,
-  parseDetached3DWindowTarget,
   parseEditContextBridgeRequest,
   parseEditContextErrorResult,
   parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
-  parseLayer3DWindowSelected,
   parseLayerStackRequest,
   parseLayerStackResult,
-  parseNodePropsRequest,
-  parseNodePropsResult,
-  parseOpenDetached3DWindow,
   parseOverlayPickMode,
   parsePickState,
   parsePreviewClear,
@@ -25,7 +17,6 @@ import {
   parseSetHoverPin,
   parseSetHoverPinResult,
   parseSetPreviewEmulation,
-  parseSnapshot3DResult,
   parseTabNavigated,
 } from './schemas';
 
@@ -259,7 +250,7 @@ describe('feature payload guards', () => {
     expect(parsePreviewSetResult({ changeId: 'c1', marked: 1 }).ok).toBe(false);
   });
 
-  it('validates hover pin and 3D payloads', () => {
+  it('validates hover pin and 2D highlight payloads', () => {
     expect(parseSetHoverPin({ tabId: 1, enabled: true, mode: 'chrome-debugger' }).ok).toBe(true);
     expect(
       parseSetHoverPin({
@@ -285,8 +276,6 @@ describe('feature payload guards', () => {
     expect(parseSetHoverPinResult({ appliedMode: 'stylesheet-clone', blockedCount: -1 }).ok).toBe(
       false,
     );
-    expect(parseCapture3DSnapshot({ mode: 'subtree-focus', maxNodes: 250 }).ok).toBe(true);
-    expect(parseCapture3DSnapshot({ mode: 'full-page', targetPoint: { x: 1 } }).ok).toBe(false);
     expect(parseHighlight2DNode({ tabId: 1, nodeId: null }).ok).toBe(true);
     expect(
       parseHighlight2DNode({ tabId: 1, nodeId: 'n1', rect: { x: 0, y: 0, width: 10, height: 10 } })
@@ -337,58 +326,6 @@ describe('feature payload guards', () => {
     });
   });
 
-  it('rejects snapshot payloads that do not match the shared schema', () => {
-    const snapshot = {
-      mode: 'full-page',
-      nodes: [],
-      wrapperClusters: [],
-      portalGroupIds: [],
-      viewport: { width: 1, height: 1, devicePixelRatio: 1 },
-      viewportOnlyBase: true,
-      truncated: false,
-      snapshotDirty: false,
-    };
-    const captureError = parseSnapshot3DResult({ snapshot, baseScreenshotError: 'quota' });
-    expect(captureError.ok).toBe(true);
-    expect(captureError.ok ? captureError.value.baseScreenshotError : null).toBe('quota');
-    expect(parseSnapshot3DResult({ snapshot, baseScreenshotError: 'boom' }).ok).toBe(false);
-    for (const code of ['target-tab-not-active', 'permission-expired'] as const) {
-      const parsed = parseSnapshot3DResult({ snapshot, baseScreenshotError: code });
-      expect(parsed.ok ? parsed.value.baseScreenshotError : null).toBe(code);
-    }
-    expect(parseSnapshot3DResult({ snapshot: { mode: 'full-page' } }).ok).toBe(false);
-  });
-
-  it('accepts baseScreenshotErrorDetail only as a 1..160 char string (INT-20261209-165953 FR-01)', () => {
-    const snapshot = {
-      mode: 'full-page',
-      nodes: [],
-      wrapperClusters: [],
-      portalGroupIds: [],
-      viewport: { width: 1, height: 1, devicePixelRatio: 1 },
-      viewportOnlyBase: true,
-      truncated: false,
-      snapshotDirty: false,
-    };
-    const detail = "Either the '<all_urls>' or 'activeTab' permission is required.";
-    const accepted = parseSnapshot3DResult({
-      snapshot,
-      baseScreenshotError: 'capture-failed',
-      baseScreenshotErrorDetail: detail,
-    });
-    expect(accepted.ok ? accepted.value.baseScreenshotErrorDetail : null).toBe(detail);
-
-    const tooLong = parseSnapshot3DResult({ snapshot, baseScreenshotErrorDetail: 'x'.repeat(161) });
-    expect(tooLong.ok).toBe(true);
-    expect(tooLong.ok ? 'baseScreenshotErrorDetail' in tooLong.value : true).toBe(false);
-
-    for (const invalid of [42, null, '', { message: 'boom' }]) {
-      const parsed = parseSnapshot3DResult({ snapshot, baseScreenshotErrorDetail: invalid });
-      expect(parsed.ok).toBe(true);
-      expect(parsed.ok ? 'baseScreenshotErrorDetail' in parsed.value : true).toBe(false);
-    }
-  });
-
   it('validates and truncates LAYER_STACK_REQUEST/RESULT payloads (AC-8)', () => {
     expect(parseLayerStackRequest({ requestId: 'req-1', x: 10, y: 20 })).toEqual({
       ok: true,
@@ -434,167 +371,5 @@ describe('feature payload guards', () => {
     }
     expect(parseLayerStackResult({ requestId: '', items: [] }).ok).toBe(false);
     expect(parseLayerStackResult({ requestId: 'req-3', items: 'bad' }).ok).toBe(false);
-  });
-
-  it('validates node-props request/result payloads (INT-20261210-003123)', () => {
-    expect(
-      parseNodePropsRequest({
-        type: 'node-props-request',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        include: 'props+style',
-      }),
-    ).toEqual({
-      type: 'node-props-request',
-      snapshotId: 'snap-1',
-      nodeId: 'layer-1',
-      include: 'props+style',
-    });
-    expect(
-      parseNodePropsRequest({
-        type: 'node-props-request',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        include: 'style+props',
-      }),
-    ).toBeNull();
-    expect(
-      parseNodePropsRequest({
-        type: 'node-props-request',
-        snapshotId: '',
-        nodeId: 'layer-1',
-        include: 'props',
-      }),
-    ).toBeNull();
-    expect(
-      parseNodePropsRequest({
-        type: 'node-props-result',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        include: 'props',
-      }),
-    ).toBeNull();
-
-    expect(
-      parseNodePropsResult({
-        type: 'node-props-result',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        props: [{ name: 'label', kind: 'string', preview: 'Save', truncated: false }],
-        computedStyle: { display: 'flex' },
-        truncated: false,
-      }),
-    ).toEqual({
-      type: 'node-props-result',
-      snapshotId: 'snap-1',
-      nodeId: 'layer-1',
-      props: [{ name: 'label', kind: 'string', preview: 'Save', truncated: false }],
-      computedStyle: { display: 'flex' },
-      truncated: false,
-    });
-    expect(
-      parseNodePropsResult({
-        type: 'node-props-result',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        props: [{ name: 'a', kind: 'promise', preview: 'x', truncated: false }],
-        truncated: false,
-      }),
-    ).toBeNull();
-    expect(
-      parseNodePropsResult({
-        type: 'node-props-result',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        computedStyle: { display: 1 },
-        truncated: false,
-      }),
-    ).toBeNull();
-    expect(
-      parseNodePropsResult({
-        type: 'node-props-result',
-        snapshotId: 'snap-1',
-        nodeId: 'layer-1',
-        truncated: 'no',
-      }),
-    ).toBeNull();
-  });
-
-  describe('detached 3D window messages (INT-20261206-005147)', () => {
-    it('parses OPEN with a positive tabId, optional workArea and view state', () => {
-      const viewState = { ...DEFAULT_3D_VIEW_STATE, containerMode: 'window' };
-      expect(
-        parseOpenDetached3DWindow({
-          tabId: 7,
-          workArea: { left: -1280, top: 0, width: 1280, height: 800 },
-          initialViewState: viewState,
-        }),
-      ).toEqual({
-        ok: true,
-        value: {
-          tabId: 7,
-          workArea: { left: -1280, top: 0, width: 1280, height: 800 },
-          initialViewState: viewState,
-        },
-      });
-      expect(parseOpenDetached3DWindow({ tabId: 7, workArea: { left: 'x' } })).toEqual({
-        ok: true,
-        value: { tabId: 7 },
-      });
-      expect(parseOpenDetached3DWindow({ tabId: 0 }).ok).toBe(false);
-      expect(parseOpenDetached3DWindow({ tabId: 1.5 }).ok).toBe(false);
-      expect(
-        parseOpenDetached3DWindow({ tabId: 7, initialViewState: { containerMode: 'popup' } }).ok,
-      ).toBe(false);
-    });
-
-    it('parses target, status and window selection payloads', () => {
-      expect(parseDetached3DWindowTarget({ tabId: 3 })).toEqual({ ok: true, value: { tabId: 3 } });
-      expect(parseDetached3DWindowTarget({ tabId: -3 }).ok).toBe(false);
-
-      expect(
-        parseDetached3DWindowStatus({ tabId: 3, status: 'target-closed', popupWindowId: 9 }),
-      ).toEqual({ ok: true, value: { tabId: 3, status: 'target-closed', popupWindowId: 9 } });
-      expect(parseDetached3DWindowStatus({ tabId: 3, status: 'gone' }).ok).toBe(false);
-
-      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1', edit: true })).toEqual({
-        ok: true,
-        value: { tabId: 3, nodeId: 'n1', edit: true },
-      });
-      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1' })).toEqual({
-        ok: true,
-        value: { tabId: 3, nodeId: 'n1' },
-      });
-      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: '' }).ok).toBe(false);
-      expect(parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1', edit: 'yes' }).ok).toBe(false);
-
-      const snapshot = {
-        mode: 'full-page',
-        nodes: [],
-        wrapperClusters: [],
-        portalGroupIds: [],
-        viewport: { width: 1, height: 1, devicePixelRatio: 1 },
-        baseScreenshotDataUrl: 'data:image/png;base64,AAAA',
-        viewportOnlyBase: true,
-        truncated: false,
-        snapshotDirty: false,
-      };
-      const withSnapshot = parseLayer3DWindowSelected({
-        tabId: 3,
-        nodeId: 'n1',
-        edit: true,
-        snapshotId: 'snap-1',
-        snapshot,
-      });
-      expect(withSnapshot.ok).toBe(true);
-      if (withSnapshot.ok) {
-        expect(withSnapshot.value.snapshotId).toBe('snap-1');
-        expect(withSnapshot.value.snapshot?.mode).toBe('full-page');
-        expect(withSnapshot.value.snapshot).not.toHaveProperty('baseScreenshotDataUrl');
-      }
-      expect(
-        parseLayer3DWindowSelected({ tabId: 3, nodeId: 'n1', snapshot: { mode: 'x' } }).ok,
-      ).toBe(false);
-    });
   });
 });

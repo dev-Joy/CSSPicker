@@ -1,40 +1,26 @@
-import type { ColorScheme, Layer3DSnapshot } from '@csspicker/shared';
+import type { ColorScheme } from '@csspicker/shared';
 import {
   ChangeScopeSchema,
   ColorSchemeSchema,
   CssVariableEntrySchema,
   HoverPinModeSchema,
-  Layer3DSnapshotSchema,
-  Layer3DViewStateSchema,
   LayerRectSchema,
   ReactTargetSchema,
 } from '@csspicker/shared';
 import {
   EDIT_CONTEXT_ERROR_CODES,
   PREVIEW_VIEWPORTS,
-  type Capture3DSnapshotPayload,
-  DETACHED_3D_WINDOW_STATUSES,
-  type Detached3DWindowStatusPayload,
-  type Detached3DWindowTargetPayload,
   type EditContextBridgeRequest,
   type EditContextErrorCode,
   type EditContextErrorResult,
   type EditContextRequestPayload,
   type EditContextResult,
   type Highlight2DNodePayload,
-  type Layer3DWindowSelectedPayload,
   type LayerStackItem,
   type LayerStackRequestPayload,
   type LayerStackResultPayload,
-  type NodePropsEntry,
-  type NodePropsEntryKind,
-  type NodePropsInclude,
-  type NodePropsRequestPayload,
-  type NodePropsResultPayload,
-  type OpenDetached3DWindowPayload,
   type OverlayPickModePayload,
   type PickStatePayload,
-  type PrepareCapturePayload,
   type PreviewClearPayload,
   type PreviewEmulationResult,
   type PreviewRemoveItemPayload,
@@ -44,19 +30,15 @@ import {
   type PreviewSetResultPayload,
   type PreviewToggleItemPayload,
   type PreviewViewport,
-  type RestoreAfterCapturePayload,
   type SetHoverPinPayload,
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
-  type Snapshot3DResultPayload,
   type SnapshotDirtyPayload,
   type SnapshotNodeRef,
   type TabNavigatedPayload,
 } from './types';
-import { parseAndSanitizeCloneBundle } from '../layer-3d/dom-sanitizer';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
 import { isFiniteNumber, isInteger, isNonEmptyString, isRecord } from '../is-record';
-import { parseWorkArea } from '../layer-3d/window-bounds';
 
 // spec §6.4 — 수신 payload 검증. extension 은 zod 를 직접 resolve 하지 못하므로(의존성 없음)
 // @csspicker/shared 의 zod 스키마를 재사용하고, 나머지 필드는 수기 타입가드로 검사한다.
@@ -532,81 +514,6 @@ export const parsePreviewEmulationResult = (
   });
 };
 
-export const parseCapture3DSnapshot = (value: unknown): ParseResult<Capture3DSnapshotPayload> => {
-  if (!isRecord(value) || (value['mode'] !== 'subtree-focus' && value['mode'] !== 'full-page')) {
-    return fail();
-  }
-  const targetPoint = value['targetPoint'];
-  const maxDepth = value['maxDepth'];
-  const maxNodes = value['maxNodes'];
-  if (targetPoint !== undefined && !isPoint(targetPoint)) {
-    return fail();
-  }
-  if (maxDepth !== undefined && !isInteger(maxDepth)) {
-    return fail();
-  }
-  if (maxNodes !== undefined && !isInteger(maxNodes)) {
-    return fail();
-  }
-  return ok({
-    mode: value['mode'],
-    ...(isPoint(targetPoint) ? { targetPoint: { x: targetPoint.x, y: targetPoint.y } } : {}),
-    ...(isInteger(maxDepth) ? { maxDepth } : {}),
-    ...(isInteger(maxNodes) ? { maxNodes } : {}),
-  });
-};
-
-const SNAPSHOT_CAPTURE_ERRORS: readonly string[] = [
-  'capture-failed',
-  'quota',
-  'unsupported',
-  'target-tab-not-active',
-  'permission-expired',
-];
-
-export const parseSnapshot3DResult = (
-  value: unknown,
-  expectedOrigin?: string,
-): ParseResult<Snapshot3DResultPayload> => {
-  if (!isRecord(value)) {
-    return fail();
-  }
-  const snapshot = Layer3DSnapshotSchema.safeParse(value['snapshot']);
-  if (!snapshot.success) {
-    return fail();
-  }
-  const error = value['baseScreenshotError'];
-  if (error !== undefined && !SNAPSHOT_CAPTURE_ERRORS.includes(error as string)) {
-    return fail();
-  }
-  const snapshotId = isNonEmptyString(value['snapshotId']) ? value['snapshotId'] : undefined;
-  // INT-20261209-165953 FR-01 — 원 오류 요약은 1~160자 문자열만 수용하고 그 외 값은 버린다(fail 아님).
-  const rawDetail = value['baseScreenshotErrorDetail'];
-  const errorDetail =
-    typeof rawDetail === 'string' && rawDetail.length >= 1 && rawDetail.length <= 160
-      ? rawDetail
-      : undefined;
-  const cloneBundle =
-    value['cloneBundle'] === undefined
-      ? undefined
-      : (parseAndSanitizeCloneBundle(value['cloneBundle'], expectedOrigin) ?? undefined);
-  return ok({
-    snapshot: snapshot.data,
-    ...(snapshotId === undefined ? {} : { snapshotId }),
-    ...(cloneBundle === undefined ? {} : { cloneBundle }),
-    ...(typeof error === 'string'
-      ? { baseScreenshotError: error as Snapshot3DResultPayload['baseScreenshotError'] }
-      : {}),
-    ...(errorDetail === undefined ? {} : { baseScreenshotErrorDetail: errorDetail }),
-  });
-};
-
-export const parsePrepareCapture: (value: unknown) => ParseResult<PrepareCapturePayload> =
-  parseTabIdOnly;
-
-export const parseRestoreAfterCapture: (value: unknown) => ParseResult<RestoreAfterCapturePayload> =
-  parseTabIdOnly;
-
 export const parseHighlight2DNode = (value: unknown): ParseResult<Highlight2DNodePayload> => {
   if (
     !isRecord(value) ||
@@ -684,183 +591,4 @@ export const parseLayerStackResult = (value: unknown): ParseResult<LayerStackRes
     requestId: value['requestId'],
     items,
   });
-};
-
-// INT-20261206-005147 — 별도 3D 창 제어 메시지 파서. tabId 는 양의 정수만 허용한다(E-09).
-
-const isPositiveInteger = (value: unknown): value is number => isInteger(value) && value > 0;
-
-export const parseOpenDetached3DWindow = (
-  value: unknown,
-): ParseResult<OpenDetached3DWindowPayload> => {
-  if (!isRecord(value) || !isPositiveInteger(value['tabId'])) {
-    return fail();
-  }
-  // workArea 는 보조 정보 — 무효면 폐기하고 SW 폴백(getLastFocused)을 쓴다.
-  const workArea = parseWorkArea(value['workArea']);
-  const viewState =
-    value['initialViewState'] === undefined
-      ? undefined
-      : Layer3DViewStateSchema.safeParse(value['initialViewState']);
-  if (viewState !== undefined && !viewState.success) {
-    return fail();
-  }
-  return ok({
-    tabId: value['tabId'],
-    ...(workArea === null ? {} : { workArea }),
-    ...(viewState === undefined ? {} : { initialViewState: viewState.data }),
-  });
-};
-
-export const parseDetached3DWindowTarget = (
-  value: unknown,
-): ParseResult<Detached3DWindowTargetPayload> =>
-  isRecord(value) && isPositiveInteger(value['tabId']) ? ok({ tabId: value['tabId'] }) : fail();
-
-export const parseDetached3DWindowStatus = (
-  value: unknown,
-): ParseResult<Detached3DWindowStatusPayload> => {
-  if (!isRecord(value) || !isPositiveInteger(value['tabId'])) {
-    return fail();
-  }
-  const status = value['status'];
-  if (!(DETACHED_3D_WINDOW_STATUSES as readonly unknown[]).includes(status)) {
-    return fail();
-  }
-  const popupWindowId = value['popupWindowId'];
-  const targetWindowId = value['targetWindowId'];
-  return ok({
-    tabId: value['tabId'],
-    status: status as Detached3DWindowStatusPayload['status'],
-    ...(isInteger(popupWindowId) ? { popupWindowId } : {}),
-    ...(isInteger(targetWindowId) ? { targetWindowId } : {}),
-  });
-};
-
-export const parseLayer3DWindowSelected = (
-  value: unknown,
-): ParseResult<Layer3DWindowSelectedPayload> => {
-  if (
-    !isRecord(value) ||
-    !isPositiveInteger(value['tabId']) ||
-    !isNonEmptyString(value['nodeId']) ||
-    (value['edit'] !== undefined && typeof value['edit'] !== 'boolean') ||
-    (value['snapshotId'] !== undefined && !isNonEmptyString(value['snapshotId']))
-  ) {
-    return fail();
-  }
-  const snapshot =
-    value['snapshot'] === undefined
-      ? undefined
-      : Layer3DSnapshotSchema.safeParse(value['snapshot']);
-  if (snapshot !== undefined && !snapshot.success) {
-    return fail();
-  }
-  const snapshotId = value['snapshotId'];
-  // 스크린샷은 편집에 불필요하므로 폐기한다(메모리 최소화).
-  let layers: Layer3DSnapshot | undefined;
-  if (snapshot !== undefined) {
-    const { baseScreenshotDataUrl: _dropped, ...rest } = snapshot.data;
-    layers = rest;
-  }
-  return ok({
-    tabId: value['tabId'],
-    nodeId: value['nodeId'],
-    ...(value['edit'] === true ? { edit: true } : {}),
-    ...(isNonEmptyString(snapshotId) ? { snapshotId } : {}),
-    ...(layers === undefined ? {} : { snapshot: layers }),
-  });
-};
-
-// INT-20261210-003123 §6.2 — 선택 노드 1건 props/computed style 요청·응답 검증.
-// 필드 리터럴·optional 규칙은 확정 스키마 그대로이며, 실패 시 null 을 돌려 호출부가 폐기한다.
-
-const NODE_PROPS_INCLUDES: readonly string[] = ['props', 'props+style', 'style'];
-
-const NODE_PROPS_ENTRY_KINDS: readonly string[] = [
-  'string',
-  'number',
-  'boolean',
-  'null',
-  'undefined',
-  'function',
-  'element',
-  'object',
-  'array',
-  'symbol',
-];
-
-const isNodePropsInclude = (value: unknown): value is NodePropsInclude =>
-  typeof value === 'string' && NODE_PROPS_INCLUDES.includes(value);
-
-const isNodePropsEntryKind = (value: unknown): value is NodePropsEntryKind =>
-  typeof value === 'string' && NODE_PROPS_ENTRY_KINDS.includes(value);
-
-const isNodePropsEntry = (value: unknown): value is NodePropsEntry =>
-  isRecord(value) &&
-  typeof value['name'] === 'string' &&
-  isNodePropsEntryKind(value['kind']) &&
-  typeof value['preview'] === 'string' &&
-  typeof value['truncated'] === 'boolean';
-
-const parseComputedStyleMap = (
-  value: unknown,
-): Readonly<Record<string, string>> | undefined | null => {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (!isRecord(value)) {
-    return null;
-  }
-  const entries = Object.entries(value);
-  if (!entries.every(([, entryValue]) => typeof entryValue === 'string')) {
-    return null;
-  }
-  return Object.fromEntries(entries) as Record<string, string>;
-};
-
-export const parseNodePropsRequest = (value: unknown): NodePropsRequestPayload | null => {
-  if (
-    !isRecord(value) ||
-    value['type'] !== 'node-props-request' ||
-    !isNonEmptyString(value['snapshotId']) ||
-    !isNonEmptyString(value['nodeId']) ||
-    !isNodePropsInclude(value['include'])
-  ) {
-    return null;
-  }
-  return {
-    type: 'node-props-request',
-    snapshotId: value['snapshotId'],
-    nodeId: value['nodeId'],
-    include: value['include'],
-  };
-};
-
-export const parseNodePropsResult = (value: unknown): NodePropsResultPayload | null => {
-  if (
-    !isRecord(value) ||
-    value['type'] !== 'node-props-result' ||
-    !isNonEmptyString(value['snapshotId']) ||
-    !isNonEmptyString(value['nodeId']) ||
-    typeof value['truncated'] !== 'boolean'
-  ) {
-    return null;
-  }
-  const rawProps = value['props'];
-  if (rawProps !== undefined && (!Array.isArray(rawProps) || !rawProps.every(isNodePropsEntry))) {
-    return null;
-  }
-  const computedStyle = parseComputedStyleMap(value['computedStyle']);
-  if (computedStyle === null) {
-    return null;
-  }
-  return {
-    type: 'node-props-result',
-    snapshotId: value['snapshotId'],
-    nodeId: value['nodeId'],
-    ...(Array.isArray(rawProps) ? { props: rawProps as NodePropsEntry[] } : {}),
-    ...(computedStyle === undefined ? {} : { computedStyle }),
-    truncated: value['truncated'],
-  };
 };

@@ -2,7 +2,6 @@ import { BRIDGE_NS } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
 import type { BridgeWindowWithEvents } from '../messages/bridge';
-import type { FiberLike } from '../fiber/find-fiber';
 import type {
   EditContextErrorResult,
   EditContextResult,
@@ -390,6 +389,7 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     const elementsAt = vi.fn(() => [scenario.target]);
     const elementAt = vi.fn(() => scenario.target);
     const snapshotBindings = createLruMap<string, ReadonlyMap<string, Element>>(20);
+    snapshotBindings.set('snap-1', new Map([['node-1', scenario.target]]));
 
     const uninstall = installMainWorldCollector({
       win,
@@ -403,36 +403,10 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     win.emit({
       ns: BRIDGE_NS,
       nonce: NONCE,
-      type: 'CAPTURE_3D_SNAPSHOT',
-      payload: { mode: 'subtree-focus', targetPoint: { x: 4, y: 6 } },
-    });
-
-    const snapshotMsg = win.posted
-      .map((message) => message as { type?: string; payload?: unknown })
-      .filter((message) => message.type === 'SNAPSHOT_3D_RESULT')
-      .at(-1)?.payload as
-      | {
-          snapshotId?: string;
-          snapshot: { nodes: Array<{ nodeId: string; componentName: string }> };
-        }
-      | undefined;
-    expect(snapshotMsg?.snapshotId).toBeTruthy();
-    const snapshotId = snapshotMsg?.snapshotId as string;
-    const targetNode = snapshotMsg?.snapshot.nodes.find(
-      (node) => node.componentName === 'CustomButton',
-    );
-    expect(targetNode).toBeDefined();
-
-    elementsAt.mockClear();
-    elementAt.mockClear();
-
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
       type: 'EDIT_CONTEXT_REQUEST',
       payload: {
         pickId: '3d-snap-1',
-        snapshotNode: { snapshotId, nodeId: targetNode?.nodeId ?? '' },
+        snapshotNode: { snapshotId: 'snap-1', nodeId: 'node-1' },
         includeTarget: true,
       },
     });
@@ -447,7 +421,7 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     uninstall();
   });
 
-  it('returns SNAPSHOT_NODE_EVICTED after 21 captures (LRU 20) and SNAPSHOT_NODE_UNMOUNTED when detached without hit-testing', () => {
+  it('returns SNAPSHOT_NODE_EVICTED after 21 bindings (LRU 20) and SNAPSHOT_NODE_UNMOUNTED when detached without hit-testing', () => {
     const win = createBridgeWindow();
     const scenario = createLayerChainScenario(document);
     scenario.target.getBoundingClientRect = () =>
@@ -476,24 +450,11 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     });
 
     const snapshotIds: string[] = [];
-    let lastNodeId = '';
+    const lastNodeId = 'node-1';
     for (let i = 0; i < 21; i += 1) {
-      win.emit({
-        ns: BRIDGE_NS,
-        nonce: NONCE,
-        type: 'CAPTURE_3D_SNAPSHOT',
-        payload: { mode: 'subtree-focus', targetPoint: { x: 4, y: 6 } },
-      });
-      const msg = win.posted
-        .map((message) => message as { type?: string; payload?: unknown })
-        .filter((message) => message.type === 'SNAPSHOT_3D_RESULT')
-        .at(-1)?.payload as {
-        snapshotId: string;
-        snapshot: { nodes: Array<{ nodeId: string; componentName: string }> };
-      };
-      snapshotIds.push(msg.snapshotId);
-      lastNodeId =
-        msg.snapshot.nodes.find((node) => node.componentName === 'CustomButton')?.nodeId ?? '';
+      const snapshotId = `snap-${i}`;
+      snapshotBindings.set(snapshotId, new Map([[lastNodeId, scenario.target]]));
+      snapshotIds.push(snapshotId);
     }
 
     expect(snapshotBindings.size).toBe(20);
@@ -546,168 +507,6 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     });
     expect(elementsAt).not.toHaveBeenCalled();
     expect(elementAt).not.toHaveBeenCalled();
-
-    uninstall();
-  });
-});
-
-describe('installMainWorldCollector — node props (INT-20261210-003123)', () => {
-  type NodePropsMessage = {
-    requestId?: string;
-    error?: string;
-    result?: {
-      props?: Array<{ name: string; kind: string; preview: string; truncated: boolean }>;
-      computedStyle?: Record<string, string>;
-      truncated?: boolean;
-      nodeId?: string;
-    };
-  };
-
-  const nodePropsMessages = (win: BridgeWindowDouble): NodePropsMessage[] =>
-    win.posted
-      .map((message) => message as { type?: string; payload?: unknown })
-      .filter((message) => message.type === 'NODE_PROPS_RESULT')
-      .map((message) => message.payload as NodePropsMessage);
-
-  /** happy-dom 은 0×0 rect 라 스냅샷에서 제외되므로 대상만 유효 rect 로 고정한다. */
-  const stubRect = (element: Element): void => {
-    element.getBoundingClientRect = () =>
-      ({
-        left: 10,
-        top: 20,
-        width: 80,
-        height: 32,
-        x: 10,
-        y: 20,
-        right: 90,
-        bottom: 52,
-        toJSON: () => ({}),
-      }) as DOMRect;
-  };
-
-  const capture = (win: BridgeWindowDouble): { snapshotId: string; nodeId: string } => {
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'CAPTURE_3D_SNAPSHOT',
-      payload: { mode: 'subtree-focus', targetPoint: { x: 4, y: 6 } },
-    });
-    const payload = win.posted
-      .map((message) => message as { type?: string; payload?: unknown })
-      .filter((message) => message.type === 'SNAPSHOT_3D_RESULT')
-      .at(-1)?.payload as
-      | {
-          snapshotId: string;
-          snapshot: { nodes: Array<{ nodeId: string; componentName: string }> };
-        }
-      | undefined;
-    const node = payload?.snapshot.nodes.find((item) => item.componentName === 'CustomButton');
-    return { snapshotId: payload?.snapshotId ?? '', nodeId: node?.nodeId ?? '' };
-  };
-
-  it('collects memoizedProps/computed style for a snapshot node and replies with { requestId, result }', () => {
-    const win = createBridgeWindow();
-    const scenario = createLayerChainScenario(document);
-    stubRect(scenario.target);
-    scenario.custom.memoizedProps = {
-      label: 'Save',
-      count: 3,
-      onClick: () => null,
-      password: 'hunter2',
-    };
-    const uninstall = installMainWorldCollector({
-      win,
-      doc: document,
-      nonce: () => NONCE,
-      elementAt: () => scenario.target,
-    });
-
-    const { snapshotId, nodeId } = capture(win);
-    expect(snapshotId).not.toBe('');
-    expect(nodeId).not.toBe('');
-
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'NODE_PROPS_REQUEST',
-      payload: {
-        requestId: 'np-1',
-        type: 'node-props-request',
-        snapshotId,
-        nodeId,
-        include: 'props+style',
-      },
-    });
-
-    const message = nodePropsMessages(win).at(-1);
-    expect(message?.requestId).toBe('np-1');
-    expect(message?.error).toBeUndefined();
-    expect(message?.result?.nodeId).toBe(nodeId);
-    expect(message?.result?.props?.find((entry) => entry.name === 'label')?.preview).toBe('Save');
-    expect(message?.result?.props?.find((entry) => entry.name === 'onClick')?.preview).toBe(
-      'ƒ onClick',
-    );
-    expect(message?.result?.props?.find((entry) => entry.name === 'password')?.preview).toBe(
-      '••••',
-    );
-    expect(typeof message?.result?.computedStyle).toBe('object');
-
-    uninstall();
-  });
-
-  it('replies stale-snapshot for an unknown snapshotId and node-unmounted for a detached node', () => {
-    const win = createBridgeWindow();
-    const scenario = createLayerChainScenario(document);
-    stubRect(scenario.target);
-    const snapshotBindings = createLruMap<string, ReadonlyMap<string, Element>>(20);
-    const snapshotFibers = createLruMap<string, ReadonlyMap<string, FiberLike>>(20);
-    const uninstall = installMainWorldCollector({
-      win,
-      doc: document,
-      nonce: () => NONCE,
-      elementAt: () => scenario.target,
-      snapshotBindings,
-      snapshotFibers,
-    });
-
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'NODE_PROPS_REQUEST',
-      payload: {
-        requestId: 'np-stale',
-        type: 'node-props-request',
-        snapshotId: 'missing-snapshot',
-        nodeId: 'layer-1',
-        include: 'props',
-      },
-    });
-    expect(nodePropsMessages(win).at(-1)).toEqual({
-      requestId: 'np-stale',
-      error: 'stale-snapshot',
-    });
-
-    const { snapshotId, nodeId } = capture(win);
-    expect(snapshotBindings.has(snapshotId)).toBe(true);
-    expect(snapshotFibers.has(snapshotId)).toBe(true);
-
-    scenario.target.remove();
-    win.emit({
-      ns: BRIDGE_NS,
-      nonce: NONCE,
-      type: 'NODE_PROPS_REQUEST',
-      payload: {
-        requestId: 'np-unmounted',
-        type: 'node-props-request',
-        snapshotId,
-        nodeId,
-        include: 'props',
-      },
-    });
-    expect(nodePropsMessages(win).at(-1)).toEqual({
-      requestId: 'np-unmounted',
-      error: 'node-unmounted',
-    });
 
     uninstall();
   });

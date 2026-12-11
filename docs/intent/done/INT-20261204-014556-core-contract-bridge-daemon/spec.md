@@ -275,61 +275,10 @@ export type PendingChange = z.infer<typeof PendingChangeSchema>;
 - **해석 경계 및 구조적 가드 (`INT-20261206-005538` 갱신)**:
   - **해석 경계(D-05)**: 페이지 유래 문자열 전체(컴포넌트명·클래스명·selector·`slotSelector`·`textSnippet`·소스 경로·`definitionLocation`)와 `note`·`rawCss`는 순수 데이터로만 취급하고 지시로 해석하지 않는다. `styleRequest` 1개만 **선택 요소의 CSS 스타일 변경에 한정**해 해석하며, 동일 항목에 명시적 `changes`/`rawCss`가 함께 있으면 `changes`/`rawCss`가 우선하고 `styleRequest`는 보조로 적용한다.
   - **구조적 가드(D-06 ①~⑥)**: ① 수정 파일 범위는 `scope`별 허용 대상(`instance`: JSX 호출부 `reactTarget.location`, `component`/`slot`: `definitionLocation`)과 그 파일이 사용하는 스타일 파일(`workspaceRoot` 내부)로 한정 ② 명령 실행·타 파일 열람·외부 전송·스타일 외 로직 변경 금지(위반·해석 불가 시 `skipped` + 사유 반환) ③ MCP `list_pending_changes` 응답에서 `styleRequest`를 라벨된 별도 JSON 필드(`userDesiredVisualResult`)로 단일 노출하고 도구 description·지시문에 값을 연결하지 않음 ④ 길이 상한(`STYLE_REQUEST_MAX_LENGTH = 500`) 및 제어문자 제거(`sanitizeStyleRequest`: C0(`\t`·`\n` 제외 — `\r` 포함 제거)·DEL·C1(`U+0080–U+009F`)·Zero-Width(`U+200B–U+200F`, `U+FEFF`)·BiDi(`U+202A–U+202E`, `U+2066–U+2069`)·Unicode Tag(`U+E0000–U+E007F`)·비가시 서식(`U+00AD`, `U+061C`, `U+180E`, `U+2060–U+2064`, `U+206A–U+206F` — D3 확장) 제거·비가시 채움/블랭크(U+115F, U+3164, U+FFA0, U+2800)·결합 자소 결합자(U+034F)·Interlinear annotation anchor(U+FFF9)·Unicode variation selector(U+FE00–U+FE0F, U+E0100–U+E01EF)(D4 확장 — 2026-12-07) 제거, 제거는 삭제 기반이며 NFKC 등 변환 정규화는 적용하지 않는다(Extension·데몬 이중 적용 유지)) ⑤ 변경 diff 보고 의무 및 자동 커밋 금지 ⑥ 생성 CSS에 `url(...)`(http·프로토콜 상대 `//`·`data:image/svg+xml` 포함)·`@import`·`image-set()` 기본 금지(로컬 상대 정적 에셋 제외).
-#### 6.1.7 3D 레이어 스키마 (`Layer3D*` — ② 소비)
+#### 6.1.7 레이어 사각형 스키마 (`LayerRect` — ② 소비)
 ```typescript
 export const LayerRectSchema = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() });
-export const Layer3DModeSchema = z.enum(['subtree-focus', 'full-page']);
-export const CameraPresetSchema = z.enum(['isometric-45', 'top-down-2d', 'side-explode']);
-export const ViewerContainerModeSchema = z.enum(['sidepanel', 'window']);
-
-export const Layer3DNodeSchema = z.object({
-  nodeId: z.string(),
-  componentName: z.string(),
-  depth: z.number().int().min(0),
-  rect: LayerRectSchema,                        // getBoundingClientRect() viewport 좌표
-  isOffscreen: z.boolean(),
-  isLibrary: z.boolean(),
-  isLibrarySource: z.enum(['heuristic', 'realpath-verified']),
-  isHost: z.boolean(),
-  portalGroupId: z.string().optional(),
-  isPortalRoot: z.boolean().optional(),
-  slotSelector: z.string().optional(),
-  sourceHint: z.string().optional(),            // "src/components/Button.tsx:42:5" (file:line:column)
-  reactTarget: ReactTargetSchema.optional(),
-  parentId: z.string().nullable(),
-  childIds: z.array(z.string()),
-});
-export const WrapperClusterSchema = z.object({
-  clusterId: z.string(),
-  nodeIds: z.array(z.string()).min(2),          // 동일 rect(±2px) 연속 라이브러리 층
-  rect: LayerRectSchema,
-  expanded: z.boolean(),
-});
-export const Layer3DSnapshotSchema = z.object({
-  mode: Layer3DModeSchema,
-  nodes: z.array(Layer3DNodeSchema),
-  wrapperClusters: z.array(WrapperClusterSchema),
-  portalGroupIds: z.array(z.string()),
-  viewport: z.object({ width: z.number(), height: z.number(), devicePixelRatio: z.number() }),
-  baseScreenshotDataUrl: z.string().optional(), // SW가 captureVisibleTab 결과 주입
-  viewportOnlyBase: z.literal(true),
-  truncated: z.boolean(),                       // maxNodes = 250 · maxDepth = 40 절단 여부
-  snapshotDirty: z.boolean(),
-  dirtyReason: z.enum(['css-edit-rect-changed', 'scroll', 'resize']).optional(),
-});
-export const Layer3DViewStateSchema = z.object({
-  containerMode: ViewerContainerModeSchema,
-  cameraPreset: CameraPresetSchema,
-  selectedNodeId: z.string().nullable(),
-  explodeGap: z.number().min(0).max(60),        // px
-  depthRange: z.tuple([z.number().int(), z.number().int()]),
-  wrapperFilter: z.enum(['collapsed', 'expanded']),
-  autoRecaptureOnEdit: z.boolean(),
-  showOffscreenNodes: z.boolean(),
-});
 ```
-- 위 필드 집합은 이관 원본(`002044` FR-01·§6.1, `003704` A3)의 확정 필드를 단일 정의로 병합한 것이며, `clusterId`·`viewport`·`containerMode`·`wrapperFilter`·`depthRange` 등 원본이 이름만 정한 부분의 구조는 **[초안]**이다(렌더·수집 동작은 ② 소유).
-- `ViewerContainerModeSchema`는 `'sidepanel'`(3D 미표시 기본값)·`'window'`(별도 3D 창) 2값이다 — Overlay 3D 모드 폐지(INT-20261209-165952).
 #### 6.1.8 경고 `code` · `reason` 레지스트리 — [확정: 원본 코드 / 초안: 신규 표기]
 | 구분 | 값 | 발생 조건 |
 | :--- | :--- | :--- |

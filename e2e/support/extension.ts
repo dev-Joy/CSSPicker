@@ -4,7 +4,6 @@ import {
   TOKEN_HEADER,
   type ColorScheme,
   type CssVariableEntry,
-  type Layer3DSnapshot,
   type PendingChangeDraftInput,
   type PostChangesResponse,
   type ReactTarget,
@@ -16,7 +15,6 @@ const OVERLAY_PICK_MODE = 'OVERLAY_PICK_MODE';
 const EDIT_CONTEXT_REQUEST = 'EDIT_CONTEXT_REQUEST';
 const EDIT_CONTEXT_RESULT = 'EDIT_CONTEXT_RESULT';
 const PICK_RESULT = 'csspicker:pick-result';
-const SNAPSHOT_3D_RESULT = 'SNAPSHOT_3D_RESULT';
 
 export type CapturedPick =
   | {
@@ -53,7 +51,7 @@ export type EditContextResult = {
 
 const CAPTURE_SOURCE = `
 (() => {
-  const state = (self.__csspickerE2E ??= { pick: {}, edit: {}, snapshots: [], installed: false });
+  const state = (self.__csspickerE2E ??= { pick: {}, edit: {}, installed: false });
   if (state.installed) return;
   state.installed = true;
   chrome.runtime.onMessage.addListener((message, sender) => {
@@ -69,18 +67,6 @@ const CAPTURE_SOURCE = `
       const payload = record.payload;
       if (payload && typeof payload.pickId === 'string') {
         state.edit[payload.pickId] = { ...payload, tabId: sender.tab && sender.tab.id, frameId: sender.frameId };
-      }
-    }
-    if (record.type === '${SNAPSHOT_3D_RESULT}') {
-      const payload = record.payload;
-      const snapshot = payload && payload.snapshot;
-      if (snapshot && typeof snapshot === 'object' && Array.isArray(snapshot.nodes)) {
-        state.snapshots.push({
-          ...snapshot,
-          ...(payload.baseScreenshotError === undefined ? {} : { baseScreenshotError: payload.baseScreenshotError }),
-          tabId: sender.tab && sender.tab.id,
-          frameId: sender.frameId,
-        });
       }
     }
   });
@@ -109,33 +95,6 @@ const sleep = (ms: number): Promise<void> =>
 
 export const listPickRequestIds = async (sw: Worker): Promise<string[]> =>
   sw.evaluate(() => Object.keys(self.__csspickerE2E?.pick ?? {}));
-
-export type CapturedSnapshot = Layer3DSnapshot & { readonly tabId?: number; readonly frameId?: number };
-
-export const listSnapshots = async (sw: Worker): Promise<CapturedSnapshot[]> =>
-  sw.evaluate(
-    () =>
-      ((self.__csspickerE2E as unknown as { snapshots?: CapturedSnapshot[] } | undefined)?.snapshots ??
-        []),
-  );
-
-/** SNAPSHOT_3D_RESULT 스파이를 deadline 폴링으로 기다린다(고정 sleep 없음). */
-export const waitForSnapshot = async (
-  sw: Worker,
-  predicate: (snapshot: CapturedSnapshot) => boolean = () => true,
-  timeoutMs = 20_000,
-): Promise<CapturedSnapshot> => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const snapshots = await listSnapshots(sw);
-    const match = [...snapshots].reverse().find((snapshot) => predicate(snapshot));
-    if (match !== undefined) {
-      return match;
-    }
-    await sleep(50);
-  }
-  throw new Error('timed out waiting for a matching SNAPSHOT_3D_RESULT');
-};
 
 const readPick = async (sw: Worker, requestId: string): Promise<CapturedPick | null> =>
   sw.evaluate((id) => {

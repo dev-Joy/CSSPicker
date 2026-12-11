@@ -1,5 +1,4 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
-import { parseDetachedWindowUrl } from '../background/detached-window-registry';
 import type { PreviewEmulationService } from '../debugger/preview-emulation';
 import type { ForceHoverSession } from '../hover-pin/chrome-debugger';
 import { fallbackReasonFromDetach } from '../hover-pin/mode';
@@ -27,7 +26,7 @@ export type FeatureMessageSender = {
 
 /**
  * INT-20261206-005147 FR-08·E-08 — 확장 페이지 발신 판정. SidePanel 은 sender.tab 이 없고,
- * 별도 3D 창(popup)은 sender.tab 이 있지만 sender.url 이 확장 origin 이다.
+ * sender.tab 이 있는 확장 페이지는 sender.url 이 확장 origin 이다.
  */
 export const isExtensionPageSender = (
   sender: FeatureMessageSender,
@@ -80,9 +79,6 @@ const TO_CONTENT_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM,
   FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB,
   FEATURE_MESSAGE_TYPES.PREVIEW_REKEY,
-  FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
-  FEATURE_MESSAGE_TYPES.PREPARE_CAPTURE_HIDE,
-  FEATURE_MESSAGE_TYPES.RESTORE_AFTER_CAPTURE,
   FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
 ];
@@ -94,7 +90,6 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
-  FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT,
   FEATURE_MESSAGE_TYPES.SNAPSHOT_DIRTY,
 ];
 
@@ -232,18 +227,11 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
       : isExtensionPageSender(sender, deps.runtimeId, deps.extensionOrigin ?? '');
 
   /**
-   * 별도 3D 창(sender.tab 존재) 발신은 URL 에 바인딩된 대상 tabId 와 일치할 때만 허용한다(FR-08·E-09).
-   * SidePanel(sender.tab 부재)은 제한하지 않는다.
+   * SidePanel(sender.tab 부재) 발신만 탭 대상 명령을 허용한다.
+   * sender.tab 이 있는 확장 페이지 발신은 거부한다.
    */
-  const isTabAllowedForSender = (sender: FeatureMessageSender, tabId: number): boolean => {
-    if (sender.tab?.id === undefined) {
-      return true;
-    }
-    const binding =
-      typeof sender.url === 'string'
-        ? parseDetachedWindowUrl(sender.url, deps.extensionOrigin ?? '')
-        : null;
-    return binding !== null && binding.tabId === tabId;
+  const isTabAllowedForSender = (sender: FeatureMessageSender, _tabId: number): boolean => {
+    return sender.tab?.id === undefined;
   };
 
   const router: FeatureRouter = {
@@ -256,7 +244,7 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         return false;
       }
 
-      // SidePanel·별도 3D 창(확장 페이지) → content.
+      // SidePanel(확장 페이지) → content.
       if (isFromExtensionPage(sender)) {
         const payload = message['payload'];
         if (type === FEATURE_MESSAGE_TYPES.SET_HOVER_PIN) {
