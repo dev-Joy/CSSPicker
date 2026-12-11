@@ -59,33 +59,6 @@ const computedValueOf = (doc: Document, element: Element, property: string): str
   return style === null ? '' : style.getPropertyValue(property);
 };
 
-/** INT-20261209-152451 — FR-4 초기값 도출용 카탈로그 속성(수집된 속성만 반환). */
-export const CATALOG_COMPUTED_PROPERTIES = [
-  'width',
-  'height',
-  'padding-top',
-  'margin-bottom',
-  'border-top-width',
-  'border-top-left-radius',
-  'box-shadow',
-] as const;
-
-/** computed style 은 1회만 읽고, 값이 비어 있는 속성은 결과 객체에서 생략한다. */
-export const catalogComputedOf = (doc: Document, element: Element): Record<string, string> => {
-  const style = computedStyleOf(doc, element);
-  const computed: Record<string, string> = {};
-  if (style === null) {
-    return computed;
-  }
-  for (const property of CATALOG_COMPUTED_PROPERTIES) {
-    const value = style.getPropertyValue(property);
-    if (value.length > 0) {
-      computed[property] = value;
-    }
-  }
-  return computed;
-};
-
 /** E-12 — root font-size(px). strip 단위 파싱 실패·0 이하면 16px 로 폴백한다. */
 export const rootFontSizeOf = (doc: Document): number => {
   try {
@@ -253,6 +226,5 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
     }),
     portalBoundaryIndexes: portal.boundaryIndexes,
     targetKeySet: stamp.targetKeySet,
-    catalogComputed: catalogComputedOf(deps.doc, deps.element),
   };
 };

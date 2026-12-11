@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_CATALOG_COMPUTED_KEYS,
   parseEditContextBridgeRequest,
   parseEditContextErrorResult,
   parseEditContextRequest,
@@ -64,37 +63,6 @@ describe('feature payload guards', () => {
 
   it('accepts null instanceCount (unresolved source key)', () => {
     expect(parseEditContextResult({ ...validEditContext, instanceCount: null }).ok).toBe(true);
-  });
-
-  it('validates the optional catalogComputed map (INT-20261209-152451)', () => {
-    const withCatalog = parseEditContextResult({
-      ...validEditContext,
-      catalogComputed: { width: '430px', 'box-shadow': 'none' },
-    });
-    expect(withCatalog.ok).toBe(true);
-    expect(withCatalog.ok ? withCatalog.value.catalogComputed : null).toEqual({
-      width: '430px',
-      'box-shadow': 'none',
-    });
-    // 미포함(undefined)은 허용, 빈 객체도 허용.
-    expect(parseEditContextResult(validEditContext).ok).toBe(true);
-    const withoutField = parseEditContextResult(validEditContext);
-    expect(withoutField.ok ? withoutField.value.catalogComputed : null).toBeUndefined();
-    expect(parseEditContextResult({ ...validEditContext, catalogComputed: {} }).ok).toBe(true);
-    // 정의 시 record + 모든 값 string + 키 수 ≤16.
-    expect(
-      parseEditContextResult({ ...validEditContext, catalogComputed: { width: 430 } }).ok,
-    ).toBe(false);
-    expect(parseEditContextResult({ ...validEditContext, catalogComputed: null }).ok).toBe(false);
-    expect(
-      parseEditContextResult({ ...validEditContext, catalogComputed: 'width: 430px' }).ok,
-    ).toBe(false);
-    const tooManyKeys = Object.fromEntries(
-      Array.from({ length: MAX_CATALOG_COMPUTED_KEYS + 1 }, (_, index) => [`p${index}`, '1px']),
-    );
-    expect(parseEditContextResult({ ...validEditContext, catalogComputed: tooManyKeys }).ok).toBe(
-      false,
-    );
   });
 
   it('requires rootFontSizePx and accepts an optional reactTarget (E-12·FR-03)', () => {

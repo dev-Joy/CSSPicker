@@ -3,8 +3,6 @@ import { ownerNode, sheet, styleRule } from '../testing/synthetic-style-sheets';
 import { createMountTree, detachMountTree } from '../testing/synthetic-mount-tree';
 import { createComponentFiber } from '../testing/synthetic-fiber';
 import {
-  CATALOG_COMPUTED_PROPERTIES,
-  catalogComputedOf,
   collectAuthoredDeclarations,
   collectEditContext,
   detectColorScheme,
@@ -244,48 +242,5 @@ describe('edit context', () => {
         beforeComputed: expect.any(String),
       },
     ]);
-  });
-
-  it('collects the catalog computed properties for Playground initial values (INT-20261209-152451)', () => {
-    const card = document.createElement('div');
-    card.style.width = '430px';
-    card.style.height = '40px';
-    card.style.paddingTop = '38px';
-    card.style.marginBottom = '25px';
-    card.style.border = '1px solid rgb(0, 0, 0)';
-    card.style.borderRadius = '20px';
-    card.style.boxShadow = '0 20px 48px -8px rgba(15,23,42,0.22)';
-    document.body.append(card);
-
-    const context = collectEditContext({
-      doc: document,
-      win: { innerWidth: 1280 },
-      element: card,
-      fiber: null,
-      pickId: 'pick-catalog',
-      sheets: [],
-    });
-
-    expect(CATALOG_COMPUTED_PROPERTIES).toEqual([
-      'width',
-      'height',
-      'padding-top',
-      'margin-bottom',
-      'border-top-width',
-      'border-top-left-radius',
-      'box-shadow',
-    ]);
-    expect(context.catalogComputed?.['width']).toBe('430px');
-    expect(context.catalogComputed?.['height']).toBe('40px');
-    expect(context.catalogComputed?.['padding-top']).toBe('38px');
-    expect(context.catalogComputed?.['margin-bottom']).toBe('25px');
-    expect(context.catalogComputed?.['border-top-width']).toBe('1px');
-    expect(context.catalogComputed?.['border-top-left-radius']).toBe('20px');
-    expect(context.catalogComputed?.['box-shadow']).toContain('rgba');
-  });
-
-  it('omits catalog computed values when there is no default view', () => {
-    const doc = { defaultView: null } as unknown as Document;
-    expect(catalogComputedOf(doc, document.createElement('div'))).toEqual({});
   });
 });

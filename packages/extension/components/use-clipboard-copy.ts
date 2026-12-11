@@ -1,7 +1,6 @@
 import type { RefObject } from 'react';
 
-// INT-20261210-222226 — FR-8 클립보드 복사 공용 훅(PlaygroundPanel·EditPromptPreview 공유).
-// 성공/실패 문구와 실패 시 미리보기 textarea 선택 폴백은 기존 PlaygroundPanel 동작과 등가다.
+// INT-20261210-222226 — FR-8 클립보드 복사 공용 훅(EditPromptPreview 사용).
 
 export type UseClipboardCopyOptions = {
   readonly text: string;

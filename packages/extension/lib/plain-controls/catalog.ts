@@ -3,9 +3,9 @@ import type { NumberControlSpec } from '../playground/catalog';
 import type { PlaygroundTargetGroup, ShadowLevel } from '../playground/types';
 
 // INT-20261210-222226 — FR-1 Edit 모드 쉬운말 컨트롤 카탈로그(12종, spec §6.1 SSOT).
-// 수치 범위·그림자 값·기본값은 Playground 카탈로그(NUMBER_CONTROLS·DEFAULT_VALUES)를 그대로
-// 참조하고 중복 정의하지 않는다. 라벨만 Edit 모드 어휘를 쓴다(Playground CONTROL_LABELS 는
-// "카드 최대 폭"처럼 Playground 화면 전용 어휘).
+// 수치 범위·그림자 값·기본값은 `lib/playground/catalog` 공유 카탈로그(NUMBER_CONTROLS·DEFAULT_VALUES)를
+// 그대로 참조하고 중복 정의하지 않는다. 라벨만 Edit 모드 어휘를 쓴다(공유 카탈로그 `CONTROL_LABELS`와
+// 별개로 정의).
 
 export const PLAIN_CONTROL_KEYS = [
   'card.widthPx',
