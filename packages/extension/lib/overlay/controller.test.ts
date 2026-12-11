@@ -157,7 +157,7 @@ describe('pick controller', () => {
 
   it('never picks its own elements', () => {
     const stage = document.createElement('div');
-    stage.setAttribute('data-cp-3d-stage', '');
+    stage.setAttribute('data-cp-overlay', '');
     document.body.append(stage);
     const overlay = createOverlayHost(document);
     const highlight = createHighlightDouble();
@@ -386,7 +386,7 @@ describe('pick controller', () => {
 
   it('hides highlight when targetAt returns null or an excluded element (AC-4)', () => {
     const stage = document.createElement('div');
-    stage.setAttribute('data-cp-3d-stage', '');
+    stage.setAttribute('data-cp-overlay', '');
     document.body.append(stage);
     const overlay = createOverlayHost(document);
     const highlight = createHighlightDouble();

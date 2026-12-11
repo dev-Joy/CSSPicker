@@ -3,9 +3,8 @@ import { PAIR_CODE_TTL_MS } from '@csspicker/shared';
 import type {
   ChangeScope,
   ChangeWarning,
+  ColorScheme,
   HoverPinMode,
-  Layer3DNode,
-  Layer3DSnapshot,
   LayerRect,
   ReactTarget,
   StyleContext,
@@ -20,14 +19,19 @@ import { RUNTIME_MESSAGE_TYPES } from '../../lib/constants';
 import { activeTabIdOf } from '../../lib/chrome/tabs-activity';
 import type { HoverPinFallbackReason } from '../../lib/hover-pin/chrome-debugger';
 import { isPickResultPayload } from '../../lib/pick/run-pick';
-import { FEATURE_MESSAGE_TYPES, type EditContextResult } from '../../lib/messages/types';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type EditContextResult,
+  type PreviewEmulationError,
+  type PreviewViewport,
+} from '../../lib/messages/types';
+import { DEFAULT_PREVIEW_EMULATION_STATE } from '../../lib/debugger/preview-emulation';
 import { fireAndForget, type TimerApi } from '../../lib/messages/runtime';
 import {
-  parseDetached3DWindowStatus,
   parseEditContextErrorResult,
   parseEditContextResult,
-  parseLayer3DWindowSelected,
   parsePickState,
+  parsePreviewEmulationResult,
   parsePreviewSetResult,
   parseSetHoverPinResult,
   parseTabNavigated,
@@ -37,11 +41,7 @@ import {
   type PairingAutoStatus,
   type PairingAutoWatch,
 } from '../../lib/chrome/pairing-auto';
-import { createLayer3DController, type Layer3DController } from '../../lib/layer-3d/controller';
-import { isRecord } from '../../lib/is-record';
-import { DEFAULT_3D_VIEW_STATE } from '../../lib/layer-3d/view-state';
 import { createBaseline } from '../../lib/diff/baseline';
-import { draftFrom3DNode } from '../../lib/edit-store/layer-3d-select';
 import { newChangeId } from '../../lib/ids/uuid';
 import type { EditItem } from '../../lib/edit-store/types';
 import type { SendDraftsResult } from '../../lib/edit-store/batch';
@@ -55,15 +55,11 @@ import { Breadcrumb } from '../../components/Breadcrumb';
 import { ScopeSelector } from '../../components/ScopeSelector';
 import { EditPanel } from '../../components/EditPanel';
 import { BatchQueue } from '../../components/BatchQueue';
-import { PlaygroundPanel } from '../../components/PlaygroundPanel';
+import { PreviewEmulationToggle } from '../../components/PreviewEmulationToggle';
 
 // T-02~T-05 화면 통합 — 연결 상태·페어링·Pick·Breadcrumb·scope·편집 패널·배치 큐.
 // 편집 상태는 EditStoreProvider(lib/edit-store)가 소유하고, 이 파일은 브라우저·데몬 어댑터만 연결한다.
 // 보안: 페어링 토큰 원문은 화면·console 어디에도 노출하지 않는다(NFR-05).
-
-/** INT-20261209-152451 — SidePanel 상단 모드 전환(기본 "편집"). */
-const PANEL_MODES = ['edit', 'playground'] as const;
-type PanelMode = (typeof PANEL_MODES)[number];
 
 type Selection = {
   readonly pickId: string;
@@ -73,17 +69,6 @@ type Selection = {
   readonly reactTarget: ReactTarget;
   readonly styleContext: StyleContext;
   readonly warnings: readonly ChangeWarning[];
-};
-
-/** FR-15 — 3D '이 층 편집'이 rect 중심 컨텍스트 결과를 기다리는 동안 보관하는 요청 상태. */
-type Pending3DEdit = {
-  readonly pickId: string;
-  readonly node: Layer3DNode;
-  readonly snapshot: Layer3DSnapshot;
-  readonly tabId: number;
-  readonly frameId: number;
-  readonly pageUrl: string;
-  readonly styleContext?: StyleContext;
 };
 
 type ActiveTab = {
@@ -96,6 +81,14 @@ type HoverPinState = {
   readonly mode: HoverPinMode;
   readonly tabId: number | null;
   readonly fallbackReason?: HoverPinFallbackReason;
+};
+
+/** INT-20261210-222227 — 활성 탭별 미리보기 에뮬레이션 표시 상태(낙관적 반영 후 결과로 확정). */
+type PreviewEmulationView = {
+  readonly tabId: number | null;
+  readonly colorScheme: ColorScheme | null;
+  readonly viewport: PreviewViewport;
+  readonly error?: PreviewEmulationError;
 };
 
 const windowTimers: TimerApi = {
@@ -124,7 +117,20 @@ const sendSetHoverPin = (
   );
 };
 
-const newPending3DId = (): string => `3d-${newChangeId()}`;
+/** INT-20261210-222227 — 미리보기 에뮬레이션 설정 요청(SW 가 직접 분기). */
+const sendPreviewEmulation = (
+  tabId: number,
+  next: { readonly colorScheme: ColorScheme | null; readonly viewport: PreviewViewport },
+): void => {
+  // 확장 컨텍스트 종료 등 — 에뮬레이션 실패가 편집 흐름을 막지 않는다.
+  fireAndForget(() =>
+    browser.runtime.sendMessage({
+      type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+      tabId,
+      payload: { tabId, colorScheme: next.colorScheme, viewport: next.viewport },
+    }),
+  );
+};
 
 const originOf = (url: string): string => {
   try {
@@ -132,32 +138,6 @@ const originOf = (url: string): string => {
   } catch {
     return '';
   }
-};
-
-/** INT-20261206-005147 FR-07 — SW 에는 window.screen 이 없으므로 SidePanel 의 가용 화면 영역을 전달한다. */
-const screenWorkArea = ():
-  | { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
-  | undefined => {
-  const screen = (
-    globalThis as {
-      screen?: { availLeft?: number; availTop?: number; availWidth?: number; availHeight?: number };
-    }
-  ).screen;
-  const width = screen?.availWidth;
-  const height = screen?.availHeight;
-  if (
-    typeof width !== 'number' ||
-    typeof height !== 'number' ||
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    return undefined;
-  }
-  const left = Number.isInteger(screen?.availLeft) ? (screen?.availLeft as number) : 0;
-  const top = Number.isInteger(screen?.availTop) ? (screen?.availTop as number) : 0;
-  return { left, top, width, height };
 };
 
 const resolveActiveTab = async (): Promise<ActiveTab | null> => {
@@ -305,13 +285,9 @@ function SidePanel() {
   const store = useEditStore();
   const [daemon, setDaemon] = useState<DaemonConnectionState>({ ws: 'closed', pairing: 'ok' });
   const [pickActive, setPickActive] = useState(false);
-  const [mode, setMode] = useState<PanelMode>('edit');
   const [selection, setSelection] = useState<Selection | null>(null);
   const [scope, setScope] = useState<ChangeScope>('instance');
   const [activeChainIndex, setActiveChainIndex] = useState<number | null>(null);
-  const [catalogComputed, setCatalogComputed] = useState<Readonly<Record<string, string>> | null>(
-    null,
-  );
   const [portalBoundaryIndexes, setPortalBoundaryIndexes] = useState<readonly number[]>([]);
   const [pairingAuto, setPairingAuto] = useState<PairingAutoStatus>('waiting');
   const [repairRequired, setRepairRequired] = useState(false);
@@ -322,13 +298,13 @@ function SidePanel() {
     mode: 'stylesheet-clone',
     tabId: null,
   });
+  /** INT-20261210-222227 — 사이드패널이 표시하는 미리보기 대상 탭(browser.tabs.onActivated 기준). */
+  const [previewTabId, setPreviewTabId] = useState<number | null>(null);
+  const [previewEmulation, setPreviewEmulation] = useState<PreviewEmulationView>({
+    tabId: null,
+    ...DEFAULT_PREVIEW_EMULATION_STATE,
+  });
   const connectionRef = useRef<DaemonConnection | null>(null);
-  const layer3dRef = useRef<Layer3DController | null>(null);
-  /** INT-20261206-005147 — 별도 3D 창이 열린 대상 탭(탭별 'window' 모드 기준). */
-  const [windowTabs, setWindowTabs] = useState<ReadonlySet<number>>(() => new Set());
-  const windowTabsRef = useRef<ReadonlySet<number>>(windowTabs);
-  /** 메시지 리스너(마운트 1회 등록)에서 최신 3D 편집 핸들러를 호출하기 위한 참조. */
-  const handle3DEditRef = useRef<(node: Layer3DNode) => void>(() => undefined);
 
   const storeRef = useRef(store);
   const selectionRef = useRef<Selection | null>(selection);
@@ -337,8 +313,9 @@ function SidePanel() {
   const layerRequestRef = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(selectedId);
   const hoverPinRef = useRef<HoverPinState>(hoverPin);
+  /** INT-20261210-222227 — 탭별 마지막 미리보기 상태(탭 전환 시 재표시용). */
+  const previewByTabRef = useRef(new Map<number, PreviewEmulationView>());
   const pairingAutoRef = useRef<PairingAutoWatch | null>(null);
-  const pending3DEditRef = useRef<Pending3DEdit | null>(null);
   /** F-4 — 탭 네비게이션 직후 늦은 PICK_RESULT 로 이전 라우트 선택이 되살아나는 것을 막는다. */
   const blockedPickTabRef = useRef<number | null>(null);
   /** FR-09 — 마지막 SET_HOVER_PIN 요청(해제 결과를 active=false 로 수렴시키는 기준). */
@@ -385,21 +362,6 @@ function SidePanel() {
   const currentTabId = (): number | null =>
     selectionRef.current?.tabId ?? storeRef.current.state.activeTabId;
 
-  /** INT-20261206-005147 FR-05 — 탭별 별도 창 열림 여부를 기록한다(버튼 라벨 기준). */
-  const markWindowTab = (tabId: number, open: boolean): void => {
-    const current = windowTabsRef.current;
-    if (current.has(tabId) !== open) {
-      const next = new Set(current);
-      if (open) {
-        next.add(tabId);
-      } else {
-        next.delete(tabId);
-      }
-      windowTabsRef.current = next;
-      setWindowTabs(next);
-    }
-  };
-
   /**
    * F1·F-4 — 탭 전환·네비게이션 시 인플라이트 요청 상태를 폐기하고 전역 선택 UI 를 초기화한다.
    * `clearHoverMeta` 가 true 면 선택 항목의 hover 폴백 메타도 지운다.
@@ -409,7 +371,6 @@ function SidePanel() {
     selectionRef.current = null;
     contextPickRef.current = null;
     layerRequestRef.current = null;
-    pending3DEditRef.current = null;
     setSelection(null);
     setSelectedId(null);
     setActiveChainIndex(null);
@@ -436,38 +397,7 @@ function SidePanel() {
     if (previous !== null && previous !== store.state.activeTabId) {
       // F1 — 탭 전환 시 이전 탭의 인플라이트 결과를 폐기하고 전역 선택 UI 를 초기화한다.
       resetSelection(previous, true);
-      layer3dRef.current?.reset();
     }
-  }, [store.state.activeTabId]);
-
-  useEffect(() => {
-    // E-10·FR-03 — 마운트·탭 전환 시 1회 조회(STATUS 브로드캐스트와 함께 유일 경로).
-    const tabId = store.state.activeTabId;
-    if (tabId === null) {
-      return;
-    }
-    let cancelled = false;
-    const query = (): void => {
-      void Promise.resolve()
-        .then(() =>
-          browser.runtime.sendMessage({
-            type: FEATURE_MESSAGE_TYPES.QUERY_DETACHED_3D_WINDOW,
-            payload: { tabId },
-          }),
-        )
-        .then(
-          (response) => {
-            if (!cancelled && isRecord(response) && response['kind'] === 'ok') {
-              markWindowTab(tabId, response['open'] === true);
-            }
-          },
-          () => undefined,
-        );
-    };
-    query();
-    return () => {
-      cancelled = true;
-    };
   }, [store.state.activeTabId]);
 
   useEffect(() => {
@@ -481,45 +411,6 @@ function SidePanel() {
   useEffect(() => {
     scopeRef.current = scope;
   }, [scope]);
-
-  useEffect(() => {
-    // FR-13~FR-15·INT-20261206-005146 — 3D 편집 바인딩 저장소(헤드리스).
-    // INT-20261209-165952 — 3D 표시·직접 캡처는 별도 3D 창 담당, 재캡처는 SW 중계만 사용한다.
-    const controller = createLayer3DController({
-      requestCapture: (request) => {
-        const tabId = currentTabId();
-        if (tabId === null) {
-          return;
-        }
-        // 확장 컨텍스트 종료 등 — 3D 캡처 실패가 편집 흐름을 막지 않는다.
-        fireAndForget(() =>
-          browser.runtime.sendMessage({
-            type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
-            tabId,
-            payload: {
-              mode: request.mode,
-              ...(request.targetPoint === undefined ? {} : { targetPoint: request.targetPoint }),
-            },
-          }),
-        );
-      },
-      createDraftInput: () => {
-        const current = selectionRef.current;
-        return {
-          tabId: current?.tabId ?? storeRef.current.state.activeTabId ?? 0,
-          frameId: current?.frameId ?? 0,
-          origin: current === null ? '' : originOf(current.pageUrl),
-          pageUrl: current?.pageUrl ?? '',
-          ...(current === null ? {} : { styleContext: current.styleContext }),
-        };
-      },
-    });
-    layer3dRef.current = controller;
-    return () => {
-      controller.dispose();
-      layer3dRef.current = null;
-    };
-  }, []);
 
   useEffect(() => {
     // 외부 시스템(데몬 WS) 동기화 — SidePanel 이 장수명 WS 호스트다(§6.4.1).
@@ -568,8 +459,28 @@ function SidePanel() {
     void resolveActiveTab().then((tab) => {
       if (tab !== null) {
         storeRef.current.setActiveTab(tab.id);
+        setPreviewTabId(tab.id);
+        // INT-20261210-222227 FR-08 — 그 탭의 미리보기 상태(미보유 시 기본값)를 함께 표시한다.
+        setPreviewEmulation(
+          previewByTabRef.current.get(tab.id) ?? {
+            tabId: tab.id,
+            ...DEFAULT_PREVIEW_EMULATION_STATE,
+          },
+        );
       }
     });
+    // INT-20261210-222227 FR-08 — 활성 탭 전환 시 그 탭의 미리보기 상태를 표시한다.
+    const listener = (info: { readonly tabId: number; readonly windowId?: number }): void => {
+      setPreviewTabId(info.tabId);
+      setPreviewEmulation(
+        previewByTabRef.current.get(info.tabId) ?? {
+          tabId: info.tabId,
+          ...DEFAULT_PREVIEW_EMULATION_STATE,
+        },
+      );
+    };
+    browser.tabs.onActivated.addListener(listener);
+    return () => browser.tabs.onActivated.removeListener(listener);
   }, []);
 
   const sendHighlight2D = (
@@ -624,7 +535,6 @@ function SidePanel() {
       setSelectedId(null);
       // E-15 — Fiber 미탐지 시 활성 체인 없이 instance·Raw CSS 로 제한한다.
       setActiveChainIndex(fiberMissing ? null : 0);
-      setCatalogComputed(null);
       setPortalBoundaryIndexes([]);
       scopeRef.current = 'instance';
       setScope('instance');
@@ -636,11 +546,7 @@ function SidePanel() {
       }
     };
 
-    const listener = (
-      message: unknown,
-      _sender?: unknown,
-      sendResponse?: (response: unknown) => void,
-    ): boolean => {
+    const listener = (message: unknown, _sender?: unknown): boolean => {
       if (typeof message !== 'object' || message === null) {
         return false;
       }
@@ -674,18 +580,6 @@ function SidePanel() {
       if (record.type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
         const parsedError = parseEditContextErrorResult(record.payload);
         if (parsedError.ok) {
-          const pending3D = pending3DEditRef.current;
-          if (
-            pending3D !== null &&
-            pending3D.pickId === parsedError.value.pickId &&
-            (parsedError.value.error === 'SNAPSHOT_NODE_EVICTED' ||
-              parsedError.value.error === 'SNAPSHOT_NODE_UNMOUNTED')
-          ) {
-            pending3DEditRef.current = null;
-            setNotice('3D 스냅샷이 만료되었습니다. 3D 창에서 층을 다시 선택하세요.');
-            layer3dRef.current?.refresh();
-            return false;
-          }
           if (selectionRef.current?.pickId === parsedError.value.pickId) {
             layerRequestRef.current = null;
             setNotice('선택한 요소 정보가 만료되었습니다. 다시 Pick하세요.');
@@ -694,34 +588,6 @@ function SidePanel() {
         }
         const parsed = parseEditContextResult(record.payload);
         if (!parsed.ok) {
-          return false;
-        }
-        setCatalogComputed(parsed.value.catalogComputed ?? null);
-        const pending3D = pending3DEditRef.current;
-        if (pending3D !== null && parsed.value.pickId === pending3D.pickId) {
-          pending3DEditRef.current = null;
-          const item = draftFrom3DNode({
-            node: pending3D.node,
-            snapshot: pending3D.snapshot,
-            tabId: pending3D.tabId,
-            frameId: pending3D.frameId,
-            origin: originOf(pending3D.pageUrl),
-            pageUrl: pending3D.pageUrl,
-            context: parsed.value,
-            ...(pending3D.styleContext === undefined
-              ? {}
-              : { styleContext: pending3D.styleContext }),
-          });
-          if (item === null) {
-            setNotice(
-              '이 층에는 편집할 React 타깃이 없습니다 — 인스펙터의 상위 폴백 안내를 확인하세요.',
-            );
-            return false;
-          }
-          storeRef.current.dispatch({ type: 'draft/add', item });
-          setSelectedId(item.changeId);
-          setPortalBoundaryIndexes(parsed.value.portalBoundaryIndexes);
-          setNotice(`3D 선택을 편집 초안으로 추가했습니다 (${pending3D.node.componentName}).`);
           return false;
         }
         const current = selectionRef.current;
@@ -821,59 +687,6 @@ function SidePanel() {
         return false;
       }
 
-      if (record.type === FEATURE_MESSAGE_TYPES.DETACHED_3D_WINDOW_STATUS) {
-        const parsed = parseDetached3DWindowStatus(record.payload);
-        if (!parsed.ok) {
-          return false;
-        }
-        if (parsed.value.status === 'open') {
-          markWindowTab(parsed.value.tabId, true);
-        } else if (parsed.value.status === 'closed' || parsed.value.status === 'target-closed') {
-          markWindowTab(parsed.value.tabId, false);
-        }
-        return false;
-      }
-
-      if (record.type === FEATURE_MESSAGE_TYPES.LAYER3D_WINDOW_SELECTED) {
-        // 별도 창(popup) 직접 발신 — envelope tabId 가 없으므로 payload.tabId 로 탭 일치를 검사한다.
-        const parsed = parseLayer3DWindowSelected(record.payload);
-        if (!parsed.ok) {
-          return false;
-        }
-        const windowTabId = parsed.value.tabId;
-        if (
-          expectedTabId !== null &&
-          expectedTabId !== undefined &&
-          windowTabId !== expectedTabId
-        ) {
-          sendResponse?.({ kind: 'error' });
-          return false;
-        }
-        const controller = layer3dRef.current;
-        if (parsed.value.snapshot !== undefined) {
-          // D-12 — 편집 큐는 SidePanel 단일 소유이므로 창의 층 구조·바인딩을 받아 초안을 만든다.
-          controller?.applySnapshot({
-            snapshot: parsed.value.snapshot,
-            ...(parsed.value.snapshotId === undefined
-              ? {}
-              : { snapshotId: parsed.value.snapshotId }),
-          });
-        }
-        controller?.selectNode(parsed.value.nodeId);
-        if (parsed.value.edit === true) {
-          const node = controller
-            ?.getState()
-            .snapshot?.nodes.find((candidate) => candidate.nodeId === parsed.value.nodeId);
-          if (node === undefined) {
-            sendResponse?.({ kind: 'error' });
-            return false;
-          }
-          handle3DEditRef.current(node);
-        }
-        sendResponse?.({ kind: 'ok' });
-        return false;
-      }
-
       if (record.type === FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT) {
         const parsed = parseSetHoverPinResult(record.payload);
         if (!parsed.ok) {
@@ -911,9 +724,32 @@ function SidePanel() {
         return false;
       }
 
+      if (record.type === FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT) {
+        const parsed = parsePreviewEmulationResult(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const view: PreviewEmulationView = {
+          tabId: parsed.value.tabId,
+          colorScheme: parsed.value.colorScheme,
+          viewport: parsed.value.viewport,
+          ...(parsed.value.error === undefined ? {} : { error: parsed.value.error }),
+        };
+        previewByTabRef.current.set(parsed.value.tabId, view);
+        // 현재 표시 중인 탭의 결과만 표시에 반영한다(다른 탭 결과는 보관만).
+        setPreviewEmulation((current) => (current.tabId === view.tabId ? view : current));
+        return false;
+      }
+
       if (record.type === RUNTIME_MESSAGE_TYPES.TAB_REMOVED) {
         if (tabId !== null) {
           storeRef.current.handleTabRemoved(tabId);
+          previewByTabRef.current.delete(tabId);
+          setPreviewTabId((current) => (current === tabId ? null : current));
+          // 제거된 탭의 미리보기 상태를 표시 중이었다면 기본값으로 되돌린다.
+          setPreviewEmulation((current) =>
+            current.tabId === tabId ? { tabId: null, ...DEFAULT_PREVIEW_EMULATION_STATE } : current,
+          );
         }
         return false;
       }
@@ -1038,6 +874,34 @@ function SidePanel() {
     }
   };
 
+  const selectPreviewEmulation = (next: {
+    readonly colorScheme: ColorScheme | null;
+    readonly viewport: PreviewViewport;
+  }): void => {
+    const tabId = previewTabId ?? storeRef.current.state.activeTabId;
+    if (tabId === null) {
+      setNotice('활성 탭을 찾지 못했습니다.');
+      return;
+    }
+    // FR-05 — 낙관적으로 표시하고 결과(PREVIEW_EMULATION_RESULT)로 확정한다.
+    const optimistic: PreviewEmulationView = {
+      tabId,
+      colorScheme: next.colorScheme,
+      viewport: next.viewport,
+    };
+    previewByTabRef.current.set(tabId, optimistic);
+    setPreviewEmulation(optimistic);
+    sendPreviewEmulation(tabId, next);
+  };
+
+  const selectPreviewColorScheme = (next: ColorScheme | null): void => {
+    selectPreviewEmulation({ colorScheme: next, viewport: previewEmulation.viewport });
+  };
+
+  const selectPreviewViewport = (next: PreviewViewport): void => {
+    selectPreviewEmulation({ colorScheme: previewEmulation.colorScheme, viewport: next });
+  };
+
   const handleSend = async (): Promise<void> => {
     const currentSelected = selectedId;
     const result = await store.sendPending();
@@ -1053,126 +917,6 @@ function SidePanel() {
     }
   };
 
-  const handle3DEdit = (node: Layer3DNode): void => {
-    const controller = layer3dRef.current;
-    const state = controller?.getState();
-    const snapshot = state?.snapshot ?? null;
-    if (controller === null || snapshot === null) {
-      setNotice('3D 스냅샷이 없습니다. 3D 창에서 층을 다시 선택하세요.');
-      return;
-    }
-    const snapshotId = state?.snapshotId ?? null;
-    if (snapshotId === null) {
-      setNotice('3D 스냅샷 바인딩이 없습니다. 3D 창에서 층을 다시 선택하세요.');
-      controller.refresh();
-      return;
-    }
-    controller.selectNode(node.nodeId);
-    const tabId = currentTabId();
-    if (tabId === null) {
-      setNotice('활성 탭을 찾지 못했습니다.');
-      return;
-    }
-    const frameId = selectionRef.current?.frameId ?? 0;
-    const pageUrl = selectionRef.current?.pageUrl ?? '';
-    const styleContext = selectionRef.current?.styleContext;
-    const pickId = newPending3DId();
-    // INT-20261206-005146 — 좌표 재 hit-test 대신 snapshot-node 비좌표 바인딩으로 편집 대상을 전달한다.
-    pending3DEditRef.current = {
-      pickId,
-      node,
-      snapshot,
-      tabId,
-      frameId,
-      pageUrl,
-      ...(styleContext === undefined ? {} : { styleContext }),
-    };
-    try {
-      void Promise.resolve(
-        browser.runtime.sendMessage({
-          type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
-          tabId,
-          frameId,
-          payload: {
-            pickId,
-            snapshotNode: { snapshotId, nodeId: node.nodeId },
-          },
-        }),
-      ).catch(() => {
-        pending3DEditRef.current = null;
-        setNotice('편집 컨텍스트를 요청하지 못했습니다.');
-      });
-    } catch {
-      pending3DEditRef.current = null;
-      setNotice('편집 컨텍스트를 요청하지 못했습니다.');
-    }
-  };
-
-  useEffect(() => {
-    handle3DEditRef.current = handle3DEdit;
-  });
-
-  /** INT-20261209-165952 FR-02 — 별도 3D 창 OPEN(성공 시 열림 기록). */
-  const requestOpenWindow = (tabId: number): void => {
-    const viewState = layer3dRef.current?.getState().viewState ?? DEFAULT_3D_VIEW_STATE;
-    const workArea = screenWorkArea();
-    void Promise.resolve()
-      .then(() =>
-        browser.runtime.sendMessage({
-          type: FEATURE_MESSAGE_TYPES.OPEN_DETACHED_3D_WINDOW,
-          payload: {
-            tabId,
-            ...(workArea === undefined ? {} : { workArea }),
-            initialViewState: { ...viewState, containerMode: 'window' },
-          },
-        }),
-      )
-      .then(
-        (response) => {
-          if (isRecord(response) && response['kind'] === 'ok') {
-            markWindowTab(tabId, true);
-            return;
-          }
-          setNotice('별도 3D 창을 열지 못했습니다 — 로컬 개발 페이지 탭에서 다시 시도하세요.');
-        },
-        () => setNotice('별도 3D 창을 열지 못했습니다.'),
-      );
-  };
-
-  /** FR-02·E-01 — FOCUS 실패(비ok 응답·reject) 시 열림 기록을 false 로 되돌리고 OPEN 으로 1회 폴백한다. */
-  const focusWindow = (tabId: number): void => {
-    const fallback = (): void => {
-      markWindowTab(tabId, false);
-      requestOpenWindow(tabId);
-    };
-    void Promise.resolve()
-      .then(() =>
-        browser.runtime.sendMessage({
-          type: FEATURE_MESSAGE_TYPES.FOCUS_DETACHED_3D_WINDOW,
-          payload: { tabId },
-        }),
-      )
-      .then((response) => {
-        if (!isRecord(response) || response['kind'] !== 'ok') {
-          fallback();
-        }
-      }, fallback);
-  };
-
-  /** INT-20261209-165952 FR-01·FR-02 — 3D 뷰는 별도 창만 사용한다(열림 기록이 있으면 포커스). */
-  const handleOpenWindow = (): void => {
-    const tabId = currentTabId();
-    if (tabId === null) {
-      setNotice('활성 탭을 찾지 못했습니다.');
-      return;
-    }
-    if (windowTabsRef.current.has(tabId)) {
-      focusWindow(tabId);
-      return;
-    }
-    requestOpenWindow(tabId);
-  };
-
   const activeLayer =
     selection !== null && activeChainIndex !== null
       ? selection.reactTarget.componentChain[activeChainIndex]
@@ -1180,33 +924,21 @@ function SidePanel() {
 
   const reactFiberMissing =
     selection?.warnings.some((warning) => warning.code === 'react-fiber-not-found') ?? false;
-  const windowTabId = selection?.tabId ?? store.state.activeTabId;
-  const windowOpen3D = windowTabId !== null && windowTabs.has(windowTabId);
 
   return (
-    <main className="space-y-3 p-3 text-sm" data-mode={mode}>
+    <main className="space-y-3 p-3 text-sm">
       <header className="flex items-center justify-between">
         <h1 className="font-semibold">CSSPicker</h1>
         <ConnectionStatus state={daemon} />
       </header>
 
-      <div role="group" aria-label="모드 전환" className="flex items-center gap-1">
-        {PANEL_MODES.map((panelMode) => (
-          <button
-            key={panelMode}
-            type="button"
-            aria-pressed={mode === panelMode}
-            onClick={() => setMode(panelMode)}
-            className={
-              mode === panelMode
-                ? 'bg-slate-900 px-2 py-0.5 text-xs text-white'
-                : 'border border-slate-300 px-2 py-0.5 text-xs text-slate-700'
-            }
-          >
-            {panelMode === 'edit' ? '편집' : 'Playground'}
-          </button>
-        ))}
-      </div>
+      <PreviewEmulationToggle
+        colorScheme={previewEmulation.colorScheme}
+        viewport={previewEmulation.viewport}
+        error={previewEmulation.error}
+        onSelectColorScheme={selectPreviewColorScheme}
+        onSelectViewport={selectPreviewViewport}
+      />
 
       {daemon.pairing === 'required' || repairRequired ? (
         <PairingBanner
@@ -1221,117 +953,73 @@ function SidePanel() {
 
       <PickToolbar active={pickActive} onToggle={() => void togglePick()} />
 
-      {mode === 'playground' ? (
-        <PlaygroundPanel
-          selection={selection}
-          activeChainIndex={activeChainIndex}
-          catalogComputed={catalogComputed}
-          onNotice={setNotice}
-        />
+      {selection === null ? (
+        <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>
       ) : (
-        <>
-          {selection === null ? (
-            <p className="text-xs text-slate-400">
-              Pick을 시작해 페이지에서 수정할 요소를 선택하세요.
-            </p>
-          ) : (
-            <section className="space-y-2" aria-label="선택한 요소">
-              {reactFiberMissing ? (
-                <p
-                  data-fiber-missing=""
-                  className="rounded bg-amber-50 p-2 text-xs text-amber-800"
-                  role="status"
-                >
-                  React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만
-                  사용할 수 있습니다.
-                </p>
-              ) : null}
-              <Breadcrumb
-                chain={selection.reactTarget.componentChain}
-                portalBoundaryIndexes={portalBoundaryIndexes}
-                activeIndex={activeChainIndex}
-                onSelect={handleChainSelect}
-              />
-              <ScopeSelector
-                value={scope}
-                onChange={handleScopeChange}
-                slotSelector={selection.reactTarget.slotSelector}
-                instanceCount={selectedDraft?.instanceCount ?? null}
-                instanceCountTruncated={selectedDraft?.instanceCountTruncated ?? false}
-                fiberMissing={reactFiberMissing}
-              />
-              {selectedDraft === null ? (
-                <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>
-              ) : (
-                <EditPanel
-                  item={selectedDraft}
-                  {...(activeLayer === undefined ? {} : { selectionLabel: activeLayer.name })}
-                  onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
-                  onPreviewToggle={(enabled) =>
-                    store.togglePreview(selectedDraft.changeId, enabled)
-                  }
-                  onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
-                  onSend={() => void handleSend()}
-                  hoverPinActive={hoverPin.active}
-                  hoverPinMode={hoverPin.mode}
-                  {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) ===
-                  undefined
-                    ? {}
-                    : {
-                        hoverPinFallback:
-                          selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason,
-                      })}
-                  onHoverPinToggle={handleHoverPinToggle}
-                  hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
-                />
-              )}
-            </section>
-          )}
-
-          <BatchQueue
-            items={store.state.items}
-            activeTabId={store.state.activeTabId}
-            showAllTabs={store.state.showAllTabs}
-            onToggleAllTabs={store.toggleAllTabs}
-            onSend={() => void handleSend()}
-            onReset={() => store.resetTab()}
-            onTogglePreview={store.togglePreview}
-            onConfirmInstance={store.confirmInstance}
-            onUndo={(item) => void store.undo(item)}
-            onRemove={(item) => store.removeItem(item.changeId)}
-            onForceRelease={(item) => void store.forceReleaseClaimed(item)}
-            onResendUnknown={store.resendUnknown}
-          />
-
-          <section
-            aria-label="3D 레이어 뷰"
-            className="space-y-2 border-t border-slate-200 pt-3"
-            data-layer3d-section=""
-          >
-            <h2 className="text-xs font-semibold text-slate-600">3D 레이어 뷰</h2>
-
-            {reactFiberMissing ? (
-              <p
-                data-no-react-fiber=""
-                className="rounded bg-amber-50 p-2 text-xs text-amber-800"
-                role="status"
-              >
-                React 16.8+ 앱이 감지되지 않았습니다 — 3D 뷰를 사용할 수 없습니다.
-              </p>
-            ) : null}
-
-            <button
-              type="button"
-              data-layer3d-window-button=""
-              data-window-open={windowOpen3D ? 'true' : 'false'}
-              className="rounded border border-slate-300 px-2 py-1 text-[11px]"
-              onClick={handleOpenWindow}
+        <section className="space-y-2" aria-label="선택한 요소">
+          {reactFiberMissing ? (
+            <p
+              data-fiber-missing=""
+              className="rounded bg-amber-50 p-2 text-xs text-amber-800"
+              role="status"
             >
-              {windowOpen3D ? '창으로 이동' : '3D 뷰 열기'}
-            </button>
-          </section>
-        </>
+              React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만 사용할
+              수 있습니다.
+            </p>
+          ) : null}
+          <Breadcrumb
+            chain={selection.reactTarget.componentChain}
+            portalBoundaryIndexes={portalBoundaryIndexes}
+            activeIndex={activeChainIndex}
+            onSelect={handleChainSelect}
+          />
+          <ScopeSelector
+            value={scope}
+            onChange={handleScopeChange}
+            slotSelector={selection.reactTarget.slotSelector}
+            instanceCount={selectedDraft?.instanceCount ?? null}
+            instanceCountTruncated={selectedDraft?.instanceCountTruncated ?? false}
+            fiberMissing={reactFiberMissing}
+          />
+          {selectedDraft === null ? (
+            <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>
+          ) : (
+            <EditPanel
+              item={selectedDraft}
+              {...(activeLayer === undefined ? {} : { selectionLabel: activeLayer.name })}
+              onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
+              onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
+              onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
+              onSend={() => void handleSend()}
+              hoverPinActive={hoverPin.active}
+              hoverPinMode={hoverPin.mode}
+              {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) === undefined
+                ? {}
+                : {
+                    hoverPinFallback:
+                      selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason,
+                  })}
+              onHoverPinToggle={handleHoverPinToggle}
+              hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
+            />
+          )}
+        </section>
       )}
+
+      <BatchQueue
+        items={store.state.items}
+        activeTabId={store.state.activeTabId}
+        showAllTabs={store.state.showAllTabs}
+        onToggleAllTabs={store.toggleAllTabs}
+        onSend={() => void handleSend()}
+        onReset={() => store.resetTab()}
+        onTogglePreview={store.togglePreview}
+        onConfirmInstance={store.confirmInstance}
+        onUndo={(item) => void store.undo(item)}
+        onRemove={(item) => store.removeItem(item.changeId)}
+        onForceRelease={(item) => void store.forceReleaseClaimed(item)}
+        onResendUnknown={store.resendUnknown}
+      />
 
       {notice === null ? null : (
         <p className="rounded bg-slate-100 p-2 text-xs text-slate-600" role="status">

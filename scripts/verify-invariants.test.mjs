@@ -169,15 +169,9 @@ describe('verify-invariants 규칙: no-inner-html', () => {
 
   it('D-04 allowlist 경로만 통과하고 동일 라인의 일반 경로는 차단한다 (F-5)', () => {
     const line = 'el.innerHTML = html;';
-    assert.equal(
-      findInnerHtmlViolations('packages/extension/lib/layer-3d/stage-srcdoc.ts', lines(line))
-        .length,
-      0,
-      'allowlist 경로(stage-srcdoc.ts)는 0건',
-    );
     assertViolation(
-      findInnerHtmlViolations('packages/extension/lib/layer-3d/other.ts', lines(line)),
-      { rule: 'no-inner-html', file: 'packages/extension/lib/layer-3d/other.ts', line: 1 },
+      findInnerHtmlViolations('packages/extension/lib/overlay/other.ts', lines(line)),
+      { rule: 'no-inner-html', file: 'packages/extension/lib/overlay/other.ts', line: 1 },
     );
   });
 

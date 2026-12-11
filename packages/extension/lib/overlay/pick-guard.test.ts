@@ -24,7 +24,7 @@ describe('overlay host', () => {
 });
 
 describe('pick guard', () => {
-  it('excludes overlay host, preview style and 3D stage', () => {
+  it('excludes overlay host and preview style', () => {
     const overlay = createOverlayHost(document);
     expect(isOwnOverlayElement(overlay.element)).toBe(true);
 
@@ -32,11 +32,6 @@ describe('pick guard', () => {
     preview.id = PREVIEW_STYLE_ID;
     document.head.append(preview);
     expect(isOwnOverlayElement(preview)).toBe(true);
-
-    const stage = document.createElement('div');
-    stage.setAttribute('data-cp-3d-stage', '');
-    document.body.append(stage);
-    expect(isOwnOverlayElement(stage)).toBe(true);
   });
 
   it('excludes elements inside the overlay shadow root', () => {

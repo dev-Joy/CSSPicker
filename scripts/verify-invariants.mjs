@@ -71,8 +71,8 @@ const INNER_HTML_SCAN_DIRS = [
 const INNER_HTML_EXCLUDED_DIR = 'packages/extension/lib/testing/';
 const INNER_HTML_RE =
   /\.\s*(?:innerHTML|outerHTML)\b|\bdangerouslySetInnerHTML\b|\binsertAdjacentHTML\s*\(|\[\s*['"](?:innerHTML|outerHTML)['"]\s*\]/;
-// D-04 — INT-20261206-005146 srcdoc(HTML 문자열) 복제 DOM 단일 직렬화 진입점(현재 매치 0건 예약).
-const INNER_HTML_ALLOWLIST = new Set(['packages/extension/lib/layer-3d/stage-srcdoc.ts']);
+// D-04 — innerHTML 계열 예외 허용 경로(현재 없음).
+const INNER_HTML_ALLOWLIST = new Set();
 
 /** require-timing-safe-token-compare: 토큰/코드 직접 동등 비교 금지. */
 const TOKEN_SCAN_DIRS = ['packages/daemon/src', 'packages/mcp-server/src'];

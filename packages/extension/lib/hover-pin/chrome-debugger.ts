@@ -1,10 +1,13 @@
+import type { DebuggerAttachmentManager } from '../debugger/attachment-manager';
 import { isRecord } from '../is-record';
 
 // FR-09·E-05·NFR-05 — chrome.debugger 기반 `:hover` 고정(고급 옵션).
 // 필수 `debugger` 권한은 설치 시 부여되므로 런타임 권한 요청 코드를 두지 않는다(AC-06).
-// attach 실패·CDP 충돌·노드 미탐지 시 예외를 삼키고 안전 detach 후 폴백 사유만 돌려준다.
+// attach 수명주기는 탭별 공유 관리자(attachment-manager)가 소유한다 — 에뮬레이션과 같은 attach 를 공유한다.
+// attach 실패·CDP 충돌·노드 미탐지 시 예외를 삼키고 안전 release 후 폴백 사유만 돌려준다.
 
-export const DEBUGGER_PROTOCOL_VERSION = '1.3' as const;
+export { DEBUGGER_PROTOCOL_VERSION } from '../debugger/chrome-api';
+export type { DebuggerLike, DebuggerTarget, DebuggerOnDetach } from '../debugger/chrome-api';
 
 export type HoverPinFallbackReason =
   | 'attach-failed'
@@ -17,22 +20,8 @@ export type HoverPinAttachResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: HoverPinFallbackReason };
 
-export type DebuggerTarget = { readonly tabId: number };
-
-export type DebuggerOnDetach = {
-  addListener(listener: (source: { readonly tabId?: number }, reason: string) => void): void;
-  removeListener(listener: (source: { readonly tabId?: number }, reason: string) => void): void;
-};
-
-export type DebuggerLike = {
-  attach(target: DebuggerTarget, requiredVersion: string): Promise<void>;
-  detach(target: DebuggerTarget): Promise<void>;
-  sendCommand(target: DebuggerTarget, method: string, params?: unknown): Promise<unknown>;
-  readonly onDetach?: DebuggerOnDetach;
-};
-
 export type ForceHoverSessionOptions = {
-  readonly debugger: DebuggerLike;
+  readonly attachments: DebuggerAttachmentManager;
   /** 외부(Chrome·사용자) detach 시 폴백 신호. 직접 release 한 경우는 호출하지 않는다. */
   readonly onDetach?: (tabId: number, reason: string) => void;
 };
@@ -62,27 +51,6 @@ const firstNodeIdOf = (result: unknown): number | null => {
   return typeof nodeId === 'number' && Number.isInteger(nodeId) ? nodeId : null;
 };
 
-const messageOf = (error: unknown): string => {
-  if (error instanceof Error) {
-    return error.message.toLowerCase();
-  }
-  return typeof error === 'string' ? error.toLowerCase() : '';
-};
-
-/** DevTools·다른 디버거·Playwright CDP 점유는 충돌로 분류해 폴백 안내를 구분한다(E-05). */
-const reasonOfAttachError = (error: unknown): HoverPinFallbackReason => {
-  const message = messageOf(error);
-  if (
-    message.includes('already attached') ||
-    message.includes('another debugger') ||
-    message.includes('devtools') ||
-    message.includes('debugger is already')
-  ) {
-    return 'cdp-conflict';
-  }
-  return 'attach-failed';
-};
-
 const swallowAsync = async (task: () => Promise<unknown>): Promise<void> => {
   try {
     await task();
@@ -92,90 +60,74 @@ const swallowAsync = async (task: () => Promise<unknown>): Promise<void> => {
 };
 
 export const createForceHoverSession = (options: ForceHoverSessionOptions): ForceHoverSession => {
-  const { debugger: debuggerApi } = options;
+  const { attachments } = options;
   const sessions = new Map<number, { readonly nodeId: number }>();
-  const expectedDetaches = new Set<number>();
 
-  const detachSafely = async (tabId: number): Promise<void> => {
-    expectedDetaches.add(tabId);
-    await swallowAsync(() => debuggerApi.detach({ tabId }));
-    expectedDetaches.delete(tabId);
-  };
-
-  const listener = (source: { readonly tabId?: number }, reason: string): void => {
-    const tabId = source.tabId;
-    if (tabId === undefined) {
-      return;
-    }
-    const expected = expectedDetaches.delete(tabId);
+  const unsubscribe = attachments.subscribe('hover-pin', (tabId, reason) => {
     const had = sessions.delete(tabId);
-    if (!expected && had) {
+    if (had) {
       options.onDetach?.(tabId, reason);
     }
-  };
-  debuggerApi.onDetach?.addListener(listener);
+  });
 
   const releaseOne = async (tabId: number): Promise<void> => {
     const session = sessions.get(tabId);
     sessions.delete(tabId);
     if (session !== undefined) {
       try {
-        await debuggerApi.sendCommand({ tabId }, 'CSS.forcePseudoState', {
+        await attachments.sendCommand(tabId, 'CSS.forcePseudoState', {
           nodeId: session.nodeId,
           forcedPseudoClasses: [],
         });
       } catch {
-        // 강제 상태 해제 실패는 detach 로 정리한다.
+        // 강제 상태 해제 실패는 release 로 정리한다.
       }
     }
-    await detachSafely(tabId);
+    await attachments.release(tabId, 'hover-pin');
   };
 
   return {
     async attach(tabId, selector) {
-      try {
-        await debuggerApi.attach({ tabId }, DEBUGGER_PROTOCOL_VERSION);
-      } catch (error) {
-        // attach 가 실패해도 이전 세션 잔여(DevTools 충돌 등)를 남기지 않도록 detach 를 시도한다.
-        await detachSafely(tabId);
-        return { ok: false, reason: reasonOfAttachError(error) };
+      const acquired = await attachments.acquire(tabId, 'hover-pin');
+      if (!acquired.ok) {
+        return { ok: false, reason: acquired.reason };
       }
 
       let nodeId: number | null = null;
       try {
         // forcePseudoState 전에 DOM/CSS 도메인을 활성화한다(실패는 무시).
-        await swallowAsync(() => debuggerApi.sendCommand({ tabId }, 'DOM.enable'));
-        await swallowAsync(() => debuggerApi.sendCommand({ tabId }, 'CSS.enable'));
-        const documentResult = await debuggerApi.sendCommand({ tabId }, 'DOM.getDocument', {
+        await swallowAsync(() => attachments.sendCommand(tabId, 'DOM.enable'));
+        await swallowAsync(() => attachments.sendCommand(tabId, 'CSS.enable'));
+        const documentResult = await attachments.sendCommand(tabId, 'DOM.getDocument', {
           depth: -1,
         });
         const rootId = nodeIdOfDocument(documentResult);
         if (rootId === null) {
-          await detachSafely(tabId);
+          await attachments.release(tabId, 'hover-pin');
           return { ok: false, reason: 'attach-failed' };
         }
-        const queryResult = await debuggerApi.sendCommand({ tabId }, 'DOM.querySelectorAll', {
+        const queryResult = await attachments.sendCommand(tabId, 'DOM.querySelectorAll', {
           nodeId: rootId,
           selector,
         });
         nodeId = firstNodeIdOf(queryResult);
       } catch {
-        await detachSafely(tabId);
+        await attachments.release(tabId, 'hover-pin');
         return { ok: false, reason: 'attach-failed' };
       }
 
       if (nodeId === null) {
-        await detachSafely(tabId);
+        await attachments.release(tabId, 'hover-pin');
         return { ok: false, reason: 'selector-not-found' };
       }
 
       try {
-        await debuggerApi.sendCommand({ tabId }, 'CSS.forcePseudoState', {
+        await attachments.sendCommand(tabId, 'CSS.forcePseudoState', {
           nodeId,
           forcedPseudoClasses: ['hover'],
         });
       } catch {
-        await detachSafely(tabId);
+        await attachments.release(tabId, 'hover-pin');
         return { ok: false, reason: 'attach-failed' };
       }
 
@@ -198,7 +150,7 @@ export const createForceHoverSession = (options: ForceHoverSessionOptions): Forc
     },
 
     dispose() {
-      debuggerApi.onDetach?.removeListener(listener);
+      unsubscribe();
       sessions.clear();
     },
   };

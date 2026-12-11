@@ -1,30 +1,8 @@
 import { act } from 'react';
 import type { ReactTarget, StyleContext } from '@csspicker/shared';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanupDom, render, type RenderResult } from '../../lib/testing/render';
 import { App } from './App';
-
-// AC-9 — Playground 조작·복사 흐름에서 postChanges 0건. PlaygroundPanel 은 edit-store 를 import 하지
-// 않으므로(패널 단위 테스트의 mock 등록은 의미 없음) Provider 가 실제로 사용하는 daemon-adapter 의
-// postChanges 를 스파이로 감싸 App 통합 경로에서 미호출을 단언한다.
-const postChangesSpy = vi.hoisted(() => vi.fn());
-
-vi.mock('../../lib/edit-store/daemon-adapter', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib/edit-store/daemon-adapter')>();
-  return {
-    ...actual,
-    createDaemonAdapter: (runtime: Parameters<typeof actual.createDaemonAdapter>[0]) => {
-      const adapter = actual.createDaemonAdapter(runtime);
-      return {
-        ...adapter,
-        postChanges: (items: Parameters<typeof adapter.postChanges>[0]) => {
-          postChangesSpy();
-          return adapter.postChanges(items);
-        },
-      };
-    },
-  };
-});
 
 // AC-01 — SidePanel App 통합: Pick 결과 주입 → Breadcrumb(조상→leaf) 렌더 + EDIT_CONTEXT_REQUEST 전송.
 // F-4 — 탭 네비게이션 후 늦게 도착한 EDIT_CONTEXT_RESULT 가 draft 를 만들지 않는지 확인한다.
@@ -176,24 +154,6 @@ const pickMessage = (warnings: readonly { code: string; message: string }[]) => 
 
 let mounted: RenderResult | null = null;
 
-const buttonByText = (container: HTMLElement, text: string): HTMLButtonElement => {
-  const button = Array.from(container.querySelectorAll('button')).find(
-    (candidate) => candidate.textContent === text,
-  );
-  if (!(button instanceof HTMLButtonElement)) {
-    throw new Error(`button not found: ${text}`);
-  }
-  return button;
-};
-
-const setNumberInput = (input: HTMLInputElement, value: string): void => {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  act(() => {
-    setter?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-};
-
 beforeAll(() => {
   // 데몬 미연결 경로만 사용하지만 행업 방지를 위해 안전 stub.
   (globalThis as { WebSocket?: unknown }).WebSocket = class {
@@ -210,7 +170,6 @@ afterEach(() => {
   mounted?.unmount();
   mounted = null;
   cleanupDom();
-  postChangesSpy.mockClear();
   delete (globalThis as { browser?: unknown }).browser;
   delete (globalThis as { chrome?: unknown }).chrome;
 });
@@ -629,357 +588,7 @@ describe('App — AC-01 integration', () => {
     expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
   });
 
-  it('sends snapshotNode without point on a 3D window edit and recaptures via SW on SNAPSHOT_NODE_EVICTED (AC-05)', async () => {
-    const { fake, result } = await renderApp();
-
-    // INT-20261209-165952 — SidePanel 은 3D 를 렌더하지 않으므로 별도 창의 '이 층 편집' 요청으로 시드한다.
-    const responses: unknown[] = [];
-    const sentBeforeEdit = fake.sent.length;
-    await act(async () => {
-      for (const listener of fake.listeners) {
-        listener(
-          {
-            type: 'LAYER3D_WINDOW_SELECTED',
-            payload: {
-              tabId: 7,
-              nodeId: 'node-btn',
-              edit: true,
-              snapshotId: 'snap-100',
-              snapshot: {
-                mode: 'subtree-focus',
-                nodes: [
-                  {
-                    nodeId: 'node-btn',
-                    componentName: 'ActionButton',
-                    depth: 1,
-                    rect: { x: 40, y: 80, width: 120, height: 36 },
-                    isOffscreen: false,
-                    isLibrary: false,
-                    isLibrarySource: 'heuristic',
-                    isHost: false,
-                    parentId: null,
-                    childIds: [],
-                    reactTarget,
-                  },
-                ],
-                wrapperClusters: [],
-                portalGroupIds: [],
-                viewport: { width: 1280, height: 720, devicePixelRatio: 1 },
-                viewportOnlyBase: true,
-                truncated: false,
-                snapshotDirty: false,
-              },
-            },
-          },
-          {},
-          (response: unknown) => responses.push(response),
-        );
-      }
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(responses).toEqual([{ kind: 'ok' }]);
-
-    const editReq = fake.sent
-      .slice(sentBeforeEdit)
-      .find((msg) => (msg as { type?: string }).type === 'EDIT_CONTEXT_REQUEST') as
-      | { payload?: { pickId?: string; point?: unknown; snapshotNode?: unknown } }
-      | undefined;
-    expect(editReq).toBeDefined();
-    expect(editReq?.payload?.point).toBeUndefined();
-    expect(editReq?.payload?.snapshotNode).toEqual({
-      snapshotId: 'snap-100',
-      nodeId: 'node-btn',
-    });
-
-    // SNAPSHOT_NODE_EVICTED 수신 → 3D 창 층 재선택 안내 표시 및 SW 경유 재캡처 요청(CAPTURE_3D_SNAPSHOT)
-    const sentBeforeEvict = fake.sent.length;
-    await dispatch(fake, {
-      type: 'EDIT_CONTEXT_RESULT',
-      tabId: 7,
-      frameId: 0,
-      payload: {
-        pickId: editReq?.payload?.pickId,
-        ok: false,
-        error: 'SNAPSHOT_NODE_EVICTED',
-      },
-    });
-
-    expect(result.container.textContent).toContain('3D 스냅샷이 만료되었습니다');
-    expect(result.container.textContent).toContain('3D 창에서 층을 다시 선택하세요');
-    const recaptureSent = fake.sent
-      .slice(sentBeforeEvict)
-      .some((msg) => (msg as { type?: string }).type === 'CAPTURE_3D_SNAPSHOT');
-    expect(recaptureSent).toBe(true);
-  });
-
-  it('switches between 편집 and Playground modes while keeping the edit tree (AC-1)', async () => {
-    const { fake, result } = await renderApp();
-    await dispatch(fake, pickMessage([]));
-    await dispatch(fake, {
-      type: 'EDIT_CONTEXT_RESULT',
-      tabId: 7,
-      frameId: 0,
-      payload: editContext('pick-1'),
-    });
-
-    const main = result.container.querySelector('main');
-    expect(main?.getAttribute('data-mode')).toBe('edit');
-    expect(result.container.querySelector('[aria-label="편집 패널"]')).not.toBeNull();
-    expect(result.container.querySelector('[aria-label="Playground 패널"]')).toBeNull();
-
-    await act(async () => {
-      buttonByText(result.container, 'Playground').click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(main?.getAttribute('data-mode')).toBe('playground');
-    expect(result.container.querySelector('[aria-label="Playground 패널"]')).not.toBeNull();
-    expect(result.container.querySelector('[aria-label="편집 패널"]')).toBeNull();
-    expect(result.container.querySelector('[aria-label="배치 큐"]')).toBeNull();
-    // FR-1 — PickToolbar·notice 는 두 모드 공통.
-    expect(result.container.querySelector('[aria-label="모드 전환"]')).not.toBeNull();
-    const preview = result.container.querySelector(
-      'textarea[aria-label="생성 프롬프트"]',
-    ) as HTMLTextAreaElement | null;
-    expect(preview?.value).toContain('/repo/src/Layer0.tsx');
-
-    // AC-9 — 프리셋 변경·컨트롤 수정·복사 흐름에서 postChanges 가 호출되지 않는다.
-    postChangesSpy.mockClear();
-    await act(async () => {
-      buttonByText(result.container, 'Compact Admin').click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    const widthInput = result.container.querySelector<HTMLInputElement>(
-      'input[type="number"][aria-label="카드 최대 폭"]',
-    );
-    expect(widthInput).not.toBeNull();
-    if (widthInput !== null) {
-      setNumberInput(widthInput, '500');
-    }
-    expect(preview?.value).toContain('500px');
-    await act(async () => {
-      buttonByText(result.container, '프롬프트 복사').click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(postChangesSpy).not.toHaveBeenCalled();
-
-    await act(async () => {
-      buttonByText(result.container, '편집').click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(main?.getAttribute('data-mode')).toBe('edit');
-    expect(result.container.querySelector('[aria-label="편집 패널"]')).not.toBeNull();
-    expect(result.container.querySelector('[aria-label="Playground 패널"]')).toBeNull();
-  });
-});
-
-describe('App — detached 3D window (INT-20261206-005147)', () => {
-  const snapshot3DMessage = (tabId = 7) => ({
-    type: 'SNAPSHOT_3D_RESULT',
-    tabId,
-    frameId: 0,
-    payload: {
-      snapshotId: 'snap-w',
-      snapshot: {
-        mode: 'subtree-focus',
-        nodes: [
-          {
-            nodeId: 'node-btn',
-            componentName: 'ActionButton',
-            depth: 1,
-            rect: { x: 40, y: 80, width: 120, height: 36 },
-            isOffscreen: false,
-            isLibrary: false,
-            isLibrarySource: 'heuristic',
-            isHost: false,
-            parentId: null,
-            childIds: [],
-            reactTarget,
-          },
-        ],
-        wrapperClusters: [],
-        portalGroupIds: [],
-        viewport: { width: 1280, height: 720, devicePixelRatio: 1 },
-        viewportOnlyBase: true,
-        truncated: false,
-        snapshotDirty: false,
-      },
-    },
-  });
-
-  const openWindowResponder = (message: unknown): unknown => {
-    const type = (message as { type?: string }).type;
-    if (type === 'OPEN_DETACHED_3D_WINDOW') {
-      return { kind: 'ok', popupWindowId: 500, reused: false };
-    }
-    if (type === 'QUERY_DETACHED_3D_WINDOW') {
-      return { kind: 'ok', open: false };
-    }
-    return undefined;
-  };
-
-  const click = async (element: Element | null): Promise<void> => {
-    await act(async () => {
-      (element as HTMLButtonElement | null)?.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  };
-
-  const windowButtons = (container: HTMLElement): HTMLButtonElement[] =>
-    Array.from(container.querySelectorAll<HTMLButtonElement>('[data-layer3d-window-button]'));
-
-  const sentOfType = (fake: FakeBrowser, type: string, from = 0): Record<string, unknown>[] =>
-    fake.sent
-      .slice(from)
-      .map((message) => message as Record<string, unknown>)
-      .filter((message) => message['type'] === type);
-
-  it('renders only the 3D window button without an in-panel 3D view (AC-01·FR-01·FR-04)', async () => {
-    const { fake, result } = await renderApp(undefined, openWindowResponder);
-    const { container } = result;
-    expect(container.querySelector('[data-scene-root]')).toBeNull();
-    expect(container.querySelector('[data-layer-inspector]')).toBeNull();
-    expect(container.querySelector('[data-open-overlay]')).toBeNull();
-    expect(container.querySelector('[data-layer3d-window-placeholder]')).toBeNull();
-    expect(container.textContent).not.toContain('별도 창에서 표시 중');
-    expect(windowButtons(container)).toHaveLength(1);
-    expect(windowButtons(container)[0]?.textContent).toBe('3D 뷰 열기');
-
-    const sentBefore = fake.sent.length;
-    await click(windowButtons(container)[0] ?? null);
-    const opens = sentOfType(fake, 'OPEN_DETACHED_3D_WINDOW', sentBefore);
-    expect(opens).toHaveLength(1);
-    expect(opens[0]).toMatchObject({
-      payload: { tabId: 7, initialViewState: { containerMode: 'window' } },
-    });
-    expect(windowButtons(container)[0]?.textContent).toBe('창으로 이동');
-    expect(windowButtons(container)[0]?.getAttribute('data-window-open')).toBe('true');
-
-    // FR-04 — SidePanel 은 3D 스냅샷을 렌더하지 않는다.
-    await dispatch(fake, snapshot3DMessage());
-    expect(container.querySelector('[data-layer3d-stage]')).toBeNull();
-    expect(container.querySelector('[data-scene-root]')).toBeNull();
-  });
-
-  it('falls back to OPEN exactly once when FOCUS fails and skips OPEN when FOCUS succeeds (AC-02·E-01)', async () => {
-    let focusKind = 'error';
-    const { fake, result } = await renderApp(undefined, (message) => {
-      const type = (message as { type?: string }).type;
-      if (type === 'QUERY_DETACHED_3D_WINDOW') {
-        return { kind: 'ok', open: true, popupWindowId: 500 };
-      }
-      if (type === 'FOCUS_DETACHED_3D_WINDOW') {
-        return { kind: focusKind };
-      }
-      if (type === 'OPEN_DETACHED_3D_WINDOW') {
-        return { kind: 'ok', popupWindowId: 501, reused: false };
-      }
-      return undefined;
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(windowButtons(result.container)[0]?.textContent).toBe('창으로 이동');
-
-    const sentBefore = fake.sent.length;
-    await click(windowButtons(result.container)[0] ?? null);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(sentOfType(fake, 'FOCUS_DETACHED_3D_WINDOW', sentBefore)).toHaveLength(1);
-    expect(sentOfType(fake, 'OPEN_DETACHED_3D_WINDOW', sentBefore)).toHaveLength(1);
-    expect(windowButtons(result.container)[0]?.textContent).toBe('창으로 이동');
-
-    // 대조 — FOCUS 성공 시 OPEN 을 보내지 않는다.
-    focusKind = 'ok';
-    const sentBeforeOk = fake.sent.length;
-    await click(windowButtons(result.container)[0] ?? null);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(sentOfType(fake, 'FOCUS_DETACHED_3D_WINDOW', sentBeforeOk)).toHaveLength(1);
-    expect(sentOfType(fake, 'OPEN_DETACHED_3D_WINDOW', sentBeforeOk)).toHaveLength(0);
-  });
-
-  it('switches the button label on DETACHED_3D_WINDOW_STATUS open/closed', async () => {
-    const { fake, result } = await renderApp(undefined, openWindowResponder);
-    expect(windowButtons(result.container)[0]?.textContent).toBe('3D 뷰 열기');
-
-    await dispatch(fake, {
-      type: 'DETACHED_3D_WINDOW_STATUS',
-      payload: { tabId: 7, status: 'open' },
-    });
-    expect(windowButtons(result.container)[0]?.textContent).toBe('창으로 이동');
-
-    await dispatch(fake, {
-      type: 'DETACHED_3D_WINDOW_STATUS',
-      payload: { tabId: 7, status: 'closed' },
-    });
-    expect(windowButtons(result.container)[0]?.textContent).toBe('3D 뷰 열기');
-    expect(windowButtons(result.container)[0]?.getAttribute('data-window-open')).toBe('false');
-  });
-
-  it('syncs the window-open label from QUERY on mount (E-10)', async () => {
-    const { result } = await renderApp(undefined, (message) =>
-      (message as { type?: string }).type === 'QUERY_DETACHED_3D_WINDOW'
-        ? { kind: 'ok', open: true, popupWindowId: 500 }
-        : undefined,
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(windowButtons(result.container)[0]?.textContent).toBe('창으로 이동');
-  });
-
-  it('queries the window state once per mount/tab switch and not on focus/visibilitychange (AC-03·FR-03)', async () => {
-    const { fake, result } = await renderApp(
-      [
-        { id: 7, url: 'http://localhost:5173/', active: true, windowId: 1 },
-        { id: 8, url: 'http://localhost:5173/b', active: false, windowId: 1 },
-      ],
-      (message) =>
-        (message as { type?: string }).type === 'QUERY_DETACHED_3D_WINDOW'
-          ? { kind: 'ok', open: true, popupWindowId: 500 }
-          : undefined,
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(windowButtons(result.container)[0]?.textContent).toBe('창으로 이동');
-
-    const queries = () => sentOfType(fake, 'QUERY_DETACHED_3D_WINDOW').length;
-    const before = queries();
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
-      window.dispatchEvent(new Event('focus'));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(queries()).toBe(before);
-
-    await act(async () => {
-      fake.activate(8);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(queries()).toBe(before + 1);
-  });
-
-  it('does not capture 3D from the SidePanel after a pick (FR-04·D2)', async () => {
-    const { fake, result } = await renderApp(undefined, openWindowResponder);
-
-    const sentBefore = fake.sent.length;
-    await dispatch(fake, pickMessage([]));
-    await dispatch(fake, {
-      type: 'EDIT_CONTEXT_RESULT',
-      tabId: 7,
-      frameId: 0,
-      payload: { ...editContext('pick-1'), viewportHeight: 800 },
-    });
-    expect(result.container.querySelectorAll('[data-change-id]')).toHaveLength(1);
-    expect(sentOfType(fake, 'CAPTURE_3D_SNAPSHOT', sentBefore)).toHaveLength(0);
-  });
-
-  it('keeps activeTabId and the selection when the popup window tab activates (E-07 Pick guard regression)', async () => {
+  it('keeps activeTabId and the selection when another window tab activates (E-07 Pick guard regression)', async () => {
     const { fake, result } = await renderApp();
     await dispatch(fake, pickMessage([]));
     expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
@@ -1003,52 +612,122 @@ describe('App — detached 3D window (INT-20261206-005147)', () => {
       }),
     );
   });
+});
 
-  it('turns LAYER3D_WINDOW_SELECTED edit requests into a snapshotNode EDIT_CONTEXT_REQUEST', async () => {
-    const { fake } = await renderApp();
-    const responses: unknown[] = [];
-    const payload = snapshot3DMessage().payload;
-    await act(async () => {
-      for (const listener of fake.listeners) {
-        listener(
-          {
-            type: 'LAYER3D_WINDOW_SELECTED',
-            payload: {
-              tabId: 7,
-              nodeId: 'node-btn',
-              edit: true,
-              snapshotId: payload.snapshotId,
-              snapshot: payload.snapshot,
-            },
-          },
-          {},
-          (response: unknown) => responses.push(response),
-        );
-      }
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+describe('App — preview emulation toggle (INT-20261210-222227)', () => {
+  const previewButton = (container: HTMLElement, text: string): HTMLButtonElement => {
+    const button = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('[data-preview-emulation] button'),
+    ).find((candidate) => candidate.textContent === text);
+    if (button === undefined) {
+      throw new Error(`preview button not found: ${text}`);
+    }
+    return button;
+  };
 
-    expect(responses).toEqual([{ kind: 'ok' }]);
-    expect(fake.sent).toContainEqual(
-      expect.objectContaining({
-        type: 'EDIT_CONTEXT_REQUEST',
-        tabId: 7,
-        payload: expect.objectContaining({
-          snapshotNode: { snapshotId: 'snap-w', nodeId: 'node-btn' },
-        }),
-      }),
+  const previewLabels = (container: HTMLElement): (string | null)[] =>
+    Array.from(container.querySelectorAll('[data-preview-emulation] button')).map(
+      (button) => button.textContent,
     );
 
-    // 다른 탭 대상 요청은 거부한다.
+  const clickPreview = async (container: HTMLElement, text: string): Promise<void> => {
     await act(async () => {
-      for (const listener of fake.listeners) {
-        listener(
-          { type: 'LAYER3D_WINDOW_SELECTED', payload: { tabId: 8, nodeId: 'node-btn' } },
-          {},
-          (response: unknown) => responses.push(response),
-        );
-      }
+      previewButton(container, text).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(responses.at(-1)).toEqual({ kind: 'error' });
+  };
+
+  const previewStatus = (container: HTMLElement): Element | null =>
+    container.querySelector('[data-preview-emulation] [role="status"]');
+
+  const sentPreview = (fake: FakeBrowser): Record<string, unknown>[] =>
+    fake.sent
+      .map((message) => message as Record<string, unknown>)
+      .filter((message) => message['type'] === 'SET_PREVIEW_EMULATION');
+
+  it('renders the four preview buttons in the edit panel (AC-01)', async () => {
+    const { result } = await renderApp();
+
+    expect(previewLabels(result.container)).toEqual(['Light', 'Dark', 'Desktop', 'Mobile 390']);
+    expect(result.container.querySelector('[aria-label="모드 전환"]')).toBeNull();
+    expect(result.container.querySelector('main')?.hasAttribute('data-mode')).toBe(false);
+  });
+
+  it('sends SET_PREVIEW_EMULATION for the active tab on a Dark click (AC-01)', async () => {
+    const { fake, result } = await renderApp();
+
+    await clickPreview(result.container, 'Dark');
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
+    expect(sentPreview(fake)).toContainEqual({
+      type: 'SET_PREVIEW_EMULATION',
+      tabId: 7,
+      payload: { tabId: 7, colorScheme: 'dark', viewport: 'desktop' },
+    });
+  });
+
+  it('reverts the toggle and shows one Korean error line on a cdp conflict (AC-06)', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+
+    await dispatch(fake, {
+      type: 'PREVIEW_EMULATION_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, colorScheme: null, viewport: 'desktop', error: 'cdp-conflict' },
+    });
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
+    const status = previewStatus(result.container);
+    expect(status?.textContent).toBe('개발자 도구가 열려 있어 미리보기를 바꿀 수 없어요');
+  });
+
+  it('keeps the pressed state after a successful result', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+
+    await dispatch(fake, {
+      type: 'PREVIEW_EMULATION_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, colorScheme: 'dark', viewport: 'desktop' },
+    });
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
+    expect(previewStatus(result.container)).toBeNull();
+  });
+
+  it('shows the per-tab state and falls back to defaults on tab activation', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+    await dispatch(fake, {
+      type: 'PREVIEW_EMULATION_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, colorScheme: 'dark', viewport: 'desktop' },
+    });
+
+    await act(async () => {
+      fake.activate(9);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      fake.activate(7);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('resets the display state when the preview tab is closed (FR-07)', async () => {
+    const { fake, result } = await renderApp();
+    await clickPreview(result.container, 'Dark');
+
+    await dispatch(fake, { type: 'tab:removed', tabId: 7 });
+
+    expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
+    expect(previewButton(result.container, 'Desktop').getAttribute('aria-pressed')).toBe('true');
+    expect(previewStatus(result.container)).toBeNull();
   });
 });

@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { repoRoot } from '../../support/paths';
 import { createRealDraft } from '../../support/driver-flow';
 import { test, expect } from '../../fixtures/stack';
-import { waitForSnapshot } from '../../support/extension';
 import type { SourceAnchorVerification } from '@csspicker/shared';
 
 const monorepoRoot = realpathSync(join(repoRoot, 'examples/monorepo-pnpm-app'));
@@ -55,33 +54,6 @@ test('pnpm symlink 공용 Button 과 로컬 Button 이 서로 다른 실제 파�
   expect((sharedItem.warnings ?? []).map((warning) => warning.code)).not.toContain(
     'protected-area',
   );
-
-  // AC-04 ④ / AC-05 3D — 공용 symlink 노드는 사용자 코드(isLibrary:false)여야 한다.
-  await stack.sw.evaluate(
-    async ({ tabId }) => {
-      await chrome.tabs.sendMessage(
-        tabId,
-        { type: 'CAPTURE_3D_SNAPSHOT', payload: { mode: 'subtree-focus' } },
-        { frameId: 0 },
-      );
-    },
-    { tabId: stack.fixtureTabId },
-  );
-  const snapshot = await waitForSnapshot(
-    stack.sw,
-    (candidate) =>
-      candidate.tabId === stack.fixtureTabId &&
-      candidate.nodes.some((node) => node.componentName === 'Button'),
-  );
-  const sharedNodes = snapshot.nodes.filter((node) => {
-    const hint = `${node.sourceHint ?? ''} ${node.reactTarget?.location.file ?? ''}`;
-    return hint.includes('packages/ui/src/components/Button.tsx');
-  });
-  expect(sharedNodes.length).toBeGreaterThanOrEqual(1);
-  const sharedNode = sharedNodes.find((node) => node.isLibrary === false);
-  assert.ok(sharedNode !== undefined, 'shared Button 3D node must exist and be user code');
-  expect(sharedNode.isLibrary).toBe(false);
-  expect(['heuristic', 'realpath-verified']).toContain(sharedNode.isLibrarySource);
 
   const local = await createRealDraft(
     stack,

@@ -2,10 +2,10 @@ import { PREVIEW_STYLE_ID } from '@csspicker/shared';
 import { OVERLAY_HOST_ID } from './host';
 
 // FR-02·NFR-04 — Pick 대상에서 자기 요소 제외(순수 판정).
-// Overlay host·프리뷰 <style>·3D 스테이지·Shadow DOM 내부 요소는 Pick 할 수 없다.
+// Overlay host·프리뷰 <style>·Shadow DOM 내부 요소는 Pick 할 수 없다.
 // data-cp-preview 는 실제 페이지 요소에 붙는 마킹이므로 제외하지 않는다.
 
-const OWN_ATTRIBUTES = ['data-cp-overlay', 'data-cp-3d-stage'] as const;
+const OWN_ATTRIBUTES = ['data-cp-overlay'] as const;
 
 const isShadowRoot = (root: unknown): boolean =>
   typeof root === 'object' && root !== null && (root as { host?: unknown }).host !== undefined;

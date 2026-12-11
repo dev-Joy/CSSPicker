@@ -3,14 +3,10 @@ import type {
   ColorScheme,
   CssVariableEntry,
   HoverPinMode,
-  Layer3DMode,
-  Layer3DSnapshot,
-  Layer3DViewState,
   LayerRect,
   ReactTarget,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
-import type { Layer3DCloneBundle } from '../layer-3d/dom-clone-types';
 
 // spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
 // SidePanel → SW → ISOLATED 구간은 payload 에 tabId 를 포함하고, content → SW → SidePanel 중계 시
@@ -30,27 +26,14 @@ export const FEATURE_MESSAGE_TYPES = {
   PREVIEW_CLEAR: 'PREVIEW_CLEAR',
   SET_HOVER_PIN: 'SET_HOVER_PIN',
   SET_HOVER_PIN_RESULT: 'SET_HOVER_PIN_RESULT',
-  CAPTURE_3D_SNAPSHOT: 'CAPTURE_3D_SNAPSHOT',
-  SNAPSHOT_3D_RESULT: 'SNAPSHOT_3D_RESULT',
-  PREPARE_CAPTURE_HIDE: 'PREPARE_CAPTURE_HIDE',
-  RESTORE_AFTER_CAPTURE: 'RESTORE_AFTER_CAPTURE',
+  /** INT-20261210-222227 — 미리보기 배경·뷰포트 에뮬레이션(SW 직접 처리, 결과는 SidePanel 브로드캐스트). */
+  SET_PREVIEW_EMULATION: 'SET_PREVIEW_EMULATION',
+  PREVIEW_EMULATION_RESULT: 'PREVIEW_EMULATION_RESULT',
   HIGHLIGHT_2D_NODE: 'HIGHLIGHT_2D_NODE',
   SNAPSHOT_DIRTY: 'SNAPSHOT_DIRTY',
   LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
   LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
-  /** INT-20261210-003123 — 선택 노드 1건 온디맨드 props/computed style 조회(스냅샷 계약 불변). */
-  NODE_PROPS_REQUEST: 'NODE_PROPS_REQUEST',
-  NODE_PROPS_RESULT: 'NODE_PROPS_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
-  /** INT-20261206-005147 — 별도 3D 창 제어(SidePanel·별도 창 → SW, 응답은 SW 전용 리스너 소유). */
-  OPEN_DETACHED_3D_WINDOW: 'OPEN_DETACHED_3D_WINDOW',
-  FOCUS_DETACHED_3D_WINDOW: 'FOCUS_DETACHED_3D_WINDOW',
-  CLOSE_DETACHED_3D_WINDOW: 'CLOSE_DETACHED_3D_WINDOW',
-  QUERY_DETACHED_3D_WINDOW: 'QUERY_DETACHED_3D_WINDOW',
-  /** SW → SidePanel·별도 창 브로드캐스트. */
-  DETACHED_3D_WINDOW_STATUS: 'DETACHED_3D_WINDOW_STATUS',
-  /** 별도 창 → SidePanel — 노드 선택·편집 위임(큐 단일화 D-12). */
-  LAYER3D_WINDOW_SELECTED: 'LAYER3D_WINDOW_SELECTED',
 } as const;
 
 /** INT-20261206-005146 — 3D 스냅샷 바인딩 기반 비좌표 대상 참조. */
@@ -110,8 +93,6 @@ export type EditContextResult = {
   readonly reactTarget?: ReactTarget;
   /** FR-11 — 선택된 층 요소의 뷰포트 기준 bounding rect(T-04 2D 하이라이트 이동용). */
   readonly rect?: LayerRect;
-  /** INT-20261209-152451 — Playground 초기값용 카탈로그 속성 computed 값(수집된 속성만). */
-  readonly catalogComputed?: Readonly<Record<string, string>>;
 };
 
 export const EDIT_CONTEXT_ERROR_CODES = [
@@ -211,36 +192,28 @@ export type SetHoverPinResult = {
   readonly blockedCount?: number;
 };
 
-export type Capture3DSnapshotPayload = {
-  readonly mode: Layer3DMode;
-  readonly targetPoint?: { readonly x: number; readonly y: number };
-  readonly maxDepth?: number;
-  readonly maxNodes?: number;
-};
+/** INT-20261210-222227 — 미리보기 뷰포트(extension-local 계약, shared 미변경). `'desktop'` = override 해제. */
+export const PREVIEW_VIEWPORTS = ['desktop', 'mobile-390'] as const;
+export type PreviewViewport = (typeof PREVIEW_VIEWPORTS)[number];
 
-export type Snapshot3DResultPayload = {
-  readonly snapshot: Layer3DSnapshot;
-  /** INT-20261206-005146 — 3D 스냅샷 인스턴스 식별자(snapshot-node 바인딩용). */
-  readonly snapshotId?: string;
-  /** INT-20261206-005146 — 자기 박스 전용 computed-style 복제 DOM 번들(메모리 전용). */
-  readonly cloneBundle?: Layer3DCloneBundle;
-  /** E-16 — 캡처 실패 시 그리드 폴백 사유(성공 시 미기록). */
-  readonly baseScreenshotError?:
-    | 'capture-failed'
-    | 'quota'
-    | 'unsupported'
-    | 'target-tab-not-active'
-    | 'permission-expired';
-  /** INT-20261209-165953 FR-01 — 캡처 실패 원 오류 요약(≤160자, 제어문자 제거, 메모리 전용). */
-  readonly baseScreenshotErrorDetail?: string;
-};
+export type PreviewEmulationError =
+  | 'cdp-conflict'
+  | 'attach-failed'
+  | 'command-failed'
+  | 'detached';
 
-export type PrepareCapturePayload = {
+export type SetPreviewEmulationPayload = {
   readonly tabId: number;
+  /** null = 페이지 기본(에뮬레이션 없음), `'light'`/`'dark'` = 강제. */
+  readonly colorScheme: ColorScheme | null;
+  readonly viewport: PreviewViewport;
 };
 
-export type RestoreAfterCapturePayload = {
+export type PreviewEmulationResult = {
   readonly tabId: number;
+  readonly colorScheme: ColorScheme | null;
+  readonly viewport: PreviewViewport;
+  readonly error?: PreviewEmulationError;
 };
 
 export type Highlight2DNodePayload = {
@@ -273,111 +246,4 @@ export type LayerStackItem = {
 export type LayerStackResultPayload = {
   readonly requestId: string;
   readonly items: readonly LayerStackItem[];
-};
-
-/** INT-20261206-005147 — SidePanel 이 전달하는 가용 화면 영역(screen.avail*). */
-export type DetachedWindowWorkArea = {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-};
-
-/** SidePanel → SW — 별도 3D 창 열기(대상 탭당 1개, 기존 창이면 포커스). */
-export type OpenDetached3DWindowPayload = {
-  readonly tabId: number;
-  readonly workArea?: DetachedWindowWorkArea;
-  readonly initialViewState?: Layer3DViewState;
-};
-
-/** SidePanel·별도 창 → SW — 포커스·닫기·조회. */
-export type Detached3DWindowTargetPayload = {
-  readonly tabId: number;
-};
-
-export const DETACHED_3D_WINDOW_STATUSES = [
-  'open',
-  'closed',
-  'target-closed',
-  'target-navigated',
-  'target-inactive',
-  'permission-expired',
-] as const;
-
-export type Detached3DWindowStatus = (typeof DETACHED_3D_WINDOW_STATUSES)[number];
-
-/** SW → SidePanel·별도 창 — 창·대상 탭 수명주기 통지. */
-export type Detached3DWindowStatusPayload = {
-  readonly tabId: number;
-  readonly status: Detached3DWindowStatus;
-  readonly popupWindowId?: number;
-  readonly targetWindowId?: number;
-};
-
-/**
- * 별도 창 → SidePanel — 노드 선택(edit=true 면 편집 초안 생성까지 위임 — D-12 큐 단일화).
- * 별도 창 모드의 SidePanel 은 스냅샷을 구독하지 않으므로, 편집 위임 시 스냅샷 바인딩(snapshotId)과
- * 층 구조(스크린샷·복제 DOM 제외)를 함께 넘긴다.
- */
-export type Layer3DWindowSelectedPayload = {
-  readonly tabId: number;
-  readonly nodeId: string;
-  readonly edit?: boolean;
-  readonly snapshotId?: string;
-  readonly snapshot?: Layer3DSnapshot;
-};
-
-export type Detached3DWindowErrorCode = 'INVALID_TAB' | 'WINDOW_CREATE_FAILED' | 'FORBIDDEN_SENDER';
-
-/** OPEN·FOCUS·CLOSE·QUERY 응답. QUERY 는 open 여부를 함께 반환한다. */
-export type Detached3DWindowResponse =
-  | {
-      readonly kind: 'ok';
-      readonly popupWindowId?: number;
-      readonly reused?: boolean;
-      readonly open?: boolean;
-      /** QUERY — 별도 창 자신의 조회에 1회 전달되는 SidePanel 뷰 상태. */
-      readonly initialViewState?: Layer3DViewState;
-    }
-  | { readonly kind: 'error'; readonly code: Detached3DWindowErrorCode };
-
-/** INT-20261210-003123 §6.2 — props/computed style 온디맨드 조회 범위. */
-export type NodePropsInclude = 'props' | 'props+style' | 'style';
-
-/** 직렬화 항목 종류(9개 리터럴 고정). */
-export type NodePropsEntryKind =
-  | 'string'
-  | 'number'
-  | 'boolean'
-  | 'null'
-  | 'undefined'
-  | 'function'
-  | 'element'
-  | 'object'
-  | 'array'
-  | 'symbol';
-
-export type NodePropsEntry = {
-  readonly name: string;
-  readonly kind: NodePropsEntryKind;
-  readonly preview: string;
-  readonly truncated: boolean;
-};
-
-/** ISOLATED → MAIN — 선택 노드 1건 props/style 요청. */
-export type NodePropsRequestPayload = {
-  readonly type: 'node-props-request';
-  readonly snapshotId: string;
-  readonly nodeId: string;
-  readonly include: NodePropsInclude;
-};
-
-/** MAIN → ISOLATED — 선택 노드 1건 props/style 결과(include 에 따라 필드 생략). */
-export type NodePropsResultPayload = {
-  readonly type: 'node-props-result';
-  readonly snapshotId: string;
-  readonly nodeId: string;
-  readonly props?: readonly NodePropsEntry[];
-  readonly computedStyle?: Readonly<Record<string, string>>;
-  readonly truncated: boolean;
 };

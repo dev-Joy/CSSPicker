@@ -8,7 +8,7 @@ import {
 } from './catalog';
 import type { PlainControlKey } from './catalog';
 
-// AC-2 — 12키 카탈로그가 spec §6.1 표와 일치하고 라벨·범위·그림자 값이 Playground 카탈로그와 동일하다.
+// AC-2 — 12키 카탈로그가 spec §6.1 표와 일치하고 라벨·범위·그림자 값이 공유 카탈로그(`lib/playground/catalog`)와 동일하다.
 
 type ExpectedRow = {
   readonly key: PlainControlKey;
@@ -173,7 +173,7 @@ describe('PLAIN_CONTROLS', () => {
     expect(PLAIN_CONTROL_FALLBACKS['action.buttonFullWidth']).toBe(
       DEFAULT_VALUES.action.buttonFullWidth,
     );
-    // 그림자 단계 라벨은 Playground SHADOW_LABELS 키 집합과 동일해야 한다.
+    // 그림자 단계 라벨은 공유 카탈로그 SHADOW_LABELS 키 집합과 동일해야 한다.
     expect(Object.keys(SHADOW_BY_LABEL)).toEqual(['없음', '약함', '보통', '강함']);
     expect(SHADOW_BY_LABEL['강함']).toBe('strong');
   });

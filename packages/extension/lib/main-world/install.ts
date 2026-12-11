@@ -12,23 +12,13 @@ import {
 } from '../messages/types';
 import {
   MAX_LAYER_STACK_ITEMS,
-  parseCapture3DSnapshot,
   parseEditContextBridgeRequest,
   parseLayerStackRequest,
-  parseNodePropsRequest,
 } from '../messages/schemas';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap, type LruMap } from '../pick/lru-map';
-import { isNonEmptyString, isRecord } from '../is-record';
-import {
-  VISUAL_STYLE_PROPS,
-  collectDomCloneBundle,
-  type DomClonePlaneTarget,
-} from './dom-clone-snapshot';
 import { collectEditContext, type ColorSchemeWindow } from './edit-context';
 import { layerElementOf } from './layer-target';
-import { collectNodeProps } from './node-props';
-import { collectLayer3DSnapshotWithElements } from './snapshot-3d';
 
 // spec §6.4 — MAIN world 수집기 창구.
 // 편집 컨텍스트 요청은 ① nonce 브리지로 수신하고, ① resolveReactTarget 을 그대로 재사용해
@@ -57,8 +47,6 @@ export type MainWorldCollectorDeps = {
   readonly pickBindings?: LruMap<string, PickBinding>;
   /** INT-20261206-005146 — snapshotId 별 (nodeId → Element) LRU 20 바인딩 저장소. */
   readonly snapshotBindings?: LruMap<string, ReadonlyMap<string, Element>>;
-  /** INT-20261210-003123 — snapshotId 별 (nodeId → Fiber) LRU 20 저장소(props 온디맨드 조회용). */
-  readonly snapshotFibers?: LruMap<string, ReadonlyMap<string, FiberLike>>;
 };
 
 const elementAtPoint = (doc: Document, x: number, y: number): Element | null => {
@@ -141,8 +129,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         ? deps.elementAt
         : (x: number, y: number): Element | null =>
             firstPageElementOf(elementsAtPoint(deps.doc, x, y)) ?? elementAtPoint(deps.doc, x, y);
-  /** FR-12 — 3D 스냅샷은 마지막 Pick 좌표의 요소를 기준으로 삼는다. */
-  let lastPickPoint: { readonly x: number; readonly y: number } | null = null;
   /** FR-2·FR-4 — pickId 별 확정 요소·Fiber LRU 20 저장소. */
   const pickBindings =
     deps.pickBindings ?? createLruMap<string, PickBinding>(DEFAULT_PICK_LRU_LIMIT);
@@ -150,10 +136,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
   const snapshotBindings =
     deps.snapshotBindings ??
     createLruMap<string, ReadonlyMap<string, Element>>(DEFAULT_PICK_LRU_LIMIT);
-  /** INT-20261210-003123 — snapshotId 별 (nodeId → Fiber) LRU 20 저장소(동일 한도). */
-  const snapshotFibers =
-    deps.snapshotFibers ??
-    createLruMap<string, ReadonlyMap<string, FiberLike>>(DEFAULT_PICK_LRU_LIMIT);
 
   const channel = createBridgeChannel({
     win: deps.win,
@@ -189,114 +171,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.LAYER_STACK_RESULT, nonce, {
           requestId: request.value.requestId,
           items,
-        });
-        return;
-      }
-
-      if (type === FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT) {
-        const request = parseCapture3DSnapshot(payload);
-        if (!request.ok) {
-          return;
-        }
-        const point = request.value.targetPoint ?? lastPickPoint;
-        const element = point === null ? null : resolveElement(point.x, point.y);
-        const found = element === null ? null : findFiber(element);
-        const fiber = found?.fiber ?? null;
-        const collected = collectLayer3DSnapshotWithElements({
-          doc: deps.doc,
-          win: deps.win,
-          fiber,
-          ...(found?.fiberKey === undefined ? {} : { fiberKey: found.fiberKey }),
-          mode: request.value.mode,
-          ...(request.value.maxNodes === undefined ? {} : { maxNodes: request.value.maxNodes }),
-          ...(request.value.maxDepth === undefined ? {} : { maxDepth: request.value.maxDepth }),
-          focusElement: element,
-        });
-
-        snapshotBindings.set(collected.snapshotId, collected.elementsByNodeId);
-        snapshotFibers.set(collected.snapshotId, collected.fibersByNodeId);
-
-        const collapsedNodeIds = new Set<string>();
-        for (const cluster of collected.snapshot.wrapperClusters) {
-          if (cluster.expanded) {
-            continue;
-          }
-          for (let i = 1; i < cluster.nodeIds.length; i += 1) {
-            const id = cluster.nodeIds[i];
-            if (id !== undefined) {
-              collapsedNodeIds.add(id);
-            }
-          }
-        }
-
-        const targets: DomClonePlaneTarget[] = collected.snapshot.nodes.map((node) => ({
-          nodeId: node.nodeId,
-          element: collected.elementsByNodeId.get(node.nodeId) ?? null,
-          rect: { width: node.rect.width, height: node.rect.height },
-          isOffscreen: node.isOffscreen,
-          collapsed: collapsedNodeIds.has(node.nodeId),
-        }));
-
-        let cloneBundle: ReturnType<typeof collectDomCloneBundle> | undefined;
-        const targetOrigin = deps.win.location?.origin ?? deps.doc.location?.origin ?? '';
-        if (targetOrigin.length > 0) {
-          try {
-            cloneBundle = collectDomCloneBundle({
-              targetOrigin,
-              targets,
-              hasFiber: collected.hasFiber,
-              ...(collected.fiberKey === undefined ? {} : { fiberKey: collected.fiberKey }),
-            });
-          } catch {
-            // 복제 수집 오류 시 기존 스냅샷 폴백으로 무크래시 회신한다.
-          }
-        }
-
-        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.SNAPSHOT_3D_RESULT, nonce, {
-          snapshot: collected.snapshot,
-          snapshotId: collected.snapshotId,
-          ...(cloneBundle === undefined ? {} : { cloneBundle }),
-        });
-        return;
-      }
-
-      // INT-20261210-003123 — 선택 노드 1건 props/computed style 온디맨드 조회.
-      if (type === FEATURE_MESSAGE_TYPES.NODE_PROPS_REQUEST) {
-        const request = parseNodePropsRequest(payload);
-        const requestId =
-          isRecord(payload) && isNonEmptyString(payload['requestId']) ? payload['requestId'] : null;
-        if (request === null || requestId === null) {
-          return;
-        }
-        const elements = snapshotBindings.get(request.snapshotId);
-        const fibers = snapshotFibers.get(request.snapshotId);
-        if (elements === undefined || fibers === undefined) {
-          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT, nonce, {
-            requestId,
-            error: 'stale-snapshot',
-          });
-          return;
-        }
-        const element = elements.get(request.nodeId) ?? null;
-        if (element === null || !element.isConnected) {
-          postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT, nonce, {
-            requestId,
-            error: 'node-unmounted',
-          });
-          return;
-        }
-        const result = collectNodeProps({
-          nodeId: request.nodeId,
-          snapshotId: request.snapshotId,
-          include: request.include,
-          memoizedProps: fibers.get(request.nodeId)?.memoizedProps,
-          element,
-          doc: deps.doc,
-          visualStyleProps: VISUAL_STYLE_PROPS,
-        });
-        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.NODE_PROPS_RESULT, nonce, {
-          requestId,
-          result,
         });
         return;
       }
@@ -343,7 +217,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
         if (pickElement === null) {
           return;
         }
-        lastPickPoint = { x: point.x, y: point.y };
         pickBindings.set(request.value.pickId, {
           element: pickElement,
           fiber: findFiber(pickElement)?.fiber ?? null,
@@ -365,9 +238,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
             bound.fiber === null ? null : layerElementOf(bound.fiber, layerIndex);
           element = layerElement ?? bound.element;
         } else {
-          if (point !== undefined) {
-            lastPickPoint = { x: point.x, y: point.y };
-          }
           element = bound.element;
         }
       } else {
@@ -375,7 +245,6 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
           return;
         }
         // 하위 호환 경로 — 바인딩이 있으면 좌표 재 hit-test 0회로 보존, 없으면 기존 좌표 해석 후 바인딩.
-        lastPickPoint = { x: point.x, y: point.y };
         const bound = pickBindings.get(request.value.pickId);
         if (bound !== undefined) {
           element = bound.element;

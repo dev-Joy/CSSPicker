@@ -1,5 +1,6 @@
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { describe, expect, it, vi } from 'vitest';
+import type { PreviewEmulationService, PreviewEmulationState } from '../debugger/preview-emulation';
 import type { ForceHoverSession, HoverPinAttachResult } from '../hover-pin/chrome-debugger';
 import {
   createFeatureListener,
@@ -33,6 +34,14 @@ const createHover = (
 const flush = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
+
+const createPreviewEmulation = (): PreviewEmulationService => ({
+  apply: vi.fn(async (tabId: number, next: PreviewEmulationState) => ({ tabId, ...next })),
+  stateOf: vi.fn(() => ({ colorScheme: null, viewport: 'desktop' as const })),
+  onTabNavigated: vi.fn(async () => undefined),
+  onTabRemoved: vi.fn(),
+  dispose: vi.fn(),
+});
 
 describe('feature background router', () => {
   it('forwards SidePanel commands to the top frame of the target tab', () => {
@@ -82,21 +91,6 @@ describe('feature background router', () => {
       tabId: 42,
       frameId: 3,
     });
-  });
-
-  it('routes CAPTURE_3D_SNAPSHOT with the SidePanel top-level tabId', () => {
-    const deps = createDeps();
-    const router = createFeatureRouter(deps);
-    const payload = { mode: 'subtree-focus' as const };
-
-    expect(
-      router.handle({ type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, tabId: 101, payload }, {}),
-    ).toBe(true);
-    expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
-      101,
-      { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, payload },
-      { frameId: 0 },
-    );
   });
 
   it('enriches SNAPSHOT_DIRTY with the sender tabId for schema parsing (FR-14)', () => {
@@ -454,21 +448,139 @@ describe('feature background router', () => {
     });
   });
 
-  describe('detached 3D window senders (INT-20261206-005147 FR-08)', () => {
+  describe('preview emulation (INT-20261210-222227)', () => {
+    const previewPayload = {
+      tabId: 101,
+      colorScheme: 'dark' as const,
+      viewport: 'mobile-390' as const,
+    };
+
+    it('applies SET_PREVIEW_EMULATION from an extension page (AC-05)', () => {
+      const previewEmulation = createPreviewEmulation();
+      const deps = createDeps({ previewEmulation });
+      const router = createFeatureRouter(deps);
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            tabId: 101,
+            payload: previewPayload,
+          },
+          {},
+        ),
+      ).toBe(true);
+      expect(previewEmulation.apply).toHaveBeenCalledTimes(1);
+      expect(previewEmulation.apply).toHaveBeenCalledWith(101, {
+        colorScheme: 'dark',
+        viewport: 'mobile-390',
+      });
+      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('rejects SET_PREVIEW_EMULATION from a content sender', () => {
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ previewEmulation }));
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            tabId: 101,
+            payload: previewPayload,
+          },
+          { tab: { id: 101 } },
+        ),
+      ).toBe(false);
+      expect(previewEmulation.apply).not.toHaveBeenCalled();
+    });
+
+    it('rejects a malformed preview emulation payload', () => {
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ previewEmulation }));
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            payload: { tabId: 101, colorScheme: 'dark', viewport: 'mobile-400' },
+          },
+          {},
+        ),
+      ).toBe(false);
+      expect(previewEmulation.apply).not.toHaveBeenCalled();
+    });
+
+    it('broadcasts attach-failed when the preview service is not wired', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.SET_PREVIEW_EMULATION,
+            tabId: 101,
+            payload: previewPayload,
+          },
+          {},
+        ),
+      ).toBe(true);
+      expect(deps.broadcast).toHaveBeenCalledWith({
+        type: FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT,
+        payload: { tabId: 101, colorScheme: null, viewport: 'desktop', error: 'attach-failed' },
+        tabId: 101,
+        frameId: 0,
+      });
+    });
+
+    it('drops the tab preview state on tab removal (AC-07)', () => {
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ previewEmulation }));
+
+      onTabRemoved(12, router);
+
+      expect(previewEmulation.onTabRemoved).toHaveBeenCalledTimes(1);
+      expect(previewEmulation.onTabRemoved).toHaveBeenCalledWith(12);
+    });
+
+    it('keeps the emulation on navigation while hover is released (AC-08)', () => {
+      const hover = createHover();
+      const previewEmulation = createPreviewEmulation();
+      const router = createFeatureRouter(createDeps({ hover, previewEmulation }));
+
+      onTabUpdated(9, { status: 'loading' }, router);
+
+      expect(hover.release).toHaveBeenCalledWith(9);
+      expect(previewEmulation.onTabNavigated).toHaveBeenCalledTimes(1);
+      expect(previewEmulation.onTabNavigated).toHaveBeenCalledWith(9);
+      expect(previewEmulation.onTabRemoved).not.toHaveBeenCalled();
+    });
+
+    it('does not relay PREVIEW_EMULATION_RESULT from content to the SidePanel', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+
+      expect(
+        router.handle(
+          {
+            type: FEATURE_MESSAGE_TYPES.PREVIEW_EMULATION_RESULT,
+            payload: { tabId: 101, colorScheme: null, viewport: 'desktop' },
+          },
+          { tab: { id: 101 }, frameId: 0 },
+        ),
+      ).toBe(false);
+      expect(deps.broadcast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('extension page sender checks', () => {
     const RUNTIME_ID = 'ext-id';
     const ORIGIN = 'chrome-extension://ext-id/';
-    const popupSender = (boundTabId: number) => ({
-      id: RUNTIME_ID,
-      tab: { id: 900 },
-      frameId: 0,
-      url: `chrome-extension://ext-id/layer-3d-window.html?tabId=${boundTabId}&windowId=1`,
-    });
     const createSecureRouter = (deps: FeatureRouterDeps) =>
       createFeatureRouter({ ...deps, runtimeId: RUNTIME_ID, extensionOrigin: ORIGIN });
 
     it('classifies extension page senders', () => {
       expect(isExtensionPageSender({ id: RUNTIME_ID }, RUNTIME_ID, ORIGIN)).toBe(true);
-      expect(isExtensionPageSender(popupSender(5), RUNTIME_ID, ORIGIN)).toBe(true);
       expect(
         isExtensionPageSender(
           { id: RUNTIME_ID, tab: { id: 5 }, url: 'http://localhost:5173/' },
@@ -479,39 +591,40 @@ describe('feature background router', () => {
       expect(isExtensionPageSender({ id: 'other' }, RUNTIME_ID, ORIGIN)).toBe(false);
     });
 
-    it('forwards CAPTURE_3D_SNAPSHOT from the popup window to its bound content tab', () => {
+    it('rejects tab-targeted commands from extension pages hosted in a tab', () => {
       const deps = createDeps();
       const router = createSecureRouter(deps);
-      const payload = { mode: 'subtree-focus' as const };
+      const tabbedPageSender = {
+        id: RUNTIME_ID,
+        tab: { id: 900 },
+        frameId: 0,
+        url: 'chrome-extension://ext-id/page.html',
+      };
+      const message = {
+        type: FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE,
+        payload: { tabId: 101, enabled: true },
+      };
 
-      expect(
-        router.handle(
-          { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, tabId: 5, payload },
-          popupSender(5),
-        ),
-      ).toBe(true);
-      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
-        5,
-        { type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT, payload },
-        { frameId: 0 },
-      );
-      expect(deps.broadcast).not.toHaveBeenCalled();
-    });
-
-    it('rejects popup commands targeting a tab other than the bound one', () => {
-      const deps = createDeps();
-      const router = createSecureRouter(deps);
+      expect(isExtensionPageSender(tabbedPageSender, RUNTIME_ID, ORIGIN)).toBe(true);
+      expect(router.handle(message, tabbedPageSender)).toBe(false);
       expect(
         router.handle(
           {
-            type: FEATURE_MESSAGE_TYPES.CAPTURE_3D_SNAPSHOT,
-            tabId: 6,
-            payload: { mode: 'subtree-focus' },
+            type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN,
+            payload: {
+              tabId: 101,
+              enabled: true,
+              mode: 'stylesheet-clone' as const,
+              mountTokens: ['i-a'],
+            },
           },
-          popupSender(5),
+          tabbedPageSender,
         ),
       ).toBe(false);
       expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
+
+      expect(router.handle(message, { id: RUNTIME_ID })).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(101, message, { frameId: 0 });
     });
 
     it('keeps relaying content results when sender checks are enabled', () => {
@@ -537,21 +650,6 @@ describe('feature background router', () => {
           { id: 'other' },
         ),
       ).toBe(false);
-      expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('does not intercept detached window control messages', () => {
-      const deps = createDeps();
-      const router = createSecureRouter(deps);
-      for (const type of [
-        FEATURE_MESSAGE_TYPES.OPEN_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.FOCUS_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.CLOSE_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.QUERY_DETACHED_3D_WINDOW,
-        FEATURE_MESSAGE_TYPES.LAYER3D_WINDOW_SELECTED,
-      ]) {
-        expect(router.handle({ type, payload: { tabId: 5 } }, { id: RUNTIME_ID })).toBe(false);
-      }
       expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
     });
   });

@@ -38,7 +38,6 @@
 | `PickToolbar` | [`packages/extension/components/PickToolbar.tsx`](../../packages/extension/components/PickToolbar.tsx) | PickToolbar({ active, disabled = false, onToggle }: PickToolbarProps) - UI 컴포넌트 |
 | `PlainControlsSection` | [`packages/extension/components/PlainControlsSection.tsx`](../../packages/extension/components/PlainControlsSection.tsx) | PlainControlsSection({ item, onChange }: PlainControlsSectionProps) - Edit 모드 쉬운말 컨트롤 섹션(그룹 탭 `aria-pressed` + 슬라이더·세그먼트·토글 → `DraftPatch`). |
 | `PlaygroundNumberField` | [`packages/extension/components/PlaygroundNumberField.tsx`](../../packages/extension/components/PlaygroundNumberField.tsx) | PlaygroundNumberField(...) - UI 컴포넌트 |
-| `PlaygroundPanel` | [`packages/extension/components/PlaygroundPanel.tsx`](../../packages/extension/components/PlaygroundPanel.tsx) | PlaygroundPanel(...) - UI 컴포넌트 |
 | `QueueItemRow` | [`packages/extension/components/QueueItemRow.tsx`](../../packages/extension/components/QueueItemRow.tsx) | QueueItemRow(...) - UI 컴포넌트 |
 | `RangeInput` | [`packages/extension/components/RangeInput.tsx`](../../packages/extension/components/RangeInput.tsx) | RangeInput(...) - UI 컴포넌트 |
 | `RawCssInput` | [`packages/extension/components/RawCssInput.tsx`](../../packages/extension/components/RawCssInput.tsx) | RawCssInput({ value, onChange }: RawCssInputProps) - UI 컴포넌트 |
@@ -61,7 +60,7 @@
 | 훅 명칭 | 정의 파일 | 시그니처 / 반환 요약 |
 | :--- | :--- | :--- |
 | `useEditStore` | [`packages/extension/lib/edit-store/use-edit-store.ts`](../../packages/extension/lib/edit-store/use-edit-store.ts) | useEditStore(...) - 커스텀 훅 |
-| `useClipboardCopy` | [`packages/extension/components/use-clipboard-copy.ts`](../../packages/extension/components/use-clipboard-copy.ts) | useClipboardCopy({ text, previewRef, onNotice }: UseClipboardCopyOptions) - PlaygroundPanel·EditPromptPreview 공용 복사 훅(성공/실패 notice + 실패 시 preview focus·select 폴백). |
+| `useClipboardCopy` | [`packages/extension/components/use-clipboard-copy.ts`](../../packages/extension/components/use-clipboard-copy.ts) | useClipboardCopy({ text, previewRef, onNotice }: UseClipboardCopyOptions) - EditPromptPreview 복사 훅(성공/실패 notice + 실패 시 preview focus·select 폴백). |
 | `useNodeProps` | [`packages/extension/lib/layer-3d/use-node-props.ts`](../../packages/extension/lib/layer-3d/use-node-props.ts) | useNodeProps(...) - 커스텀 훅 |
 | `useScreenshotCropTextures` | [`packages/extension/lib/layer-3d/use-screenshot-crop-textures.ts`](../../packages/extension/lib/layer-3d/use-screenshot-crop-textures.ts) | useScreenshotCropTextures(...) - 커스텀 훅 |
 | `useWindowWidth` | [`packages/extension/lib/layer-3d/use-window-width.ts`](../../packages/extension/lib/layer-3d/use-window-width.ts) | useWindowWidth(...) - 커스텀 훅 |
@@ -253,7 +252,6 @@
 | `isReactVersionSupportedForClone` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | isReactVersionSupportedForClone(...) - React 18.2+ 및 `__reactFiber$` 환경에서만 DOM 복제 경로를 활성화한다. |
 | `parseReactSemver` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | parseReactSemver(...) - React 버전 문자열에서 [major, minor]를 파싱한다. |
 | `utf8ByteLength` | [`packages/extension/lib/main-world/dom-clone-snapshot.ts`](../../packages/extension/lib/main-world/dom-clone-snapshot.ts) | utf8ByteLength(...) - 유틸리티 함수 |
-| `catalogComputedOf` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | catalogComputedOf(...) - computed style 은 1회만 읽고, 값이 비어 있는 속성은 결과 객체에서 생략한다. |
 | `collectAuthoredDeclarations` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | collectAuthoredDeclarations(...) - 대상 요소에 선언된 authored 값(원문). 선언이 없으면 빈 배열 — before 는 호출부에서 null 로 해석한다. |
 | `collectEditContext` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | collectEditContext(...) - 유틸리티 함수 |
 | `detectColorScheme` | [`packages/extension/lib/main-world/edit-context.ts`](../../packages/extension/lib/main-world/edit-context.ts) | detectColorScheme(...) - 4단 판정: html.dark → [data-theme="dark"] → color-scheme → prefers-color-scheme. |
@@ -352,17 +350,10 @@
 | `linkLayoutOfLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | linkLayoutOfLabel(...) - 유틸리티 함수 |
 | `shadowLevelOf` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | shadowLevelOf(...) - computed box-shadow 문자열을 그림자 단계로 역산한다(값 순서·색상 표기 차이 허용). 알려진 단계와 일치하지 않으면 null(호출부에서 기본값 폴백 + "기본값" 표시). |
 | `shadowLevelOfLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | shadowLevelOfLabel(...) - 유틸리티 함수 |
-| `computedSnapshotForGroup` | [`packages/extension/lib/playground/computed-mapping.ts`](../../packages/extension/lib/playground/computed-mapping.ts) | computedSnapshotForGroup(...) - 그룹에 적용할 computed 스냅샷을 고른다. - 그룹 지정 스냅샷이 있으면 빈 객체라도 그대로 쓴다. |
-| `mappedControlKeysOf` | [`packages/extension/lib/playground/computed-mapping.ts`](../../packages/extension/lib/playground/computed-mapping.ts) | mappedControlKeysOf(...) - 매핑표에 등록된 키를 선언 순서대로 돌려준다. |
-| `generatePrompt` | [`packages/extension/lib/playground/generate-prompt.ts`](../../packages/extension/lib/playground/generate-prompt.ts) | generatePrompt(...) - 유틸리티 함수 |
 | `sanitizeSegment` | [`packages/extension/lib/playground/generate-prompt.ts`](../../packages/extension/lib/playground/generate-prompt.ts) | sanitizeSegment(...) - FR-9 — 제어문자·개행을 공백으로 치환하고 공백을 접은 뒤 120자로 말줄임한다. |
 | `hexToHue` | [`packages/extension/lib/playground/hue-to-hex.ts`](../../packages/extension/lib/playground/hue-to-hex.ts) | hexToHue(...) - '#rgb'/'#rrggbb' → hue(0~360, 소수 반올림). 형식이 아니면 null. |
 | `hueToHex` | [`packages/extension/lib/playground/hue-to-hex.ts`](../../packages/extension/lib/playground/hue-to-hex.ts) | hueToHex(...) - HSL(hue, saturation%, lightness%) → '#rrggbb'(소문자). |
 | `normalizeHue` | [`packages/extension/lib/playground/hue-to-hex.ts`](../../packages/extension/lib/playground/hue-to-hex.ts) | normalizeHue(...) - hue 를 0~360 미만으로 정규화한다(360 → 0, 음수 → +360 순환, NaN → 0). |
-| `createInitialPlaygroundState` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | createInitialPlaygroundState(...) - Playground 패널 초기 상태(대상·값·폴백 키). |
-| `deriveInitialValues` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | deriveInitialValues(...) - FR-4 — 수집된 computed 값으로 초기값을 채우고, 미수집 컨트롤은 기본값 + fallbackKeys. |
-| `derivePlaygroundTarget` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | derivePlaygroundTarget(...) - FR-4 — 대상 화면 명칭(활성 층 → leaf → 미지정)·파일·CSS 변수. |
-| `applyPreset` | [`packages/extension/lib/playground/presets.ts`](../../packages/extension/lib/playground/presets.ts) | applyPreset(...) - 프리셋 적용 — "현재 (기본)"은 초기값(FR-4)으로 복원하고, 미리보기 상태(previewState)는 항상 현재 값을 유지한다. |
 | `createPreviewController` | [`packages/extension/lib/preview/controller.ts`](../../packages/extension/lib/preview/controller.ts) | createPreviewController(...) - 유틸리티 함수 |
 | `createPreviewEngine` | [`packages/extension/lib/preview/engine.ts`](../../packages/extension/lib/preview/engine.ts) | createPreviewEngine(...) - 유틸리티 함수 |
 | `buildPreviewRule` | [`packages/extension/lib/preview/rule.ts`](../../packages/extension/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
@@ -456,7 +447,6 @@ _등록된 자산이 없습니다._
 | `PlaygroundNumberFieldProps` | [`packages/extension/components/PlaygroundNumberField.tsx`](../../packages/extension/components/PlaygroundNumberField.tsx) | type PlaygroundNumberFieldProps - 타입 별칭 정의 |
 | `PlainControlsSectionProps` | [`packages/extension/components/PlainControlsSection.tsx`](../../packages/extension/components/PlainControlsSection.tsx) | type PlainControlsSectionProps - `{ item: EditItem; onChange: (patch: DraftPatch) => void }`. |
 | `UseClipboardCopyOptions` | [`packages/extension/components/use-clipboard-copy.ts`](../../packages/extension/components/use-clipboard-copy.ts) | type UseClipboardCopyOptions - `{ text; previewRef; onNotice }`. |
-| `PlaygroundPanelProps` | [`packages/extension/components/PlaygroundPanel.tsx`](../../packages/extension/components/PlaygroundPanel.tsx) | type PlaygroundPanelProps - 타입 별칭 정의 |
 | `QueueItemRowProps` | [`packages/extension/components/QueueItemRow.tsx`](../../packages/extension/components/QueueItemRow.tsx) | type QueueItemRowProps - 타입 별칭 정의 |
 | `RangeInputProps` | [`packages/extension/components/RangeInput.tsx`](../../packages/extension/components/RangeInput.tsx) | type RangeInputProps - 타입 별칭 정의 |
 | `RawCssInputProps` | [`packages/extension/components/RawCssInput.tsx`](../../packages/extension/components/RawCssInput.tsx) | type RawCssInputProps - 타입 별칭 정의 |
@@ -746,12 +736,6 @@ _등록된 자산이 없습니다._
 | `NumberControlSpec` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type NumberControlSpec - 타입 별칭 정의 |
 | `PlaygroundNumberControlKey` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type PlaygroundNumberControlKey - 타입 별칭 정의 |
 | `ShadowLabel` | [`packages/extension/lib/playground/catalog.ts`](../../packages/extension/lib/playground/catalog.ts) | type ShadowLabel - 타입 별칭 정의 |
-| `ComputedMapping` | [`packages/extension/lib/playground/computed-mapping.ts`](../../packages/extension/lib/playground/computed-mapping.ts) | type ComputedMapping - 타입 별칭 정의 |
-| `ComputedValueKind` | [`packages/extension/lib/playground/computed-mapping.ts`](../../packages/extension/lib/playground/computed-mapping.ts) | type ComputedValueKind - 타입 별칭 정의 |
-| `GroupComputedDerivation` | [`packages/extension/lib/playground/computed-mapping.ts`](../../packages/extension/lib/playground/computed-mapping.ts) | type GroupComputedDerivation - 타입 별칭 정의 |
-| `MappedControlKey` | [`packages/extension/lib/playground/computed-mapping.ts`](../../packages/extension/lib/playground/computed-mapping.ts) | type MappedControlKey - computed 값 도출 대상이 되는 컨트롤 키(그룹별 매핑표 키). |
-| `InitialPlaygroundState` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | type InitialPlaygroundState - 타입 별칭 정의 |
-| `InitialPlaygroundValues` | [`packages/extension/lib/playground/initial-values.ts`](../../packages/extension/lib/playground/initial-values.ts) | type InitialPlaygroundValues - 타입 별칭 정의 |
 | `LabelMode` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type LabelMode - 타입 별칭 정의 |
 | `LinkLayout` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type LinkLayout - 타입 별칭 정의 |
 | `PlaygroundControlKey` | [`packages/extension/lib/playground/types.ts`](../../packages/extension/lib/playground/types.ts) | type PlaygroundControlKey - 타입 별칭 정의 |

@@ -17,9 +17,6 @@ const RELAY_TYPES = [
   'EDIT_CONTEXT_REQUEST',
   'SET_HOVER_PIN',
   'HIGHLIGHT_2D_NODE',
-  'CAPTURE_3D_SNAPSHOT',
-  'PREPARE_CAPTURE_HIDE',
-  'RESTORE_AFTER_CAPTURE',
 ] as const;
 
 type RelayState = {
@@ -289,35 +286,6 @@ export const pickFromSidePanel = async (
   await hoverPickTarget(stack, target);
   await target.click();
   await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
-};
-
-export const DETACHED_3D_WINDOW_PATH = '/layer-3d-window.html';
-
-/**
- * INT-20261209-165952 — SidePanel [3D 뷰 열기] → chrome.windows.create popup 페이지를 잡는다.
- * persistent context 이므로 popup 창 페이지도 context.pages() 에 잡힌다. 창이 OS 포커스를 가져가므로
- * 클릭은 DOM 레벨로 수행한다.
- */
-export const open3DWindow = async (stack: Stack, sidePanel: Page): Promise<Page> => {
-  const prefix = `chrome-extension://${stack.extensionId}${DETACHED_3D_WINDOW_PATH}`;
-  const before = new Set(stack.context.pages());
-  await domClickSelector(sidePanel, '[data-layer3d-window-button]');
-  let popup: Page | undefined;
-  await expect
-    .poll(
-      () => {
-        popup = stack.context
-          .pages()
-          .find((candidate) => !before.has(candidate) && candidate.url().startsWith(prefix));
-        return popup !== undefined;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  const page = popup as Page;
-  await page.waitForLoadState('domcontentloaded');
-  expect(new URL(page.url()).searchParams.get('tabId')).toBe(String(stack.fixtureTabId));
-  return page;
 };
 
 export const sendPending = async (sidePanel: Page): Promise<void> => {
