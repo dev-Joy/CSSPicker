@@ -1,10 +1,10 @@
 ---
 id: INT-20261210-235655
 title: 3D 레이어 뷰 기능 전면 삭제 — 코드·테스트·메시지 계약·별도 창·공유 스키마
-status: planned
+status: done
 priority: P2
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-11
 updated_at: 2026-12-10T23:56:55+09:00
 ---
 
@@ -67,4 +67,16 @@ updated_at: 2026-12-10T23:56:55+09:00
 - 없음 (미확인 질문이 없습니다)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 계약 문서 선갱신 — core-contract `spec.md` §6.1.7에서 3D 스키마 정의 제거, `LayerRectSchema`만 유지(plan Step 1, FR-01) (2026-12-11)
+- [x] T-02 [P2] `packages/shared` 3D 스키마·export·테스트 삭제, `LayerRect` 보존(plan Step 2, FR-02) (depends: T-01) (2026-12-11)
+- [x] T-03 [P2] extension 3D 모듈·별도 창·detached window·main-world 3D 파일 삭제(plan Step 3, FR-03·FR-04) (depends: T-02) (2026-12-11)
+- [x] T-04 [P2] 메시지 계약·라우터·content·background·install 정리, `EDIT_CONTEXT_REQUEST`·`snapshotBindings` 보존(plan Step 4, FR-05·FR-06·FR-08) (depends: T-03) (2026-12-11)
+- [x] T-05 [P2] SidePanel `App.tsx` 3D 상태·컨트롤러·UI 섹션 제거(plan Step 5, FR-07) (depends: T-04) (2026-12-11)
+- [x] T-06 [P2] 단위 테스트·E2E·헬퍼 3D 구간 삭제, 2D 구간 보존(plan Step 6, FR-09) (depends: T-05) (2026-12-11)
+- [x] T-07 [P2] 스크립트 allowlist·`THIRD_PARTY_NOTICES.md`·pick-guard·주석 정리(plan Step 7, FR-10) (depends: T-06) (2026-12-11)
+- [x] T-08 [P2] 빌드 산출물 정리·재빌드로 `layer-3d-window` 미생성 확인(plan Step 8, FR-11) (depends: T-07) (2026-12-11)
+- [x] T-09 [P2] 전량 검증 — lint·invariants·format·typecheck·test·build·E2E, AC-01~AC-12 충족(plan Step 9, FR-12) (depends: T-08) (2026-12-11)
+
+## 결과
+- 3D 레이어 뷰·별도 창·main-world 3D·shared 3D 스키마 삭제 완료(삭제 78·수정 28파일, 전량 검증 Exit 0·E2E 47/47, 게이트 `필수(하드)` 2-pass + 재판정 1회 PASS). 완료일: 2026-12-11
+- 상세: [result.md](result.md)

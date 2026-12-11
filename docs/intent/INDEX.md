@@ -5,12 +5,11 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 2 | 1 | 3 | 47 | 2 | **55** |
+| 건수 | 1 | 1 | 3 | 48 | 2 | **55** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261210-235655](planned/INT-20261210-235655-remove-layer-3d-view/intent.md) | 3D 레이어 뷰 기능 전면 삭제 — 코드·테스트·메시지 계약·별도 창·공유 스키마 | P2 | 0/1 | 2026-12-10 |
 | [INT-20261211-002004](planned/INT-20261211-002004-remove-playground-mode/intent.md) | SidePanel Playground 탭(모드) 제거 | P2 | 0/1 | 2026-12-11 |
 
 ## Active (작업 중)
@@ -71,6 +70,7 @@
 | [INT-20261210-003123](done/INT-20261210-003123-layer-3d-visual-tree-props-redesign/intent.md) | 3D 레이어 뷰 시각·정보 패널 재설계 — 라이트 배경·층 대비·컴포넌트 트리/props | 2026-12-10 | 라이트 스테이지(`#f8fafc`)·층 판 경계/그림자·`explodeGap 40`·비선택 spotlight `0.55`·하단 컨트롤 바로 오버레이 제거, 좌측 `ComponentTreePanel`·우측 `NodePropsPanel`(온디맨드 props/computed style 조회·직전 값 diff) 신설과 `controller.selectNode` 단일 소유 트리↔스테이지↔인스펙터 동기화, 50 files +4875/−122(커밋 `41cfdbb`)·`pnpm -r test` 201 files/1711 tests·Playwright `ui-shadcn` 21/21·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
 | [INT-20261210-222226](done/INT-20261210-222226-edit-mode-plain-language-controls/intent.md) | Edit 모드 CSS 속성명 행을 쉬운말 묶음 컨트롤로 교체하고 생성된 프롬프트·복사 제공 | 2026-12-11 | Edit 모드 선언 행(CSS 속성명)을 쉬운말 컨트롤 12종·그룹 탭(baseline 최다 매칭)·생성 프롬프트·복사로 교체하고 `DeclarationRow`·`data-property` 노출을 완전 제거했다(26 files +2475/−480, 커밋 `050557e`). extension 131 files/1041 tests·`typecheck`·`build`(`verify-manifest` ok)·Playwright `ui-shadcn` 20 passed·`packages/shared` diff 0건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES |
 | [INT-20261210-222227](done/INT-20261210-222227-preview-theme-viewport-toggle/intent.md) | 사이드패널 미리보기 Light/Dark 배경·Desktop/Mobile 390 뷰포트 토글 | 2026-12-11 | 탭별 `chrome.debugger` attach 관리자 신설·hover-pin 관리자 경유 전환, 에뮬레이션 서비스(`setEmulatedMedia`·`setDeviceMetricsOverride(390)`)·`SET_PREVIEW_EMULATION`/`PREVIEW_EMULATION_RESULT` 메시지·SW 라우팅, 사이드패널 `PreviewEmulationToggle` 구현(커밋 `d668142`, `packages/shared` 변경 0건), extension test 134/1092·typecheck·build·lint·format:check exit 0·E2E 2 passed·AC-01~10 Pass·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; AC-11 수동 브라우저 확인 미수행(spec R-05, 사용자 승인 — 릴리스 전 수동 확인 권고) |
+| [INT-20261210-235655](done/INT-20261210-235655-remove-layer-3d-view/intent.md) | 3D 레이어 뷰 기능 전면 삭제 — 코드·테스트·메시지 계약·별도 창·공유 스키마 | 2026-12-11 | 3D 레이어 뷰·별도 3D 창·main-world 3D 스냅샷·shared 3D 스키마 전면 삭제(삭제 78·수정 28파일, 계약 spec §6.1.7 `LayerRect`만 유지, `EDIT_CONTEXT_REQUEST`·`snapshotBindings` 보존), lint·format·typecheck·test(shared 156/daemon 519/extension 754/mcp-server 46)·build Exit 0·E2E 47/47, 게이트 `필수(하드)` 2-pass + 재판정 1회 PASS |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
