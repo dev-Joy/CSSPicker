@@ -1,6 +1,6 @@
 # CSSPicker
 
-CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 현재 코어 브리지(데몬·공유 계약·MCP)와 SidePanel의 Pick·편집·프리뷰 UI(`docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/`)가 구현되어 있고, Fixture 4종·Playwright E2E 하네스도 동작합니다. `z_skill_csspicker` 연동, Windows/WSL 크로스 검증, `z_skill_domirror` 대체 배포는 `docs/intent/active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`에서 진행 중입니다.
+CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 현재 코어 브리지(데몬·공유 계약·MCP)와 SidePanel의 Pick·편집·프리뷰 UI(`docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/`)가 구현되어 있고, Fixture 6종·Playwright E2E 하네스도 동작합니다. `z_skill_csspicker` 연동과 `z_skill_domirror` 대체 배포는 `docs/intent/done/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`에서 완료되었고, Windows/WSL 실환경 크로스 검증만 `docs/intent/planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/`에서 계획 중입니다.
 
 ## 1. 요구사항
 
@@ -8,10 +8,10 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 | :--- | :--- | :--- |
 | Node.js | `>=22.12` | 루트 `package.json` `engines.node` |
 | pnpm | `10.26.1` | 루트 `package.json` `packageManager` |
-| 브라우저 | Chrome 114+ (Manifest V3, Side Panel API) | `packages/extension/wxt.config.ts` |
+| 브라우저 | Chrome 114+ (Manifest V3, Side Panel API) | Side Panel API 최소 지원 버전 (코드에 `minimum_chrome_version` 선언 없음) |
 | 대상 앱 | 로컬 개발 서버의 React 앱 | Extension `host_permissions`·content script `matches` |
 
-워크스페이스는 `pnpm-workspace.yaml`의 `packages/*`, `apps/*` 글롭을 사용하며, 현재 패키지는 `packages/` 아래 4개입니다(`apps/` 디렉터리는 아직 없습니다). Fixture 4종(`examples/`)과 Playwright E2E 하네스(`e2e/`)는 루트 워크스페이스 밖에 있으며 `pnpm e2e:setup`으로 별도 설치합니다(`e2e/README.md` 참조).
+워크스페이스는 `pnpm-workspace.yaml`의 `packages/*`, `apps/*` 글롭을 사용하며, 현재 패키지는 `packages/` 아래 4개입니다(`apps/` 디렉터리는 아직 없습니다). Fixture 6종(`examples/`, 이 중 단일 HTML 1종은 설치 불필요하므로 `pnpm e2e:setup` 설치 대상은 5종)과 Playwright E2E 하네스(`e2e/`)는 루트 워크스페이스 밖에 있으며 `pnpm e2e:setup`으로 별도 설치합니다(`e2e/README.md` 참조).
 
 ## 2. 빠른 시작
 
@@ -170,7 +170,7 @@ node packages/mcp-server/dist/index.js
 
 bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 JSON-RPC 전용입니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다.
 
-`src/mcp/mcp-servers.json` 형식(하네스 중립 `command`/`args`/`env`) 등록 예:
+MCP 클라이언트 설정(`mcpServers` 항목, 예: `src/mcp/mcp-servers.json`) 등록 예:
 
 ```json
 {
@@ -207,7 +207,7 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | `POST` | `/changes/release` | 선점 해제 (`claimToken`, Extension 강제 해제는 생략 가능) |
 | `POST` | `/changes/renew` | 선점 만료 연장 (`{ ids, claimToken }`) |
 | `DELETE` | `/changes/:id` | `pending` 변경 삭제 |
-| `GET` | `/changes` | 변경 이력 조회 |
+| `GET` | `/changes` | id 목록(`?ids=a,b`)으로 종결 포함 상태 조회(재동기화) |
 | `POST` | `/screenshots` | 스크린샷 업로드 |
 | `GET` | `/screenshots/:id` | 스크린샷 조회 |
 | `GET` | `/project-roots` | 수동 프로젝트 루트 바인딩 조회 |
@@ -232,8 +232,8 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 | 구현됨 | 프리뷰 엔진·Shadow DOM Overlay·`:hover` 고정 |
 | 구현됨 | SidePanel 자동 페어링 대기·재페어링 배너(`PairingBanner`, 토큰 수동 입력 UI 없음) |
 | 구현됨 | 툴바 `action` 아이콘 클릭 → SidePanel 열기(`openPanelOnActionClick`) |
-| 구현됨 | Fixture 4종(`examples/`)·Playwright E2E 하네스(`e2e/`, `test:e2e:core`·`test:e2e`) |
-| 진행 중 (`active`) | `z_skill_csspicker` 연동, Windows(네이티브·WSL) 실환경 크로스 검증, `z_skill_domirror` 대체 배포 (`docs/intent/active/INT-20261204-014558-fixture-e2e-and-csspicker-skill/`) |
+| 구현됨 | Fixture 6종(`examples/`)·Playwright E2E 하네스(`e2e/`, `test:e2e:core`·`test:e2e`) |
+| 계획 (`planned`) | Windows(네이티브·WSL) 실환경 크로스 검증 (`docs/intent/planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/`) |
 
 `runtime.json`에는 토큰이 기록되지 않으며, 토큰은 `~/.csspicker/pairing-token`에서만 관리합니다.
 
@@ -241,8 +241,9 @@ bin 이름은 `csspicker-mcp`입니다. stdio 전송을 사용하며 stdout은 J
 
 | 목적 | 명령 |
 | :--- | :--- |
-| 린트 | `pnpm lint` (`oxlint` + `scripts/verify-invariants.mjs` + `scripts/verify-docs.mjs`) |
+| 린트 | `pnpm lint` (`oxlint` + `scripts/verify-invariants.test.mjs` + `scripts/verify-invariants.mjs` + `scripts/verify-docs.mjs`) |
 | 불변식만 검사 | `pnpm lint:invariants` |
+| 불변식 가드 테스트 | `pnpm test:scripts` |
 | 문서만 검사 | `pnpm lint:docs` |
 | 포맷 검사 | `pnpm format:check` |
 | 포맷 적용 | `pnpm format` |

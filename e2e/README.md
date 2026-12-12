@@ -34,7 +34,7 @@ content→SidePanel 방향으로 오판한다(실 side panel은 `sender.tab`이 
 
 ```bash
 pnpm install          # 루트 워크스페이스
-pnpm e2e:setup        # examples/ 4종 독립 설치 (--ignore-workspace 3종 + monorepo)
+pnpm e2e:setup        # examples/ 5종 독립 설치 (--ignore-workspace 4종 + monorepo)
 pnpm e2e:install      # Playwright Chromium
 pnpm build            # shared/daemon/mcp-server/extension 산출물
 # 이후: pnpm test:e2e:core / pnpm test:e2e
