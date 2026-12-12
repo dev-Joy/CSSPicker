@@ -20,7 +20,7 @@ const viewOf = (state: DaemonConnectionState): StatusView => {
     return {
       key: 'repair-required',
       label: '재페어링 필요',
-      hint: 'csspicker-daemon pair 로 다시 연결하세요',
+      hint: 'pnpm --filter @csspicker/daemon pair 로 다시 연결하세요',
       dot: 'bg-amber-500',
       text: 'text-amber-700',
     };

@@ -14,7 +14,9 @@
 | `packages/extension/lib/messages/types.ts` | 수정 | `PICK_STATE_REASONS=['content-unavailable']`·`reason?` 추가 |
 | `packages/extension/lib/messages/schemas.ts` | 수정 | `parsePickState`에서 `reason` 검증(허용 목록 외 거부) |
 | `packages/extension/lib/messages/background-router.ts` | 수정 | `:292` `swallow(deps.tabs.sendMessage(...))` 경로에서 enable 포워딩 reject 시에만 `PICK_STATE{tabId, enabled:false, reason:'content-unavailable'}` broadcast, content 발신 reason strip |
-| `packages/extension/entrypoints/sidepanel/App.tsx` | 수정 | `:736` 낙관적 `setPickActive(true)` 후 실패 수신 시 토글 복원 + `"대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요."` |
+| `packages/extension/entrypoints/sidepanel/App.tsx` | 수정 | `:736` 낙관적 `setPickActive(true)` 후 실패 수신 시 토글 복원 + `"대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요."`, `:197`·`:892` 재페어링 안내 문구를 `pnpm --filter @csspicker/daemon pair`로 통일 |
+| `packages/extension/components/ConnectionStatus.tsx` | 수정 | `:23` hint → `pnpm --filter @csspicker/daemon pair 로 다시 연결하세요` |
+| `packages/extension/components/PairingBanner.tsx` | 수정 | `:34` 대기 안내·`:49-50` 실패 안내 문구를 `pnpm --filter @csspicker/daemon pair` 명령으로 통일 |
 | `packages/extension/lib/messages/schemas.test.ts` | 수정 | reason 스키마 회귀 테스트 1건 추가 |
 | `packages/extension/lib/messages/background-router.test.ts` | 수정 | reject→broadcast·성공 시 미전송·content 발신 strip 테스트 3건 추가 |
 | `packages/extension/entrypoints/sidepanel/App.test.tsx` | 수정 | 토글 복원·안내 문구 노출 테스트 2건 추가 |
@@ -42,4 +44,4 @@
 
 ## 참조
 - 요구: [intent.md](intent.md) · 명세: 미작성(회고 기록) · 계획: 미작성(회고 기록)
-- 워크로그: `docs/works/WORKS_HISTORY.md` — 미기록(사유: `docs/works/` 미존재·회고 기록 요청 범위 밖) · 커밋/PR: 본 작업 커밋 3건(확장 Pick 수정 / daemon pair·README / intent·문서 정합성)
+- 워크로그: `docs/works/WORKS_HISTORY.md` — 미기록(사유: `docs/works/` 미존재·회고 기록 요청 범위 밖) · 커밋/PR: 본 작업 커밋 4건(확장 Pick 수정 / daemon pair·README / intent·문서 정합성 / 페어링 UI 안내 문구)

@@ -194,7 +194,7 @@ const noticeOfSend = (result: SendDraftsResult): string => {
     case 'partial':
       return `${result.pairs.length}건 전송, ${result.missingIds.length}건은 응답에서 확인되지 않았습니다.`;
     case 'pairing-required':
-      return '재페어링이 필요합니다. csspicker-daemon pair 로 다시 연결하세요.';
+      return '재페어링이 필요합니다. pnpm --filter @csspicker/daemon pair 로 다시 연결하세요.';
     case 'invalid':
       return `전송 형식 오류: ${result.issues.length === 0 ? '요청을 확인하세요' : result.issues.join(' / ')}`;
     case 'rate_limited':
@@ -889,7 +889,7 @@ function SidePanel() {
           autoStatus={pairingAuto}
           onCopyFallback={() =>
             setNotice(
-              '자동 연결이 지연되고 있습니다 — 페이지의 /pair 안내를 다시 열거나 csspicker-daemon pair를 다시 실행하세요.',
+              '자동 연결이 지연되고 있습니다 — 페이지의 /pair 안내를 다시 열거나 pnpm --filter @csspicker/daemon pair를 다시 실행하세요.',
             )
           }
         />

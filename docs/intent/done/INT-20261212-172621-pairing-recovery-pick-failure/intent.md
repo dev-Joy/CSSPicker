@@ -5,7 +5,7 @@ status: done
 priority: P2
 created: 2026-12-12
 updated: 2026-12-12
-updated_at: 2026-12-12T17:33:52+09:00
+updated_at: 2026-12-12T22:27:10+09:00
 ---
 
 # Intent: 실사용 QA 결함 수정 — 페어링 복구 경로·Pick 실패 표면화 및 문서 정합성
@@ -19,6 +19,7 @@ updated_at: 2026-12-12T17:33:52+09:00
 ## 제안 결과 (Proposed outcome)
 - 페어링 복구 명령이 저장소 실행형으로 문서·배너와 일치한다: README §2-4·§8 3개 절이 `pnpm --filter @csspicker/daemon pair`(전역 설치 시 `csspicker-daemon pair`)로 통일되고 60초 만료·`401 invalid-pair-code` 재발급 안내가 함께 제공된다.
 - Pick 실패가 사용자에게 표면화된다: 대상 탭에 content script가 없어 `OVERLAY_PICK_MODE` 포워딩이 실패하면 토글이 복원되고 `"대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요."`가 표시된다.
+- 재페어링 복구 안내(ConnectionStatus·PairingBanner·전송 결과 notice)도 `pnpm --filter @csspicker/daemon pair` 저장소 실행형 명령으로 일치한다.
 - `pnpm lint`(verify-docs `r1=0 r2=0 r3=0 r4=0 r5=0`)·`pnpm test:scripts`가 통과해 문서 검증이 실제 규약(`[-]` 마커·16개 엔드포인트)과 일치한다.
 
 ## 영향 사용자 및 시스템 (Affected users and systems)
@@ -40,6 +41,7 @@ updated_at: 2026-12-12T17:33:52+09:00
 - D-03: Pick 실패 보고는 기존 `PICK_STATE`에 optional `reason` 추가 — 근거: `pickActive` 단일 진실 채널 재사용·최소 diff / 폐기 대안: 신규 `OVERLAY_PICK_MODE_RESULT`, 사전 ping
 - D-04: 자동 주입은 범위 밖 — 근거: `chrome.scripting.executeScript` 권한 추가·중복 주입 위험 / 폐기 대안: (없음)
 - D-05: 문서 정합성 정리 동봉(`[-]` 마커 인정·줄번호 참조 교정·계약 행 갱신·기대값 16개) — 근거: 진단 중 드러난 `pnpm lint`/`verify-docs` 드리프트
+- D-06: UI 문구도 README와 동일 명령으로 통일 — 근거: 재페어링 시 배너가 실행 불가 명령을 안내해 혼선 반복 / 폐기 대안: 배너에 전역 bin만 유지
 - 참조: `packages/extension/lib/messages/background-router.ts:292` — `swallow(deps.tabs.sendMessage(...))`가 content script 부재 실패를 은닉한다.
 - 참조: `packages/extension/entrypoints/sidepanel/App.tsx:736` — 낙관적 `setPickActive(true)` 유지로 "Pick 켜짐" 표시 + 페이지 무반응.
 - 참조: 데몬 정상 실측 — pid 23420 `node dist/bin.js`, `127.0.0.1:19520` LISTEN, `GET /health` 401(토큰 필요), `packages/daemon/dist/bin.js pair` 정상(비TTY에서만 URL 출력 거부).
@@ -56,6 +58,7 @@ updated_at: 2026-12-12T17:33:52+09:00
 - [x] T-01 [P2] 페어링 복구 경로 확보 — `packages/daemon/package.json`에 `"pair": "node dist/bin.js pair"` 추가, `README.md` §2-4·§8 3개 절을 `pnpm --filter @csspicker/daemon pair`(전역 설치 시 `csspicker-daemon pair`)로 통일 + 60초 만료·`401 invalid-pair-code` 재발급 안내 (2026-12-12) — 검증: Playwright headed Chromium + 빌드 확장 + 실제 데몬에서 `/pair` → `chrome.storage.session` 저장 → SidePanel `연결됨` 확인, `pnpm --filter @csspicker/extension build` exit 0(`output/chrome-mv3` 재빌드)
 - [x] T-02 [P2] Pick 실패 표면화 — `lib/messages/types.ts` `PICK_STATE_REASONS=['content-unavailable']`·`reason?`, `schemas.ts` `parsePickState` reason 검증, `background-router.ts` enable 포워딩 reject 시에만 `PICK_STATE{tabId, enabled:false, reason:'content-unavailable'}` broadcast + content 발신 reason strip, `App.tsx` 수신 시 토글 복원 + `"대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요."` (2026-12-12) — 검증: `pnpm --filter @csspicker/extension test` 103 files / 733 tests Pass(신규 6건: schemas 1, background-router 3, App 2), `pnpm --filter @csspicker/extension typecheck` exit 0
 - [x] T-03 [P2] 문서 정합성 정리 — `scripts/verify-docs.mjs` `T_DEF_RE`가 `[-]` 마커 인정 + `isTaskDefinitionLine` export, `scripts/verify-docs.test.mjs` 테스트 추가·`EXPECTED_ENDPOINTS` 16개(`POST /changes/renew`), 루트 `package.json` `test:scripts`에 docs 테스트 배선, `docs/intent/planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md` 줄번호 참조 3건 교정, `docs/intent/done/INT-20261204-014557-extension-picker-editor-ui/spec.md` §6.4 `PICK_STATE` 행에 `reason?: 'content-unavailable'` 반영 (2026-12-12) — 검증: `pnpm lint` exit 0(verify-docs `r1=0 r2=0 r3=0 r4=0 r5=0`), `pnpm test:scripts` exit 0(16 + 6 tests), `pnpm format:check` exit 0
+- [x] T-04 [P2] 페어링 UI 안내 명령 통일 — `packages/extension/components/ConnectionStatus.tsx:23`, `components/PairingBanner.tsx:34`·`:49-50`, `entrypoints/sidepanel/App.tsx:197`·`:892` 문구를 `pnpm --filter @csspicker/daemon pair`로 통일 (2026-12-12) — 검증: `pnpm --filter @csspicker/extension test` 103 files / 733 tests Pass, `typecheck` exit 0, `format:check` exit 0, `build` exit 0(테스트 파일 변경 0건 — 대상 문자열 단언 없음)
 
 ## 결과
 - 페어링 복구 명령이 저장소 실행형으로 문서와 일치하고, Pick 실패가 토글 복원 + 한국어 안내로 표면화됐다(T-01·T-02). 문서 검증 드리프트도 정리해 `pnpm lint`가 baseline 0으로 통과한다(T-03).

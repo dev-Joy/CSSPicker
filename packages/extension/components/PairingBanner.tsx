@@ -31,7 +31,7 @@ export function PairingBanner({ autoStatus, onCopyFallback }: PairingBannerProps
       >
         <p className="font-medium">자동 페어링 결과를 기다리는 중입니다.</p>
         <p className="text-sky-600">
-          csspicker-daemon pair가 출력한 /pair?code= 페이지를 열어 주세요.
+          pnpm --filter @csspicker/daemon pair가 출력한 /pair?code= 페이지를 열어 주세요.
         </p>
       </section>
     );
@@ -46,8 +46,8 @@ export function PairingBanner({ autoStatus, onCopyFallback }: PairingBannerProps
         자동 페어링에 실패했습니다. 저장된 페어링은 변경되지 않았습니다.
       </p>
       <p className="text-amber-700">
-        자동 연결이 지연되고 있습니다 — 페이지의 /pair 안내를 다시 열거나 csspicker-daemon pair를
-        다시 실행하세요.
+        자동 연결이 지연되고 있습니다 — 페이지의 /pair 안내를 다시 열거나 pnpm --filter
+        @csspicker/daemon pair를 다시 실행하세요.
       </p>
       <button
         type="button"
