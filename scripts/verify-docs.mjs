@@ -51,7 +51,8 @@ const FORBIDDEN_ALLOWLIST_IDS = new Set(['INT-20261204-120552']);
 const XREF_RE = /(INT-\d{8}-\d{6})[`'"”’)\]]*\s*(D|T|AC)-(\d+)/g;
 const LINE_REF_RE = /(spec|plan|intent)\.md:\d+/;
 const D_DEF_RE = /^[-*]\s*(?:\*\*)?D-(\d+)/;
-const T_DEF_RE = /^[-*]\s*\[[ x]\]\s*T-(\d+)/;
+// done intent의 [-](수행 대상 없이 종료) 표기도 정의로 인정한다.
+const T_DEF_RE = /^[-*]\s*\[[ x-]\]\s*T-(\d+)/;
 const AC_DEF_RE = /^[-*]\s*(?:\*\*)?AC-(\d+)/;
 const REGISTRY_ENTRY_RE = /`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`/g;
 const ENDPOINT_REF_RE = /\b(GET|POST|PUT|PATCH|DELETE)\s+`?(\/[^\s`'"),|]+)/g;
@@ -145,6 +146,11 @@ export function findEndpointViolations(lines, registered, rel) {
     }
   });
   return found;
+}
+
+/** 문서 검사 테스트용 — T-n 정의 라인 판정(`[ ]`·`[x]`·`[-]`). */
+export function isTaskDefinitionLine(line) {
+  return T_DEF_RE.test(line);
 }
 
 function main() {

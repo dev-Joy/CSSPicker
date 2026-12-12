@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   extractRegisteredEndpoints,
   findEndpointViolations,
+  isTaskDefinitionLine,
   normalizeEndpoint,
   normalizePath,
 } from './verify-docs.mjs';
@@ -25,6 +26,7 @@ const EXPECTED_ENDPOINTS = [
   'POST /changes/claim',
   'POST /changes/applied',
   'POST /changes/release',
+  'POST /changes/renew',
   'DELETE /changes/:id',
   'GET /changes',
   'GET /project-roots',
@@ -46,11 +48,11 @@ describe('verify-docs 규칙 5 (endpoint-registry) METHOD /path', () => {
     assert.equal(normalizeEndpoint('DELETE', '/changes/:id)'), 'DELETE /changes/:id');
   });
 
-  it('extractRegisteredEndpoints는 실제 ① spec.md §6.4.4에서 15개 METHOD /path를 추출한다', () => {
+  it('extractRegisteredEndpoints는 실제 ① spec.md §6.4.4에서 16개 METHOD /path를 추출한다', () => {
     const lines = readFileSync(CORE_SPEC_PATH, 'utf8').split(/\r?\n/);
     const registered = extractRegisteredEndpoints(lines);
 
-    assert.equal(registered.size, 15);
+    assert.equal(registered.size, 16);
     for (const endpoint of EXPECTED_ENDPOINTS) {
       assert.equal(registered.has(endpoint), true, `${endpoint} 누락`);
     }
@@ -111,7 +113,7 @@ describe('verify-docs 규칙 5 (endpoint-registry) METHOD /path', () => {
     );
   });
 
-  it('findEndpointViolations는 등재된 15개 조합·쿼리스트링·구두점·다중 엔드포인트·다중 공백·WS /ws를 통과시킨다', () => {
+  it('findEndpointViolations는 등재된 16개 조합·쿼리스트링·구두점·다중 엔드포인트·다중 공백·WS /ws를 통과시킨다', () => {
     const registered = new Set(EXPECTED_ENDPOINTS);
     const rel = 'docs/intent/done/INT-20261204-014558-example/spec.md';
     const lines = [
@@ -126,5 +128,16 @@ describe('verify-docs 규칙 5 (endpoint-registry) METHOD /path', () => {
     const violations = findEndpointViolations(lines, registered, rel);
 
     assert.deepEqual(violations, []);
+  });
+});
+
+describe('verify-docs 규칙 3 (xref-exists) T-n 정의 라인', () => {
+  it('isTaskDefinitionLine은 [ ]·[x]·[-] 표기만 T-n 정의로 인정한다', () => {
+    for (const line of ['- [ ] T-01', '- [x] T-02', '- [-] T-07']) {
+      assert.equal(isTaskDefinitionLine(line), true, line);
+    }
+    for (const line of ['- [-] D-01', '  [ ] T-03', '- [v] T-04']) {
+      assert.equal(isTaskDefinitionLine(line), false, line);
+    }
   });
 });

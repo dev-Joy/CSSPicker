@@ -15,7 +15,7 @@
     "format:check": "oxfmt --check packages scripts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "test:scripts": "node --test scripts/verify-invariants.test.mjs",
+    "test:scripts": "node --test scripts/verify-invariants.test.mjs && node --test scripts/verify-docs.test.mjs",
     "build": "pnpm -r build",
     "test:e2e:core": "playwright test --config=e2e/playwright.core.config.ts",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",

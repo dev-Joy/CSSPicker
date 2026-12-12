@@ -157,7 +157,7 @@ interface EditItem {
 | 구간 | `type` | 페이로드 요약 |
 | :--- | :--- | :--- |
 | SidePanel → SW → ISOLATED | `OVERLAY_PICK_MODE` | `{ tabId, enabled: boolean }` |
-| content → SW → SidePanel | `PICK_STATE` | `{ tabId?, enabled }` — Pick 종료·`Escape` 취소를 SidePanel Pick 토글 상태에 반영하며 SW 가 `tabId`를 보강한다(FR-02) |
+| content → SW → SidePanel | `PICK_STATE` | `{ tabId?, enabled }` — Pick 종료·`Escape` 취소를 SidePanel Pick 토글 상태에 반영하며 SW 가 `tabId`를 보강한다(FR-02). SW가 content 부재로 `OVERLAY_PICK_MODE`를 전달하지 못하면 `reason: 'content-unavailable'`로 실패를 보고하며(SidePanel 토글 복원·새로고침 안내), content 발신 `reason`은 중계 시 제거한다. |
 | ISOLATED → MAIN (envelope) / MAIN → ISOLATED | `EDIT_CONTEXT_REQUEST` / `EDIT_CONTEXT_RESULT` | 요청 `{ pickId, layerIndex? }`(ISOLATED → MAIN 브리지 요청은 `{ pickId, point: { x, y }, reactTarget?, layerIndex?, includeTarget? }` — `layerIndex`는 Breadcrumb 층 재선택 인덱스, `includeTarget: true`는 3D `이 층 편집`의 point 재수집(FR-15)에서만 실어 `EDIT_CONTEXT_RESULT.reactTarget` 반환을 요청) / 결과 `{ pickId, viewportWidth, colorScheme, rootFontSizePx, cssVariables, instanceCount: number \| null, instanceCountTruncated, authored: Array<{ property, before: string \| null, beforeComputed, matchedToken?, resolvedTokenValue? }>, portalBoundaryIndexes: number[], targetKeySet: string[], reactTarget? }`(`reactTarget`은 층 재선택 또는 `includeTarget` point 재수집 시에만) |
 | SidePanel → SW → ISOLATED | `PREVIEW_SET` | `{ tabId, changeId, cssRule, targets: { scope, slotSelector?, mountTokens? } }` |
 | ISOLATED → SW → SidePanel | `PREVIEW_SET_RESULT` | `{ tabId?, changeId, marked, detached }` — content 가 top frame 에서 타깃 마킹 결과(E-14)를 올리고 SW 가 `tabId`를 보강한다 |

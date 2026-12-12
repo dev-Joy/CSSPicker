@@ -32,11 +32,11 @@ updated_at: 2026-12-11T21:44:14+09:00
 - 참조: `package.json:20-24` (test:e2e:core, test:e2e, e2e:install, e2e:setup)
 - 참조: `e2e/cross-os-matrix.md:18-19` windows·wsl-hybrid "Not run — hardware unavailable", :25 AC-07 미주장
 - 참조: `e2e/support/paths.ts`, `e2e/tests/core/path-normalization.spec.ts`, `e2e/README.md` (CSSPICKER_E2E_OS)
-- 참조: `docs/intent/done/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md:75` T-07 분리, :50 D-08 하네스 계약
-- 참조: 같은 폴더 `plan.md:39-40` Step 6 절차(symlink realpath X-04, icacls 확인, matrix 갱신); `result.md:7,31-32` 잔여 리스크
+- 참조: `docs/intent/done/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md §작업 T-07` T-07 분리, :50 D-08 하네스 계약
+- 참조: 같은 폴더 `plan.md` §2 Step 6 절차(symlink realpath X-04, icacls 확인, matrix 갱신); `result.md:7,31-32` 잔여 리스크
 - 범위 밖·전제: macOS는 이미 Pass; 발견 결함 수정은 별도 intent. 하네스 코드 변경은 목적이 아니다.
 - 환경·재현: Windows 네이티브 `CSSPICKER_E2E_OS=windows`, WSL `CSSPICKER_E2E_OS=wsl-hybrid`에서 `pnpm e2e:setup && pnpm test:e2e` 실행(현재 장비 미가용, macOS 단독).
-- 인계 지시: 장비 확보 후 `z_skill_intent_to_specplan`으로 spec/plan을 작성하고, INT-20261204-014558 `plan.md:39-40` Step 6 절차(symlink realpath X-04, icacls 확인, matrix 갱신)를 기준으로 OS별 실행 → `e2e/cross-os-matrix.md:18-19,25` 갱신 → 실패 결함별 신규 intent 분리 순으로 진행한다.
+- 인계 지시: 장비 확보 후 `z_skill_intent_to_specplan`으로 spec/plan을 작성하고, INT-20261204-014558 `plan.md` §2 Step 6 절차(symlink realpath X-04, icacls 확인, matrix 갱신)를 기준으로 OS별 실행 → `e2e/cross-os-matrix.md:18-19,25` 갱신 → 실패 결함별 신규 intent 분리 순으로 진행한다.
 - 관련: INT-20261204-014558 (출처 intent)
 
 ## 미해결 질문 (Open questions)
