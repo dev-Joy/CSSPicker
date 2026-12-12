@@ -5,18 +5,18 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 3 | 0 | 3 | 54 | 2 | **62** |
+| 건수 | 2 | 1 | 3 | 54 | 2 | **62** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261211-140650](planned/INT-20261211-140650-pending-change-style-props/intent.md) | 변경 내역에 스타일 결정 props 전달 | P2 | 0/1 | 2026-12-11 |
 | [INT-20261211-214413](planned/INT-20261211-214413-markerless-static-html-project-root/intent.md) | 루트 표식 없는 폴더의 단일 HTML projectRoot 미확정 보강 | P2 | 0/1 | 2026-12-11 |
 | [INT-20261211-214414](planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) | Windows·WSL 실환경 Playwright E2E 크로스 검증 | P2 | 0/1 | 2026-12-11 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261211-140650](active/INT-20261211-140650-pending-change-style-props/intent.md) | 변경 내역에 스타일 결정 props 전달 | P2 | 1/5 | 2026-12-11 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

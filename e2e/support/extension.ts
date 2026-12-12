@@ -8,6 +8,7 @@ import {
   type PostChangesResponse,
   type ReactTarget,
   type StyleContext,
+  type StyleProps,
 } from '@csspicker/shared';
 
 // ② 공개 메시지 타입(spec §6.4) — 제품 코드 훅 없이 SidePanel 이 보내는 것과 같은 메시지만 사용한다.
@@ -25,7 +26,12 @@ export type CapturedPick =
       readonly warnings: ReadonlyArray<{ code: string; message: string }>;
       readonly tabId?: number;
     }
-  | { readonly requestId: string; readonly ok: false; readonly error: string; readonly tabId?: number };
+  | {
+      readonly requestId: string;
+      readonly ok: false;
+      readonly error: string;
+      readonly tabId?: number;
+    };
 
 export type AuthoredDeclaration = {
   readonly property: string;
@@ -47,6 +53,8 @@ export type EditContextResult = {
   readonly portalBoundaryIndexes: number[];
   readonly targetKeySet: string[];
   readonly reactTarget?: ReactTarget;
+  /** INT-20261211-140650 — 스타일 결정 props(allowlist, Fiber 탐지 시). */
+  readonly styleProps?: StyleProps;
 };
 
 const CAPTURE_SOURCE = `
@@ -225,7 +233,8 @@ export const postDraftViaSw = async (
       port: options.port,
       token: options.token,
       tokenHeader: TOKEN_HEADER,
-      body: { items: [draft] },
+      // styleProps.sx(재귀 JSON 타입)가 Playwright 인자 타입 전개를 TS2589 로 막으므로 unknown 으로 넘긴다(직렬화 동일).
+      body: { items: [draft as unknown] },
     },
   );
   if (outcome.status !== 200) {

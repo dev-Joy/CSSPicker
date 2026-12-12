@@ -22,7 +22,6 @@ import type { HoverPinFallbackReason } from '../../lib/hover-pin/chrome-debugger
 import { isPickResultPayload } from '../../lib/pick/run-pick';
 import {
   FEATURE_MESSAGE_TYPES,
-  type EditContextResult,
   type PreviewEmulationError,
   type PreviewViewport,
 } from '../../lib/messages/types';
@@ -42,13 +41,11 @@ import {
   type PairingAutoStatus,
   type PairingAutoWatch,
 } from '../../lib/chrome/pairing-auto';
-import { createBaseline } from '../../lib/diff/baseline';
-import { newChangeId } from '../../lib/ids/uuid';
-import type { EditItem } from '../../lib/edit-store/types';
 import type { SendDraftsResult } from '../../lib/edit-store/batch';
 import { EditStoreProvider } from '../../lib/edit-store/provider';
 import { useEditStore } from '../../lib/edit-store/use-edit-store';
 import { createEditStoreProviderBridges } from './provider-bridges';
+import { draftFromContext, type Selection } from './draft-from-context';
 import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { PairingBanner } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';
@@ -61,17 +58,6 @@ import { PreviewEmulationToggle } from '../../components/PreviewEmulationToggle'
 // T-02~T-05 화면 통합 — 연결 상태·페어링·Pick·Breadcrumb·scope·편집 패널·배치 큐.
 // 편집 상태는 EditStoreProvider(lib/edit-store)가 소유하고, 이 파일은 브라우저·데몬 어댑터만 연결한다.
 // 보안: 페어링 토큰 원문은 화면·console 어디에도 노출하지 않는다(NFR-05).
-
-type Selection = {
-  readonly pickId: string;
-  readonly tabId: number;
-  readonly frameId: number;
-  readonly pageUrl: string;
-  readonly reactTarget: ReactTarget;
-  readonly styleContext: StyleContext;
-  readonly warnings: readonly ChangeWarning[];
-  readonly documentTarget?: DocumentTarget;
-};
 
 type ActiveTab = {
   readonly id: number;
@@ -134,14 +120,6 @@ const sendPreviewEmulation = (
   );
 };
 
-const originOf = (url: string): string => {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return '';
-  }
-};
-
 const resolveActiveTab = async (): Promise<ActiveTab | null> => {
   try {
     const tabs = await browser.tabs.query({ active: true, currentWindow: true });
@@ -194,51 +172,6 @@ const chainIndexOf = (
       node.location?.line === target.location?.line &&
       node.location?.column === target.location?.column,
   );
-
-const draftFromContext = (
-  selection: Selection,
-  context: EditContextResult,
-  tabId: number,
-  frameId: number,
-  scope: ChangeScope,
-): EditItem => {
-  const baseline = createBaseline(context.authored, []);
-  const styleContext: StyleContext = {
-    ...selection.styleContext,
-    viewportWidth: context.viewportWidth,
-    colorScheme: context.colorScheme,
-    cssVariables: context.cssVariables,
-    pseudoState: 'default',
-  };
-  const reactTarget = context.reactTarget ?? selection.reactTarget;
-  const slotSelector = reactTarget.slotSelector.trim();
-  return {
-    changeId: newChangeId(),
-    tabId,
-    frameId,
-    origin: originOf(selection.pageUrl),
-    pageUrl: selection.pageUrl,
-    status: 'draft',
-    reactTarget: { ...reactTarget, scope },
-    styleContext,
-    baseline,
-    edits: {},
-    units: {},
-    changes: [],
-    instanceCount: context.instanceCount,
-    instanceCountTruncated: context.instanceCountTruncated,
-    rootFontSizePx: context.rootFontSizePx,
-    instanceConfirmed: false,
-    previewEnabled: true,
-    previewTargets: {
-      scope,
-      ...(slotSelector.length === 0 ? {} : { slotSelector }),
-      mountTokens: context.targetKeySet,
-    },
-    ...(selection.warnings.length === 0 ? {} : { warnings: selection.warnings }),
-    ...(selection.documentTarget === undefined ? {} : { documentTarget: selection.documentTarget }),
-  };
-};
 
 const isVisibleInViewport = (
   rect: LayerRect,

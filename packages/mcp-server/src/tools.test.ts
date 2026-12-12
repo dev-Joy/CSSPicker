@@ -131,9 +131,30 @@ describe('MCP tools (AC-10)', () => {
       'do not commit',
       'documentTarget',
       'document-target-unresolved',
+      'styleProps',
     ]) {
       expect(description).toContain(token);
     }
+  });
+
+  it('list_pending_changes returns styleProps as data and never interpolates its values into the description (INT-20261211-140650 AC-10)', async () => {
+    const d = await startDaemon();
+    const styleProps = { componentName: 'Button', variant: 'outlined-xyz', sx: { p: 2 } };
+    const res = await d.json('POST', '/changes', {
+      items: [draftInput({ changes: [], styleRequest: '배경색 토마토로', styleProps })],
+    });
+    expect(res.status).toBe(200);
+
+    const result = await mcp!.call('list_pending_changes', {});
+    expect(result.isError).toBeFalsy();
+    const body = McpListPendingResultSchema.parse(result.structuredContent);
+    expect(body.changes[0]?.styleProps).toEqual(styleProps);
+
+    const { tools } = await mcp!.client.listTools();
+    const description =
+      tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+    expect(description).toContain('styleProps (componentName, variant, size, sx)');
+    expect(description).not.toContain('outlined-xyz');
   });
 
   it('list_pending_changes works without arguments', async () => {

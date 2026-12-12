@@ -292,6 +292,22 @@ describe('EditStoreProvider', () => {
     expect(resent?.documentTarget).toEqual(documentTarget);
   });
 
+  it('keeps styleProps on resend (INT-20261211-140650 E-8)', () => {
+    setup(createBatch());
+    const styleProps = { componentName: 'Button', variant: 'outlined', sx: { p: 2 } };
+    const unknown = createEditItem({
+      changeId: 'unknown-style-item',
+      serverId: 'server-unknown-style',
+      status: 'pending',
+      styleProps,
+    });
+    act(() => store?.resendUnknown(unknown));
+    const resent = store?.state.items.find(
+      (item) => item.status === 'draft' && item.changeId !== 'unknown-style-item',
+    );
+    expect(resent?.styleProps).toEqual(styleProps);
+  });
+
   it('resets only drafts of the active tab', () => {
     setup(createBatch());
     const draft = createEditItem({ changeId: 'draft', tabId: 101, status: 'draft' });

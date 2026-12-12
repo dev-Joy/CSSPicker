@@ -1,4 +1,4 @@
-import type { DocumentTarget } from '@csspicker/shared';
+import type { DocumentTarget, StyleProps } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
 import { createEditItem } from '../testing/edit-item';
 import { draftInputOf } from './types';
@@ -20,5 +20,17 @@ describe('draftInputOf — documentTarget (spec §6.1.11, NFR-1)', () => {
 
   it('omits the key when absent', () => {
     expect('documentTarget' in draftInputOf(createEditItem())).toBe(false);
+  });
+});
+
+describe('draftInputOf — styleProps (spec §6.1.12, INT-20261211-140650 AC-7)', () => {
+  const styleProps: StyleProps = { componentName: 'Button', variant: 'outlined', sx: { p: 2 } };
+
+  it('forwards styleProps when present', () => {
+    expect(draftInputOf(createEditItem({ styleProps })).styleProps).toEqual(styleProps);
+  });
+
+  it('omits the key when absent', () => {
+    expect('styleProps' in draftInputOf(createEditItem())).toBe(false);
   });
 });

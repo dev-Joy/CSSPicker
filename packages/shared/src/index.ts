@@ -211,6 +211,14 @@ export {
   type StyleContext,
 } from './schemas/style-context.js';
 export {
+  STYLE_PROPS_ALLOWED_KEYS,
+  STYLE_PROPS_LIMITS,
+  StylePropsSchema,
+  isStyleSxWithinLimits,
+  type StyleProps,
+  type StylePropsAllowedKey,
+} from './schemas/style-props.js';
+export {
   ProjectRootBindingSchema,
   ProjectRootResolutionSourceSchema,
   SourceAnchorVerificationSchema,

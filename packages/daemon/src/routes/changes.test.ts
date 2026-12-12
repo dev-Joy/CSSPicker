@@ -278,6 +278,48 @@ describe('/changes endpoints (AC-05)', () => {
     InvalidRequestErrorSchema.parse(res.json());
   });
 
+  it('POST /changes and GET /changes/pending preserve styleProps and reject an oversized sx with 400 (INT-20261211-140650 AC-9)', async () => {
+    daemon = await startTestDaemon();
+    const styleProps = {
+      componentName: 'Button',
+      variant: 'outlined',
+      size: 'small',
+      sx: { p: 2, '&:hover': { color: 'tomato' } },
+    };
+    const withProps = { ...draftInput(), styleProps };
+    const without = draftInput();
+    const changes = await post(daemon, [withProps, without]);
+    const byClientId = new Map(changes.map((change) => [change.clientChangeId, change]));
+    expect(byClientId.get(withProps.clientChangeId)?.styleProps).toEqual(styleProps);
+    expect('styleProps' in byClientId.get(without.clientChangeId)!).toBe(false);
+
+    const pending = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending' })).json(),
+    );
+    const stored = new Map(pending.changes.map((change) => [change.clientChangeId, change]));
+    expect(stored.get(withProps.clientChangeId)?.styleProps).toEqual(styleProps);
+    expect('styleProps' in stored.get(without.clientChangeId)!).toBe(false);
+
+    const res = await daemon.json('POST', '/changes', {
+      items: [
+        { ...draftInput(), styleProps: { componentName: 'Paper', sx: { a: 'x'.repeat(4_096) } } },
+      ],
+    });
+    expect(res.status).toBe(400);
+    InvalidRequestErrorSchema.parse(res.json());
+
+    // 깊이 10_000 sx: 테스트 측 JSON.stringify 재귀를 피하려 문자열로 직접 조립해 보낸다.
+    const deepSxJson = `${'{"k":'.repeat(10_000)}1${'}'.repeat(10_000)}`;
+    const deepItem = JSON.stringify({ ...draftInput(), styleProps: { componentName: 'Paper' } });
+    const deepRes = await daemon.request({
+      method: 'POST',
+      path: '/changes',
+      body: `{"items":[${deepItem.replace('"componentName":"Paper"', `"componentName":"Paper","sx":${deepSxJson}`)}]}`,
+    });
+    expect(deepRes.status).toBe(400);
+    expect(InvalidRequestErrorSchema.parse(deepRes.json()).error).toBe('invalid-request');
+  });
+
   it('GET /changes/pending is read-only and POST /changes/claim claims items + emits change:claimed', async () => {
     daemon = await startTestDaemon();
     ws = await daemon.connectWs();

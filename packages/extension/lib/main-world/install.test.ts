@@ -95,6 +95,40 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     uninstall();
   });
 
+  it('re-collects styleProps for the re-selected layer (INT-20261211-140650 E-6)', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    scenario.custom.memoizedProps = { variant: 'custom' };
+    scenario.paper.memoizedProps = { sx: { p: 2 } };
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => scenario.target,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-style', point: { x: 4, y: 6 } },
+    });
+    expect(results(win).at(-1)?.styleProps).toEqual({
+      componentName: 'CustomButton',
+      variant: 'custom',
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-style', point: { x: 4, y: 6 }, layerIndex: 1 },
+    });
+    expect(results(win).at(-1)?.styleProps).toEqual({ componentName: 'MuiPaper', sx: { p: 2 } });
+
+    uninstall();
+  });
+
   it("keeps pickId-scoped fibers so another pick's point request does not corrupt Breadcrumb layers (F-01)", () => {
     const win = createBridgeWindow();
     const scenarioA = createLayerChainScenario(document);

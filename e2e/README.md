@@ -1,7 +1,7 @@
 # CSSPicker E2E Harness
 
-`pnpm test:e2e:core` = 2개 선행 Fixture(shadcn, Next 16 Turbopack/Webpack) + isolation + `fixture-smoke` + `path-normalization`(4 tests)의 빠른 회귀.
-`pnpm test:e2e` = 4개 Fixture + MUI Portal + pnpm symlink + `ui-shadcn` UI 시나리오 전체.
+`pnpm test:e2e:core` = 2개 선행 Fixture(shadcn, Next 16 Turbopack/Webpack) + isolation + MUI(vite-react18-mui-v5) + `fixture-smoke` + `path-normalization`(4 tests)의 빠른 회귀.
+`pnpm test:e2e` = 4개 Fixture + MUI Portal(코어 포함) + pnpm symlink + `ui-shadcn` UI 시나리오 전체.
 
 ## X-14 — Next Webpack 소스 역매핑 (① F-1, 해소)
 

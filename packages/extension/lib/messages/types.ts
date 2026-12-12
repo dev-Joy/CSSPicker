@@ -5,6 +5,7 @@ import type {
   HoverPinMode,
   LayerRect,
   ReactTarget,
+  StyleProps,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 
@@ -79,6 +80,8 @@ export type EditContextResult = {
   readonly reactTarget?: ReactTarget;
   /** FR-11 — 선택된 층 요소의 뷰포트 기준 bounding rect(T-04 2D 하이라이트 이동용). */
   readonly rect?: LayerRect;
+  /** INT-20261211-140650 — 선택 요소를 렌더링한 컴포넌트의 스타일 결정 props(allowlist, Fiber 탐지 시). */
+  readonly styleProps?: StyleProps;
 };
 
 export const EDIT_CONTEXT_ERROR_CODES = ['PICK_EXPIRED'] as const;

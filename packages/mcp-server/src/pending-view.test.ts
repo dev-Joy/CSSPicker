@@ -46,6 +46,20 @@ describe('toMcpPendingChange — documentTarget (INT-20261211-140648)', () => {
   });
 });
 
+describe('toMcpPendingChange — styleProps (INT-20261211-140650 AC-10)', () => {
+  it('keeps styleProps as-is independently of userDesiredVisualResult and omits the key when absent', () => {
+    const styleProps = { componentName: 'Button', variant: 'outlined', sx: { p: 2 } };
+    const view = toMcpPendingChange(change({ styleRequest: '배경색 토마토로', styleProps }));
+    expect(view.styleProps).toEqual(styleProps);
+    expect(view.userDesiredVisualResult).toEqual({
+      label: USER_DESIRED_VISUAL_RESULT_LABEL,
+      text: '배경색 토마토로',
+    });
+    expect('styleRequest' in view).toBe(false);
+    expect('styleProps' in toMcpPendingChange(change({ rawCss: 'color: red' }))).toBe(false);
+  });
+});
+
 describe('toMcpListPendingResult', () => {
   it('maps every change and keeps warnings', () => {
     const warnings = [{ code: 'workspace-root-not-provided', message: 'x' }];

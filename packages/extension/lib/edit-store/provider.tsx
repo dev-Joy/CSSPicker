@@ -34,6 +34,7 @@ const resendOf = (item: EditItem): EditItem => ({
   status: 'draft',
   reactTarget: item.reactTarget,
   ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
+  ...(item.styleProps === undefined ? {} : { styleProps: item.styleProps }),
   styleContext: item.styleContext,
   baseline: item.baseline,
   edits: item.edits,

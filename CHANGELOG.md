@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.167] - 2026-12-12
+
+### Added
+
+- `PendingChange.styleProps` 공유 계약 필드와 `StylePropsSchema`(allowlist: variant·size·sx, 직렬화 상한)를 추가했다.
+- extension MAIN world에서 Fiber `memoizedProps` 기반으로 스타일 결정 props를 수집해 메시지·Draft·전송 흐름으로 전달한다.
+- MUI·shadcn fixture e2e에 `styleProps` 전달 시나리오를 추가했다.
+
+### Changed
+
+- MCP `list_pending_changes` description의 page-derived 데이터 목록에 `styleProps`를 정적 문구로 명시했다.
+- `pnpm test:e2e:core` 코어 스위트에 MUI 프로젝트를 포함하고 관련 e2e 문서를 동기화했다.
+
 ## [0.1.162] - 2026-12-11
 
 ### Added

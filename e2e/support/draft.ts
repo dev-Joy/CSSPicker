@@ -96,6 +96,9 @@ export const buildDriverDraft = (options: BuildDriverDraftOptions): PendingChang
     instanceCount: options.editContext.instanceCount,
     ...(options.styleRequest === undefined ? {} : { styleRequest: options.styleRequest }),
     ...(options.pick.warnings.length === 0 ? {} : { warnings: [...options.pick.warnings] }),
+    ...(options.editContext.styleProps === undefined
+      ? {}
+      : { styleProps: options.editContext.styleProps }),
   });
 };
 

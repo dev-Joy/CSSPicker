@@ -18,6 +18,20 @@ test('MUI v5 는 mui-sx-or-slotprops 전략과 Dialog Portal·outline 을 사용
   const item = (await stack.postDraft(draft)).changes[0];
   assert.ok(item !== undefined);
   expect(item.styleContext.recommendedEdit).toBe('mui-sx-or-slotprops');
+  // INT-20261211-140650 — Paper sx={{ p: 2 }} 를 렌더링한 컴포넌트의 sx 가 저장 항목까지 전달된다(Q1 (a)).
+  expect(item.styleProps?.sx).toEqual({ p: 2 });
+  expect(typeof item.styleProps?.componentName).toBe('string');
+  expect(item.styleProps?.componentName.length).toBeGreaterThan(0);
+
+  // Button variant="outlined" 의 variant 가 저장 항목까지 전달된다.
+  const outlinedButton = await createRealDraft(
+    stack,
+    stack.page.getByRole('button', { name: '주소 입력' }),
+  );
+  const outlinedItem = (await stack.postDraft(outlinedButton.draft)).changes[0];
+  assert.ok(outlinedItem !== undefined);
+  expect(outlinedItem.styleProps?.variant).toBe('outlined');
+  expect(outlinedItem.styleProps?.componentName.length).toBeGreaterThan(0);
 
   await stack.page.getByRole('button', { name: '주소 입력' }).click();
   const outlined = stack.page.locator('.MuiOutlinedInput-notchedOutline');

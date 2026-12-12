@@ -18,6 +18,7 @@ import {
 import { collectPortalBoundaries } from './portal';
 import { sourceKeyOfFiber, typeKeyOf } from './source-key';
 import { stampTargetKeys } from './stamp';
+import { collectStyleProps } from './style-props';
 
 // FR-05·FR-09·FR-11·B-02 — MAIN world 편집 컨텍스트 조립.
 // viewportWidth·colorScheme·authored(before)·instanceCount·Portal 경계·타깃 토큰을 한 번에 산출한다.
@@ -209,6 +210,7 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
         })();
 
   const portal = collectPortalBoundaries(component ?? deps.fiber);
+  const styleProps = collectStyleProps(deps.fiber);
 
   return {
     pickId: deps.pickId,
@@ -226,5 +228,6 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
     }),
     portalBoundaryIndexes: portal.boundaryIndexes,
     targetKeySet: stamp.targetKeySet,
+    ...(styleProps === undefined ? {} : { styleProps }),
   };
 };

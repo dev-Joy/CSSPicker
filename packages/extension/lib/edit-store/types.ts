@@ -12,6 +12,7 @@ import type {
   ReactTarget,
   SourceAnchorVerification,
   StyleContext,
+  StyleProps,
   WsServerEvent,
 } from '@csspicker/shared';
 import type { SyncResolved } from '../daemon-client/resync';
@@ -33,6 +34,8 @@ export type EditItem = {
   readonly reactTarget: ReactTarget;
   /** spec §6.1.11 — 비React 단일 HTML 문서 좌표(Fiber 미탐지 pick 에만 존재). */
   readonly documentTarget?: DocumentTarget;
+  /** spec §6.1.12 — 스타일 결정 props(allowlist, Fiber 탐지 pick 에만 존재). */
+  readonly styleProps?: StyleProps;
   readonly styleContext: StyleContext;
   readonly baseline: Baseline;
   /** 편집 패널의 속성별 입력 원문(property → 사용자 입력). changes 는 여기서 파생한다. */
@@ -142,6 +145,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     tabId: item.tabId,
     reactTarget: item.reactTarget,
     ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
+    ...(item.styleProps === undefined ? {} : { styleProps: item.styleProps }),
     styleContext: item.styleContext,
     changes,
     ...(rawCss.length === 0 ? {} : { rawCss: item.rawCss }),

@@ -99,6 +99,29 @@ describe('edit context', () => {
     expect(context.targetKeySet[0]).toMatch(/^c-/);
   });
 
+  it('attaches styleProps from the fiber and omits the key when absent (INT-20261211-140650 AC-4)', () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    const fiber = createComponentFiber('Button');
+    fiber.memoizedProps = { variant: 'outlined', size: 'small', sx: { p: 2 }, onClick: () => 0 };
+    const base = { doc: document, win: { innerWidth: 800 }, element: button, sheets: [] };
+    const withProps = collectEditContext({ ...base, fiber, pickId: 'pick-style' });
+    expect(withProps.styleProps).toEqual({
+      componentName: 'Button',
+      variant: 'outlined',
+      size: 'small',
+      sx: { p: 2 },
+    });
+    const noFiber = collectEditContext({ ...base, fiber: null, pickId: 'pick-none' });
+    expect('styleProps' in noFiber).toBe(false);
+    const noKeys = collectEditContext({
+      ...base,
+      fiber: createComponentFiber('Plain'),
+      pickId: 'pick-plain',
+    });
+    expect('styleProps' in noKeys).toBe(false);
+  });
+
   it('detects dark mode in the documented 4-step order', () => {
     const win = { innerWidth: 800, matchMedia: () => ({ matches: true }) };
     expect(detectColorScheme(document, win)).toBe('dark');

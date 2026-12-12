@@ -6,6 +6,7 @@ import {
   HoverPinModeSchema,
   LayerRectSchema,
   ReactTargetSchema,
+  StylePropsSchema,
 } from '@csspicker/shared';
 import {
   EDIT_CONTEXT_ERROR_CODES,
@@ -208,6 +209,10 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
   if (viewportHeight !== undefined && (!isInteger(viewportHeight) || viewportHeight < 1)) {
     return fail();
   }
+  // E-7 — styleProps 형식 위반은 그 키만 버리고 결과 전체는 유지한다.
+  const styleProps = value['styleProps'];
+  const parsedStyleProps =
+    styleProps === undefined ? undefined : StylePropsSchema.safeParse(styleProps);
   return ok({
     pickId: value['pickId'],
     viewportWidth: value['viewportWidth'],
@@ -222,6 +227,7 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
     targetKeySet: value['targetKeySet'] as string[],
     ...(parsedTarget === undefined ? {} : { reactTarget: parsedTarget }),
     ...(parsedRect === undefined ? {} : { rect: parsedRect }),
+    ...(parsedStyleProps?.success === true ? { styleProps: parsedStyleProps.data } : {}),
   });
 };
 

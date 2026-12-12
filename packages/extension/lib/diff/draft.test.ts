@@ -37,6 +37,12 @@ const draft = (overrides: Partial<PendingChangeDraftInput> = {}): PendingChangeD
 });
 
 describe('buildDraft — E-09 refine pre-validation', () => {
+  it('keeps styleProps after schema validation (INT-20261211-140650 AC-7)', () => {
+    const styleProps = { componentName: 'Paper', sx: { p: 2 } };
+    const result = buildDraft(draft({ styleProps }));
+    expect(result.ok && result.value.styleProps).toEqual(styleProps);
+  });
+
   it('accepts a draft with at least one change', () => {
     expect(buildDraft(draft()).ok).toBe(true);
   });

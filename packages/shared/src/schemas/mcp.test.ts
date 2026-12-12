@@ -59,6 +59,13 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
     expect(parsed.documentTarget).toEqual(documentTarget);
   });
 
+  it('passes styleProps through (INT-20261211-140650)', () => {
+    const styleProps = { componentName: 'Paper', sx: { p: 2 } };
+    const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleProps });
+    expect(parsed.styleProps).toEqual(styleProps);
+    expect(parsed.userDesiredVisualResult).toEqual(styleOnlyView().userDesiredVisualResult);
+  });
+
   it('does not keep a raw styleRequest key after parsing', () => {
     const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleRequest: 'x' });
     expect('styleRequest' in parsed).toBe(false);

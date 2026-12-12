@@ -9,7 +9,7 @@ import { sourceKeyOfFiber, typeKeyOf } from './source-key';
 export const HOST_ROOT_TAG = 3 as const;
 export const MAX_TRAVERSAL = 20_000 as const;
 const MAX_ROOT_ELEMENTS = 5_000;
-const MAX_COMPONENT_ASCENT = 64;
+export const MAX_COMPONENT_ASCENT = 64;
 
 export type MountedInstance = {
   readonly fiber: FiberLike;

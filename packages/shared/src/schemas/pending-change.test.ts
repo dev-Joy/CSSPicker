@@ -379,3 +379,38 @@ describe('documentTarget (spec §6.1.11, INT-20261211-140648)', () => {
     ).toBe(false);
   });
 });
+
+describe('styleProps (spec §6.1.12, INT-20261211-140650)', () => {
+  const styleProps = {
+    componentName: 'Button',
+    variant: 'outlined',
+    size: 'small',
+    sx: { p: 2 },
+  };
+
+  it('preserves styleProps on Base, PendingChange and Draft input (AC-2)', () => {
+    expect(PendingChangeBaseSchema.parse(samplePendingChange({ styleProps })).styleProps).toEqual(
+      styleProps,
+    );
+    expect(PendingChangeSchema.parse(samplePendingChange({ styleProps })).styleProps).toEqual(
+      styleProps,
+    );
+    expect(
+      PendingChangeDraftInputSchema.parse({ ...sampleDraftInput(), styleProps }).styleProps,
+    ).toEqual(styleProps);
+  });
+
+  it('omits the key when styleProps is absent', () => {
+    expect('styleProps' in PendingChangeSchema.parse(samplePendingChange())).toBe(false);
+    expect('styleProps' in PendingChangeDraftInputSchema.parse(sampleDraftInput())).toBe(false);
+  });
+
+  it('rejects a styleProps-only draft with the existing empty-change message (AC-8)', () => {
+    const { styleRequest: _styleRequest, rawCss: _rawCss, ...rest } = sampleDraftInput();
+    const result = PendingChangeDraftInputSchema.safeParse({ ...rest, changes: [], styleProps });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(
+      'changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) must be >= 1',
+    );
+  });
+});

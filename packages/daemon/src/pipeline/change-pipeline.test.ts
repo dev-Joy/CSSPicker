@@ -78,6 +78,14 @@ describe('createChangePipeline without resolution deps (Step 3 behavior)', () =>
     expect('documentTarget' in (await pipeline.process(draftInput()))).toBe(false);
   });
 
+  it('passes styleProps through unchanged (spec §6.1.12, INT-20261211-140650 AC-9)', async () => {
+    const pipeline = createChangePipeline();
+    const styleProps = { componentName: 'Paper', variant: 'outlined', sx: { p: 2 } };
+    const change = await pipeline.process({ ...draftInput(), styleProps });
+    expect(change.styleProps).toEqual(styleProps);
+    expect('styleProps' in (await pipeline.process(draftInput()))).toBe(false);
+  });
+
   it('keeps an unparseable origin as-is and never fills in before (§6.8)', async () => {
     const pipeline = createChangePipeline();
     const change = await pipeline.process(draftInput({ origin: 'not a url' }));

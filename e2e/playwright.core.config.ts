@@ -7,9 +7,10 @@ const CORE_PROJECTS = new Set([
   'next-webpack',
   'isolation',
   'path-normalization',
+  'mui',
 ]);
 
-// pnpm test:e2e:core — 2단계 선행 Fixture 2종(+Next Turbopack/Webpack) 코어 시나리오만 실행한다.
+// pnpm test:e2e:core — 2단계 선행 Fixture 2종(+MUI·Next Turbopack/Webpack) 코어 시나리오만 실행한다.
 export default defineConfig<E2ECustomOptions>({
   ...baseConfig,
   projects: (baseConfig.projects ?? []).filter(

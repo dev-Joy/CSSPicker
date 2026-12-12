@@ -61,6 +61,35 @@ describe('feature payload guards', () => {
     expect(parseEditContextResult(null).ok).toBe(false);
   });
 
+  it('keeps valid styleProps and drops only invalid styleProps (INT-20261211-140650 AC-6)', () => {
+    const styleProps = { componentName: 'Button', variant: 'outlined', sx: { p: 2 } };
+    const valid = parseEditContextResult({ ...validEditContext, styleProps });
+    expect(valid.ok && valid.value.styleProps).toEqual(styleProps);
+
+    const absent = parseEditContextResult(validEditContext);
+    expect(absent.ok && 'styleProps' in absent.value).toBe(false);
+
+    const circular: Record<string, unknown> = { p: 2 };
+    circular['self'] = circular;
+    let deepSx: unknown = 1;
+    for (let level = 0; level < 10_000; level += 1) deepSx = { k: deepSx };
+    for (const invalid of [
+      { componentName: 'Button', sx: { a: 'x'.repeat(4_096) } },
+      { componentName: 'Button', variant: 1 },
+      { componentName: 'Button', sx: circular },
+      { componentName: 'Button', sx: deepSx },
+      'not-an-object',
+    ]) {
+      expect(() =>
+        parseEditContextResult({ ...validEditContext, styleProps: invalid }),
+      ).not.toThrow();
+      const parsed = parseEditContextResult({ ...validEditContext, styleProps: invalid });
+      expect(parsed.ok).toBe(true);
+      expect(parsed.ok && 'styleProps' in parsed.value).toBe(false);
+      expect(parsed.ok && parsed.value.pickId).toBe(validEditContext.pickId);
+    }
+  });
+
   it('accepts null instanceCount (unresolved source key)', () => {
     expect(parseEditContextResult({ ...validEditContext, instanceCount: null }).ok).toBe(true);
   });

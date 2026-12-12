@@ -92,6 +92,23 @@ describe('POST /changes schemas', () => {
       ).toBe(false);
     }
   });
+
+  it('preserves styleProps on items and rejects an oversized sx (INT-20261211-140650)', () => {
+    const styleProps = { componentName: 'Paper', variant: 'outlined', sx: { p: 2 } };
+    const parsed = PostChangesRequestSchema.parse({
+      items: [sampleDraftInput({ styleProps })],
+    });
+    expect(parsed.items[0]?.styleProps).toEqual(styleProps);
+    expect(
+      PostChangesRequestSchema.safeParse({
+        items: [
+          sampleDraftInput({
+            styleProps: { componentName: 'Paper', sx: { a: 'x'.repeat(4_096) } },
+          }),
+        ],
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('429 Too Many Requests schema (INT-20261206-130548 §6.4.4)', () => {
