@@ -101,6 +101,15 @@ const TAB_ID_ENRICHED_TYPES: readonly string[] = [
 
 const isListed = (list: readonly string[], type: string): boolean => list.includes(type);
 
+/** content 발신 PICK_STATE 의 reason(SW 전용)을 중계 payload 에서 제거한다. */
+const stripPickStateReason = (payload: unknown): unknown => {
+  if (!isRecord(payload) || payload['reason'] === undefined) {
+    return payload;
+  }
+  const { reason: _removed, ...rest } = payload;
+  return rest;
+};
+
 /** payload 내부 tabId(SidePanel→content payload 규약) 또는 최상위 tabId(PICK_REQUEST ① 메시지). */
 const tabIdOf = (record: Record<string, unknown>, payload: unknown): number | null => {
   if (isInteger(record['tabId'])) {
@@ -145,6 +154,29 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         deps.broadcast({
           type: FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
           payload: { ...result, tabId },
+          tabId,
+          frameId: 0,
+        }),
+      ),
+    );
+  };
+
+  /**
+   * §6.4 — content 가 없는 탭(확장 재로드 후 기존 탭)에는 Pick 시작 명령이 전달되지 못하므로
+   * SidePanel 이 낙관적 활성 상태를 되돌릴 수 있도록 실패를 알린다. 끄기·다른 타입 실패는 무발신.
+   */
+  const reportPickUnavailable = (tabId: number, type: string, payload: unknown): void => {
+    if (type !== FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE) {
+      return;
+    }
+    if (!isRecord(payload) || payload['enabled'] !== true) {
+      return;
+    }
+    swallow(
+      Promise.resolve(
+        deps.broadcast({
+          type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+          payload: { tabId, enabled: false, reason: 'content-unavailable' },
           tabId,
           frameId: 0,
         }),
@@ -289,7 +321,12 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         if (tabId === null || !isTabAllowedForSender(sender, tabId)) {
           return false;
         }
-        swallow(deps.tabs.sendMessage(tabId, { type, payload }, { frameId: frameIdOf(message) }));
+        swallow(
+          deps.tabs.sendMessage(tabId, { type, payload }, { frameId: frameIdOf(message) }).then(
+            () => undefined,
+            () => reportPickUnavailable(tabId, type, payload),
+          ),
+        );
         return true;
       }
 
@@ -305,11 +342,16 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         isListed(TAB_ID_ENRICHED_TYPES, type) && isRecord(message['payload'])
           ? { ...message['payload'], tabId: sender.tab.id }
           : message['payload'];
+      // PICK_STATE 의 reason 은 SW 실패 보고 전용이므로 content 발신 값은 중계 시 제거한다(스푸핑 차단).
+      const relayPayload =
+        type === FEATURE_MESSAGE_TYPES.PICK_STATE
+          ? stripPickStateReason(forwardedPayload)
+          : forwardedPayload;
       swallow(
         Promise.resolve(
           deps.broadcast({
             type,
-            payload: forwardedPayload,
+            payload: relayPayload,
             tabId: sender.tab.id,
             frameId: sender.frameId ?? 0,
           }),

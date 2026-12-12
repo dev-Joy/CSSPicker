@@ -100,10 +100,17 @@ export type OverlayPickModePayload = {
   readonly enabled: boolean;
 };
 
+/** SW 전용 — content 부재로 Pick 활성화 명령이 전달되지 못한 사유(§6.4). */
+export const PICK_STATE_REASONS = ['content-unavailable'] as const;
+
+export type PickStateReason = (typeof PICK_STATE_REASONS)[number];
+
 /** FR-02 — content 가 Pick 종료/취소를 SidePanel 에 알린다(tabId 는 SW 가 보강). */
 export type PickStatePayload = {
   readonly tabId?: number;
   readonly enabled: boolean;
+  /** content 발신 시 미포함, SW 실패 보고 전용. */
+  readonly reason?: PickStateReason;
 };
 
 export type PreviewTargets = {

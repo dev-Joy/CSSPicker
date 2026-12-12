@@ -288,6 +288,66 @@ describe('App — AC-01 integration', () => {
     expect(result.container.querySelector('nav[aria-label="컴포넌트 체인"]')).not.toBeNull();
   });
 
+  it('restores the Pick toggle and prompts a reload when the tab has no content script (§6.4)', async () => {
+    const { fake, result } = await renderApp();
+    const pickButton = () =>
+      Array.from(result.container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Pick'),
+      ) as HTMLButtonElement;
+
+    await act(async () => {
+      pickButton().click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(pickButton().getAttribute('aria-pressed')).toBe('true');
+
+    await dispatch(fake, {
+      type: 'PICK_STATE',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, enabled: false, reason: 'content-unavailable' },
+    });
+
+    expect(pickButton().getAttribute('aria-pressed')).toBe('false');
+    expect(result.container.querySelector('main > p[role="status"]')?.textContent).toContain(
+      '새로고침',
+    );
+  });
+
+  it('keeps the notice empty on a plain PICK_STATE and ignores other tabs (§6.4)', async () => {
+    const { fake, result } = await renderApp();
+    const pickButton = () =>
+      Array.from(result.container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Pick'),
+      ) as HTMLButtonElement;
+
+    await act(async () => {
+      pickButton().click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(pickButton().getAttribute('aria-pressed')).toBe('true');
+
+    // 다른 탭(101)의 실패 보고는 폐기한다.
+    await dispatch(fake, {
+      type: 'PICK_STATE',
+      tabId: 101,
+      frameId: 0,
+      payload: { tabId: 101, enabled: false, reason: 'content-unavailable' },
+    });
+    expect(pickButton().getAttribute('aria-pressed')).toBe('true');
+    expect(result.container.querySelector('main > p[role="status"]')).toBeNull();
+
+    // 사유 없는 종료 보고는 안내 문구를 남기지 않는다.
+    await dispatch(fake, {
+      type: 'PICK_STATE',
+      tabId: 7,
+      frameId: 0,
+      payload: { tabId: 7, enabled: false },
+    });
+    expect(pickButton().getAttribute('aria-pressed')).toBe('false');
+    expect(result.container.querySelector('main > p[role="status"]')).toBeNull();
+  });
+
   it('keeps the active tab selection and hover pin on a background tab navigation (E-07)', async () => {
     const { fake, result } = await renderApp();
     fake.tabs.push({ id: 102, url: 'http://localhost:5173/other', active: false, windowId: 1 });

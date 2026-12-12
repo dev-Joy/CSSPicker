@@ -200,6 +200,20 @@ describe('feature payload guards', () => {
     expect(parsePickState({ tabId: '9', enabled: false }).ok).toBe(false);
   });
 
+  it('accepts only the known pick state reasons', () => {
+    expect(parsePickState({ enabled: false, reason: 'content-unavailable' })).toEqual({
+      ok: true,
+      value: { enabled: false, reason: 'content-unavailable' },
+    });
+    expect(parsePickState({ tabId: 9, enabled: false, reason: 'content-unavailable' })).toEqual({
+      ok: true,
+      value: { tabId: 9, enabled: false, reason: 'content-unavailable' },
+    });
+    expect(parsePickState({ enabled: false, reason: 'other' }).ok).toBe(false);
+    expect(parsePickState({ enabled: false, reason: 1 }).ok).toBe(false);
+    expect(parsePickState({ enabled: false, reason: null }).ok).toBe(false);
+  });
+
   it('validates preview clear and tab navigated messages', () => {
     expect(parsePreviewClear({ tabId: 9 })).toEqual({ ok: true, value: { tabId: 9 } });
     expect(parsePreviewClear({ tabId: '9' }).ok).toBe(false);

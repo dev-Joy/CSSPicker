@@ -10,6 +10,7 @@ import {
 } from '@csspicker/shared';
 import {
   EDIT_CONTEXT_ERROR_CODES,
+  PICK_STATE_REASONS,
   PREVIEW_VIEWPORTS,
   type EditContextBridgeRequest,
   type EditContextErrorCode,
@@ -22,6 +23,7 @@ import {
   type LayerStackResultPayload,
   type OverlayPickModePayload,
   type PickStatePayload,
+  type PickStateReason,
   type PreviewClearPayload,
   type PreviewEmulationResult,
   type PreviewRemoveItemPayload,
@@ -65,6 +67,9 @@ export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickMod
   return ok({ tabId: value['tabId'], enabled: value['enabled'] });
 };
 
+const isPickStateReason = (value: unknown): value is PickStateReason =>
+  typeof value === 'string' && (PICK_STATE_REASONS as readonly string[]).includes(value);
+
 export const parsePickState = (value: unknown): ParseResult<PickStatePayload> => {
   if (!isRecord(value) || typeof value['enabled'] !== 'boolean') {
     return fail();
@@ -73,9 +78,14 @@ export const parsePickState = (value: unknown): ParseResult<PickStatePayload> =>
   if (!isOptionalInteger(tabId)) {
     return fail();
   }
+  const reason = value['reason'];
+  if (reason !== undefined && !isPickStateReason(reason)) {
+    return fail();
+  }
   return ok({
     ...(isInteger(tabId) ? { tabId } : {}),
     enabled: value['enabled'],
+    ...(reason === undefined ? {} : { reason }),
   });
 };
 

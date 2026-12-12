@@ -604,6 +604,12 @@ function SidePanel() {
           return false;
         }
         setPickActive(parsed.value.enabled);
+        // SW 실패 보고 — content 부재 탭에는 Pick 시작 명령이 전달되지 않으므로 새로고침을 안내한다(§6.4).
+        if (parsed.value.reason === 'content-unavailable') {
+          setNotice(
+            '대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요.',
+          );
+        }
         return false;
       }
 

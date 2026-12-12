@@ -429,6 +429,76 @@ describe('feature background router', () => {
     });
   });
 
+  it('strips a spoofed PICK_STATE reason coming from content', () => {
+    const deps = createDeps();
+    const router = createFeatureRouter(deps);
+
+    expect(
+      router.handle(
+        {
+          type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+          payload: { enabled: false, reason: 'content-unavailable' },
+        },
+        { tab: { id: 7 }, frameId: 0 },
+      ),
+    ).toBe(true);
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+      payload: { enabled: false, tabId: 7 },
+      tabId: 7,
+      frameId: 0,
+    });
+  });
+
+  it('reports content-unavailable when an enable command cannot reach the tab', async () => {
+    const deps = createDeps({
+      tabs: {
+        sendMessage: vi.fn(async () => {
+          throw new Error('no receiving end');
+        }),
+      },
+    });
+    const router = createFeatureRouter(deps);
+
+    expect(
+      router.handle(
+        { type: FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE, payload: { tabId: 101, enabled: true } },
+        {},
+      ),
+    ).toBe(true);
+    await flush();
+
+    expect(deps.broadcast).toHaveBeenCalledWith({
+      type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+      payload: { tabId: 101, enabled: false, reason: 'content-unavailable' },
+      tabId: 101,
+      frameId: 0,
+    });
+  });
+
+  it('stays silent when a disable or non-pick command cannot reach the tab', async () => {
+    const deps = createDeps({
+      tabs: {
+        sendMessage: vi.fn(async () => {
+          throw new Error('no receiving end');
+        }),
+      },
+    });
+    const router = createFeatureRouter(deps);
+
+    router.handle(
+      { type: FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE, payload: { tabId: 101, enabled: false } },
+      {},
+    );
+    router.handle(
+      { type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST, payload: { tabId: 101 } },
+      {},
+    );
+    await flush();
+
+    expect(deps.broadcast).not.toHaveBeenCalled();
+  });
+
   describe('preview emulation (INT-20261210-222227)', () => {
     const previewPayload = {
       tabId: 101,
