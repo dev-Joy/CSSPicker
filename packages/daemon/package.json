@@ -20,7 +20,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "start": "node dist/bin.js"
+    "start": "node dist/bin.js",
+    "pair": "node dist/bin.js pair"
   },
   "dependencies": {
     "@csspicker/shared": "workspace:*",

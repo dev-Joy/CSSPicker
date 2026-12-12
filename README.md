@@ -45,7 +45,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 
    `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드"에서 `packages/extension/output/chrome-mv3`를 선택합니다. 로드 후 툴바의 **CSSPicker 아이콘**을 클릭하면 SidePanel이 열립니다(아이콘이 보이지 않으면 퍼즐 조각 메뉴에서 고정). 코드를 다시 빌드했다면 `chrome://extensions`의 CSSPicker 카드를 새로고침하고, 대상 앱 탭도 새로고침해야 새 content script가 적용됩니다.
 
-   페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `csspicker-daemon pair`(PATH에 없으면 `node packages/daemon/dist/bin.js pair`)를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. Extension은 `/pair` 페이지에서 토큰을 자동 수령해 데몬에 연결하며, SidePanel에는 토큰 수동 입력 UI가 없습니다.
+   페어링은 데몬이 TTY에 1회 출력하는 `http://127.0.0.1:<port>/pair?code=<one-time>`(60초 유효)를 열거나, 다른 터미널에서 `pnpm --filter @csspicker/daemon pair`(전역 설치 시 `csspicker-daemon pair`)를 실행해 받은 URL로 진행합니다. 페어링 토큰은 `~/.csspicker/pairing-token`(`0600`)에 영속 저장되며 문서·로그에 값을 기재하지 않습니다. Extension은 `/pair` 페이지에서 토큰을 자동 수령해 데몬에 연결하며, SidePanel에는 토큰 수동 입력 UI가 없습니다.
 
 5. MCP 서버 등록 (에이전트 설정)
 
@@ -290,7 +290,13 @@ pnpm --filter @csspicker/daemon start
 
 ### `401` 또는 재페어링 필요
 
-`--rotate-token`으로 토큰을 재발급했거나 저장된 페어링이 오래된 경우 `401`이 발생합니다. `csspicker-daemon pair`로 새 1회용 코드 URL을 받아 다시 페어링하세요. Extension 연결은 `401`을 받으면 `pairing: 'required'` 상태로 전환하고, SidePanel에 재페어링 배너를 표시합니다.
+`--rotate-token`으로 토큰을 재발급했거나 저장된 페어링이 오래된 경우 `401`이 발생합니다. `pnpm --filter @csspicker/daemon pair`(전역 설치 시 `csspicker-daemon pair`)로 새 1회용 코드 URL을 받아 다시 페어링하세요. Extension 연결은 `401`을 받으면 `pairing: 'required'` 상태로 전환하고, SidePanel에 재페어링 배너를 표시합니다.
+
+```bash
+pnpm --filter @csspicker/daemon pair
+```
+
+1회용 코드는 60초 동안만 유효하므로 만료·재사용·직접 붙여넣기 실패 시 `GET /pair?code=`가 `401 invalid-pair-code`(JSON)만 반환합니다. 이때는 위 명령으로 새 코드를 다시 발급받아 진행하세요.
 
 ### SidePanel이 보이지 않음
 
@@ -302,7 +308,7 @@ pnpm --filter @csspicker/daemon start
 
 ### Chrome 재시작 후 `재페어링 필요`
 
-페어링 정보는 보안을 위해 `chrome.storage.session`에만 저장되므로 Chrome을 재시작하면 사라집니다. 데몬은 계속 실행 중이므로 `csspicker-daemon pair`(PATH에 없으면 `node packages/daemon/dist/bin.js pair`)로 새 1회용 코드 URL을 발급받아 다시 페어링하세요.
+페어링 정보는 보안을 위해 `chrome.storage.session`에만 저장되므로 Chrome을 재시작하면 사라집니다. 데몬은 계속 실행 중이므로 `pnpm --filter @csspicker/daemon pair`(전역 설치 시 `csspicker-daemon pair`)로 새 1회용 코드 URL을 발급받아 다시 페어링하세요.
 
 ### `localhost`가 아닌 도메인에서 동작하지 않음
 
@@ -314,7 +320,7 @@ content script와 `host_permissions`는 `127.0.0.1`, `localhost`, `[::1]`의 HTT
 
 ### 토큰이 보이지 않음 (비TTY)
 
-비TTY 실행에서는 1회용 코드를 출력하지 않고 포트 URL과 `csspicker-daemon pair` 안내만 stderr에 남깁니다. 대화형 TTY에서 데몬을 실행하거나, `csspicker-daemon pair`로 페어링 URL을 발급받으세요.
+비TTY 실행에서는 1회용 코드를 출력하지 않고 포트 URL과 `csspicker-daemon pair` 안내만 stderr에 남깁니다. 대화형 TTY에서 데몬을 실행하거나, `pnpm --filter @csspicker/daemon pair`(전역 설치 시 `csspicker-daemon pair`)로 페어링 URL을 발급받으세요.
 
 ### 이미 데몬이 실행 중임
 
