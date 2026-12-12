@@ -1,10 +1,10 @@
 ---
 id: INT-20261211-214413
 title: 루트 표식 없는 폴더의 단일 HTML projectRoot 미확정 보강
-status: planned
+status: done
 priority: P2
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-12
 updated_at: 2026-12-11T21:47:57+09:00
 ---
 
@@ -49,4 +49,17 @@ updated_at: 2026-12-11T21:47:57+09:00
 - [x] 폴백 채택 시 홈 디렉터리·파일시스템 루트(/, C:\) 등 과도하게 넓은 cwd는 차단할지 → 답변: 차단+안내 — 홈 디렉터리·파일시스템 루트(/, C:\) 및 그 상위는 폴백 금지(unresolved 유지) + 안내 문구 노출 (2026-12-11)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P0] 계약 SSOT 선행 — 코어 계약 spec §6.6.1 폴백 1줄 + §6.6.5 정합 1줄(Step 1), 이어 `packages/shared` `ProjectRootResolutionSourceSchema`에 `'port-cwd-fallback'` 추가(Step 2) (2026-12-12)
+- [x] T-02 [P0] `packages/daemon/src/root/cwd-root-guard.ts` 신규 — spec §6.2 8단계·§6.3 시그니처 `isFallbackEligibleCwd` (depends: T-01) (2026-12-12)
+- [x] T-03 [P0] `cwd-root-guard.test.ts` — 차단 3형태(파일시스템 루트·홈·홈 조상)·경계 허용 케이스 (depends: T-02) (2026-12-12)
+- [x] T-04 [P1] `fromPortQuery` 폴백 분기 + `homeDir`·`runtime` 주입 배선(`server.ts`) (depends: T-02) (2026-12-12)
+- [x] T-05 [P1] resolver 테스트 기대값 2케이스 분리(폴백 확정/차단 유지) (depends: T-04) (2026-12-12)
+- [x] T-06 [P1] 격리 필터 기대값 갱신(`workspace-isolation-filter.test.ts:244-257`)·`changes.test` 유지 확인 (depends: T-05) (2026-12-12)
+- [x] T-07 [P2] 확장 항목 배지·안내문 + 컴포넌트 테스트 (depends: T-01) (2026-12-12)
+- [x] T-08 [P2] `z_skill_csspicker` 1줄 안내(저장소 밖, `git status` 무영향) (depends: T-07) (2026-12-12)
+- [x] T-09 [P0] 전체 DoD 검증(plan §4 명령) (depends: T-03·T-06·T-08) (2026-12-12)
+
+## 결과
+- 루트 표식이 없을 때 포트 cwd를 제한적 폴백(`'port-cwd-fallback'`)으로 확정하고, 홈·파일시스템 루트·홈 조상은 가드로 차단해 `unresolved`를 유지했다. 확장 배지·안내문과 `z_skill_csspicker` 1줄 안내를 병행했다.
+- 검증: shared 181·daemon 538·extension 727·mcp-server 49 실패 0, E2E core 33 passed·`ui-shadcn` 1 passed, 정합성 `필수(하드)` 2-pass + 재판정 2회 `PASS_WITH_NOTES`. 완료일: 2026-12-12
+- 상세: [result.md](result.md)

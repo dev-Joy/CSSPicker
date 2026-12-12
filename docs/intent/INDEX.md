@@ -1,22 +1,20 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-11
+> Last updated: 2026-12-12
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 2 | 1 | 3 | 54 | 2 | **62** |
+| 건수 | 1 | 0 | 3 | 56 | 2 | **62** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261211-214413](planned/INT-20261211-214413-markerless-static-html-project-root/intent.md) | 루트 표식 없는 폴더의 단일 HTML projectRoot 미확정 보강 | P2 | 0/1 | 2026-12-11 |
 | [INT-20261211-214414](planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) | Windows·WSL 실환경 Playwright E2E 크로스 검증 | P2 | 0/1 | 2026-12-11 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261211-140650](active/INT-20261211-140650-pending-change-style-props/intent.md) | 변경 내역에 스타일 결정 props 전달 | P2 | 1/5 | 2026-12-11 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -81,7 +79,9 @@
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 | [INT-20261208-135602](done/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | 2026-12-08 | stale 산출물 줄을 `- <경로> — built at <시각> (local)`로 1줄 변경(경로·시각·stale 판정·`newer source`/`build`/shared note 보존, `packages/`·의존성·스크립트 변경 0건), `pnpm typecheck:e2e` exit 0·`pnpm test:e2e:core` 21 passed(2회)·`grep -rn "(built " e2e/` 0건·`npx oxfmt --check` 통과, Playwright 1.65.2 프레임 정규식 실측 산출물 줄 NO MATCH(개선)·`newer source` 줄 MATCH(범위 밖), AC-3는 Node 22 타입 스트리핑 문자열 단언+실출력 관찰로 대체(사유 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
 | [INT-20261211-140649](done/INT-20261211-140649-tanstack-start-ssr-fixture/intent.md) | TanStack Start SSR fixture 및 좌표 역매핑 검증 | 2026-12-11 | TanStack Start SSR fixture(`examples/tanstack-start-react19-vite8`, `@tanstack/react-start ^1.170.1`·vite `^8.4.2`·react `19.3.1`·Tailwind v4) 신설·E2E fixture 등록 5종 확장·클릭 좌표 원본 파일 역매핑 파일 단위 검증(커밋 `c36e0a5`, 릴리스 `0773443` v0.1.159), `pnpm test` 170 files/1,406 passed·E2E `tanstack-start` 3 passed(remap `src/components/SubscribeButton.tsx:9:7`, `warnings: none`)·코어 회귀 31 passed, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: zAgentSet fixture 목록·`014558` 사전 드리프트·Vite 8 `vite:command-lock` |
+| [INT-20261211-140650](done/INT-20261211-140650-pending-change-style-props/intent.md) | 변경 내역에 스타일 결정 props 전달 | 2026-12-12 | `PendingChange.styleProps`(allowlist `variant`·`size`·`sx`+`componentName`)를 계약 SSOT §6.1.6·shared 스키마에 추가하고 extension Fiber 수집→EditContext→Draft→`POST /changes` 전달 연결, 데몬 무해석 통과·MCP 자동 노출(description 데이터 규칙 추가), 커밋 `09c7e05`·VERSION `0.1.167`, test shared 180·daemon 526·extension 725·mcp-server 49·E2E core 33 passed·게이트 `필수(하드)` 2-pass+재판정 PASS |
 | [INT-20261211-140651](done/INT-20261211-140651-remove-residual-3d-docs/intent.md) | 3D 삭제 후 문서 잔존 정리 | 2026-12-11 | README 5곳·공유 계약 spec 5행의 3D 서술 정리 및 `COMPONENTS.md` 재생성(633자산·깨진 링크 0), 역사 기록 보존(`docs/intent` 3D 파일 71 불변·done/cancel diff는 FR-2 대상 1파일), 코드·`packages` 변경 0건·AC-1~AC-6 Pass·게이트 `조건부-실행` 1-pass PASS |
+| [INT-20261211-214413](done/INT-20261211-214413-markerless-static-html-project-root/intent.md) | 루트 표식 없는 폴더의 단일 HTML projectRoot 미확정 보강 | 2026-12-12 | 계약 enum `'port-cwd-fallback'` 신규 + 포트 cwd 제한적 폴백(`fromPortQuery`)·홈·파일시스템 루트·홈 조상 차단 `cwd-root-guard` 신설, 확장 `루트 미확정` 배지·안내문·`z_skill_csspicker` 1줄, 코어 spec §6.1.5·§6.6.1·§6.6.5 선행 갱신(15파일, test shared 181·daemon 538·extension 727·mcp-server 49·E2E core 33·`ui-shadcn` `project-root-unresolved` 1 passed, 게이트 `필수(하드)` 2-pass+재판정 2회 PASS_WITH_NOTES) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

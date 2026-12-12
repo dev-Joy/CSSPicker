@@ -211,4 +211,48 @@ describe('QueueItemRow', () => {
     expect(container.querySelector('[data-warning="path-outside-project-root"]')).toBeNull();
     expect(container.textContent).not.toContain('루트 밖 경로 — MCP 전달 차단됨');
   });
+
+  it('shows a project-root warning only for unresolved items (FR-6 · AC-6)', () => {
+    const unresolvedRoot = createEditItem({
+      changeId: 'root-1',
+      serverId: 'root-1',
+      status: 'pending',
+      verification: {
+        confidence: 'ambiguous',
+        rootResolutionSource: 'unresolved',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'file-not-found',
+      },
+    });
+    const { container, rerender } = render(<QueueItemRow {...baseProps} item={unresolvedRoot} />);
+    const warning = container.querySelector('[data-warning="project-root-unresolved"]');
+    expect(warning).not.toBeNull();
+    expect(warning?.getAttribute('role')).toBe('status');
+    expect(warning?.textContent).toContain('git init');
+    expect(container.querySelector('[data-badge="project-root-unresolved"]')).not.toBeNull();
+
+    rerender(
+      <QueueItemRow
+        {...baseProps}
+        item={createEditItem({
+          changeId: 'root-2',
+          serverId: 'root-2',
+          status: 'pending',
+          verification: {
+            confidence: 'ambiguous',
+            projectRoot: '/home/proj',
+            rootResolutionSource: 'port-cwd-fallback',
+            originalLine: 1,
+            originalColumn: 1,
+            matchCount: 0,
+            reason: 'file-not-found',
+          },
+        })}
+      />,
+    );
+    expect(container.querySelector('[data-warning="project-root-unresolved"]')).toBeNull();
+    expect(container.querySelector('[data-badge="project-root-unresolved"]')).toBeNull();
+  });
 });

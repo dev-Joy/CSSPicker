@@ -241,7 +241,7 @@ describe('createWorkspaceIsolationFilter', () => {
       expect(ids((await filter.apply([item], projectB)).included)).toEqual([]);
     });
 
-    it('(b) known limitation: excludes an unresolved-location item without a confirmed projectRoot', async () => {
+    it('(b) excludes an item without a confirmed projectRoot (filter-level behavior)', async () => {
       const item = singleHtml({
         confidence: 'ambiguous',
         rootResolutionSource: 'unresolved',
@@ -254,6 +254,20 @@ describe('createWorkspaceIsolationFilter', () => {
       // workspaceRoot 생략 시에는 반환되며 documentTarget 도 보존된다.
       const omitted = await filter.apply([item]);
       expect(omitted.included[0]?.documentTarget).toEqual(documentTarget);
+    });
+
+    it('(c) includes a port-cwd-fallback item under its own root and excludes it from a sibling root', async () => {
+      const item = singleHtml({
+        confidence: 'ambiguous',
+        projectRoot: projectA,
+        rootResolutionSource: 'port-cwd-fallback',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+        reason: 'file-not-found',
+      });
+      expect(ids((await filter.apply([item], projectA)).included)).toEqual([item.id]);
+      expect(ids((await filter.apply([item], projectB)).included)).toEqual([]);
     });
   });
 

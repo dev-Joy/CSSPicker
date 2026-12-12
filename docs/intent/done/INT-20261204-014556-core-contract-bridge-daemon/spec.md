@@ -215,7 +215,8 @@ export const CssDeclarationDiffSchema = z.object({
 ```typescript
 export const ProjectRootResolutionSourceSchema = z.enum([
   'manual-binding', 'absolute-path-walkup', 'port-process-cwd',
-  'wsl-bridge-cwd', 'workspace-root-cross-check', 'unresolved',
+  'wsl-bridge-cwd', 'port-cwd-fallback', 'workspace-root-cross-check',
+  'unresolved',
 ]);
 export const SourceConfidenceSchema = z.enum(['exact', 'anchored', 'ambiguous']);
 
@@ -543,6 +544,8 @@ export const BridgeEnvelopeSchema = z.object({
    - **루트 내부 절대경로 힌트 정밀화(`absolute-path-walkup`)**: 포트 `cwd`로 워크스페이스 루트 `R`이 확정된 경우에만 `_debugSource.fileName`·Vite Source Map `sources`의 절대경로 힌트를 §6.6.2로 정제 → `fs.realpathSync()` → 상위 순회로 워크스페이스 루트 `H`(`pnpm-workspace.yaml` / `.git` / `workspaces` 선언 루트 `package.json`, 마커가 없는 단일 패키지 저장소는 가장 가까운 `package.json`/`.git`)를 산출하고, 힌트 `realpath`와 `findWorkspaceRoot` 결과 `H`가 **모두 `R` 내부(`isWithinRoot`)일 때만** `H`를 `absolute-path-walkup`으로 채택한다. 포트 `cwd` 조회가 불가하면 절대경로 힌트는 사용하지 않으며, 어떤 경우에도 `R` 밖으로 루트를 확장하지 않는다.
 2. **수동 바인딩(`manual-binding`)**: `PUT /project-roots`로 저장된 Origin 키별 `projectRoot`(**[초안]** `~/.csspicker/project-roots.json` `0600` 영속). 평가는 최우선(위 우선순위).
 - **폴백 — `workspaceRoot` 교차 확인(`workspace-root-cross-check`)**: 조회·선점 시 전달된 `workspaceRoot` 하위에 정규화 상대경로가 실존하고 앵커 재검증(§6.6.4) 결과가 `exact`/`anchored`일 때만 확정(`ambiguous`는 제외·스토어 불변 — §6.6.5-2).
+- **폴백 2 — 포트 cwd 자체(`port-cwd-fallback`)**: ①에서 표식 루트(pnpm-workspace.yaml·workspaces·.git·package.json)를 전혀 찾지 못한 경우 포트 리스닝 프로세스 cwd 디렉터리 자체를 확정하되, 파일시스템 루트·홈 디렉터리·홈의 조상은 제외한다(추측 금지 유지).
+- **§6.6.5 정합**: `port-cwd-fallback` 확정 항목은 확정 항목으로 취급해 `isWithinRoot(projectRoot, workspaceRoot)` 동일 규칙을 적용한다(교차 확정 규칙 완화 아님).
 - 모두 실패 → `rootResolutionSource: 'unresolved'`(추측 금지).
 #### 6.6.2 번들러·경로 정규화 (순서 고정) — [확정: T-07 실측 2026-12-05]
 - **실측 근거 [확정: T-07 실측 2026-12-05]**: `INT-20261204-120552` T-07 6매트릭스(vite 8.4.1 + react 19.3.1, next 15.5.29 / 16.5.0, Playwright 1.65.2). 클라이언트 `_debugStack` mapped 6/6·ground truth 6/6, RSC 서버 프레임은 경로만 5/5(좌표 `unverified`). 상세: 120552 `spike-report.md`.

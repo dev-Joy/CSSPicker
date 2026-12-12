@@ -7,6 +7,8 @@ import {
 } from '@csspicker/shared';
 import type { FsDeps } from '../fs-deps.js';
 import { asRealPath, isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
+import type { RuntimeEnv } from '../path/wsl-path-bridge.js';
+import { isFallbackEligibleCwd } from './cwd-root-guard.js';
 import type { ManualBindingStore } from './manual-bindings.js';
 import type { CwdQuery } from './os-adapters/types.js';
 import { findWorkspaceRoot } from './workspace-root.js';
@@ -14,6 +16,7 @@ import { findWorkspaceRoot } from './workspace-root.js';
 // spec §6.6.1 · FR-11 — Origin ↔ projectRoot 확정.
 // 우선순위: 수동 바인딩 > ① 포트 리스닝 프로세스 cwd(루프백만; 확정 루트 내부 힌트로 정밀화 가능) > ② workspaceRoot 교차 확인 > unresolved.
 // 데몬 작업 디렉터리(cwd)는 어떤 단계에서도 사용하지 않는다(NFR-03).
+// 표식 루트가 전무하면 포트 cwd 자체를 'port-cwd-fallback'으로 제한적 폴백(홈·루트·홈 조상 제외).
 
 export type ResolverFs = Pick<FsDeps, 'exists' | 'realpath' | 'readFile' | 'readdir' | 'stat'>;
 
@@ -44,6 +47,9 @@ export type ProjectRootResolverOptions = {
   readonly manual: ManualBindingStore;
   readonly cwdQuery: CwdQuery;
   readonly fs: ResolverFs;
+  /** 폴백 가드의 홈 대조 기준(주입값만 사용, os.homedir() 직접 호출 금지). */
+  readonly homeDir: string;
+  readonly runtime: RuntimeEnv;
   readonly now?: () => number;
   readonly ttlMs?: number;
 };
@@ -147,9 +153,19 @@ export const createProjectRootResolver = (
     try {
       const result = await options.cwdQuery(port);
       const cwd = result === null ? null : await realDirectory(fs, result.cwd);
-      const root = cwd === null ? null : await findWorkspaceRoot(cwd, fs);
-      if (result !== null && root !== null) {
-        value = { projectRoot: root, source: result.source };
+      const markerRoot = cwd === null ? null : await findWorkspaceRoot(cwd, fs);
+      if (result !== null && markerRoot !== null) {
+        value = { projectRoot: markerRoot, source: result.source };
+      } else if (
+        result !== null &&
+        cwd !== null &&
+        (await isFallbackEligibleCwd(cwd, {
+          fs,
+          homeDir: options.homeDir,
+          runtime: options.runtime,
+        }))
+      ) {
+        value = { projectRoot: cwd, source: 'port-cwd-fallback' };
       }
     } catch {
       value = null;

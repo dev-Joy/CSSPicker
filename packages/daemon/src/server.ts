@@ -202,6 +202,8 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     manual: projectRoots,
     cwdQuery: deps.cwdQuery,
     fs: deps.fs,
+    homeDir,
+    runtime: deps.runtime,
     now: deps.now,
   });
   const anchor = createCodeAnchorVerifier(deps.fs, { files, anchors });

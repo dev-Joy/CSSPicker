@@ -34,7 +34,14 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
   afterEach(() => tree.remove());
 
   const create = () =>
-    createProjectRootResolver({ manual, cwdQuery, fs: nodeFsDeps, now: () => clock });
+    createProjectRootResolver({
+      manual,
+      cwdQuery,
+      fs: nodeFsDeps,
+      homeDir: join(tree.base, 'home'),
+      runtime: 'darwin',
+      now: () => clock,
+    });
 
   it('priority: manual > port cwd (with in-root hint refinement) > workspaceRoot cross-check', async () => {
     const resolver = create();
@@ -139,7 +146,7 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
     expect(cwdCalls).toEqual([5173, 3000, 5173, 5173]);
   });
 
-  it('ignores cwd results that are missing or have no workspace markers', async () => {
+  it('falls back to the port cwd when no workspace markers exist (FR-1)', async () => {
     const resolver = create();
     cwdResult = { cwd: join(tree.base, 'missing'), source: 'port-process-cwd' };
     expect(await resolver.resolve({ origin: 'http://localhost:5173' })).toEqual({
@@ -148,8 +155,22 @@ describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
     resolver.invalidate('http://localhost:5173');
     cwdResult = { cwd: tree.unrelated, source: 'port-process-cwd' };
     expect(await resolver.resolve({ origin: 'http://localhost:5173' })).toEqual({
-      source: 'unresolved',
+      projectRoot: tree.unrelated,
+      source: 'port-cwd-fallback',
     });
+  });
+
+  it('keeps unresolved when the port cwd is the home directory or its ancestor (E-1 · E-3)', async () => {
+    const homeDir = join(tree.base, 'home');
+    mkdirSync(homeDir, { recursive: true });
+    const resolver = create();
+    for (const cwd of [homeDir, tree.base, '/']) {
+      resolver.invalidate('http://localhost:5173');
+      cwdResult = { cwd, source: 'port-process-cwd' };
+      expect(await resolver.resolve({ origin: 'http://localhost:5173' })).toEqual({
+        source: 'unresolved',
+      });
+    }
   });
 
   it('is independent of the daemon working directory (NFR-03)', async () => {
@@ -234,6 +255,8 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
       manual,
       cwdQuery: async () => cwdResult,
       fs: nodeFsDeps,
+      homeDir: homeRoot,
+      runtime: 'darwin',
     });
 
   it('AC-1: outside absolutePathHint cannot override port-process-cwd to an ancestor root', async () => {
@@ -321,6 +344,8 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
           return nodeFsDeps.realpath(path);
         },
       },
+      homeDir: homeRoot,
+      runtime: 'darwin',
     });
 
     const result = await resolver.resolve({

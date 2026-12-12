@@ -16,6 +16,15 @@ describe('SourceAnchorVerificationSchema', () => {
     expect(SourceAnchorVerificationSchema.safeParse(base).success).toBe(true);
   });
 
+  it('accepts port-cwd-fallback as a root resolution source', () => {
+    expect(
+      SourceAnchorVerificationSchema.safeParse({
+        ...base,
+        rootResolutionSource: 'port-cwd-fallback',
+      }).success,
+    ).toBe(true);
+  });
+
   it('accepts duplicate candidates', () => {
     expect(
       SourceAnchorVerificationSchema.safeParse({

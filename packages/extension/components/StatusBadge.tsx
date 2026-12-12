@@ -9,6 +9,7 @@ export type StatusBadgeProps = {
   readonly protectedArea?: boolean;
   readonly unknownAfterSync?: boolean;
   readonly detachedTarget?: boolean;
+  readonly projectRootUnresolved?: boolean;
 };
 
 const STATUS_LABEL: Readonly<Record<ChangeStatus, string>> = {
@@ -34,6 +35,7 @@ export function StatusBadge({
   protectedArea = false,
   unknownAfterSync = false,
   detachedTarget = false,
+  projectRootUnresolved = false,
 }: StatusBadgeProps) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1 text-[10px]">
@@ -69,6 +71,14 @@ export function StatusBadge({
       {detachedTarget ? (
         <span className="rounded bg-slate-200 px-1 text-slate-600" data-badge="detached-target">
           타깃 분리됨
+        </span>
+      ) : null}
+      {projectRootUnresolved ? (
+        <span
+          className="rounded bg-rose-100 px-1 text-rose-700"
+          data-badge="project-root-unresolved"
+        >
+          루트 미확정
         </span>
       ) : null}
     </span>

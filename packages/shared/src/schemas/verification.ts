@@ -6,6 +6,7 @@ export const ProjectRootResolutionSourceSchema = z.enum([
   'absolute-path-walkup',
   'port-process-cwd',
   'wsl-bridge-cwd',
+  'port-cwd-fallback',
   'workspace-root-cross-check',
   'unresolved',
 ]);

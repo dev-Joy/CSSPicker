@@ -1,10 +1,10 @@
 ---
 id: INT-20261211-140650
 title: 변경 내역에 스타일 결정 props 전달
-status: active
+status: done
 priority: P2
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-12
 updated_at: 2026-12-11T15:38:29+09:00
 ---
 
@@ -42,7 +42,12 @@ updated_at: 2026-12-11T15:38:29+09:00
 
 ## 작업 (Tasks)
 - [x] T-01 [P2] Spec/Plan Gate를 통과하고 스타일 결정 props의 payload·허용 범위·전달 흐름을 명세한다. (2026-12-11)
-- [ ] T-02 [P2] 계약 SSOT §6.1.6 갱신 + shared 스키마 — plan.md §2 Step 1~2
-- [ ] T-03 [P2] extension 수집·메시지·Draft 전달 — plan.md §2 Step 3~6 (depends: T-02)
-- [ ] T-04 [P2] daemon·mcp-server 통과 테스트·description — plan.md §2 Step 7~8 (depends: T-02)
-- [ ] T-05 [P2] 전체 검증·e2e — plan.md §2 Step 9 (depends: T-03, T-04)
+- [x] T-02 [P2] 계약 SSOT §6.1.6 갱신 + shared 스키마 — plan.md §2 Step 1~2 (2026-12-12)
+- [x] T-03 [P2] extension 수집·메시지·Draft 전달 — plan.md §2 Step 3~6 (depends: T-02) (2026-12-12)
+- [x] T-04 [P2] daemon·mcp-server 통과 테스트·description — plan.md §2 Step 7~8 (depends: T-02) (2026-12-12)
+- [x] T-05 [P2] 전체 검증·e2e — plan.md §2 Step 9 (depends: T-03, T-04) (2026-12-12)
+
+## 결과
+- `PendingChange.styleProps`(allowlist `variant`·`size`·`sx` + `componentName`)를 계약 SSOT·shared 스키마에 추가하고, extension MAIN world 수집→메시지→Draft→`POST /changes` 전달 흐름을 연결했다(데몬 무해석 통과·MCP 자동 노출). 커밋 `09c7e05`, VERSION `0.1.167`.
+- 검증: `pnpm test` 4패키지 실패 0·`typecheck`/`format:check` exit 0·E2E core 33 passed·정합성 `필수(하드)` 2-pass + 재판정 PASS. 완료일: 2026-12-12
+- 상세: [result.md](result.md)

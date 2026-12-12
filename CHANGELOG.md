@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.168] - 2026-12-12
+
+### Added
+
+- 포트 cwd 제한적 폴백(`port-cwd-fallback`)과 홈 디렉터리·파일시스템 루트·홈 조상 차단 가드(`cwd-root-guard`)를 추가했다.
+- 확장 큐 항목에 '루트 미확정' 배지와 프로젝트 루트 표식 안내문을 추가했다.
+- sidepanel에서 루트 미확정 배지·안내가 실제 렌더되는지 검증하는 e2e(ui-shadcn)를 추가했다.
+
+### Changed
+
+- `ProjectRootResolutionSource`에 `port-cwd-fallback` 값을 추가하고 코어 계약 SSOT §6.1.5·§6.6.1·§6.6.5를 동기화했다.
+- `z_skill_csspicker` 문서에 루트 표식(git init 등) 필요 안내를 추가했다(저장소 밖 전역 자산).
+
 ## [0.1.167] - 2026-12-12
 
 ### Added

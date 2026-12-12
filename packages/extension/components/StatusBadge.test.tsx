@@ -54,4 +54,21 @@ describe('StatusBadge', () => {
     const remapped = render(<StatusBadge status="draft" detachedTarget={false} />);
     expect(remapped.container.querySelector('[data-badge="detached-target"]')).toBeNull();
   });
+
+  it('shows the project-root unresolved badge only when requested (FR-6)', () => {
+    const shown = render(<StatusBadge status="pending" projectRootUnresolved />);
+    expect(
+      shown.container.querySelector('[data-badge="project-root-unresolved"]')?.textContent,
+    ).toContain('루트 미확정');
+    shown.unmount();
+
+    const flaggedFalse = render(<StatusBadge status="pending" projectRootUnresolved={false} />);
+    expect(
+      flaggedFalse.container.querySelector('[data-badge="project-root-unresolved"]'),
+    ).toBeNull();
+    flaggedFalse.unmount();
+
+    const omitted = render(<StatusBadge status="pending" />);
+    expect(omitted.container.querySelector('[data-badge="project-root-unresolved"]')).toBeNull();
+  });
 });

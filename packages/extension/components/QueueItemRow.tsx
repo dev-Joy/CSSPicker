@@ -58,6 +58,7 @@ export function QueueItemRow({
   const protectedArea =
     item.warnings?.some((warning) => warning.code === 'protected-area') ?? false;
   const outsideProjectRoot = item.verification?.reason === 'path-outside-project-root';
+  const rootUnresolved = item.verification?.rootResolutionSource === 'unresolved';
 
   return (
     <li
@@ -78,6 +79,7 @@ export function QueueItemRow({
           protectedArea={protectedArea}
           unknownAfterSync={item.unknownAfterSync ?? false}
           detachedTarget={item.detachedTarget ?? false}
+          projectRootUnresolved={rootUnresolved}
         />
       </div>
 
@@ -105,6 +107,17 @@ export function QueueItemRow({
           role="status"
         >
           루트 밖 경로 — MCP 전달 차단됨(Undo로 즉시 정리하거나 10분 후 자동 정리됩니다)
+        </p>
+      ) : null}
+
+      {rootUnresolved ? (
+        <p
+          className="text-[11px] text-rose-700"
+          data-warning="project-root-unresolved"
+          role="status"
+        >
+          이 항목의 프로젝트 루트를 확정하지 못했습니다. 폴더에 git init 또는 package.json(또는
+          pnpm-workspace.yaml)을 두면 워크스페이스 조회에 포함됩니다.
         </p>
       ) : null}
 
