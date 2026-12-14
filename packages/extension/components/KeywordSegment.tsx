@@ -1,3 +1,5 @@
+import { ToggleButton } from './ui';
+
 // FR-5·FR-8 — 키워드 선언 인라인 세그먼트 컨트롤(선택지 버튼 그룹).
 
 export type KeywordSegmentProps = {
@@ -17,19 +19,15 @@ export function KeywordSegment({ property, options, value, onSelect }: KeywordSe
       className="flex flex-wrap items-center gap-1"
     >
       {options.map((option) => (
-        <button
+        <ToggleButton
           key={option}
-          type="button"
-          aria-pressed={option === selected}
+          pressed={option === selected}
+          tone="slate-outline"
+          size="xs"
           onClick={() => onSelect(option)}
-          className={
-            option === selected
-              ? 'bg-slate-900 text-white'
-              : 'border border-slate-300 bg-white text-slate-700'
-          }
         >
           {option}
-        </button>
+        </ToggleButton>
       ))}
     </div>
   );

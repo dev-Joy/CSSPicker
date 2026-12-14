@@ -1,9 +1,9 @@
 # Project Code Asset Index: csspicker
 
-- 생성일시: 2026-12-11 21:55:02
+- 생성일시: 2026-12-14 09:45:36
 - 감지된 환경: JavaScript
-- 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/extension/components`, `packages/extension/lib`, `packages/extension/lib/background`, `packages/extension/lib/bridge`, `packages/extension/lib/chrome`, `packages/extension/lib/daemon-client`, `packages/extension/lib/debugger`, `packages/extension/lib/diff`, `packages/extension/lib/document-target`, `packages/extension/lib/edit-store`, `packages/extension/lib/fiber`, `packages/extension/lib/fingerprint`, `packages/extension/lib/hover-pin`, `packages/extension/lib/ids`, `packages/extension/lib/main-world`, `packages/extension/lib/messages`, `packages/extension/lib/overlay`, `packages/extension/lib/pairing`, `packages/extension/lib/pick`, `packages/extension/lib/plain-controls`, `packages/extension/lib/playground`, `packages/extension/lib/preview`, `packages/extension/lib/selector`, `packages/extension/lib/style`, `packages/extension/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 633 건
+- 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/extension/components`, `packages/extension/components/ui`, `packages/extension/lib`, `packages/extension/lib/background`, `packages/extension/lib/bridge`, `packages/extension/lib/chrome`, `packages/extension/lib/daemon-client`, `packages/extension/lib/debugger`, `packages/extension/lib/diff`, `packages/extension/lib/document-target`, `packages/extension/lib/edit-store`, `packages/extension/lib/fiber`, `packages/extension/lib/fingerprint`, `packages/extension/lib/hover-pin`, `packages/extension/lib/ids`, `packages/extension/lib/main-world`, `packages/extension/lib/messages`, `packages/extension/lib/overlay`, `packages/extension/lib/pairing`, `packages/extension/lib/pick`, `packages/extension/lib/plain-controls`, `packages/extension/lib/playground`, `packages/extension/lib/preview`, `packages/extension/lib/selector`, `packages/extension/lib/style`, `packages/extension/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
+- 총 인덱싱 자산: 672 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -16,6 +16,8 @@
 | :--- | :--- | :--- |
 | `Button` | [`examples/monorepo-pnpm-app/apps/web/src/components/Button.tsx`](../../examples/monorepo-pnpm-app/apps/web/src/components/Button.tsx) | Button() - UI 컴포넌트 |
 | `Button` | [`examples/monorepo-pnpm-app/packages/ui/src/components/Button.tsx`](../../examples/monorepo-pnpm-app/packages/ui/src/components/Button.tsx) | Button() - UI 컴포넌트 |
+| `HydrationMarker` | [`examples/tanstack-start-react19-vite8/src/components/HydrationMarker.tsx`](../../examples/tanstack-start-react19-vite8/src/components/HydrationMarker.tsx) | HydrationMarker: React.FC - 수화 완료 마커는 클라이언트에서 1회만 설정한다(SSR HTML 위조 금지 — spec E-03). |
+| `SubscribeButton` | [`examples/tanstack-start-react19-vite8/src/components/SubscribeButton.tsx`](../../examples/tanstack-start-react19-vite8/src/components/SubscribeButton.tsx) | SubscribeButton: React.FC - UI 컴포넌트 |
 | `CartCta` | [`examples/vite-react18-mui-v5/src/components/CartCta.tsx`](../../examples/vite-react18-mui-v5/src/components/CartCta.tsx) | CartCta() - UI 컴포넌트 |
 | `CheckoutDialog` | [`examples/vite-react18-mui-v5/src/components/CheckoutDialog.tsx`](../../examples/vite-react18-mui-v5/src/components/CheckoutDialog.tsx) | CheckoutDialog() - UI 컴포넌트 |
 | `AmbiguousPair` | [`examples/vite-react19-shadcn-tw4/src/components/AmbiguousPair.tsx`](../../examples/vite-react19-shadcn-tw4/src/components/AmbiguousPair.tsx) | AmbiguousPair() - UI 컴포넌트 |
@@ -48,6 +50,14 @@
 | `UnitSelect` | [`packages/extension/components/UnitSelect.tsx`](../../packages/extension/components/UnitSelect.tsx) | UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) - UI 컴포넌트 |
 | `ValueSlider` | [`packages/extension/components/ValueSlider.tsx`](../../packages/extension/components/ValueSlider.tsx) | ValueSlider({ property, value, unit, onChange }: ValueSliderProps) - UI 컴포넌트 |
 | `SCOPE_LABELS` | [`packages/extension/components/scope-labels.ts`](../../packages/extension/components/scope-labels.ts) | SCOPE_LABELS: React.FC - FR-1·FR-5 — scope 3종을 CSS 비전문가용 쉬운 말로 표시한다(ScopeSelector·QueueItemRow 공유). |
+| `Badge` | [`packages/extension/components/ui/Badge.tsx`](../../packages/extension/components/ui/Badge.tsx) | Badge({ tone = 'neutral', size = 'xs', className, ...props }: BadgeProps) - UI 컴포넌트 |
+| `Banner` | [`packages/extension/components/ui/Banner.tsx`](../../packages/extension/components/ui/Banner.tsx) | Banner<T extends BannerElement = 'div'>(...) - UI 컴포넌트 |
+| `Button` | [`packages/extension/components/ui/Button.tsx`](../../packages/extension/components/ui/Button.tsx) | Button(...) - UI 컴포넌트 |
+| `Input` | [`packages/extension/components/ui/Input.tsx`](../../packages/extension/components/ui/Input.tsx) | Input({ size = 'sm', mono = false, className, ...props }: InputProps) - UI 컴포넌트 |
+| `Panel` | [`packages/extension/components/ui/Panel.tsx`](../../packages/extension/components/ui/Panel.tsx) | Panel<T extends PanelElement = 'div'>(...) - UI 컴포넌트 |
+| `Select` | [`packages/extension/components/ui/Select.tsx`](../../packages/extension/components/ui/Select.tsx) | Select({ size = 'sm', className, ...props }: SelectProps) - UI 컴포넌트 |
+| `Textarea` | [`packages/extension/components/ui/Textarea.tsx`](../../packages/extension/components/ui/Textarea.tsx) | Textarea({ size = 'md', mono = false, className, ...props }: TextareaProps) - UI 컴포넌트 |
+| `ToggleButton` | [`packages/extension/components/ui/ToggleButton.tsx`](../../packages/extension/components/ui/ToggleButton.tsx) | ToggleButton({ pressed, tone = 'slate', ...props }: ToggleButtonProps) - UI 컴포넌트 |
 | `EditStoreProvider` | [`packages/extension/lib/edit-store/provider.tsx`](../../packages/extension/lib/edit-store/provider.tsx) | EditStoreProvider({ children, runtime, batch, tabs }: EditStoreProviderProps) - UI 컴포넌트 |
 
 ## 2. Custom Hooks
@@ -62,6 +72,7 @@
 | 함수 / 심볼 | 정의 파일 | 시그니처 / 요약 |
 | :--- | :--- | :--- |
 | `cn` | [`examples/vite-react19-shadcn-tw4/src/lib/cn.ts`](../../examples/vite-react19-shadcn-tw4/src/lib/cn.ts) | cn(...inputs: ClassValue[]) - 공통 함수/유틸리티 |
+| `cn` | [`packages/extension/components/ui/cn.ts`](../../packages/extension/components/ui/cn.ts) | cn(...values: ReadonlyArray<ClassValue>) - 공통 함수/유틸리티 |
 | `createBackgroundFeatureRouter` | [`packages/extension/lib/background/feature-router.ts`](../../packages/extension/lib/background/feature-router.ts) | createBackgroundFeatureRouter(...) - 유틸리티 함수 |
 | `createTabSessionRegistry` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | createTabSessionRegistry(...) - ① 소유 탭 상태(프레임별 세션 nonce). 탭 종료 시 정리한다. |
 | `handleRuntimeMessage` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | handleRuntimeMessage(...) - 처리 대상이 아니면 null(다른 리스너·SidePanel 이 처리). |
@@ -192,6 +203,7 @@
 | `typeKeyOf` | [`packages/extension/lib/main-world/source-key.ts`](../../packages/extension/lib/main-world/source-key.ts) | typeKeyOf(...) - component scope 타깃팅용 type 키. 함수/객체 type 이 아니면 null. |
 | `clearMountStamps` | [`packages/extension/lib/main-world/stamp.ts`](../../packages/extension/lib/main-world/stamp.ts) | clearMountStamps(...) - 이전 Pick 이 남긴 스탬프 제거(NFR-04 — 해제 시 data-cp-* 제거). |
 | `stampTargetKeys` | [`packages/extension/lib/main-world/stamp.ts`](../../packages/extension/lib/main-world/stamp.ts) | stampTargetKeys(...) - instance: 동일 호출부(sourceKey) 마운트 인스턴스 전부에 순번 토큰. component: 동일 Fiber type 인스턴스 전부에 단일 토큰. |
+| `collectStyleProps` | [`packages/extension/lib/main-world/style-props.ts`](../../packages/extension/lib/main-world/style-props.ts) | collectStyleProps(...) - 유틸리티 함수 |
 | `createFeatureListener` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | createFeatureListener(...) - chrome.runtime.onMessage 리스너 어댑터. 항상 false 를 반환해 sendResponse 채널을 잡지 않는다 (① 리스너가 응답을 소유하는 메시지를 방해하지 않기 위함). |
 | `createFeatureRouter` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | createFeatureRouter(...) - 유틸리티 함수 |
 | `isExtensionPageSender` | [`packages/extension/lib/messages/background-router.ts`](../../packages/extension/lib/messages/background-router.ts) | isExtensionPageSender(...) - INT-20261206-005147 FR-08·E-08 — 확장 페이지 발신 판정. SidePanel 은 sender.tab 이 없고, sender.tab 이 있는 확장 페이지는 sender.url 이 확장 origin 이다. |
@@ -317,6 +329,7 @@
 | `canTransition` | [`packages/shared/src/queue/transitions.ts`](../../packages/shared/src/queue/transitions.ts) | canTransition(...) - §6.3 표에 있는 전이만 true. 종결 상태 재전이·역방향·자기 전이는 false. |
 | `isTerminal` | [`packages/shared/src/queue/transitions.ts`](../../packages/shared/src/queue/transitions.ts) | isTerminal(...) - 유틸리티 함수 |
 | `refineSkipReason` | [`packages/shared/src/schemas/pending-change.ts`](../../packages/shared/src/schemas/pending-change.ts) | refineSkipReason(...) - status === 'skipped' ⇔ skipReason 존재 — PendingChangeSchema·McpPendingChangeSchema 공용 refine. |
+| `isStyleSxWithinLimits` | [`packages/shared/src/schemas/style-props.ts`](../../packages/shared/src/schemas/style-props.ts) | isStyleSxWithinLimits(...) - sx 깊이 ≤ 4 && JSON.stringify UTF-8 바이트 ≤ 4_096 이면 true. stringify 예외(순환 등)는 false. |
 | `sampleDiff` | [`packages/shared/src/testing/fixtures.ts`](../../packages/shared/src/testing/fixtures.ts) | sampleDiff(...) - 유틸리티 함수 |
 | `sampleDraftInput` | [`packages/shared/src/testing/fixtures.ts`](../../packages/shared/src/testing/fixtures.ts) | sampleDraftInput(...) - 유틸리티 함수 |
 | `samplePendingChange` | [`packages/shared/src/testing/fixtures.ts`](../../packages/shared/src/testing/fixtures.ts) | samplePendingChange(...) - 유틸리티 함수 |
@@ -358,6 +371,29 @@ _등록된 자산이 없습니다._
 | `StyleRequestInputProps` | [`packages/extension/components/StyleRequestInput.tsx`](../../packages/extension/components/StyleRequestInput.tsx) | type StyleRequestInputProps - 타입 별칭 정의 |
 | `UnitSelectProps` | [`packages/extension/components/UnitSelect.tsx`](../../packages/extension/components/UnitSelect.tsx) | type UnitSelectProps - 타입 별칭 정의 |
 | `ValueSliderProps` | [`packages/extension/components/ValueSlider.tsx`](../../packages/extension/components/ValueSlider.tsx) | type ValueSliderProps - 타입 별칭 정의 |
+| `BadgeProps` | [`packages/extension/components/ui/Badge.tsx`](../../packages/extension/components/ui/Badge.tsx) | type BadgeProps - 타입 별칭 정의 |
+| `BadgeSize` | [`packages/extension/components/ui/Badge.tsx`](../../packages/extension/components/ui/Badge.tsx) | type BadgeSize - 타입 별칭 정의 |
+| `BadgeTone` | [`packages/extension/components/ui/Badge.tsx`](../../packages/extension/components/ui/Badge.tsx) | type BadgeTone - 타입 별칭 정의 |
+| `BannerDensity` | [`packages/extension/components/ui/Banner.tsx`](../../packages/extension/components/ui/Banner.tsx) | type BannerDensity - 타입 별칭 정의 |
+| `BannerElement` | [`packages/extension/components/ui/Banner.tsx`](../../packages/extension/components/ui/Banner.tsx) | type BannerElement - 타입 별칭 정의 |
+| `BannerProps` | [`packages/extension/components/ui/Banner.tsx`](../../packages/extension/components/ui/Banner.tsx) | type BannerProps - 타입 별칭 정의 |
+| `BannerTone` | [`packages/extension/components/ui/Banner.tsx`](../../packages/extension/components/ui/Banner.tsx) | type BannerTone - 타입 별칭 정의 |
+| `ButtonProps` | [`packages/extension/components/ui/Button.tsx`](../../packages/extension/components/ui/Button.tsx) | type ButtonProps - 타입 별칭 정의 |
+| `ButtonSize` | [`packages/extension/components/ui/Button.tsx`](../../packages/extension/components/ui/Button.tsx) | type ButtonSize - 타입 별칭 정의 |
+| `ButtonVariant` | [`packages/extension/components/ui/Button.tsx`](../../packages/extension/components/ui/Button.tsx) | type ButtonVariant - 타입 별칭 정의 |
+| `InputProps` | [`packages/extension/components/ui/Input.tsx`](../../packages/extension/components/ui/Input.tsx) | type InputProps - 타입 별칭 정의 |
+| `InputSize` | [`packages/extension/components/ui/Input.tsx`](../../packages/extension/components/ui/Input.tsx) | type InputSize - 타입 별칭 정의 |
+| `PanelElement` | [`packages/extension/components/ui/Panel.tsx`](../../packages/extension/components/ui/Panel.tsx) | type PanelElement - 타입 별칭 정의 |
+| `PanelPadding` | [`packages/extension/components/ui/Panel.tsx`](../../packages/extension/components/ui/Panel.tsx) | type PanelPadding - 타입 별칭 정의 |
+| `PanelProps` | [`packages/extension/components/ui/Panel.tsx`](../../packages/extension/components/ui/Panel.tsx) | type PanelProps - 타입 별칭 정의 |
+| `PanelTone` | [`packages/extension/components/ui/Panel.tsx`](../../packages/extension/components/ui/Panel.tsx) | type PanelTone - 타입 별칭 정의 |
+| `SelectProps` | [`packages/extension/components/ui/Select.tsx`](../../packages/extension/components/ui/Select.tsx) | type SelectProps - 타입 별칭 정의 |
+| `SelectSize` | [`packages/extension/components/ui/Select.tsx`](../../packages/extension/components/ui/Select.tsx) | type SelectSize - 타입 별칭 정의 |
+| `TextareaProps` | [`packages/extension/components/ui/Textarea.tsx`](../../packages/extension/components/ui/Textarea.tsx) | type TextareaProps - 타입 별칭 정의 |
+| `TextareaSize` | [`packages/extension/components/ui/Textarea.tsx`](../../packages/extension/components/ui/Textarea.tsx) | type TextareaSize - 타입 별칭 정의 |
+| `ToggleButtonProps` | [`packages/extension/components/ui/ToggleButton.tsx`](../../packages/extension/components/ui/ToggleButton.tsx) | type ToggleButtonProps - 타입 별칭 정의 |
+| `ToggleTone` | [`packages/extension/components/ui/ToggleButton.tsx`](../../packages/extension/components/ui/ToggleButton.tsx) | type ToggleTone - 타입 별칭 정의 |
+| `ClassValue` | [`packages/extension/components/ui/cn.ts`](../../packages/extension/components/ui/cn.ts) | type ClassValue - 타입 별칭 정의 |
 | `UseClipboardCopyOptions` | [`packages/extension/components/use-clipboard-copy.ts`](../../packages/extension/components/use-clipboard-copy.ts) | type UseClipboardCopyOptions - 타입 별칭 정의 |
 | `BackgroundFeatureRouterDeps` | [`packages/extension/lib/background/feature-router.ts`](../../packages/extension/lib/background/feature-router.ts) | type BackgroundFeatureRouterDeps - 타입 별칭 정의 |
 | `BackgroundDeps` | [`packages/extension/lib/background/message-router.ts`](../../packages/extension/lib/background/message-router.ts) | type BackgroundDeps - 타입 별칭 정의 |
@@ -497,6 +533,7 @@ _등록된 자산이 없습니다._
 | `LayerStackResultPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type LayerStackResultPayload - MAIN → ISOLATED — 우클릭 층 목록 팝업용 컴포넌트 이름 조회 결과. |
 | `OverlayPickModePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type OverlayPickModePayload - 타입 별칭 정의 |
 | `PickStatePayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PickStatePayload - FR-02 — content 가 Pick 종료/취소를 SidePanel 에 알린다(tabId 는 SW 가 보강). |
+| `PickStateReason` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PickStateReason - 타입 별칭 정의 |
 | `PreviewClearPayload` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PreviewClearPayload - NFR-05 — SW→content. 탭 이동 시 이전 라우트 프리뷰·마킹·hover 강제 상태 전체 해제. |
 | `PreviewEmulationError` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PreviewEmulationError - 타입 별칭 정의 |
 | `PreviewEmulationResult` | [`packages/extension/lib/messages/types.ts`](../../packages/extension/lib/messages/types.ts) | type PreviewEmulationResult - 타입 별칭 정의 |
@@ -659,6 +696,8 @@ _등록된 자산이 없습니다._
 | `PseudoState` | [`packages/shared/src/schemas/style-context.ts`](../../packages/shared/src/schemas/style-context.ts) | type PseudoState - 타입 별칭 정의 |
 | `RecommendedEditStrategy` | [`packages/shared/src/schemas/style-context.ts`](../../packages/shared/src/schemas/style-context.ts) | type RecommendedEditStrategy - 타입 별칭 정의 |
 | `StyleContext` | [`packages/shared/src/schemas/style-context.ts`](../../packages/shared/src/schemas/style-context.ts) | type StyleContext - 타입 별칭 정의 |
+| `StyleProps` | [`packages/shared/src/schemas/style-props.ts`](../../packages/shared/src/schemas/style-props.ts) | type StyleProps - 타입 별칭 정의 |
+| `StylePropsAllowedKey` | [`packages/shared/src/schemas/style-props.ts`](../../packages/shared/src/schemas/style-props.ts) | type StylePropsAllowedKey - 타입 별칭 정의 |
 | `ProjectRootBinding` | [`packages/shared/src/schemas/verification.ts`](../../packages/shared/src/schemas/verification.ts) | type ProjectRootBinding - 타입 별칭 정의 |
 | `ProjectRootResolutionSource` | [`packages/shared/src/schemas/verification.ts`](../../packages/shared/src/schemas/verification.ts) | type ProjectRootResolutionSource - 타입 별칭 정의 |
 | `SourceAnchorVerification` | [`packages/shared/src/schemas/verification.ts`](../../packages/shared/src/schemas/verification.ts) | type SourceAnchorVerification - 타입 별칭 정의 |

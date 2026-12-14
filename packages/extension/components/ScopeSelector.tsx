@@ -1,5 +1,6 @@
 import type { ChangeScope } from '@csspicker/shared';
 import { SCOPE_LABELS } from './scope-labels';
+import { Banner, Panel } from './ui';
 
 // FR-03·D-13 — scope 3종 선택과 수정 위치 안내. 기본값은 instance(B-03 확정).
 // slot 은 slotSelector 가 비어 있으면 비활성. instanceCount >= 2 면 호출부 전체 영향·note 안내를 표시한다.
@@ -68,7 +69,7 @@ export function ScopeSelector({
   ];
 
   return (
-    <fieldset className="min-w-0 space-y-2 rounded border border-slate-200 p-2 text-xs">
+    <Panel as="fieldset" className="min-w-0 space-y-2 text-xs">
       <legend className="px-1 text-[11px] font-semibold text-slate-600">어디까지 바꿀까요?</legend>
       {options.map((option) => (
         <label
@@ -99,7 +100,7 @@ export function ScopeSelector({
         </label>
       ))}
       {affected ? (
-        <div className="rounded bg-amber-50 p-2 text-amber-800" data-instance-impact="true">
+        <Banner tone="warning" bordered={false} data-instance-impact="true">
           <p className="font-medium">
             함께 바뀌는 요소: {instanceCount}
             {instanceCountTruncated ? '개 이상' : '개'}
@@ -109,8 +110,8 @@ export function ScopeSelector({
             {instanceCountTruncated ? '개 이상' : '개'} 요소에 모두 반영됩니다 — 특정 항목만
             바꾸려면 메모에 의도를 적어 주세요.
           </p>
-        </div>
+        </Banner>
       ) : null}
-    </fieldset>
+    </Panel>
   );
 }

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useClipboardCopy } from './use-clipboard-copy';
+import { Button, Textarea } from './ui';
 
 // INT-20261210-222226 — FR-7 생성 프롬프트 미리보기(읽기 전용 textarea + 복사 버튼).
 // 노출 컨트롤이 0건(빈 문자열)이면 블록 자체를 렌더하지 않는다(spec §7).
@@ -28,21 +29,18 @@ export function EditPromptPreview({ value, onNotice }: EditPromptPreviewProps) {
       className="space-y-1 border-t border-slate-200 pt-2"
     >
       <h3 className="text-[11px] font-semibold text-slate-600">생성된 프롬프트</h3>
-      <textarea
+      <Textarea
         ref={previewRef}
         aria-label="생성 프롬프트"
         readOnly
         rows={14}
         value={value}
-        className="w-full rounded border border-slate-300 p-1 font-mono text-[10px] text-slate-700"
+        size="sm"
+        mono
       />
-      <button
-        type="button"
-        onClick={() => void handleCopy()}
-        className="rounded bg-slate-900 px-2 py-1 text-[11px] text-white"
-      >
+      <Button variant="primary" size="sm" onClick={() => void handleCopy()}>
         프롬프트 복사
-      </button>
+      </Button>
       {onNotice === undefined ? (
         <p role="status" data-copy-notice="true" className="text-[11px] text-slate-500">
           {notice}

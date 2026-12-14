@@ -1,5 +1,6 @@
 import type { ColorScheme } from '@csspicker/shared';
 import type { PreviewEmulationError, PreviewViewport } from '../lib/messages/types';
+import { Banner, ToggleButton } from './ui';
 
 // INT-20261210-222227 FR-01 — 사이드패널 미리보기 배경(Light/Dark)·뷰포트(Desktop/Mobile 390) 토글.
 // 활성 항목 재클릭: 배경은 페이지 기본(null) 복귀, 뷰포트는 해제 상태가 없어 no-op.
@@ -30,11 +31,6 @@ const ERROR_TEXT: Readonly<Record<PreviewEmulationError, string>> = {
   detached: '미리보기가 해제되었어요 — 다시 선택해 주세요',
 };
 
-const buttonClass = (selected: boolean): string =>
-  selected
-    ? 'bg-slate-900 px-2 py-0.5 text-xs text-white'
-    : 'border border-slate-300 px-2 py-0.5 text-xs text-slate-700';
-
 export function PreviewEmulationToggle({
   colorScheme,
   viewport,
@@ -49,15 +45,15 @@ export function PreviewEmulationToggle({
           {COLOR_SCHEME_OPTIONS.map((option) => {
             const selected = colorScheme === option.value;
             return (
-              <button
+              <ToggleButton
                 key={option.value}
-                type="button"
-                aria-pressed={selected}
+                pressed={selected}
+                tone="slate-outline"
+                size="sm"
                 onClick={() => onSelectColorScheme(selected ? null : option.value)}
-                className={buttonClass(selected)}
               >
                 {option.label}
-              </button>
+              </ToggleButton>
             );
           })}
         </div>
@@ -66,28 +62,28 @@ export function PreviewEmulationToggle({
           {VIEWPORT_OPTIONS.map((option) => {
             const selected = viewport === option.value;
             return (
-              <button
+              <ToggleButton
                 key={option.value}
-                type="button"
-                aria-pressed={selected}
+                pressed={selected}
+                tone="slate-outline"
+                size="sm"
                 onClick={() => {
                   if (!selected) {
                     onSelectViewport(option.value);
                   }
                 }}
-                className={buttonClass(selected)}
               >
                 {option.label}
-              </button>
+              </ToggleButton>
             );
           })}
         </div>
       </div>
 
       {error === undefined || error === null ? null : (
-        <p role="status" className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">
+        <Banner as="p" tone="warning" density="compact" bordered={false} role="status">
           {ERROR_TEXT[error]}
-        </p>
+        </Banner>
       )}
     </div>
   );

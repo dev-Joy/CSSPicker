@@ -4,6 +4,7 @@ import type { EditItem } from '../lib/edit-store/types';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { SCOPE_LABELS } from './scope-labels';
 import { StatusBadge } from './StatusBadge';
+import { Button, Panel } from './ui';
 
 // FR-08·§6.6·E-04·E-10·E-22 — 큐 한 행. 미리보기 On/Off·Undo·강제 해제 2단계·
 // unknown 재전송/삭제·definitionLocation 표시를 담당한다.
@@ -61,10 +62,7 @@ export function QueueItemRow({
   const rootUnresolved = item.verification?.rootResolutionSource === 'unresolved';
 
   return (
-    <li
-      className="space-y-1 rounded border border-slate-200 p-2 text-xs"
-      data-change-id={item.changeId}
-    >
+    <Panel as="li" className="space-y-1 text-xs" data-change-id={item.changeId}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <p className="truncate font-mono text-[11px] text-slate-700">
@@ -147,76 +145,56 @@ export function QueueItemRow({
 
       {item.unknownAfterSync ? (
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onResendUnknown(item)}
-            className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] text-white"
-          >
+          <Button variant="primary" size="xs" onClick={() => onResendUnknown(item)}>
             재전송
-          </button>
-          <button
-            type="button"
-            onClick={() => onRemove(item)}
-            className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700"
-          >
+          </Button>
+          <Button variant="secondary" size="xs" onClick={() => onRemove(item)}>
             삭제
-          </button>
+          </Button>
         </div>
       ) : null}
 
       <div className="flex items-center gap-2 border-t border-slate-100 pt-1">
         {terminal ? (
-          <button
-            type="button"
-            onClick={() => onRemove(item)}
-            className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700"
-          >
+          <Button variant="secondary" size="xs" onClick={() => onRemove(item)}>
             닫기
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="xs"
             disabled={claimed}
             title={claimed ? '에이전트 반영 중' : undefined}
             onClick={() => onUndo(item)}
-            className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Undo
-          </button>
+          </Button>
         )}
         {claimed ? <span className="text-[11px] text-amber-700">에이전트 반영 중</span> : null}
         {claimed ? (
           confirmingRelease ? (
             <span className="flex items-center gap-1">
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="xs"
                 onClick={() => {
                   setConfirmingRelease(false);
                   onForceRelease(item);
                 }}
-                className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] text-white"
               >
                 해제 확인
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmingRelease(false)}
-                className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700"
-              >
+              </Button>
+              <Button variant="secondary" size="xs" onClick={() => setConfirmingRelease(false)}>
                 취소
-              </button>
+              </Button>
             </span>
           ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmingRelease(true)}
-              className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800"
-            >
+            <Button variant="subtle" size="xs" onClick={() => setConfirmingRelease(true)}>
               강제 해제
-            </button>
+            </Button>
           )
         ) : null}
       </div>
-    </li>
+    </Panel>
   );
 }

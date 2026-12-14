@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.174] - 2026-12-14
+
+### Added
+
+- 확장 사이드패널 공통 UI Wrapper 컴포넌트 8종(`Button`, `ToggleButton`, `Textarea`, `Select`, `Input`, `Badge`, `Panel`, `Banner`) 및 경량 `cn` 유틸리티·단위 테스트 추가 (`packages/extension/components/ui/`)
+
+### Changed
+
+- 확장 사이드패널 기존 컴포넌트 22개 파일의 중복 Tailwind 스타일을 공통 UI Wrapper로 일괄 전환하고 일부 토글·세그먼트 버튼의 라운드·패딩 스타일 불일치 정규화
+- `docs/code-asset-index/COMPONENTS.md` 공통 코드 자산 인덱스 갱신 (672건)
+
 ## [0.1.168] - 2026-12-12
 
 ### Added

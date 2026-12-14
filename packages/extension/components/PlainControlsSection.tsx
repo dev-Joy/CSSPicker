@@ -13,6 +13,7 @@ import { patchOfPlainChange } from '../lib/plain-controls/draft-patch';
 import type { DraftPatch, EditItem } from '../lib/edit-store/types';
 import { KeywordSegment } from './KeywordSegment';
 import { PlaygroundNumberField } from './PlaygroundNumberField';
+import { Badge, ToggleButton } from './ui';
 
 // INT-20261210-222226 — FR-2·FR-5·FR-11 Edit 모드 쉬운말 컨트롤 섹션.
 // baseline 매칭 최다 그룹을 기본 활성으로 두고, 매칭 ≥1 그룹만 탭으로 노출한다(상호 배타 렌더).
@@ -33,9 +34,9 @@ function FallbackBadge({ show }: { readonly show: boolean }) {
     return null;
   }
   return (
-    <span data-fallback-key="" className="rounded bg-slate-200 px-1 text-[10px] text-slate-600">
+    <Badge tone="muted" data-fallback-key="">
       기본값
-    </span>
+    </Badge>
   );
 }
 
@@ -135,20 +136,16 @@ export function PlainControlsSection({ item, onChange }: PlainControlsSectionPro
       {groups.length === 0 ? null : (
         <div role="group" aria-label="스타일 그룹" className="flex flex-wrap items-center gap-1">
           {groups.map((candidate) => (
-            <button
+            <ToggleButton
               key={candidate}
-              type="button"
               data-plain-group-tab={candidate}
-              aria-pressed={candidate === group}
+              pressed={candidate === group}
+              tone="slate-outline"
+              size="xs"
               onClick={() => setSelected(candidate)}
-              className={
-                candidate === group
-                  ? 'bg-slate-900 text-white'
-                  : 'border border-slate-300 bg-white text-slate-700'
-              }
             >
               {GROUP_FALLBACK_LABEL[candidate].title}
-            </button>
+            </ToggleButton>
           ))}
         </div>
       )}

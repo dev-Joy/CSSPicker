@@ -54,6 +54,7 @@ import { ScopeSelector } from '../../components/ScopeSelector';
 import { EditPanel } from '../../components/EditPanel';
 import { BatchQueue } from '../../components/BatchQueue';
 import { PreviewEmulationToggle } from '../../components/PreviewEmulationToggle';
+import { Banner } from '../../components/ui';
 
 // T-02~T-05 화면 통합 — 연결 상태·페어링·Pick·Breadcrumb·scope·편집 패널·배치 큐.
 // 편집 상태는 EditStoreProvider(lib/edit-store)가 소유하고, 이 파일은 브라우저·데몬 어댑터만 연결한다.
@@ -902,14 +903,10 @@ function SidePanel() {
       ) : (
         <section className="space-y-2" aria-label="선택한 요소">
           {reactFiberMissing ? (
-            <p
-              data-fiber-missing=""
-              className="rounded bg-amber-50 p-2 text-xs text-amber-800"
-              role="status"
-            >
+            <Banner as="p" tone="warning" bordered={false} data-fiber-missing="" role="status">
               React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만 사용할
               수 있습니다.
-            </p>
+            </Banner>
           ) : null}
           <Breadcrumb
             chain={selection.reactTarget.componentChain}
@@ -966,9 +963,9 @@ function SidePanel() {
       />
 
       {notice === null ? null : (
-        <p className="rounded bg-slate-100 p-2 text-xs text-slate-600" role="status">
+        <Banner as="p" tone="neutral" bordered={false} role="status">
           {notice}
-        </p>
+        </Banner>
       )}
     </main>
   );

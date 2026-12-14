@@ -1,4 +1,5 @@
 import type { CssValueUnit } from '@csspicker/shared';
+import { Select } from './ui';
 
 // FR-04·E-12 — 수치형 속성 단위 선택기(px / rem / % / auto).
 
@@ -12,7 +13,7 @@ export type UnitSelectProps = {
 
 export function UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) {
   return (
-    <select
+    <Select
       aria-label={label}
       value={value}
       onChange={(event) => {
@@ -21,13 +22,12 @@ export function UnitSelect({ value, onChange, label = '단위' }: UnitSelectProp
           onChange(next);
         }
       }}
-      className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs"
     >
       {UNIT_OPTIONS.map((unit) => (
         <option key={unit} value={unit}>
           {unit}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

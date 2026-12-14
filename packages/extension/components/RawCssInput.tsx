@@ -1,4 +1,5 @@
 import { validateRawCss } from '../lib/diff/raw-css';
+import { Textarea } from './ui';
 
 // FR-04·E-08 — Raw CSS 입력. JSX 전략 여부와 무관하게 입력을 허용하고,
 // 규칙 탈출 구문(`{`·`}`·`<`·미종결 주석/문자열)만 인라인 오류로 거부한다.
@@ -18,14 +19,14 @@ export function RawCssInput({ value, onChange }: RawCssInputProps) {
       <label className="block text-[11px] font-semibold text-slate-600" htmlFor="raw-css">
         Raw CSS
       </label>
-      <textarea
+      <Textarea
         id="raw-css"
         aria-label="Raw CSS"
         value={value}
         rows={3}
+        mono
         onChange={(event) => onChange(event.target.value)}
         placeholder="letter-spacing: 0.02em;"
-        className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs"
       />
       <p className="text-[11px] text-slate-500">{CONTEXT_HINT}</p>
       {validation !== null && !validation.ok ? (

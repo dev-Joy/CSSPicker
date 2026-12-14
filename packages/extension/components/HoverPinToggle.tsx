@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { HoverPinMode } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import { fallbackBadgeText } from '../lib/hover-pin/mode';
+import { Banner, Panel, Select, ToggleButton } from './ui';
 
 // FR-09·E-03·E-05 — `:hover` 고정 토글. 기본 stylesheet-clone, 고급 chrome-debugger.
 // C-8 안내(`JS hover 미재현 시 debugger 옵션 사용`)와 폴백·권한 안내 배지는 비차단으로 표시한다.
@@ -40,24 +41,21 @@ export function HoverPinToggle({
   };
 
   return (
-    <section
-      className="space-y-1 rounded border border-slate-200 p-2 text-[11px]"
-      aria-label="hover 고정"
-    >
+    <Panel as="section" className="space-y-1 text-[11px]" aria-label="hover 고정">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
+          <ToggleButton
+            pressed={active}
+            tone="sky"
+            size="sm"
             aria-label="hover 고정 토글"
-            aria-pressed={active}
             onClick={() => onToggle(!active, selected)}
-            className={`rounded px-2 py-0.5 font-medium ${
-              active ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
+            className="font-medium"
           >
             {active ? 'hover 고정 해제' : 'hover 고정'}
-          </button>
-          <select
+          </ToggleButton>
+          <Select
+            size="xs"
             aria-label="hover 고정 모드"
             value={selected}
             onChange={(event) => {
@@ -66,11 +64,10 @@ export function HoverPinToggle({
                 selectMode(next);
               }
             }}
-            className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
           >
             <option value="stylesheet-clone">stylesheet-clone (기본)</option>
             <option value="chrome-debugger">chrome-debugger (고급)</option>
-          </select>
+          </Select>
         </div>
         <span className="text-[10px] text-slate-400" data-hover-pin-mode={selected}>
           {active ? '고정 중' : '꺼짐'}
@@ -82,13 +79,16 @@ export function HoverPinToggle({
       </p>
 
       {fallbackReason === undefined ? null : (
-        <p
-          className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700"
+        <Banner
+          as="p"
+          tone="warning"
+          density="compact"
+          bordered={false}
           role="status"
           data-hover-fallback="true"
         >
           {fallbackBadgeText(fallbackReason)}
-        </p>
+        </Banner>
       )}
 
       {blockedCount > 0 ? (
@@ -100,6 +100,6 @@ export function HoverPinToggle({
       <p className="text-[10px] text-slate-400" data-hover-permission-note="true">
         debugger 모드는 설치 시 부여된 권한을 사용합니다.
       </p>
-    </section>
+    </Panel>
   );
 }

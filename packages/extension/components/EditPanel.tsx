@@ -14,6 +14,7 @@ import { NoteInput } from './NoteInput';
 import { PlainControlsSection } from './PlainControlsSection';
 import { RawCssInput } from './RawCssInput';
 import { StyleRequestInput } from './StyleRequestInput';
+import { Badge, Button, Panel, Select } from './ui';
 
 // FR-03·FR-04·FR-05·FR-09·FR-11 — 선택 요약·pseudoState·토큰 힌트·선언 편집·Raw CSS·스타일 변경 요청·메모.
 // 전송 가능 조건은 selectSendBlockReason 으로 UI에서 선검증하고 버튼을 비활성화한다(E-08·E-09 —
@@ -96,10 +97,7 @@ export function EditPanel({
   );
 
   return (
-    <section
-      className="space-y-2 rounded border border-slate-200 p-2 text-xs"
-      aria-label="편집 패널"
-    >
+    <Panel as="section" className="space-y-2 text-xs" aria-label="편집 패널">
       <header className="space-y-0.5">
         <h2 className="text-[11px] font-semibold text-slate-600">편집</h2>
         <p className="text-slate-600" data-selection-summary="true">
@@ -109,12 +107,9 @@ export function EditPanel({
           </span>
         </p>
         {item.detachedTarget === true ? (
-          <span
-            className="inline-block rounded bg-slate-200 px-1 text-[10px] text-slate-600"
-            data-detached-target="true"
-          >
+          <Badge tone="muted" data-detached-target="true">
             타깃 분리됨
-          </span>
+          </Badge>
         ) : null}
       </header>
 
@@ -129,7 +124,7 @@ export function EditPanel({
       <AdvancedOptions open={advancedOpen} onOpenChange={setAdvancedOpen} badges={advancedBadges}>
         <label className="flex items-center gap-2 text-[11px] text-slate-600">
           <span>상태(pseudoState)</span>
-          <select
+          <Select
             aria-label="상태(pseudoState)"
             value={pseudoState}
             onChange={(event) => {
@@ -138,14 +133,13 @@ export function EditPanel({
                 onChange({ pseudoState: next });
               }
             }}
-            className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs"
           >
             {PSEUDO_STATES.map((state) => (
               <option key={state} value={state}>
                 {state}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         {matchedTokenHints.length === 0 ? null : (
@@ -199,14 +193,15 @@ export function EditPanel({
           />
           <span>프리뷰</span>
         </label>
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           disabled={blockReason !== null || sendDisabled}
           onClick={onSend}
-          className="rounded bg-slate-900 px-2 py-1 text-[11px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="font-medium"
         >
           Pending 일괄 전송
-        </button>
+        </Button>
       </div>
       {blockReason === null ? null : (
         <p className="text-[11px] text-slate-500" data-send-block="true">
@@ -215,6 +210,6 @@ export function EditPanel({
       )}
 
       <EditPromptPreview value={prompt} />
-    </section>
+    </Panel>
   );
 }

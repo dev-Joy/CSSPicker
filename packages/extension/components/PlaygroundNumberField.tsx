@@ -1,6 +1,7 @@
 import type { ChangeEvent } from 'react';
 import { parseNumeric } from '../lib/diff/units';
 import { RangeInput } from './RangeInput';
+import { Badge, Input } from './ui';
 
 // INT-20261209-152451 — FR-2 수치형 컨트롤(숫자 입력 + 슬라이더).
 // 클램프·반올림은 Playground 전용 규칙이라 이 컴포넌트에 유지한다(슬라이더 마크업만 공통화).
@@ -47,8 +48,9 @@ export function PlaygroundNumberField({
       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
         <span className="flex items-center gap-1">
           <span>{label}</span>
-          <input
+          <Input
             type="number"
+            size="xs"
             aria-label={label}
             min={min}
             max={max}
@@ -56,16 +58,13 @@ export function PlaygroundNumberField({
             value={value}
             disabled={disabled}
             onChange={(event: ChangeEvent<HTMLInputElement>) => commit(event.currentTarget.value)}
-            className="w-16 rounded border border-slate-300 px-1 py-0.5 text-[11px] disabled:opacity-40"
+            className="w-16"
           />
           {unit === undefined ? null : <span className="text-slate-400">{unit}</span>}
           {fallback ? (
-            <span
-              data-fallback-key=""
-              className="rounded bg-slate-200 px-1 text-[10px] text-slate-600"
-            >
+            <Badge tone="muted" data-fallback-key="">
               기본값
-            </span>
+            </Badge>
           ) : null}
         </span>
       </div>
