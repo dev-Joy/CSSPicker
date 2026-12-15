@@ -423,4 +423,34 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
 
     uninstall();
   });
+
+  it('responds normally to EDIT_CONTEXT_REQUEST for non-Fiber elements with data-source (FR-07)', () => {
+    const win = createBridgeWindow();
+    const button = document.createElement('button');
+    button.setAttribute('data-source', 'src/pages/Home.tsx:11:5');
+    button.textContent = 'Plain';
+    document.body.append(button);
+
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => button,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-ds', point: { x: 4, y: 6 } },
+    });
+
+    const result = results(win).at(-1);
+    expect(result?.pickId).toBe('pick-ds');
+    expect(result?.styleProps).toBeUndefined();
+    expect(result?.rootFontSizePx).toBeGreaterThan(0);
+    expect(result?.reactTarget).toBeUndefined();
+
+    uninstall();
+  });
 });

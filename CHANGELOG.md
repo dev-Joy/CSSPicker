@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.178] - 2026-12-15
+
+### Added
+
+- 개발 서버 전용(`apply: 'serve'`, `enforce: 'pre'`) JSX `data-source` 속성 자동 주입 플러그인 `@csspicker/vite-plugin` 신설 및 Vite serve/build 비교·실브라우저 DOM 검증 테스트 추가
+- `@csspicker/shared`의 `SourceResolutionSchema`에 `'dataSource'` 열거값 및 루트 내부 상대 경로 검증 헬퍼 `isSafeRelativeSourcePath` 추가
+- `@csspicker/daemon` `change-pipeline`의 `dataSource` 1순위 경로 연동 및 path traversal·symlink 탈출 보안 회귀 테스트 추가
+
+### Changed
+
+- `@csspicker/extension` `resolveReactTarget`가 `el.closest('[data-source]')`를 1순위로 해석하고 미존재·부정형 시 기존 React Fiber/Source Map 경로로 폴백하도록 개선
+- `THIRD_PARTY_NOTICES.md`, `.oxlintrc.json`, `scripts/verify-invariants.mjs`에 `@csspicker/vite-plugin` 및 신규 의존성 거버넌스 규칙 반영
+
 ## [0.1.175] - 2026-12-15
 
 ### Added

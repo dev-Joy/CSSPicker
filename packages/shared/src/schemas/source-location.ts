@@ -5,6 +5,7 @@ export const ChangeStatusSchema = z.enum(['draft', 'pending', 'claimed', 'applie
 export const ChangeScopeSchema = z.enum(['instance', 'component', 'slot']);
 export const FiberKeySchema = z.enum(['__reactFiber$', '__reactInternalInstance$', 'unknown']);
 export const SourceResolutionSchema = z.enum([
+  'dataSource',
   'debugSource',
   'debugStack+sourcemap',
   'debugInfo',

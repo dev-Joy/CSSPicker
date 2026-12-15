@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatSourceLocation, parseSourceLocation } from './source-location-format.js';
+import {
+  formatSourceLocation,
+  isSafeRelativeSourcePath,
+  parseSourceLocation,
+} from './source-location-format.js';
 
 describe('formatSourceLocation', () => {
   it('formats file:line:column and defaults column to 1', () => {
@@ -41,5 +45,30 @@ describe('parseSourceLocation', () => {
     expect(parseSourceLocation('src/App.tsx:1:0')).toBeNull();
     expect(parseSourceLocation(':1:1')).toBeNull();
     expect(parseSourceLocation('')).toBeNull();
+  });
+});
+
+describe('isSafeRelativeSourcePath', () => {
+  it('accepts clean relative paths including nested directories and dots in filenames', () => {
+    expect(isSafeRelativeSourcePath('src/App.tsx')).toBe(true);
+    expect(isSafeRelativeSourcePath('src/components/Button.v2.tsx')).toBe(true);
+    expect(isSafeRelativeSourcePath('src\\components\\Button.tsx')).toBe(true);
+    expect(isSafeRelativeSourcePath('src/..hidden/Button.tsx')).toBe(true);
+  });
+
+  it('rejects empty, NUL, absolute, Windows drive, URI scheme, and parent traversal paths', () => {
+    expect(isSafeRelativeSourcePath('')).toBe(false);
+    expect(isSafeRelativeSourcePath('   ')).toBe(false);
+    expect(isSafeRelativeSourcePath('src/App\u0000.tsx')).toBe(false);
+    expect(isSafeRelativeSourcePath('/etc/passwd')).toBe(false);
+    expect(isSafeRelativeSourcePath('\\windows\\system32\\cmd.exe')).toBe(false);
+    expect(isSafeRelativeSourcePath('C:\\work\\App.tsx')).toBe(false);
+    expect(isSafeRelativeSourcePath('c:/work/App.tsx')).toBe(false);
+    expect(isSafeRelativeSourcePath('file:///etc/passwd')).toBe(false);
+    expect(isSafeRelativeSourcePath('http://localhost:5173/src/App.tsx')).toBe(false);
+    expect(isSafeRelativeSourcePath('../secret.ts')).toBe(false);
+    expect(isSafeRelativeSourcePath('src/../../etc/passwd')).toBe(false);
+    expect(isSafeRelativeSourcePath('src\\..\\secret.ts')).toBe(false);
+    expect(isSafeRelativeSourcePath('..')).toBe(false);
   });
 });

@@ -127,7 +127,13 @@ import { z } from 'zod';
 export const ChangeStatusSchema = z.enum(['draft', 'pending', 'claimed', 'applied', 'skipped']);
 export const ChangeScopeSchema = z.enum(['instance', 'component', 'slot']);
 export const FiberKeySchema = z.enum(['__reactFiber$', '__reactInternalInstance$', 'unknown']);
-export const SourceResolutionSchema = z.enum(['debugSource', 'debugStack+sourcemap', 'debugInfo', 'unresolved']);
+export const SourceResolutionSchema = z.enum([
+  'dataSource',
+  'debugSource',
+  'debugStack+sourcemap',
+  'debugInfo',
+  'unresolved',
+]);
 
 export const SourceLocationSchema = z.object({
   file: z.string(),                  // 저장: projectRoot 기준 '/'-구분자 상대경로(절대·'\'·'..' 금지) / MCP 조회(pending·claim): workspaceRoot 기준 재계산 상대경로 (표기: file:line:column)

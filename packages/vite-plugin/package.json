@@ -1,0 +1,34 @@
+{
+  "name": "@csspicker/vite-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@csspicker/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.29.17",
+    "@babel/traverse": "^7.29.0",
+    "@csspicker/shared": "workspace:*",
+    "magic-string": "^1.4.5"
+  },
+  "devDependencies": {
+    "@types/babel__traverse": "^7.28.0",
+    "vite": "^8.4.1"
+  },
+  "peerDependencies": {
+    "vite": ">=5.0.0"
+  }
+}

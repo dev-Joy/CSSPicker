@@ -93,6 +93,24 @@
           }
         ]
       }
+    },
+    {
+      "files": ["packages/vite-plugin/src/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "@csspicker/daemon", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/extension", "message": "역방향 의존 금지" }
+            ],
+            "patterns": [
+              { "group": ["@csspicker/shared/*"], "message": "shared는 루트 import만" }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -33,3 +33,23 @@ export const parseSourceLocation = (text: string): ParsedSourceLocation | null =
   }
   return { file, line, column };
 };
+
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:/;
+const URI_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+
+/** `data-source` 등에서 전달된 상대 소스 경로가 프로젝트 루트 탈출/절대/NUL 없이 안전한지 검사한다. */
+export const isSafeRelativeSourcePath = (file: string): boolean => {
+  if (file.trim().length === 0 || file.includes('\u0000')) {
+    return false;
+  }
+  if (file.startsWith('/') || file.startsWith('\\')) {
+    return false;
+  }
+  if (WINDOWS_DRIVE_RE.test(file) || URI_SCHEME_RE.test(file)) {
+    return false;
+  }
+  if (file.replace(/\\/g, '/').split('/').includes('..')) {
+    return false;
+  }
+  return true;
+};

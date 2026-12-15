@@ -12,6 +12,9 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@modelcontextprotocol/sdk` | `^1.32.2` | 1.32.2 | MIT | https://github.com/modelcontextprotocol/typescript-sdk | `@csspicker/mcp-server` |
 | `react` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/extension` |
 | `react-dom` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/extension` |
+| `@babel/parser` | `^7.29.17` | 7.29.17 | MIT | https://github.com/babel/babel | `@csspicker/vite-plugin` |
+| `@babel/traverse` | `^7.29.0` | 7.29.18 | MIT | https://github.com/babel/babel | `@csspicker/vite-plugin` |
+| `magic-string` | `^1.4.5` | 1.4.5 | MIT | https://github.com/Rich-Harris/magic-string | `@csspicker/vite-plugin` |
 
 ## 개발 의존성
 
@@ -33,6 +36,8 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@types/react-dom` | `^19.3.0` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
 | `happy-dom` | `^21.0.4` | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | `@csspicker/extension` |
 | `fast-check` | `^4.11.0` | 4.11.0 | MIT | https://github.com/dubzzz/fast-check | 루트 (Property-based 퍼징 테스트) |
+| `@types/babel__traverse` | `^7.28.0` | 7.28.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/vite-plugin` |
+| `vite` | `^8.4.1` | 8.4.1 | MIT | https://github.com/vitejs/vite | `@csspicker/vite-plugin` (peer/dev) |
 
 ## E2E Fixture 의존성 (examples/)
 

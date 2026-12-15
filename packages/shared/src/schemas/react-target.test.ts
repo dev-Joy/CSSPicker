@@ -30,6 +30,17 @@ describe('SourceLocationSchema and enums', () => {
     expect(SourceLocationSchema.safeParse({ ...base, source: 'guess' }).success).toBe(false);
   });
 
+  it('accepts dataSource resolution in SourceLocationSchema', () => {
+    expect(
+      SourceLocationSchema.safeParse({
+        file: 'src/components/Button.tsx',
+        line: 12,
+        column: 5,
+        source: 'dataSource',
+      }).success,
+    ).toBe(true);
+  });
+
   it('enumerates the spec values exactly', () => {
     expect(ChangeStatusSchema.options).toEqual([
       'draft',
@@ -45,6 +56,7 @@ describe('SourceLocationSchema and enums', () => {
       'unknown',
     ]);
     expect(SourceResolutionSchema.options).toEqual([
+      'dataSource',
       'debugSource',
       'debugStack+sourcemap',
       'debugInfo',

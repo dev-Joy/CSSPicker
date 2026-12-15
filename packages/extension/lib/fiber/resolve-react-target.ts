@@ -1,9 +1,11 @@
-import type {
-  ChangeScope,
-  ChangeWarning,
-  ComponentNode,
-  ReactTarget,
-  SourceLocation,
+import {
+  isSafeRelativeSourcePath,
+  parseSourceLocation,
+  type ChangeScope,
+  type ChangeWarning,
+  type ComponentNode,
+  type ReactTarget,
+  type SourceLocation,
 } from '@csspicker/shared';
 import { collectFingerprint } from '../fingerprint/collect-fingerprint';
 import { buildSlotSelector } from '../selector/slot-selector';
@@ -17,7 +19,7 @@ import {
 import { findFiber, type FiberLike } from './find-fiber';
 import { isLibraryPath } from './user-code-heuristic';
 
-// FR-04 — 소스 위치 우선순위: _debugSource(16~18) > _debugStack(19+, 데몬 역매핑 대상 'unresolved') > _debugInfo(RSC).
+// FR-04 / FR-06 — 소스 위치 우선순위: data-source(1순위) > _debugSource(16~18) > _debugStack(19+, 데몬 역매핑 대상 'unresolved') > _debugInfo(RSC).
 // _debugOwner(없으면 return) 상향 순회로 라이브러리가 아닌 첫 사용자 컴포넌트에 스냅한다.
 
 export type ResolveReactTargetOptions = {
@@ -48,6 +50,27 @@ const FIBER_NOT_FOUND_WARNING: ChangeWarning = Object.freeze({
 
 const positiveInt = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : fallback;
+
+const fromDataSource = (element: Element): SourceLocation | null => {
+  const host = element.closest('[data-source]');
+  if (host === null) {
+    return null;
+  }
+  const raw = host.getAttribute('data-source');
+  if (raw === null) {
+    return null;
+  }
+  const parsed = parseSourceLocation(raw);
+  if (parsed === null || !isSafeRelativeSourcePath(parsed.file)) {
+    return null;
+  }
+  return {
+    file: parsed.file.replace(/\\/g, '/'),
+    line: parsed.line,
+    column: parsed.column,
+    source: 'dataSource',
+  };
+};
 
 const fromDebugSource = (fiber: FiberLike): SourceLocation | null => {
   const source = fiber._debugSource;
@@ -179,12 +202,13 @@ export const resolveReactTarget = (
   const reactVersion = reactVersionOf(
     'devtoolsHook' in options ? options.devtoolsHook : defaultDevtoolsHook(),
   );
+  const dataSourceLocation = fromDataSource(element);
   const found = findFiber(element);
 
   if (found === null) {
     const reactTarget: ReactTarget = {
       fiberKey: 'unknown',
-      location: { ...UNRESOLVED_LOCATION },
+      location: dataSourceLocation ?? { ...UNRESOLVED_LOCATION },
       componentChain: [],
       slotSelector: buildSlotSelector(element, null),
       scope,
@@ -229,7 +253,7 @@ export const resolveReactTarget = (
   const root = snapped?.owner ? firstHostElementOf(snapped.owner) : null;
   const reactTarget: ReactTarget = {
     fiberKey: found.fiberKey,
-    location: snapped?.location ?? { ...UNRESOLVED_LOCATION },
+    location: dataSourceLocation ?? snapped?.location ?? { ...UNRESOLVED_LOCATION },
     componentChain,
     slotSelector: buildSlotSelector(element, root),
     scope,

@@ -34,6 +34,7 @@ export { isLoopbackHost, normalizeOriginKey } from './normalize/origin-key.js';
 export { isProtectedArea } from './normalize/protected-area.js';
 export {
   formatSourceLocation,
+  isSafeRelativeSourcePath,
   parseSourceLocation,
   type ParsedSourceLocation,
   type SourceLocationText,

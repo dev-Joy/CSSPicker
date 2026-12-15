@@ -68,6 +68,30 @@ describe('runPick', () => {
     expect('documentTarget' in skipped).toBe(false);
   });
 
+  it('passes ReactTargetSchema and keeps dataSource location on non-Fiber elements (FR-07)', () => {
+    document.body.innerHTML =
+      '<button id="ds-btn" data-source="src/components/Hero.tsx:18:7">Start</button>';
+    const button = document.getElementById('ds-btn')!;
+    const result = runPick(
+      { requestId: 'ds-1', x: 0, y: 0 },
+      { doc: document, elementAt: () => button, devtoolsHook: undefined },
+    );
+    expect(isPickResultPayload(result)).toBe(true);
+    expect(result).toMatchObject({
+      ok: true,
+      reactTarget: {
+        fiberKey: 'unknown',
+        location: {
+          file: 'src/components/Hero.tsx',
+          line: 18,
+          column: 7,
+          source: 'dataSource',
+        },
+      },
+      warnings: [{ code: 'react-fiber-not-found' }],
+    });
+  });
+
   it('omits documentTarget for React targets (NFR-1)', () => {
     const { target } = createReact18Scenario(document);
     const result = runPick(

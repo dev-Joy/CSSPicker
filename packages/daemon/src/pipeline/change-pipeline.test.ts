@@ -1239,3 +1239,187 @@ describe('createChangePipeline local .next source map remap (INT-20261206-190005
     expect(change.warnings?.map((w) => w.code)).toEqual(['sourcemap-unresolved']);
   });
 });
+
+describe('dataSource resolution and path traversal defense (FR-08)', () => {
+  let tree: ProjectTree;
+  let manual: ManualBindingStore;
+
+  beforeEach(async () => {
+    tree = createProjectTree();
+    manual = await createManualBindingStore({
+      homeDir: join(tree.base, 'home'),
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: () => {} }),
+    });
+    await manual.set('http://localhost:5173', tree.root);
+  });
+
+  afterEach(() => {
+    tree.remove();
+  });
+
+  const makePipeline = (
+    sourceMapResolve = vi.fn(async () => null),
+    nextLocalResolve = vi.fn<NextLocalSourceMapResolver['resolve']>(async () => null),
+  ) => ({
+    sourceMapResolve,
+    nextLocalResolve,
+    pipeline: createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: sourceMapResolve },
+        nextLocalSourceMap: { resolve: nextLocalResolve },
+        rootResolver: createProjectRootResolver({
+          manual,
+          cwdQuery: async () => null,
+          fs: nodeFsDeps,
+          homeDir: join(tree.base, 'home'),
+          runtime: 'darwin',
+        }),
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    }),
+  });
+
+  it('skips sourceMap and nextLocalSourceMap resolvers and verifies anchor for valid dataSource', async () => {
+    const { pipeline, sourceMapResolve, nextLocalResolve } = makePipeline();
+    const base = draftInput({ origin: 'http://localhost:5173' });
+    const change = await pipeline.process({
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location: { file: 'src/App.tsx', line: 1, column: 26, source: 'dataSource' },
+        fingerprint: {
+          jsxTagHint: 'main',
+          staticClassTokens: ['app'],
+        },
+      },
+    });
+
+    expect(sourceMapResolve).not.toHaveBeenCalled();
+    expect(nextLocalResolve).not.toHaveBeenCalled();
+    expect(change.reactTarget.location).toEqual({
+      file: 'src/App.tsx',
+      line: 1,
+      column: 26,
+      source: 'dataSource',
+    });
+    expect(change.verification).toMatchObject({
+      confidence: 'exact',
+      projectRoot: tree.root,
+      resolvedRelativeFile: 'src/App.tsx',
+      resolvedLine: 1,
+    });
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it('blocks tampered ../ parent traversal path with source: dataSource', async () => {
+    const { pipeline, sourceMapResolve, nextLocalResolve } = makePipeline();
+    const base = draftInput({ origin: 'http://localhost:5173' });
+    const change = await pipeline.process({
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location: { file: '../secret.ts', line: 1, column: 1, source: 'dataSource' },
+      },
+    });
+
+    expect(sourceMapResolve).not.toHaveBeenCalled();
+    expect(nextLocalResolve).not.toHaveBeenCalled();
+    expect(change.verification).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'path-outside-project-root',
+    });
+  });
+
+  it('guards protected node_modules and external symlink escape with source: dataSource', async () => {
+    const { pipeline } = makePipeline();
+    const base = draftInput({ origin: 'http://localhost:5173' });
+
+    const nodeModulesChange = await pipeline.process({
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location: { file: 'node_modules/lib/index.js', line: 1, column: 1, source: 'dataSource' },
+      },
+    });
+    expect(nodeModulesChange.warnings?.map((w) => w.code)).toContain('protected-area');
+
+    const symlinkEscape = await pipeline.process({
+      ...base,
+      reactTarget: {
+        ...base.reactTarget,
+        location: { file: 'linked-outside/secret.tsx', line: 1, column: 1, source: 'dataSource' },
+      },
+    });
+    expect(symlinkEscape.verification).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'path-outside-project-root',
+    });
+    expect(symlinkEscape.warnings?.map((w) => w.code)).toContain('protected-area');
+  });
+
+  it('preserves debugStack+sourcemap fallback when source is unresolved', async () => {
+    const server = await startSourceMapServer();
+    try {
+      await manual.set(server.origin, tree.root);
+      const map = buildSourceMap([
+        {
+          source: 'App.tsx',
+          generatedLine: 5,
+          generatedColumn: 2,
+          originalLine: 1,
+          originalColumn: 25,
+        },
+      ]);
+      const urlPath = `/@fs${tree.files.appTsx}`;
+      server.set(urlPath, { body: `${'\n'.repeat(4)}  x();\n${inlineSourceMapComment(map)}\n` });
+      const bundleUrl = `${server.origin}${urlPath}?t=1`;
+
+      const pipeline = createChangePipeline({
+        resolution: {
+          sourceMap: createSourceMapResolver({ timeoutMs: 500 }),
+          rootResolver: createProjectRootResolver({
+            manual,
+            cwdQuery: async () => null,
+            fs: nodeFsDeps,
+            homeDir: join(tree.base, 'home'),
+            runtime: 'darwin',
+          }),
+          fs: nodeFsDeps,
+          runtime: 'darwin',
+        },
+      });
+      const base = draftInput({ origin: server.origin });
+      const change = await pipeline.process({
+        ...base,
+        reactTarget: {
+          ...base.reactTarget,
+          location: {
+            file: bundleUrl,
+            line: 5,
+            column: 3,
+            source: 'unresolved',
+            rawFile: bundleUrl,
+          },
+          fingerprint: {
+            jsxTagHint: 'main',
+            staticClassTokens: ['app'],
+          },
+        },
+      });
+      expect(change.reactTarget.location).toMatchObject({
+        file: 'src/App.tsx',
+        line: 1,
+        column: 26,
+        source: 'debugStack+sourcemap',
+      });
+      expect(change.verification).toMatchObject({
+        confidence: 'exact',
+        resolvedRelativeFile: 'src/App.tsx',
+      });
+    } finally {
+      await server.close();
+    }
+  });
+});

@@ -11,12 +11,14 @@ const CWD_SCAN_DIRS = [
   'packages/shared/src',
   'packages/daemon/src',
   'packages/mcp-server/src',
+  'packages/vite-plugin/src',
   'packages/extension/entrypoints',
   'packages/extension/lib',
 ];
 const DUP_SCAN_DIRS = [
   'packages/daemon/src',
   'packages/mcp-server/src',
+  'packages/vite-plugin/src',
   'packages/extension/entrypoints',
   'packages/extension/lib',
 ];
@@ -67,6 +69,7 @@ const INNER_HTML_SCAN_DIRS = [
   'packages/shared/src',
   'packages/daemon/src',
   'packages/mcp-server/src',
+  'packages/vite-plugin/src',
 ];
 const INNER_HTML_EXCLUDED_DIR = 'packages/extension/lib/testing/';
 const INNER_HTML_RE =
