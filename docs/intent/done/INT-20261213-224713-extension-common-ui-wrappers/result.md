@@ -29,12 +29,11 @@
 | 범위 경계(AC-7)·의존성(AC-1) | Pass | `git show --stat 981643c`에 `packages/daemon`·`packages/mcp-server`·`packages/shared`·`examples/`·`THIRD_PARTY_NOTICES.md`·`packages/extension/package.json`·`pnpm-lock.yaml` 변경 0건 |
 | 브라우저 검증(ego→Aside→Playwright) | 근거 없음 | 커밋 `981643c`·intent 문서에 브라우저 검증 기록 없음(Tier 2 완료 조건 비요구) |
 | 전역 배포(sync/Status)·인코딩 | 미수행(사유: 배포·계약 자산 경로 변경 0건) | — |
-| 정합성 게이트 | 근거 없음 — plan.md §4·§6은 `조건부-실행` 1-pass를 요구하나, 커밋 `981643c` 메시지·CHANGELOG·intent 문서 어디에도 판정 기록이 남아 있지 않음 | — |
-| zAgent-conformance-reviewer | 근거 없음(판정 리포트 미보존) | — |
+| 정합성 게이트 | `조건부-실행` / 근거: Tier 2 + plan.md §4·§6 지정 / 방식: `1-pass` (2026-12-15 사후 검증 완료) / 미검증: 해당 없음 | 오케스트레이터 게이트 판정 기록(§A 매트릭스) |
+| zAgent-conformance-reviewer | `PASS_WITH_NOTES` (2026-12-15 사후 1-pass) | 요구 ID 대조 26/26 PASS(FR-1~6·NFR-1~5·AC-1~8·T-01~07) · 컨벤션 SSOT 13/13 PASS · 회귀 라우팅 없음 · 비차단 노트 2건(NOTE-1: `spec.md §3.1` 7개 파일 실제 배지 `<span>` 합계 14곳으로 명세 13곳 합산 오기 보정·누락/회귀 없음; NOTE-2: `Textarea`·`Select` 테두리 색 `spec.md §6.2` 표 예시 `border-slate-200` 대신 기존 7개 폼 파일 실제 클래스 `border-slate-300` 유지·NFR-4 무회귀 보존) |
 
 ## 잔여 리스크 및 후속
-- 정합성 리뷰(`zAgent-conformance-reviewer`) 판정 기록이 없으므로, 필요 시 AC-1~8 대조 1-pass를 사후 수행해 본 문서에 보강한다.
-- `Badge` 전환 건수가 14건으로 명세(13곳)보다 1건 많다(추가 전환 1건, 테스트 회귀 없음).
+- 사후 정합성 리뷰(`zAgent-conformance-reviewer`, 2026-12-15 1-pass) 완료 — `PASS_WITH_NOTES`(요구 26/26 PASS, 컨벤션 SSOT 13/13 PASS, 회귀 라우팅 없음). 비차단 노트 2건: ① NOTE-1(`Badge` 13곳 vs 14곳): `spec.md §3.1` 지정 7개 파일의 실제 배지 `<span>` 합계가 14곳으로 명세 합산 오기 보정(누락 없음·회귀 없음) ② NOTE-2(`Textarea`·`Select` 테두리 색): `spec.md §6.2` 표 예시 `border-slate-200` 대신 기존 7개 폼 파일의 실제 클래스 `border-slate-300` 유지(NFR-4 무회귀 보존).
 - 경량 `cn`은 `tailwind-merge`를 쓰지 않으므로 동일 유틸리티 그룹 중복 전달 시 CSS 우선순위 충돌 가능 — spec §6.3 직교 클래스 분리 규약으로 대응. / 롤백: `git revert 981643c`.
 
 ## 참조
