@@ -25,9 +25,11 @@ import { createLogger, type Logger } from './logger.js';
 import { detectRuntimeEnv, type RuntimeEnv } from './path/wsl-path-bridge.js';
 import { createChangePipeline } from './pipeline/change-pipeline.js';
 import { listenInRange } from './port-allocator.js';
+import { createPreviewStore } from './preview-store.js';
 import { createChangesRoutes } from './routes/changes.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createPairRoutes } from './routes/pair.js';
+import { createPreviewsRoutes } from './routes/previews.js';
 import { createManualBindingStore } from './root/manual-bindings.js';
 import { createCwdQuery, createNodeExecFile, type CwdQuery } from './root/os-adapters/index.js';
 import { createProjectRootResolver } from './root/project-root-resolver.js';
@@ -192,6 +194,11 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const files = createFileContentCache({ fs: deps.fs, mask: maskCode });
   const anchors = createAnchorResultCache();
   const screenshots = createScreenshotStore({ now: deps.now, randomUUID: deps.randomUUID });
+  const previewStore = createPreviewStore({
+    now: deps.now,
+    randomUUID: deps.randomUUID,
+    emit,
+  });
   const projectRoots = await createManualBindingStore({
     homeDir,
     fs: deps.fs,
@@ -237,6 +244,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     ...createChangesRoutes({ store, pipeline, isolation, limiter }),
     ...createProjectRootsRoutes({ projectRoots }),
     ...createScreenshotRoutes({ screenshots }),
+    ...createPreviewsRoutes({ previewStore }),
   ]);
   const authOptions = (): {
     port: number;
@@ -319,6 +327,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const sweepTimer = setInterval(() => {
     store.sweep();
     screenshots.sweep();
+    previewStore.sweep();
   }, deps.sweepIntervalMs);
   sweepTimer.unref();
 

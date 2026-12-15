@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseAgentPreviewClear,
+  parseAgentPreviewResult,
+  parseAgentPreviewSet,
   parseEditContextBridgeRequest,
   parseEditContextErrorResult,
   parseEditContextRequest,
@@ -379,5 +382,76 @@ describe('feature payload guards', () => {
     }
     expect(parseLayerStackResult({ requestId: '', items: [] }).ok).toBe(false);
     expect(parseLayerStackResult({ requestId: 'req-3', items: 'bad' }).ok).toBe(false);
+  });
+
+  it('validates AGENT_PREVIEW_SET, AGENT_PREVIEW_CLEAR and AGENT_PREVIEW_RESULT', () => {
+    const validSet = parseAgentPreviewSet({
+      tabId: 7,
+      previewId: 'prev-1',
+      variantId: 'v1',
+      patches: [
+        {
+          target: { kind: 'selector', cssSelector: '.card' },
+          declarations: [{ property: 'box-shadow', value: '0 2px 6px rgba(0,0,0,0.1)' }],
+        },
+        {
+          target: { kind: 'change', changeId: 'chg-1' },
+          declarations: [{ property: 'color', value: 'red' }],
+          resolvedTargets: { scope: 'instance', mountTokens: ['i-a'] },
+        },
+      ],
+    });
+    expect(validSet.ok).toBe(true);
+    if (validSet.ok) {
+      expect(validSet.value.patches).toHaveLength(2);
+      expect(validSet.value.patches[1]?.resolvedTargets).toEqual({
+        scope: 'instance',
+        mountTokens: ['i-a'],
+      });
+    }
+    expect(parseAgentPreviewSet({ previewId: '', variantId: 'v1', patches: [] }).ok).toBe(false);
+    expect(
+      parseAgentPreviewSet({
+        previewId: 'prev-1',
+        variantId: 'v1',
+        patches: [{ target: { kind: 'selector', cssSelector: '.a' }, declarations: [] }],
+      }).ok,
+    ).toBe(false);
+
+    expect(parseAgentPreviewClear({ tabId: 7, previewId: 'prev-1' })).toEqual({
+      ok: true,
+      value: { tabId: 7, previewId: 'prev-1' },
+    });
+    expect(parseAgentPreviewClear({})).toEqual({ ok: true, value: {} });
+    expect(parseAgentPreviewClear({ previewId: '' }).ok).toBe(false);
+
+    expect(
+      parseAgentPreviewResult({
+        tabId: 7,
+        previewId: 'prev-1',
+        variantId: 'v1',
+        matchedCount: 2,
+        unmatchedTargets: ['.missing'],
+        truncatedCount: 3,
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        tabId: 7,
+        previewId: 'prev-1',
+        variantId: 'v1',
+        matchedCount: 2,
+        unmatchedTargets: ['.missing'],
+        truncatedCount: 3,
+      },
+    });
+    expect(
+      parseAgentPreviewResult({
+        previewId: 'prev-1',
+        variantId: 'v1',
+        matchedCount: -1,
+        unmatchedTargets: [],
+      }).ok,
+    ).toBe(false);
   });
 });

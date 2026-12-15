@@ -18,6 +18,8 @@ import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets'
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
 import {
+  parseAgentPreviewClear,
+  parseAgentPreviewSet,
   parseEditContextErrorResult,
   parseEditContextRequest,
   parseEditContextResult,
@@ -292,14 +294,51 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
-      // NFR-05 — 탭 이동 시 이전 라우트의 프리뷰 규칙·마킹·hover 강제 속성을 모두 해제한다.
+      // NFR-05·FR-03 — 사용자 프리뷰 규칙·마킹·hover 강제 속성을 해제한다(에이전트 프리뷰 마크는 preview.clear()가 보존).
       preview?.clear();
       preview?.setHoverPinRule(null);
-      clearAllPreviewMarks(deps.doc);
       clearForceHovers(deps.doc);
       picks.clear();
       lastContext.mountTokens = undefined;
       lastContext.slotSelector = undefined;
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_SET, (payload) => {
+      const parsed = parseAgentPreviewSet(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      const result = preview.applyAgentPreview({
+        previewId: parsed.value.previewId,
+        variantId: parsed.value.variantId,
+        patches: parsed.value.patches,
+      });
+      if (deps.isTopFrame) {
+        fireAndForget(() =>
+          deps.sendRuntime({
+            type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_RESULT,
+            payload: {
+              previewId: parsed.value.previewId,
+              variantId: parsed.value.variantId,
+              matchedCount: result.matchedCount,
+              unmatchedTargets: result.unmatchedTargets,
+              ...(result.truncatedCount > 0 ? { truncatedCount: result.truncatedCount } : {}),
+            },
+          }),
+        );
+      }
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_CLEAR, (payload) => {
+      const parsed = parseAgentPreviewClear(payload);
+      if (!parsed.ok || preview === null) {
+        return;
+      }
+      preview.clearAgentPreview(parsed.value.previewId);
     }),
   );
 
@@ -382,6 +421,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
       preview?.clear();
+      preview?.clearAgentPreview();
       clearAllPreviewMarks(deps.doc);
       clearMountStamps(deps.doc);
       clearForceHovers(deps.doc);

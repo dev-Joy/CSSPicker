@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
+  GetPreviewsResponseSchema,
   McpListPendingResultSchema,
   PendingResponseSchema,
   PostChangesResponseSchema,
+  PostPreviewResponseSchema,
+  PostPreviewsClearResponseSchema,
   ReleaseResponseSchema,
   RenewResponseSchema,
   ScreenshotUploadResponseSchema,
   type PendingChange,
 } from '@csspicker/shared';
 import {
+  EXTENSION_ORIGIN,
   getFreePort,
   startTestDaemon,
   type TestDaemon,
@@ -72,7 +76,7 @@ describe('MCP tools (AC-10)', () => {
     return PostChangesResponseSchema.parse(res.json()).changes;
   };
 
-  it('lists exactly the 5 tools of spec §6.5', async () => {
+  it('lists exactly the 8 tools of spec §6.5', async () => {
     const { tools } = await mcp!.client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
     const markApplied = tools.find((tool) => tool.name === 'mark_changes_applied');
@@ -356,5 +360,86 @@ describe('MCP tools (AC-10)', () => {
       expect(tool!.description!.startsWith('Call ')).toBe(true);
       expect(tool!.description).toContain('Example input:');
     }
+  });
+
+  it('preview_styles → get_preview_status → clear_preview works end-to-end with daemon', async () => {
+    const d = await startDaemon();
+    ws = await d.connectWs();
+
+    const created = await mcp!.call('preview_styles', {
+      title: 'Card shadow preview',
+      workspaceRoot: '/work/app',
+      variants: [
+        {
+          variantId: 'v1',
+          label: 'Option 1',
+          patches: [
+            {
+              target: { kind: 'selector', cssSelector: '.card' },
+              declarations: [{ property: 'box-shadow', value: '0 4px 12px rgba(0, 0, 0, 0.08)' }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.isError).toBeFalsy();
+    const { preview } = PostPreviewResponseSchema.parse(created.structuredContent);
+    await ws.waitFor(
+      (event) => event.type === 'preview:created' && event.payload.previewId === preview.previewId,
+    );
+
+    // Extension approves the preview
+    const decideRes = await d.json(
+      'POST',
+      `/previews/${encodeURIComponent(preview.previewId)}/decision`,
+      { action: 'approve', variantId: 'v1' },
+      { Origin: EXTENSION_ORIGIN },
+    );
+    expect(decideRes.status).toBe(200);
+
+    const status = await mcp!.call('get_preview_status', { previewId: preview.previewId });
+    expect(status.isError).toBeFalsy();
+    const parsedStatus = GetPreviewsResponseSchema.parse(status.structuredContent);
+    expect(parsedStatus.previews).toHaveLength(1);
+    expect(parsedStatus.previews[0]).toMatchObject({
+      previewId: preview.previewId,
+      status: 'approved',
+      approvedVariantId: 'v1',
+    });
+
+    const cleared = await mcp!.call('clear_preview', { previewIds: [preview.previewId] });
+    expect(cleared.isError).toBeFalsy();
+    expect(PostPreviewsClearResponseSchema.parse(cleared.structuredContent)).toEqual({
+      clearedIds: [preview.previewId],
+      notFoundIds: [],
+    });
+    await ws.waitFor(
+      (event) =>
+        event.type === 'preview:cleared' && event.payload.previewIds.includes(preview.previewId),
+    );
+  });
+
+  it('preview_styles propagates unsafe CSS 400 and daemon-not-running errors', async () => {
+    const notRunning = await mcp!.call('get_preview_status', {});
+    expect(toolError(notRunning).code).toBe('daemon-not-running');
+
+    await startDaemon();
+    const unsafe = await mcp!.call('preview_styles', {
+      title: 'Unsafe preview',
+      variants: [
+        {
+          variantId: 'v1',
+          label: 'Evil',
+          patches: [
+            {
+              target: { kind: 'selector', cssSelector: '.card' },
+              declarations: [{ property: 'background', value: 'url(https://evil.example/x.png)' }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(unsafe.isError).toBe(true);
+    expect(firstText(unsafe)).toContain('400');
   });
 });

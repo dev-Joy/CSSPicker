@@ -1,4 +1,8 @@
-import type { ChangeScope } from '@csspicker/shared';
+import {
+  AGENT_PREVIEW_KEY_PREFIX,
+  MAX_PREVIEW_SELECTOR_MATCHES,
+  type ChangeScope,
+} from '@csspicker/shared';
 import { MOUNT_ATTRIBUTE } from '../main-world/stamp';
 import { PREVIEW_ATTR } from './rule';
 
@@ -127,6 +131,92 @@ export const clearAllPreviewMarks = (doc: Document): void => {
   for (const element of Array.from(doc.querySelectorAll(`[${PREVIEW_ATTR}]`))) {
     element.removeAttribute(PREVIEW_ATTR);
   }
+};
+
+/** FR-03 — 사용자 draft 마크만 제거하고 에이전트 프리뷰 마크(`__agent-preview__:`)는 보존한다. */
+export const clearUserPreviewMarks = (doc: Document): void => {
+  for (const element of Array.from(doc.querySelectorAll(`[${PREVIEW_ATTR}]`))) {
+    const tokens = tokensOf(element, PREVIEW_ATTR);
+    const kept = tokens.filter((token) => token.startsWith(AGENT_PREVIEW_KEY_PREFIX));
+    if (kept.length !== tokens.length) {
+      writeTokens(element, PREVIEW_ATTR, kept);
+    }
+  }
+};
+
+/** FR-03 — 지정 prefix(기본 `__agent-preview__:`)의 에이전트 마크만 제거하고 사용자 마크는 보존한다. */
+export const clearAgentPreviewMarks = (
+  doc: Document,
+  prefix: string = AGENT_PREVIEW_KEY_PREFIX,
+): void => {
+  for (const element of Array.from(doc.querySelectorAll(`[${PREVIEW_ATTR}]`))) {
+    const tokens = tokensOf(element, PREVIEW_ATTR);
+    const kept = tokens.filter((token) => !token.startsWith(prefix));
+    if (kept.length !== tokens.length) {
+      writeTokens(element, PREVIEW_ATTR, kept);
+    }
+  }
+};
+
+const BLOCKED_STANDALONE_SELECTOR_RE = /^(?:html|body|head|script|style|:root|\*)$/i;
+const BLOCKED_ROOT_TAG_NAMES = new Set(['HTML', 'BODY', 'HEAD', 'SCRIPT', 'STYLE']);
+
+export type SafeSelectorResult = {
+  readonly elements: Element[];
+  readonly invalid: boolean;
+  readonly blockedRoot: boolean;
+  readonly truncatedCount: number;
+};
+
+/**
+ * FR-02·E-02 — 에이전트 프리뷰용 cssSelector 안전 해석.
+ * 루트·위험 태그 단독 셀렉터(`html`/`body`/`head`/`script`/`style`/`*`)를 차단하고,
+ * 문법 오류 시 `invalid: true`, 매칭 수가 `maxMatches` 초과 시 앞부분만 유지하고 `truncatedCount`를 보고한다.
+ */
+export const resolveSafeSelectorElements = (
+  doc: Document,
+  selector: string,
+  maxMatches: number = MAX_PREVIEW_SELECTOR_MATCHES,
+): SafeSelectorResult => {
+  const trimmed = selector.trim();
+  if (trimmed.length === 0) {
+    return { elements: [], invalid: true, blockedRoot: false, truncatedCount: 0 };
+  }
+  const parts = trimmed.split(',');
+  for (const part of parts) {
+    const segment = part.trim();
+    if (segment.length === 0) {
+      return { elements: [], invalid: true, blockedRoot: false, truncatedCount: 0 };
+    }
+    if (BLOCKED_STANDALONE_SELECTOR_RE.test(segment)) {
+      return { elements: [], invalid: false, blockedRoot: true, truncatedCount: 0 };
+    }
+  }
+
+  let matched: Element[];
+  try {
+    matched = Array.from(doc.querySelectorAll(trimmed));
+  } catch {
+    return { elements: [], invalid: true, blockedRoot: false, truncatedCount: 0 };
+  }
+
+  const safeElements = matched.filter(
+    (el) => !BLOCKED_ROOT_TAG_NAMES.has(el.tagName.toUpperCase()),
+  );
+  if (matched.length > 0 && safeElements.length === 0) {
+    return { elements: [], invalid: false, blockedRoot: true, truncatedCount: 0 };
+  }
+
+  const limit = Math.max(0, maxMatches);
+  if (safeElements.length > limit) {
+    return {
+      elements: safeElements.slice(0, limit),
+      invalid: false,
+      blockedRoot: false,
+      truncatedCount: safeElements.length - limit,
+    };
+  }
+  return { elements: safeElements, invalid: false, blockedRoot: false, truncatedCount: 0 };
 };
 
 /** PREVIEW_REKEY — DOM 토큰을 fromId → toId 로 교체한다(중복 토큰 제거). */

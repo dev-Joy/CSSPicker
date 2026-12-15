@@ -1,12 +1,14 @@
 import {
   DAEMON_HOST,
   GetChangesResponseSchema,
+  GetPreviewsResponseSchema,
   HealthResponseSchema,
   PendingResponseSchema,
   WS_PATH,
   WS_PROTOCOL,
   WS_TOKEN_PROTOCOL_PREFIX,
   WsServerEventSchema,
+  type PreviewSession,
   type WsServerEvent,
 } from '@csspicker/shared';
 import { computeBackoffDelay } from './backoff';
@@ -50,6 +52,7 @@ export type DaemonConnectionOptions = {
   readonly getLocalUnresolvedIds: () => readonly string[] | Promise<readonly string[]>;
   readonly onEvent: (event: WsServerEvent) => void;
   readonly onSyncResolved: (resolved: SyncResolved) => void;
+  readonly onPreviewsResync?: (previews: readonly PreviewSession[]) => void;
   readonly onPairingChange?: (pairing: PairingState) => void;
   readonly onStateChange?: (state: DaemonConnectionState) => void;
   readonly random?: () => number;
@@ -157,6 +160,23 @@ export const createDaemonConnection = (options: DaemonConnectionOptions): Daemon
     const resolved = computeSyncResolved(localIds, pending.data, byIds);
     if (resolved.appliedIds.length + resolved.skipped.length + resolved.unknownIds.length > 0) {
       options.onSyncResolved(resolved);
+    }
+    if (options.onPreviewsResync !== undefined) {
+      try {
+        const previews = await daemonFetch(
+          '/previews',
+          {},
+          { pairing, fetchFn: options.fetchFn, schema: GetPreviewsResponseSchema },
+        );
+        if (gen !== generation) {
+          return;
+        }
+        if (previews.kind === 'ok') {
+          options.onPreviewsResync(previews.data.previews);
+        }
+      } catch {
+        // 프리뷰 재동기화 실패가 기존 큐 재동기화를 깨지 않는다.
+      }
     }
   };
 

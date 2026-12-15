@@ -1,4 +1,4 @@
-import { PREVIEW_STYLE_ID } from '@csspicker/shared';
+import { AGENT_PREVIEW_KEY_PREFIX, PREVIEW_STYLE_ID } from '@csspicker/shared';
 
 // FR-06 — 탭당 단일 Unlayered `<style id="__csspicker_preview__">`.
 // `Map<changeId, { cssRule, enabled }>` 를 삽입 순서대로 재직렬화하고(enabled 만), 페이지가 지우면
@@ -83,13 +83,21 @@ export const createPreviewEngine = (options: PreviewEngineOptions): PreviewEngin
   };
 
   const serializeEntries = (): string => {
-    const rules: string[] = [];
-    for (const entry of entries.values()) {
-      if (entry.enabled && entry.cssRule.length > 0) {
-        rules.push(entry.cssRule);
+    // R-02 — 사용자 draft·HOVER_PIN_KEY 를 먼저 직렬화하고 에이전트 프리뷰 규칙을 뒤에 배치해
+    // 동일 요소 충돌 시 활성 프리뷰가 시각적으로 우선 보이도록 일관성 있게 처리한다.
+    const userRules: string[] = [];
+    const agentRules: string[] = [];
+    for (const [changeId, entry] of entries) {
+      if (!entry.enabled || entry.cssRule.length === 0) {
+        continue;
+      }
+      if (changeId.startsWith(AGENT_PREVIEW_KEY_PREFIX)) {
+        agentRules.push(entry.cssRule);
+      } else {
+        userRules.push(entry.cssRule);
       }
     }
-    return rules.join('\n');
+    return [...userRules, ...agentRules].join('\n');
   };
 
   const apply = (): void => {

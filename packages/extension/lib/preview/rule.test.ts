@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FORCE_HOVER_ATTR, PREVIEW_ATTR, buildPreviewRule, rekeyPreviewRule } from './rule';
+import {
+  FORCE_HOVER_ATTR,
+  PREVIEW_ATTR,
+  buildAgentPreviewRule,
+  buildPreviewRule,
+  rekeyPreviewRule,
+} from './rule';
 
 const importantCount = (text: string): number => (text.match(/!important/g) ?? []).length;
 
@@ -128,5 +134,42 @@ describe('buildPreviewRule', () => {
     expect(rekeyed).toContain(`[${PREVIEW_ATTR}~="a\\"b$&c\\\\d"]`);
     expect(rekeyed).not.toContain('from-id');
     expect(rekeyed).toContain('{ color: red !important; }');
+  });
+
+  it('builds safe agent preview rules and blocks unsafe CSS/declarations (FR-08)', () => {
+    const rule = buildAgentPreviewRule({
+      key: '__agent-preview__:p1:0',
+      declarations: [{ property: 'box-shadow', value: '0 2px 8px rgba(0, 0, 0, 0.08)' }],
+      rawCss: 'border-radius: 8px',
+      pseudo: ':hover',
+    });
+    expect(rule).toContain(`[${PREVIEW_ATTR}~="__agent-preview__:p1:0"]:hover`);
+    expect(rule).toContain(
+      `[${PREVIEW_ATTR}~="__agent-preview__:p1:0"][${FORCE_HOVER_ATTR}="true"]`,
+    );
+    expect(rule).toContain('box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;');
+    expect(rule).toContain('border-radius: 8px !important;');
+
+    expect(
+      buildAgentPreviewRule({
+        key: '__agent-preview__:p1:0',
+        declarations: [{ property: 'background', value: 'url(https://evil.example/a.png)' }],
+      }),
+    ).toBe('');
+
+    expect(
+      buildAgentPreviewRule({
+        key: '__agent-preview__:p1:0',
+        declarations: [],
+        rawCss: '@import "https://evil.example/a.css"; color: red;',
+      }),
+    ).toBe('');
+
+    expect(
+      buildAgentPreviewRule({
+        key: '__agent-preview__:p1:0',
+        declarations: [{ property: 'color', value: 'red } body { display: none' }],
+      }),
+    ).toBe('');
   });
 });

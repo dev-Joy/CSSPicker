@@ -1,13 +1,16 @@
+import { AGENT_PREVIEW_KEY_PREFIX } from '@csspicker/shared';
 import type { PreviewEngine } from './engine';
 import {
-  clearAllPreviewMarks,
+  clearAgentPreviewMarks,
   clearPreviewMarks,
+  clearUserPreviewMarks,
   markPreviewElements,
   rekeyPreviewMarks,
+  resolveSafeSelectorElements,
   resolveTargetElements,
 } from './targets';
-import type { PreviewTargets } from '../messages/types';
-import { rekeyPreviewRule } from './rule';
+import type { AgentPreviewPatch, PreviewTargets } from '../messages/types';
+import { PREVIEW_ATTR, buildAgentPreviewRule, rekeyPreviewRule } from './rule';
 
 // FR-06·FR-08 — 프리뷰 엔진과 문서 타깃 마킹을 묶는 창구.
 // 마지막 Pick 의 mount 토큰을 기본값으로 두고, PREVIEW_SET payload 가 있으면 그것을 우선한다.
@@ -31,6 +34,18 @@ export type PreviewSetResult = {
   readonly detached: boolean;
 };
 
+export type AgentPreviewApplyInput = {
+  readonly previewId: string;
+  readonly variantId: string;
+  readonly patches: readonly AgentPreviewPatch[];
+};
+
+export type AgentPreviewApplyResult = {
+  readonly matchedCount: number;
+  readonly unmatchedTargets: string[];
+  readonly truncatedCount: number;
+};
+
 export type PreviewController = {
   set(input: PreviewSetInput): PreviewSetResult;
   toggle(changeId: string, enabled: boolean): void;
@@ -38,6 +53,8 @@ export type PreviewController = {
   resetTab(changeIds: readonly string[]): void;
   rekey(fromId: string, toId: string): void;
   clear(): void;
+  applyAgentPreview(input: AgentPreviewApplyInput): AgentPreviewApplyResult;
+  clearAgentPreview(previewId?: string): void;
   setHoverPinRule(css: string | null): void;
   has(changeId: string): boolean;
 };
@@ -48,15 +65,35 @@ export type PreviewControllerOptions = {
   readonly lastContext: PreviewContext;
 };
 
+const escapeAttributeSelectorToken = (value: string): string => {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+};
+
 export const createPreviewController = (options: PreviewControllerOptions): PreviewController => {
   const { doc, engine } = options;
 
   const removeRule = (changeId: string): void => {
-    if (changeId === HOVER_PIN_KEY) {
+    if (changeId === HOVER_PIN_KEY || changeId.startsWith(AGENT_PREVIEW_KEY_PREFIX)) {
       return;
     }
     engine.delete(changeId);
     clearPreviewMarks(doc, changeId);
+  };
+
+  const clearAgentPreview = (previewId?: string): void => {
+    const prefix =
+      previewId === undefined
+        ? AGENT_PREVIEW_KEY_PREFIX
+        : `${AGENT_PREVIEW_KEY_PREFIX}${previewId}:`;
+    for (const entry of engine.entries()) {
+      if (entry.changeId.startsWith(prefix)) {
+        engine.delete(entry.changeId);
+      }
+    }
+    clearAgentPreviewMarks(doc, prefix);
   };
 
   return {
@@ -110,14 +147,70 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
       rekeyPreviewMarks(doc, fromId, toId);
     },
     clear() {
-      const pinned = engine.entries().find((entry) => entry.changeId === HOVER_PIN_KEY);
+      const preserved = engine
+        .entries()
+        .filter(
+          (entry) =>
+            entry.changeId === HOVER_PIN_KEY || entry.changeId.startsWith(AGENT_PREVIEW_KEY_PREFIX),
+        );
       engine.clear();
-      if (pinned !== undefined) {
-        engine.set(HOVER_PIN_KEY, pinned.cssRule);
-        engine.toggle(HOVER_PIN_KEY, pinned.enabled);
+      for (const entry of preserved) {
+        engine.set(entry.changeId, entry.cssRule);
+        engine.toggle(entry.changeId, entry.enabled);
       }
-      clearAllPreviewMarks(doc);
+      clearUserPreviewMarks(doc);
     },
+    applyAgentPreview(input) {
+      clearAgentPreview(input.previewId);
+      let matchedCount = 0;
+      const unmatchedTargets: string[] = [];
+      let truncatedCount = 0;
+
+      for (let index = 0; index < input.patches.length; index += 1) {
+        const patch = input.patches[index];
+        if (patch === undefined) {
+          continue;
+        }
+        const key = `${AGENT_PREVIEW_KEY_PREFIX}${input.previewId}:${index}`;
+        let elements: Element[];
+        if (patch.target.kind === 'change') {
+          const { changeId } = patch.target;
+          if (patch.resolvedTargets !== undefined) {
+            elements = resolveTargetElements(doc, patch.resolvedTargets);
+          } else {
+            const escaped = escapeAttributeSelectorToken(changeId);
+            elements = Array.from(doc.querySelectorAll(`[${PREVIEW_ATTR}~="${escaped}"]`));
+          }
+          if (elements.length === 0) {
+            unmatchedTargets.push(`change:${changeId}`);
+            continue;
+          }
+        } else {
+          const { cssSelector } = patch.target;
+          const resolved = resolveSafeSelectorElements(doc, cssSelector);
+          truncatedCount += resolved.truncatedCount;
+          if (resolved.invalid || resolved.blockedRoot || resolved.elements.length === 0) {
+            unmatchedTargets.push(cssSelector);
+            continue;
+          }
+          elements = resolved.elements;
+        }
+
+        const cssRule = buildAgentPreviewRule({
+          key,
+          declarations: patch.declarations,
+          ...(patch.rawCss === undefined ? {} : { rawCss: patch.rawCss }),
+          ...(patch.pseudo === undefined ? {} : { pseudo: patch.pseudo }),
+        });
+        if (cssRule.length > 0 && elements.length > 0) {
+          matchedCount += markPreviewElements(elements, key);
+          engine.set(key, cssRule);
+        }
+      }
+
+      return { matchedCount, unmatchedTargets, truncatedCount };
+    },
+    clearAgentPreview,
     setHoverPinRule(css) {
       if (css === null) {
         engine.delete(HOVER_PIN_KEY);

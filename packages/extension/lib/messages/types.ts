@@ -4,6 +4,7 @@ import type {
   CssVariableEntry,
   HoverPinMode,
   LayerRect,
+  PreviewPatch,
   ReactTarget,
   StyleProps,
 } from '@csspicker/shared';
@@ -25,6 +26,10 @@ export const FEATURE_MESSAGE_TYPES = {
   PREVIEW_RESET_TAB: 'PREVIEW_RESET_TAB',
   PREVIEW_REKEY: 'PREVIEW_REKEY',
   PREVIEW_CLEAR: 'PREVIEW_CLEAR',
+  /** INT-20261215-143721 — 에이전트 라이브 프리뷰 적용·정리·결과 회신. */
+  AGENT_PREVIEW_SET: 'AGENT_PREVIEW_SET',
+  AGENT_PREVIEW_CLEAR: 'AGENT_PREVIEW_CLEAR',
+  AGENT_PREVIEW_RESULT: 'AGENT_PREVIEW_RESULT',
   SET_HOVER_PIN: 'SET_HOVER_PIN',
   SET_HOVER_PIN_RESULT: 'SET_HOVER_PIN_RESULT',
   /** INT-20261210-222227 — 미리보기 배경·뷰포트 에뮬레이션(SW 직접 처리, 결과는 SidePanel 브로드캐스트). */
@@ -161,6 +166,35 @@ export type PreviewRekeyPayload = {
 /** NFR-05 — SW→content. 탭 이동 시 이전 라우트 프리뷰·마킹·hover 강제 상태 전체 해제. */
 export type PreviewClearPayload = {
   readonly tabId: number;
+};
+
+/** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */
+export type AgentPreviewPatch = PreviewPatch & {
+  readonly resolvedTargets?: PreviewTargets;
+};
+
+/** INT-20261215-143721 §6.7 — SidePanel→SW→content 에이전트 프리뷰 적용 명령. */
+export type AgentPreviewSetPayload = {
+  readonly tabId?: number;
+  readonly previewId: string;
+  readonly variantId: string;
+  readonly patches: readonly AgentPreviewPatch[];
+};
+
+/** INT-20261215-143721 §6.7 — SidePanel/SW→content 에이전트 프리뷰 정리 명령. */
+export type AgentPreviewClearPayload = {
+  readonly tabId?: number;
+  readonly previewId?: string;
+};
+
+/** INT-20261215-143721 §6.7 — content→SW→SidePanel 에이전트 프리뷰 매칭 결과 회신. */
+export type AgentPreviewResultPayload = {
+  readonly tabId?: number;
+  readonly previewId: string;
+  readonly variantId: string;
+  readonly matchedCount: number;
+  readonly unmatchedTargets: readonly string[];
+  readonly truncatedCount?: number;
 };
 
 /** NFR-05 — SW→SidePanel. 탭 이동으로 서버 미전송 draft 목록을 무효화한다(tabId 는 SW 생성). */

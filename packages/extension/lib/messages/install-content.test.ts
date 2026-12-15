@@ -687,4 +687,73 @@ describe('installContentFeatures', () => {
     features.destroy();
     document.elementsFromPoint = previousElementsFromPoint;
   });
+
+  it('applies AGENT_PREVIEW_SET, reports AGENT_PREVIEW_RESULT, and isolates PREVIEW_CLEAR (FR-03)', () => {
+    const win = createBridgeWindow();
+    const target = document.createElement('div');
+    target.className = 'hero-card';
+    target.setAttribute('data-cp-mount', 'i-a');
+    document.body.append(target);
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    features.handleMessage({
+      type: 'PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        changeId: 'user-1',
+        cssRule: buildPreviewRule({
+          changeId: 'user-1',
+          changes: [{ property: 'color', after: 'red' }],
+        }),
+        targets: { scope: 'instance', mountTokens: ['i-a'] },
+      },
+    });
+
+    features.handleMessage({
+      type: 'AGENT_PREVIEW_SET',
+      payload: {
+        tabId: 1,
+        previewId: 'prev-1',
+        variantId: 'v1',
+        patches: [
+          {
+            target: { kind: 'selector', cssSelector: '.hero-card' },
+            declarations: [{ property: 'box-shadow', value: '0 2px 8px rgba(0,0,0,0.08)' }],
+          },
+        ],
+      },
+    });
+
+    expect(sendRuntime).toHaveBeenCalledWith({
+      type: 'AGENT_PREVIEW_RESULT',
+      payload: {
+        previewId: 'prev-1',
+        variantId: 'v1',
+        matchedCount: 1,
+        unmatchedTargets: [],
+      },
+    });
+    expect(target.getAttribute('data-cp-preview')).toContain('__agent-preview__:prev-1:0');
+
+    // PREVIEW_CLEAR 는 사용자 마크만 지우고 에이전트 프리뷰 마크는 보존한다.
+    features.handleMessage({ type: 'PREVIEW_CLEAR', payload: { tabId: 1 } });
+    expect(target.getAttribute('data-cp-preview')).toBe('__agent-preview__:prev-1:0');
+
+    // AGENT_PREVIEW_CLEAR 는 에이전트 프리뷰 마크를 제거한다.
+    features.handleMessage({
+      type: 'AGENT_PREVIEW_CLEAR',
+      payload: { tabId: 1, previewId: 'prev-1' },
+    });
+    expect(target.hasAttribute('data-cp-preview')).toBe(false);
+
+    features.destroy();
+  });
 });

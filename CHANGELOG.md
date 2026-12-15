@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.179] - 2026-12-15
+
+### Added
+
+- 에이전트 주도 브라우저 라이브 프리뷰 계약(`§6.4.4` HTTP 5종, `§6.4.5` WS 4종, `§6.5` MCP 도구 3종) 및 `@csspicker/shared` 프리뷰 스키마·CSS 안전성 검증기(`validateSafePreviewCss`, `validateSafePreviewDeclaration`) 추가
+- `@csspicker/daemon` 인메모리 프리뷰 세션 스토어(`MAX_PREVIEW_SESSIONS=20`, TTL 30분 `sweepTimer` 정리) 및 `/previews*` 라우트·`AuthClient` 권한 경계(`403`) 구현
+- `@csspicker/mcp-server` `preview_styles`·`get_preview_status`·`clear_preview` MCP 도구 3종 추가
+- `@csspicker/extension` 프리뷰 키 공간 격리(`__agent-preview__:`), 안전 셀렉터 가드(루트 태그 차단·50개 절단), WS/재연결 `origin`/`tabId` 일치 재동기화, SidePanel `AgentPreviewPanel`(다중 시안 전환·확정·되돌리기·수정 피드백) 구현
+- 코어 E2E(`e2e/tests/core/agent-preview.spec.ts`) 및 Chrome MV3 SidePanel UI E2E(`e2e/tests/ui/agent-preview-ui.spec.ts`) 추가
+
 ## [0.1.178] - 2026-12-15
 
 ### Added

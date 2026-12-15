@@ -1,9 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
+  ClearPreviewArgsSchema,
+  GetPreviewStatusArgsSchema,
   GetScreenshotArgsSchema,
   ListPendingChangesArgsSchema,
   MarkChangesAppliedArgsSchema,
+  PreviewStylesArgsSchema,
   ReleaseChangesArgsSchema,
   RenewChangesArgsSchema,
   type McpToolError,
@@ -12,13 +15,16 @@ import type { DaemonClient } from './daemon-client.js';
 import type { Logger } from './logger.js';
 import { toMcpListPendingResult } from './pending-view.js';
 
-// spec §6.5 — MCP stdio 도구 5종(데몬 HTTP 프록시, renew_changes — INT-20261206-185959)
+// spec §6.5 — MCP stdio 도구 8종(데몬 HTTP 프록시, preview_* — INT-20261215-143721)
 export const TOOL_NAMES = [
   'list_pending_changes',
   'mark_changes_applied',
   'get_screenshot',
   'release_changes',
   'renew_changes',
+  'preview_styles',
+  'get_preview_status',
+  'clear_preview',
 ] as const;
 
 export type ToolName = (typeof TOOL_NAMES)[number];
@@ -122,6 +128,45 @@ export const registerTools = (server: McpServer, client: DaemonClient, logger?: 
     async (args) => {
       const result = await client.renew(args);
       return result.ok ? successResult(result.value) : fail('renew_changes', result.error);
+    },
+  );
+
+  server.registerTool(
+    'preview_styles',
+    {
+      description:
+        'Call before editing source files when the user asks to preview or compare CSS/style options live in the browser (POST /previews). Sends 1 to 5 named variants with CSS declarations or rawCss to the daemon so the extension can apply them temporarily without modifying source code. Returns { preview }. Example input: { "title": "Soft card shadow", "variants": [{ "variantId": "v1", "label": "Option 1", "patches": [{ "target": { "kind": "selector", "cssSelector": ".card" }, "declarations": [{ "property": "box-shadow", "value": "0 4px 12px rgba(0, 0, 0, 0.08)" }] }] }] }.',
+      inputSchema: PreviewStylesArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.previewStyles(args);
+      return result.ok ? successResult(result.value) : fail('preview_styles', result.error);
+    },
+  );
+
+  server.registerTool(
+    'get_preview_status',
+    {
+      description:
+        'Call when the user asks to apply their approved live preview or to inspect current preview status and revision feedback (GET /previews/:id or GET /previews). Returns { previews } with status, approvedVariantId, variants, and optional feedback. Example input: { "previewId": "<previewId>", "includeClosed": false }.',
+      inputSchema: GetPreviewStatusArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.getPreviewStatus(args);
+      return result.ok ? successResult(result.value) : fail('get_preview_status', result.error);
+    },
+  );
+
+  server.registerTool(
+    'clear_preview',
+    {
+      description:
+        'Call after applying an approved preview to source code or when cancelling temporary browser previews (POST /previews/clear). Omit previewIds to clear all open previews, or pass specific previewIds. Returns { clearedIds, notFoundIds }. Example input: { "previewIds": ["<previewId>"] }.',
+      inputSchema: ClearPreviewArgsSchema.shape,
+    },
+    async (args) => {
+      const result = await client.clearPreview(args);
+      return result.ok ? successResult(result.value) : fail('clear_preview', result.error);
     },
   );
 };

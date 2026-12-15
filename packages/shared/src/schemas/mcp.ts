@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { STYLE_REQUEST_MAX_LENGTH } from '../constants.js';
-import { SkippedItemSchema } from './http.js';
+import { PostPreviewRequestSchema, SkippedItemSchema } from './http.js';
 import {
   ChangeWarningSchema,
   PendingChangeBaseSchema,
@@ -35,6 +35,21 @@ export const RenewChangesArgsSchema = z.object({
   claimToken: z.string().min(1),
 });
 
+/** INT-20261215-143721 §6.6 — preview_styles 도구 인자(POST /previews). */
+export const PreviewStylesArgsSchema = PostPreviewRequestSchema;
+
+/** INT-20261215-143721 §6.6 — get_preview_status 도구 인자(GET /previews/:id 또는 GET /previews). */
+export const GetPreviewStatusArgsSchema = z.object({
+  previewId: z.string().min(1).optional(),
+  workspaceRoot: z.string().min(1).optional(),
+  includeClosed: z.boolean().optional(),
+});
+
+/** INT-20261215-143721 §6.6 — clear_preview 도구 인자(POST /previews/clear). */
+export const ClearPreviewArgsSchema = z.object({
+  previewIds: z.array(z.string().min(1)).optional(),
+});
+
 /** spec §6.5-5 구조화 오류 코드 ([초안] 코드명). */
 export const MCP_ERROR_CODES = [
   'daemon-not-running',
@@ -53,6 +68,10 @@ export type MarkChangesAppliedArgs = z.infer<typeof MarkChangesAppliedArgsSchema
 export type GetScreenshotArgs = z.infer<typeof GetScreenshotArgsSchema>;
 export type ReleaseChangesArgs = z.infer<typeof ReleaseChangesArgsSchema>;
 export type RenewChangesArgs = z.infer<typeof RenewChangesArgsSchema>;
+export type PreviewStylesArgs = z.infer<typeof PreviewStylesArgsSchema>;
+export type PreviewStylesArgsInput = z.input<typeof PreviewStylesArgsSchema>;
+export type GetPreviewStatusArgs = z.infer<typeof GetPreviewStatusArgsSchema>;
+export type ClearPreviewArgs = z.infer<typeof ClearPreviewArgsSchema>;
 export type McpErrorCode = (typeof MCP_ERROR_CODES)[number];
 export type McpToolError = z.infer<typeof McpToolErrorSchema>;
 

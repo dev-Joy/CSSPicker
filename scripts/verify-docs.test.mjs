@@ -34,6 +34,11 @@ const EXPECTED_ENDPOINTS = [
   'DELETE /project-roots',
   'POST /screenshots',
   'GET /screenshots/:id',
+  'POST /previews',
+  'GET /previews',
+  'GET /previews/:id',
+  'POST /previews/:id/decision',
+  'POST /previews/clear',
 ];
 
 describe('verify-docs 규칙 5 (endpoint-registry) METHOD /path', () => {
@@ -48,11 +53,11 @@ describe('verify-docs 규칙 5 (endpoint-registry) METHOD /path', () => {
     assert.equal(normalizeEndpoint('DELETE', '/changes/:id)'), 'DELETE /changes/:id');
   });
 
-  it('extractRegisteredEndpoints는 실제 ① spec.md §6.4.4에서 16개 METHOD /path를 추출한다', () => {
+  it('extractRegisteredEndpoints는 실제 ① spec.md §6.4.4에서 21개 METHOD /path를 추출한다', () => {
     const lines = readFileSync(CORE_SPEC_PATH, 'utf8').split(/\r?\n/);
     const registered = extractRegisteredEndpoints(lines);
 
-    assert.equal(registered.size, 16);
+    assert.equal(registered.size, 21);
     for (const endpoint of EXPECTED_ENDPOINTS) {
       assert.equal(registered.has(endpoint), true, `${endpoint} 누락`);
     }
@@ -113,7 +118,7 @@ describe('verify-docs 규칙 5 (endpoint-registry) METHOD /path', () => {
     );
   });
 
-  it('findEndpointViolations는 등재된 16개 조합·쿼리스트링·구두점·다중 엔드포인트·다중 공백·WS /ws를 통과시킨다', () => {
+  it('findEndpointViolations는 등재된 21개 조합·쿼리스트링·구두점·다중 엔드포인트·다중 공백·WS /ws를 통과시킨다', () => {
     const registered = new Set(EXPECTED_ENDPOINTS);
     const rel = 'docs/intent/done/INT-20261204-014558-example/spec.md';
     const lines = [

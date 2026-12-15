@@ -5,6 +5,7 @@ import {
   CssVariableEntrySchema,
   HoverPinModeSchema,
   LayerRectSchema,
+  PreviewPatchSchema,
   ReactTargetSchema,
   StylePropsSchema,
 } from '@csspicker/shared';
@@ -12,6 +13,10 @@ import {
   EDIT_CONTEXT_ERROR_CODES,
   PICK_STATE_REASONS,
   PREVIEW_VIEWPORTS,
+  type AgentPreviewClearPayload,
+  type AgentPreviewPatch,
+  type AgentPreviewResultPayload,
+  type AgentPreviewSetPayload,
   type EditContextBridgeRequest,
   type EditContextErrorCode,
   type EditContextErrorResult,
@@ -357,6 +362,121 @@ export const parsePreviewRekey = (value: unknown): ParseResult<PreviewRekeyPaylo
 
 export const parsePreviewClear: (value: unknown) => ParseResult<PreviewClearPayload> =
   parseTabIdOnly;
+
+const parsePreviewTargets = (value: unknown): ParseResult<PreviewSetPayload['targets']> => {
+  if (!isRecord(value)) {
+    return fail();
+  }
+  const scope = ChangeScopeSchema.safeParse(value['scope']);
+  if (!scope.success) {
+    return fail();
+  }
+  const slotSelector = value['slotSelector'];
+  if (slotSelector !== undefined && typeof slotSelector !== 'string') {
+    return fail();
+  }
+  const mountTokens = value['mountTokens'];
+  if (
+    mountTokens !== undefined &&
+    (!Array.isArray(mountTokens) || !mountTokens.every((token) => typeof token === 'string'))
+  ) {
+    return fail();
+  }
+  return ok({
+    scope: scope.data,
+    ...(typeof slotSelector === 'string' ? { slotSelector } : {}),
+    ...(Array.isArray(mountTokens) ? { mountTokens: mountTokens as string[] } : {}),
+  });
+};
+
+export const parseAgentPreviewSet = (value: unknown): ParseResult<AgentPreviewSetPayload> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['previewId']) ||
+    !isNonEmptyString(value['variantId']) ||
+    !Array.isArray(value['patches'])
+  ) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (!isOptionalInteger(tabId)) {
+    return fail();
+  }
+  const patches: AgentPreviewPatch[] = [];
+  for (const rawPatch of value['patches']) {
+    if (!isRecord(rawPatch)) {
+      return fail();
+    }
+    const parsedPatch = PreviewPatchSchema.safeParse(rawPatch);
+    if (!parsedPatch.success) {
+      return fail();
+    }
+    const rawResolved = rawPatch['resolvedTargets'];
+    if (rawResolved !== undefined) {
+      const parsedTargets = parsePreviewTargets(rawResolved);
+      if (!parsedTargets.ok) {
+        return fail();
+      }
+      patches.push({ ...parsedPatch.data, resolvedTargets: parsedTargets.value });
+    } else {
+      patches.push(parsedPatch.data);
+    }
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    previewId: value['previewId'],
+    variantId: value['variantId'],
+    patches,
+  });
+};
+
+export const parseAgentPreviewClear = (value: unknown): ParseResult<AgentPreviewClearPayload> => {
+  if (!isRecord(value)) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (!isOptionalInteger(tabId)) {
+    return fail();
+  }
+  const previewId = value['previewId'];
+  if (previewId !== undefined && !isNonEmptyString(previewId)) {
+    return fail();
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    ...(typeof previewId === 'string' ? { previewId } : {}),
+  });
+};
+
+export const parseAgentPreviewResult = (value: unknown): ParseResult<AgentPreviewResultPayload> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['previewId']) ||
+    !isNonEmptyString(value['variantId']) ||
+    !isInteger(value['matchedCount']) ||
+    value['matchedCount'] < 0 ||
+    !Array.isArray(value['unmatchedTargets']) ||
+    !value['unmatchedTargets'].every((target) => typeof target === 'string')
+  ) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (!isOptionalInteger(tabId)) {
+    return fail();
+  }
+  const truncatedCount = value['truncatedCount'];
+  if (truncatedCount !== undefined && (!isInteger(truncatedCount) || truncatedCount < 0)) {
+    return fail();
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    previewId: value['previewId'],
+    variantId: value['variantId'],
+    matchedCount: value['matchedCount'],
+    unmatchedTargets: value['unmatchedTargets'] as string[],
+    ...(isInteger(truncatedCount) ? { truncatedCount } : {}),
+  });
+};
 
 export const parseTabNavigated: (value: unknown) => ParseResult<TabNavigatedPayload> =
   parseTabIdOnly;

@@ -1,10 +1,14 @@
+import { AGENT_PREVIEW_KEY_PREFIX } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  clearAgentPreviewMarks,
   clearAllPreviewMarks,
   clearPreviewMarks,
+  clearUserPreviewMarks,
   hasPreviewMark,
   markPreviewElements,
   rekeyPreviewMarks,
+  resolveSafeSelectorElements,
   resolveTargetElements,
 } from './targets';
 
@@ -90,5 +94,69 @@ describe('preview marks', () => {
     clearAllPreviewMarks(document);
     expect(first.hasAttribute('data-cp-preview')).toBe(false);
     expect(second.hasAttribute('data-cp-preview')).toBe(false);
+  });
+
+  it('isolates user and agent preview marks on selective clear (FR-03)', () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const agentKeyA = `${AGENT_PREVIEW_KEY_PREFIX}p1:0`;
+    const agentKeyB = `${AGENT_PREVIEW_KEY_PREFIX}p2:0`;
+    markPreviewElements([el], 'user-1');
+    markPreviewElements([el], agentKeyA);
+    markPreviewElements([el], agentKeyB);
+
+    clearUserPreviewMarks(document);
+    expect(el.getAttribute('data-cp-preview')).toBe(`${agentKeyA} ${agentKeyB}`);
+
+    markPreviewElements([el], 'user-2');
+    clearAgentPreviewMarks(document, `${AGENT_PREVIEW_KEY_PREFIX}p1:`);
+    expect(el.getAttribute('data-cp-preview')).toBe(`${agentKeyB} user-2`);
+
+    clearAgentPreviewMarks(document);
+    expect(el.getAttribute('data-cp-preview')).toBe('user-2');
+  });
+
+  it('blocks root/dangerous standalone selectors, reports invalid syntax, and truncates over limit (E-02)', () => {
+    expect(resolveSafeSelectorElements(document, 'body')).toEqual({
+      elements: [],
+      invalid: false,
+      blockedRoot: true,
+      truncatedCount: 0,
+    });
+    expect(resolveSafeSelectorElements(document, '.card, HTML')).toEqual({
+      elements: [],
+      invalid: false,
+      blockedRoot: true,
+      truncatedCount: 0,
+    });
+    expect(resolveSafeSelectorElements(document, '*')).toEqual({
+      elements: [],
+      invalid: false,
+      blockedRoot: true,
+      truncatedCount: 0,
+    });
+    expect(resolveSafeSelectorElements(document, 'script')).toEqual({
+      elements: [],
+      invalid: false,
+      blockedRoot: true,
+      truncatedCount: 0,
+    });
+    expect(resolveSafeSelectorElements(document, 'div[unclosed')).toEqual({
+      elements: [],
+      invalid: true,
+      blockedRoot: false,
+      truncatedCount: 0,
+    });
+
+    for (let index = 0; index < 55; index += 1) {
+      const item = document.createElement('span');
+      item.className = 'chip';
+      document.body.append(item);
+    }
+    const truncated = resolveSafeSelectorElements(document, '.chip');
+    expect(truncated.invalid).toBe(false);
+    expect(truncated.blockedRoot).toBe(false);
+    expect(truncated.elements).toHaveLength(50);
+    expect(truncated.truncatedCount).toBe(5);
   });
 });

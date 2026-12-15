@@ -1,4 +1,10 @@
-import type { PseudoState } from '@csspicker/shared';
+import {
+  validateSafePreviewCss,
+  validateSafePreviewDeclaration,
+  type PreviewDeclaration,
+  type PreviewPseudo,
+  type PseudoState,
+} from '@csspicker/shared';
 import { FORCE_HOVER_ATTR } from '../constants';
 import { parseRawDeclarations, validateRawCss } from '../diff/raw-css';
 
@@ -77,6 +83,62 @@ export const buildPreviewRule = (input: PreviewRuleInput): string => {
     return '';
   }
   return `${selectorFor(input.changeId, input.pseudoState)} { ${declarations.join(' ')} }`;
+};
+
+export type AgentPreviewRuleInput = {
+  readonly key: string;
+  readonly declarations: readonly PreviewDeclaration[];
+  readonly rawCss?: string;
+  readonly pseudo?: PreviewPseudo;
+};
+
+const agentSelectorFor = (key: string, pseudo: PreviewPseudo | undefined): string => {
+  const base = `[${PREVIEW_ATTR}~="${escapeCssAttributeValue(key)}"]`;
+  switch (pseudo) {
+    case ':hover':
+      return `${base}:hover, ${base}[${FORCE_HOVER_ATTR}="true"]`;
+    case ':focus':
+      return `${base}:focus`;
+    case ':active':
+      return `${base}:active`;
+    case ':focus-visible':
+      return `${base}:focus-visible`;
+    default:
+      return base;
+  }
+};
+
+/**
+ * FR-08 — 에이전트 프리뷰 규칙 직렬화.
+ * `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며,
+ * 안전하지 않은 선언·rawCss가 포함되면 빈 문자열을 반환해 적용을 차단한다.
+ */
+export const buildAgentPreviewRule = (input: AgentPreviewRuleInput): string => {
+  if (input.rawCss !== undefined && !validateSafePreviewCss(input.rawCss).ok) {
+    return '';
+  }
+  const declarations: string[] = [];
+  for (const decl of input.declarations) {
+    if (decl.value.trim().length === 0) {
+      continue;
+    }
+    if (!validateSafePreviewDeclaration(decl.property, decl.value).ok) {
+      return '';
+    }
+    declarations.push(`${decl.property}: ${withImportant(decl.value)};`);
+  }
+  if (input.rawCss !== undefined) {
+    for (const parsed of parseRawDeclarations(input.rawCss)) {
+      if (!validateSafePreviewDeclaration(parsed.property, parsed.value).ok) {
+        return '';
+      }
+      declarations.push(`${parsed.property}: ${withImportant(parsed.value)};`);
+    }
+  }
+  if (declarations.length === 0) {
+    return '';
+  }
+  return `${agentSelectorFor(input.key, input.pseudo)} { ${declarations.join(' ')} }`;
 };
 
 /**

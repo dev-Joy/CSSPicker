@@ -3,18 +3,28 @@ import {
   ClaimResponseSchema,
   ClaimTokenMismatchErrorSchema,
   DAEMON_HOST,
+  GetPreviewResponseSchema,
+  GetPreviewsResponseSchema,
   PendingResponseSchema,
+  PostPreviewResponseSchema,
+  PostPreviewsClearResponseSchema,
   ReleaseResponseSchema,
   RenewResponseSchema,
   TOKEN_HEADER,
   TooManyRequestsErrorSchema,
   type AppliedResponse,
   type ClaimResponse,
+  type ClearPreviewArgs,
+  type GetPreviewStatusArgs,
+  type GetPreviewsResponse,
   type GetScreenshotArgs,
   type ListPendingChangesArgs,
   type MarkChangesAppliedArgs,
   type McpToolError,
   type PendingResponse,
+  type PostPreviewResponse,
+  type PostPreviewsClearResponse,
+  type PreviewStylesArgs,
   type ReleaseChangesArgs,
   type ReleaseResponse,
   type RenewChangesArgs,
@@ -50,6 +60,9 @@ export type DaemonClient = {
   release(args: ReleaseChangesArgs): Promise<DaemonResult<ReleaseResponse>>;
   renew(args: RenewChangesArgs): Promise<DaemonResult<RenewResponse>>;
   getScreenshot(args: GetScreenshotArgs): Promise<DaemonResult<ScreenshotPayload>>;
+  previewStyles(args: PreviewStylesArgs): Promise<DaemonResult<PostPreviewResponse>>;
+  getPreviewStatus(args: GetPreviewStatusArgs): Promise<DaemonResult<GetPreviewsResponse>>;
+  clearPreview(args: ClearPreviewArgs): Promise<DaemonResult<PostPreviewsClearResponse>>;
 };
 
 export type CreateDaemonClientOptions = {
@@ -351,5 +364,39 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
         },
       };
     },
+    previewStyles: (args) => requestJson(PostPreviewResponseSchema, 'POST', '/previews', args),
+    getPreviewStatus: async (args) => {
+      if (args.previewId !== undefined) {
+        const single = await requestJson(
+          GetPreviewResponseSchema,
+          'GET',
+          `/previews/${encodeURIComponent(args.previewId)}`,
+        );
+        if (!single.ok) {
+          return single;
+        }
+        return { ok: true, value: { previews: [single.value.preview] } };
+      }
+      const query = new URLSearchParams();
+      if (args.workspaceRoot !== undefined) {
+        query.set('workspaceRoot', args.workspaceRoot);
+      }
+      if (args.includeClosed !== undefined) {
+        query.set('includeClosed', String(args.includeClosed));
+      }
+      const search = query.toString();
+      return requestJson(
+        GetPreviewsResponseSchema,
+        'GET',
+        `/previews${search === '' ? '' : `?${search}`}`,
+      );
+    },
+    clearPreview: (args) =>
+      requestJson(
+        PostPreviewsClearResponseSchema,
+        'POST',
+        '/previews/clear',
+        args.previewIds === undefined ? {} : { previewIds: args.previewIds },
+      ),
   };
 };

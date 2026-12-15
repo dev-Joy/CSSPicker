@@ -1,4 +1,4 @@
-import { PREVIEW_STYLE_ID } from '@csspicker/shared';
+import { AGENT_PREVIEW_KEY_PREFIX, PREVIEW_STYLE_ID } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createPreviewEngine, type PreviewEngine } from './engine';
 
@@ -77,5 +77,17 @@ describe('PreviewEngine', () => {
       times.push(performance.now() - start);
     }
     expect(Math.min(...times)).toBeLessThan(5);
+  });
+
+  it('places agent preview entries after user draft and hover-pin entries (R-02)', () => {
+    const engine = createEngine();
+    engine.set(`${AGENT_PREVIEW_KEY_PREFIX}p1:0`, 'agent-rule-1');
+    engine.set('user-draft-1', 'user-rule-1');
+    engine.set('__hover-pin__', 'hover-rule');
+    engine.set(`${AGENT_PREVIEW_KEY_PREFIX}p1:1`, 'agent-rule-2');
+
+    expect(engine.serialize()).toBe(
+      ['user-rule-1', 'hover-rule', 'agent-rule-1', 'agent-rule-2'].join('\n'),
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { AGENT_PREVIEW_KEY_PREFIX } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOVER_PIN_KEY, createPreviewController, type PreviewContext } from './controller';
 import { createPreviewEngine, type PreviewEngine } from './engine';
@@ -170,5 +171,65 @@ describe('createPreviewController', () => {
 
     harness.controller.setHoverPinRule(null);
     expect(harness.engine.has(HOVER_PIN_KEY)).toBe(false);
+  });
+
+  it('applies and clears agent previews while isolating user drafts and hover-pin (FR-03)', () => {
+    const el = mount('i-a');
+    el.className = 'card';
+    const harness = createHarness({ mountTokens: ['i-a'] });
+
+    harness.controller.set({
+      changeId: 'draft-1',
+      cssRule: `[${PREVIEW_ATTR}~="draft-1"] { color: blue !important; }`,
+      targets: { scope: 'instance' },
+    });
+    harness.controller.setHoverPinRule('hover-pin-rule');
+
+    const result = harness.controller.applyAgentPreview({
+      previewId: 'prev-1',
+      variantId: 'v1',
+      patches: [
+        {
+          target: { kind: 'selector', cssSelector: '.card' },
+          declarations: [{ property: 'box-shadow', value: '0 2px 6px rgba(0,0,0,0.1)' }],
+        },
+        {
+          target: { kind: 'selector', cssSelector: '.missing' },
+          declarations: [{ property: 'color', value: 'red' }],
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      matchedCount: 1,
+      unmatchedTargets: ['.missing'],
+      truncatedCount: 0,
+    });
+    const agentKey = `${AGENT_PREVIEW_KEY_PREFIX}prev-1:0`;
+    expect(harness.engine.has(agentKey)).toBe(true);
+    expect(hasPreviewMark(document, agentKey)).toBe(true);
+
+    // 사용자 clear() 및 remove() 는 에이전트 프리뷰를 보존한다.
+    harness.controller.remove(agentKey);
+    expect(harness.engine.has(agentKey)).toBe(true);
+    harness.controller.clear();
+    expect(harness.engine.has('draft-1')).toBe(false);
+    expect(hasPreviewMark(document, 'draft-1')).toBe(false);
+    expect(harness.engine.has(agentKey)).toBe(true);
+    expect(hasPreviewMark(document, agentKey)).toBe(true);
+    expect(harness.engine.has(HOVER_PIN_KEY)).toBe(true);
+
+    // 사용자 draft 를 다시 추가한 뒤 clearAgentPreview() 호출 시 사용자 draft·hover-pin 은 보존된다.
+    harness.controller.set({
+      changeId: 'draft-2',
+      cssRule: `[${PREVIEW_ATTR}~="draft-2"] { color: green !important; }`,
+      targets: { scope: 'instance' },
+    });
+    harness.controller.clearAgentPreview('prev-1');
+    expect(harness.engine.has(agentKey)).toBe(false);
+    expect(hasPreviewMark(document, agentKey)).toBe(false);
+    expect(harness.engine.has('draft-2')).toBe(true);
+    expect(hasPreviewMark(document, 'draft-2')).toBe(true);
+    expect(harness.engine.has(HOVER_PIN_KEY)).toBe(true);
   });
 });

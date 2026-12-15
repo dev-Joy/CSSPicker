@@ -33,6 +33,7 @@ export default defineConfig<E2ECustomOptions>({
         '**/driver.resolution.spec.ts',
         '**/read-only.spec.ts',
         '**/domirror-gaps.spec.ts',
+        '**/agent-preview.spec.ts',
         '**/fixture-smoke.spec.ts',
       ],
     },

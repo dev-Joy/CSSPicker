@@ -36,3 +36,14 @@ export const MAX_NOTE_LENGTH = 65_536 as const;
 export const MAX_RAW_CSS_LENGTH = 65_536 as const;
 export const MAX_PENDING_QUEUE_SIZE = 1_000 as const;
 export const OUTSIDE_ROOT_TTL_MS = 600_000 as const;
+// INT-20261215-143721 §6.1 — 에이전트 라이브 프리뷰 키 격리·상한·TTL 상수.
+export const AGENT_PREVIEW_KEY_PREFIX = '__agent-preview__:' as const;
+export const MAX_PREVIEW_SESSIONS = 20 as const;
+export const MAX_PREVIEW_VARIANTS = 5 as const;
+export const MAX_PREVIEW_PATCHES_PER_VARIANT = 20 as const;
+export const MAX_PREVIEW_DECLARATIONS_PER_PATCH = 50 as const;
+export const MAX_PREVIEW_SELECTOR_LENGTH = 500 as const;
+export const MAX_PREVIEW_SELECTOR_MATCHES = 50 as const;
+export const MAX_PREVIEW_TITLE_LENGTH = 120 as const;
+export const MAX_PREVIEW_FEEDBACK_LENGTH = 1_000 as const;
+export const PREVIEW_SESSION_TTL_MS = 1_800_000 as const;

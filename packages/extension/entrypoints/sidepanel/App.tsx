@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PAIR_CODE_TTL_MS } from '@csspicker/shared';
 import type {
   ChangeScope,
@@ -28,6 +28,7 @@ import {
 import { DEFAULT_PREVIEW_EMULATION_STATE } from '../../lib/debugger/preview-emulation';
 import { fireAndForget, type TimerApi } from '../../lib/messages/runtime';
 import {
+  parseAgentPreviewResult,
   parseEditContextErrorResult,
   parseEditContextResult,
   parsePickState,
@@ -36,6 +37,8 @@ import {
   parseSetHoverPinResult,
   parseTabNavigated,
 } from '../../lib/messages/schemas';
+import { createDaemonAdapter } from '../../lib/edit-store/daemon-adapter';
+import { useAgentPreviews } from '../../lib/agent-preview/use-agent-previews';
 import {
   createPairingAutoWatch,
   type PairingAutoStatus,
@@ -49,6 +52,7 @@ import { draftFromContext, type Selection } from './draft-from-context';
 import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { PairingBanner } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';
+import { AgentPreviewPanel } from '../../components/AgentPreviewPanel';
 import { Breadcrumb } from '../../components/Breadcrumb';
 import { ScopeSelector } from '../../components/ScopeSelector';
 import { EditPanel } from '../../components/EditPanel';
@@ -130,6 +134,17 @@ const resolveActiveTab = async (): Promise<ActiveTab | null> => {
     }
     const url = tabs.find((tab) => tab.id === id)?.url ?? '';
     return { id, url };
+  } catch {
+    return null;
+  }
+};
+
+const originOfUrl = (url: string | undefined): string | null => {
+  if (url === undefined || url.length === 0) {
+    return null;
+  }
+  try {
+    return new URL(url).origin;
   } catch {
     return null;
   }
@@ -243,8 +258,29 @@ function SidePanel() {
   });
   const connectionRef = useRef<DaemonConnection | null>(null);
 
+  const previewDaemon = useMemo(
+    () =>
+      createDaemonAdapter({
+        sendMessage: (message) => browser.runtime.sendMessage(message),
+      }),
+    [],
+  );
+
   const storeRef = useRef(store);
   const selectionRef = useRef<Selection | null>(selection);
+  const activeTabOriginRef = useRef<string | null>(null);
+
+  const agentPreviews = useAgentPreviews({
+    daemon: previewDaemon,
+    sendToContent: (type, payload, tabId) => {
+      fireAndForget(() => browser.runtime.sendMessage({ type, tabId, payload }));
+    },
+    getActiveTabId: () => selectionRef.current?.tabId ?? storeRef.current.state.activeTabId,
+    getActiveTabOrigin: () =>
+      originOfUrl(selectionRef.current?.pageUrl) ?? activeTabOriginRef.current,
+    getEditItems: () => storeRef.current.state.items,
+  });
+  const agentPreviewsRef = useRef(agentPreviews);
   const scopeRef = useRef<ChangeScope>(scope);
   const contextPickRef = useRef<string | null>(null);
   const layerRequestRef = useRef<number | null>(null);
@@ -342,6 +378,10 @@ function SidePanel() {
   }, [store]);
 
   useEffect(() => {
+    agentPreviewsRef.current = agentPreviews;
+  }, [agentPreviews]);
+
+  useEffect(() => {
     selectionRef.current = selection;
   }, [selection]);
 
@@ -361,8 +401,12 @@ function SidePanel() {
       },
       timers: windowTimers,
       getLocalUnresolvedIds: () => storeRef.current.getLocalUnresolvedIds(),
-      onEvent: (event) => storeRef.current.onDaemonEvent(event),
+      onEvent: (event) => {
+        storeRef.current.onDaemonEvent(event);
+        agentPreviewsRef.current.handleWsEvent(event);
+      },
       onSyncResolved: (resolved) => storeRef.current.onSyncResolved(resolved),
+      onPreviewsResync: (previews) => agentPreviewsRef.current.handleResync(previews),
       onStateChange: setDaemon,
     });
     connectionRef.current = connection;
@@ -395,6 +439,7 @@ function SidePanel() {
   useEffect(() => {
     void resolveActiveTab().then((tab) => {
       if (tab !== null) {
+        activeTabOriginRef.current = originOfUrl(tab.url);
         storeRef.current.setActiveTab(tab.id);
         setPreviewTabId(tab.id);
         // INT-20261210-222227 FR-08 — 그 탭의 미리보기 상태(미보유 시 기본값)를 함께 표시한다.
@@ -408,6 +453,9 @@ function SidePanel() {
     });
     // INT-20261210-222227 FR-08 — 활성 탭 전환 시 그 탭의 미리보기 상태를 표시한다.
     const listener = (info: { readonly tabId: number; readonly windowId?: number }): void => {
+      void resolveTabUrl(info.tabId).then((url) => {
+        activeTabOriginRef.current = originOfUrl(url);
+      });
       setPreviewTabId(info.tabId);
       setPreviewEmulation(
         previewByTabRef.current.get(info.tabId) ?? {
@@ -629,6 +677,15 @@ function SidePanel() {
             patch: { detachedTarget: parsed.value.marked > 0 ? false : parsed.value.detached },
           });
         }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_RESULT) {
+        const parsed = parseAgentPreviewResult(record.payload);
+        if (!parsed.ok || fromOtherTab) {
+          return false;
+        }
+        agentPreviewsRef.current.handleApplyResult(parsed.value);
         return false;
       }
 
@@ -897,6 +954,22 @@ function SidePanel() {
       ) : null}
 
       <PickToolbar active={pickActive} onToggle={() => void togglePick()} />
+
+      <AgentPreviewPanel
+        sessions={agentPreviews.sessions}
+        resultsByPreviewId={agentPreviews.resultsByPreviewId}
+        busyId={agentPreviews.busyId}
+        error={agentPreviews.error}
+        reviseNotice={agentPreviews.reviseNotice}
+        onDismissReviseNotice={agentPreviews.dismissReviseNotice}
+        onSelectVariant={(previewId, variantId) =>
+          void agentPreviews.selectVariant(previewId, variantId)
+        }
+        onApprove={(previewId, variantId) => void agentPreviews.approve(previewId, variantId)}
+        onReject={(previewId) => void agentPreviews.reject(previewId)}
+        onRevise={(previewId, feedback) => void agentPreviews.revise(previewId, feedback)}
+        onClear={(previewId) => void agentPreviews.clearPreview(previewId)}
+      />
 
       {selection === null ? (
         <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>

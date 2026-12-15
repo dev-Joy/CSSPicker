@@ -6,9 +6,12 @@ import { stringEnv } from '../support/env';
 import { repoRoot } from '../support/paths';
 
 const EXPECTED_TOOLS = [
+  'clear_preview',
+  'get_preview_status',
   'get_screenshot',
   'list_pending_changes',
   'mark_changes_applied',
+  'preview_styles',
   'release_changes',
   'renew_changes',
 ] as const;
@@ -39,7 +42,7 @@ export const connectMcpClient = async (options: {
     assert.deepEqual(
       toolNames,
       [...EXPECTED_TOOLS],
-      'MCP tool list must expose exactly the five CSSPicker tools (spec §6.5)',
+      'MCP tool list must expose exactly the eight CSSPicker tools (spec §6.5)',
     );
 
     return {

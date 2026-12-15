@@ -342,4 +342,55 @@ describe('createDaemonClient', () => {
     await expect(broken.listPending({})).rejects.toThrow('does not match the shared schema');
     expect(daemon.handle.token.length).toBe(64);
   });
+
+  it('proxies previewStyles, getPreviewStatus, and clearPreview to the daemon', async () => {
+    await start();
+    const client = createDaemonClient({ homeDir: home, logger });
+
+    const created = await client.previewStyles({
+      title: 'Button hover',
+      workspaceRoot: '/work/app',
+      variants: [
+        {
+          variantId: 'v1',
+          label: 'Soft',
+          patches: [
+            {
+              target: { kind: 'selector', cssSelector: '.btn' },
+              declarations: [{ property: 'border-radius', value: '8px' }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const { previewId } = created.value.preview;
+
+    const byId = await client.getPreviewStatus({ previewId });
+    expect(byId.ok && byId.value.previews.map((p) => p.previewId)).toEqual([previewId]);
+
+    const byWorkspace = await client.getPreviewStatus({ workspaceRoot: '/work/app' });
+    expect(byWorkspace.ok && byWorkspace.value.previews.map((p) => p.previewId)).toEqual([
+      previewId,
+    ]);
+
+    const cleared = await client.clearPreview({ previewIds: [previewId, 'missing'] });
+    expect(cleared).toEqual({
+      ok: true,
+      value: { clearedIds: [previewId], notFoundIds: ['missing'] },
+    });
+
+    const openAfterClear = await client.getPreviewStatus({});
+    expect(openAfterClear.ok && openAfterClear.value.previews).toEqual([]);
+
+    const closedAfterClear = await client.getPreviewStatus({ includeClosed: true });
+    expect(closedAfterClear.ok && closedAfterClear.value.previews[0]?.status).toBe('cleared');
+
+    await expect(client.getPreviewStatus({ previewId: 'missing' })).rejects.toBeInstanceOf(
+      DaemonRequestError,
+    );
+  });
 });

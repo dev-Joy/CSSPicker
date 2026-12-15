@@ -709,4 +709,74 @@ describe('feature background router', () => {
       expect(deps.tabs.sendMessage).not.toHaveBeenCalled();
     });
   });
+
+  describe('agent preview routing (INT-20261215-143721)', () => {
+    it('forwards AGENT_PREVIEW_SET and AGENT_PREVIEW_CLEAR to content top frame', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+      const setPayload = { tabId: 101, previewId: 'p1', variantId: 'v1', patches: [] };
+      const clearPayload = { tabId: 101, previewId: 'p1' };
+
+      expect(
+        router.handle({ type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_SET, payload: setPayload }, {}),
+      ).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        101,
+        { type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_SET, payload: setPayload },
+        { frameId: 0 },
+      );
+
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_CLEAR, payload: clearPayload },
+          {},
+        ),
+      ).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        101,
+        { type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_CLEAR, payload: clearPayload },
+        { frameId: 0 },
+      );
+    });
+
+    it('relays AGENT_PREVIEW_RESULT to SidePanel with tabId enrichment', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+      const payload = {
+        previewId: 'p1',
+        variantId: 'v1',
+        matchedCount: 1,
+        unmatchedTargets: [],
+      };
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_RESULT, payload },
+          { tab: { id: 42 }, frameId: 0 },
+        ),
+      ).toBe(true);
+      expect(deps.broadcast).toHaveBeenCalledWith({
+        type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_RESULT,
+        payload: { ...payload, tabId: 42 },
+        tabId: 42,
+        frameId: 0,
+      });
+    });
+
+    it('sends AGENT_PREVIEW_CLEAR alongside PREVIEW_CLEAR on tab navigation (FR-03-3)', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+      router.onTabNavigated(101);
+
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        101,
+        { type: FEATURE_MESSAGE_TYPES.PREVIEW_CLEAR, payload: { tabId: 101 } },
+        { frameId: 0 },
+      );
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        101,
+        { type: FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_CLEAR, payload: { tabId: 101 } },
+        { frameId: 0 },
+      );
+    });
+  });
 });

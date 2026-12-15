@@ -1,10 +1,21 @@
 import { z } from 'zod';
-import { MAX_ITEMS_PER_REQUEST } from '../constants.js';
+import {
+  MAX_ITEMS_PER_REQUEST,
+  MAX_PREVIEW_FEEDBACK_LENGTH,
+  MAX_PREVIEW_TITLE_LENGTH,
+  MAX_PREVIEW_VARIANTS,
+} from '../constants.js';
 import {
   ChangeWarningSchema,
   PendingChangeDraftInputSchema,
   PendingChangeSchema,
 } from './pending-change.js';
+import {
+  PREVIEW_DECISION_ACTIONS,
+  PREVIEW_STATUSES,
+  PreviewSessionSchema,
+  PreviewVariantSchema,
+} from './preview.js';
 import { ProjectRootBindingSchema } from './verification.js';
 
 // spec §6.4.4 — 요청·응답 본문 스키마. 검증 실패 시 400 { error: 'invalid-request', issues }.
@@ -126,6 +137,81 @@ export const DeleteProjectRootResponseSchema = z.object({ deleted: z.boolean() }
 export const ScreenshotUploadRequestSchema = z.object({ dataUrl: z.string() });
 export const ScreenshotUploadResponseSchema = z.object({ screenshotId: z.string() });
 
+/** INT-20261215-143721 §6.4 — 에이전트 라이브 프리뷰 HTTP 요청·응답 스키마. */
+export const PostPreviewRequestSchema = z
+  .object({
+    title: z.string().min(1).max(MAX_PREVIEW_TITLE_LENGTH),
+    variants: z.array(PreviewVariantSchema).min(1).max(MAX_PREVIEW_VARIANTS),
+    activeVariantId: z.string().min(1).optional(),
+    workspaceRoot: z.string().optional(),
+    tabId: z.number().int().positive().optional(),
+    origin: z.string().optional(),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.variants.forEach((variant, index) => {
+      if (seen.has(variant.variantId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants', index, 'variantId'],
+          message: 'duplicate variantId in request',
+        });
+      }
+      seen.add(variant.variantId);
+    });
+    if (value.activeVariantId !== undefined && !seen.has(value.activeVariantId)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['activeVariantId'],
+        message: 'activeVariantId must match one of variants',
+      });
+    }
+  });
+export const PostPreviewResponseSchema = z.object({ preview: PreviewSessionSchema });
+
+export const GetPreviewsQuerySchema = z.object({
+  status: z.enum(PREVIEW_STATUSES).optional(),
+  workspaceRoot: z.string().min(1).optional(),
+  includeClosed: QueryBooleanSchema.optional(),
+});
+export const GetPreviewsResponseSchema = z.object({ previews: z.array(PreviewSessionSchema) });
+export const GetPreviewResponseSchema = z.object({ preview: PreviewSessionSchema });
+
+export const PostPreviewDecisionRequestSchema = z
+  .object({
+    action: z.enum(PREVIEW_DECISION_ACTIONS),
+    variantId: z.string().min(1).optional(),
+    feedback: z.string().max(MAX_PREVIEW_FEEDBACK_LENGTH).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.action === 'select' && value.variantId === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['variantId'],
+        message: 'variantId is required when action is select',
+      });
+    }
+    if (
+      value.action === 'revise' &&
+      (value.feedback === undefined || value.feedback.trim().length === 0)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['feedback'],
+        message: 'feedback is required when action is revise',
+      });
+    }
+  });
+export const PostPreviewDecisionResponseSchema = z.object({ preview: PreviewSessionSchema });
+
+export const PostPreviewsClearRequestSchema = z.object({
+  previewIds: z.array(z.string().min(1)).optional(),
+});
+export const PostPreviewsClearResponseSchema = z.object({
+  clearedIds: z.array(z.string()),
+  notFoundIds: z.array(z.string()),
+});
+
 export const InvalidRequestErrorSchema = z.object({
   error: z.literal('invalid-request'),
   issues: z.array(z.unknown()),
@@ -135,6 +221,11 @@ export const UnauthorizedErrorSchema = z.object({
   repairRequired: z.literal(true),
 });
 export const ForbiddenErrorSchema = z.object({ error: z.literal('forbidden') });
+export const NotFoundErrorSchema = z.object({ error: z.literal('not-found') });
+export const ConflictErrorSchema = z.object({
+  error: z.literal('conflict'),
+  message: z.string(),
+});
 /** INT-20261206-185959 Q3 — claimToken 불일치·누락 409(토큰 원문 미포함). */
 export const ClaimTokenMismatchErrorSchema = z.object({
   error: z.literal('claim-token-mismatch'),
@@ -174,9 +265,21 @@ export type DeleteProjectRootQuery = z.infer<typeof DeleteProjectRootQuerySchema
 export type DeleteProjectRootResponse = z.infer<typeof DeleteProjectRootResponseSchema>;
 export type ScreenshotUploadRequest = z.infer<typeof ScreenshotUploadRequestSchema>;
 export type ScreenshotUploadResponse = z.infer<typeof ScreenshotUploadResponseSchema>;
+export type PostPreviewRequest = z.infer<typeof PostPreviewRequestSchema>;
+export type PostPreviewRequestInput = z.input<typeof PostPreviewRequestSchema>;
+export type PostPreviewResponse = z.infer<typeof PostPreviewResponseSchema>;
+export type GetPreviewsQuery = z.infer<typeof GetPreviewsQuerySchema>;
+export type GetPreviewsResponse = z.infer<typeof GetPreviewsResponseSchema>;
+export type GetPreviewResponse = z.infer<typeof GetPreviewResponseSchema>;
+export type PostPreviewDecisionRequest = z.infer<typeof PostPreviewDecisionRequestSchema>;
+export type PostPreviewDecisionResponse = z.infer<typeof PostPreviewDecisionResponseSchema>;
+export type PostPreviewsClearRequest = z.infer<typeof PostPreviewsClearRequestSchema>;
+export type PostPreviewsClearResponse = z.infer<typeof PostPreviewsClearResponseSchema>;
 export type InvalidRequestError = z.infer<typeof InvalidRequestErrorSchema>;
 export type UnauthorizedError = z.infer<typeof UnauthorizedErrorSchema>;
 export type ForbiddenError = z.infer<typeof ForbiddenErrorSchema>;
+export type NotFoundError = z.infer<typeof NotFoundErrorSchema>;
+export type ConflictError = z.infer<typeof ConflictErrorSchema>;
 export type ClaimTokenMismatchError = z.infer<typeof ClaimTokenMismatchErrorSchema>;
 export type TooManyRequestsReason = (typeof TOO_MANY_REQUESTS_REASONS)[number];
 export type TooManyRequestsError = z.infer<typeof TooManyRequestsErrorSchema>;
