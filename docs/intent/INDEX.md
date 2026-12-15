@@ -1,21 +1,24 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-13
+> Last updated: 2026-12-15
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 1 | 1 | 3 | 57 | 2 | **64** |
+| 건수 | 5 | 0 | 3 | 58 | 2 | **68** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261211-214414](planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) | Windows·WSL 실환경 Playwright E2E 크로스 검증 | P2 | 0/1 | 2026-12-11 |
+| [INT-20261215-140844](planned/INT-20261215-140844-dom-drag-move-edit/intent.md) | 드래그 기반 DOM 이동(순서 변경·컨테이너 이동) 편집 및 계약 확장 | P2 | 0/1 | 2026-12-15 |
+| [INT-20261215-140845](planned/INT-20261215-140845-vite-data-source-plugin/intent.md) | 개발 서버 빌드 타임 data-source 속성 주입 Vite 플러그인 및 1순위 소스 매핑 연동 | P2 | 0/1 | 2026-12-15 |
+| [INT-20261215-140846](planned/INT-20261215-140846-daemon-headless-cli-runner/intent.md) | 로컬 브릿지 데몬 Headless 코딩 에이전트 CLI 자동 탐지·실행 및 로그 스트리밍 | P2 | 0/1 | 2026-12-15 |
+| [INT-20261215-140847](planned/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 0/1 | 2026-12-15 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261213-224713](active/INT-20261213-224713-extension-common-ui-wrappers/intent.md) | 확장 공통 UI 컴포넌트 및 Wrapper 추출 | P2 | 0/7 | 2026-12-13 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -27,6 +30,7 @@
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
 | :--- | :--- | :--- | :--- |
+| [INT-20261213-224713](done/INT-20261213-224713-extension-common-ui-wrappers/intent.md) | 확장 공통 UI 컴포넌트 및 Wrapper 추출 | 2026-12-15 | `packages/extension/components/ui/` 경량 `cn`·공통 Wrapper 8종(`Button`·`ToggleButton`·`Textarea`·`Select`·`Input`·`Badge`·`Panel`·`Banner`) 신설, `<button>` 22·`Textarea` 4·`Select` 3·`Input` 2·`Badge` 14·`Panel` 7·`Banner` 9건 전환(비대상 range/checkbox/radio 보존), `COMPONENTS.md` 672건 갱신(커밋 `981643c`; extension test 108/749·typecheck·build·`pnpm lint`·`format:check` exit 0, 외부 의존성 0건; 정합성 리뷰 판정 기록 없음) |
 | [INT-20261212-172621](done/INT-20261212-172621-pairing-recovery-pick-failure/intent.md) | 실사용 QA 결함 수정 — 페어링 복구 경로·Pick 실패 표면화 및 문서 정합성 | 2026-12-12 | daemon `pair` 스크립트 신설·README §2-4/§8 3개 절 `pnpm --filter @csspicker/daemon pair` 통일(60초 만료·`401 invalid-pair-code` 안내), `PICK_STATE.reason='content-unavailable'`·토글 복원·새로고침 안내, `verify-docs` `[-]` 인정·`EXPECTED_ENDPOINTS` 16개·줄번호 3건·`014557` §6.4 동봉 정리(extension test 103/733·typecheck·build·`pnpm lint`·`test:scripts`·`format:check` exit 0, 1-pass PASS_WITH_NOTES; 회고 기록·spec/plan 미작성) |
 | [INT-20261206-011009](done/INT-20261206-011009-pick-layer-cycling/intent.md) | Pick 중 페이지 위 층 순환 선택(Alt+휠·↑↓·층 목록) | 2026-12-07 | `LayerSelection`·`pickId` 바인딩·양 world LRU 20(T-01), `185958` 단일 rAF 통합 `Alt+휠`·`↑`/`↓` 순환·`isTrusted` 보안(T-02), Shadow DOM 층 목록 팝업·`LAYER_STACK`(T-03), Breadcrumb 2D 하이라이트(T-04) 구현(`packages/shared` 변경 0건, `@csspicker/extension` test 92/605·Playwright E2E 2 passed·NFR-1 `p95Ms=0.0375`·게이트 `필수(하드)` 2-pass 재판정 PASS) |
 | [INT-20261206-011544](done/INT-20261206-011544-daemon-project-root-hint-hardening/intent.md) | 페이지 유래 절대경로 힌트로 projectRoot 조작 가능 — 경로 위조 방어 보강 | 2026-12-06 | 포트 cwd 우선 재정렬·내부 힌트 이중 검증, 상위 루트 포함 제거·루트 밖 MCP 차단·보조 필드 strip/redact, OS/UNC/WSL 정규화 및 `QueueItemRow` 차단 안내 UI 반영(커밋 `a864f82`, v0.1.32, `packages/shared` 변경 0건) |

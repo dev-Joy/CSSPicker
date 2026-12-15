@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.175] - 2026-12-15
+
+### Added
+
+- 신규 planned intent 4건 등록(드래그 DOM 이동 편집, Vite data-source 플러그인, 데몬 Headless CLI 실행, script 임베드 npx Zero-Config 배포)
+
+### Changed
+
+- 확장 공통 UI Wrapper 추출 intent(INT-20261213-224713) done 전이 — 태스크 T-01~T-07 완료 처리, result.md 작성, INDEX.md 갱신
+
 ## [0.1.174] - 2026-12-14
 
 ### Added

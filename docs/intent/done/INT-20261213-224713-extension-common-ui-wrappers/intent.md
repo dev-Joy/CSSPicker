@@ -1,11 +1,11 @@
 ---
 id: INT-20261213-224713
 title: 확장 공통 UI 컴포넌트 및 Wrapper 추출
-status: active
+status: done
 priority: P2
 created: 2026-12-13
-updated: 2026-12-13
-updated_at: 2026-12-13T22:52:43+09:00
+updated: 2026-12-15
+updated_at: 2026-12-15T14:28:21+09:00
 ---
 
 # Intent: 확장 공통 UI 컴포넌트 및 Wrapper 추출
@@ -76,10 +76,10 @@ updated_at: 2026-12-13T22:52:43+09:00
 - [x] 공통 Button Wrapper 계층 구조: 단일 컴포넌트(components/ui/Button.tsx에 variant·size·className 조합 + 선택적 ToggleButton) vs 저수준 BaseButton과 도메인별 Wrapper(PrimaryButton 등) 2계층 구조 중 어느 쪽으로 설계할 것인가? → 답변: 단일 Wrapper 컴포넌트 패턴 (components/ui/Button.tsx에 variant·size·className 조합 + 필요 시 ToggleButton 파생) (2026-12-13)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 경량 `cn` 유틸 및 공통 UI Wrapper 컴포넌트 신설 (`packages/extension/components/ui/` 10개 파일)
-- [ ] T-02 [P2] 공통 UI 단위 테스트 작성 (`packages/extension/components/ui/*.test.ts(x)`) (depends: T-01)
-- [ ] T-03 [P2] `<button>` 12개 파일(22개) `Button`·`ToggleButton` 마이그레이션 및 미세 불일치 3곳 정규화 (depends: T-02)
-- [ ] T-04 [P2] 폼 입력 `Textarea`(4곳)·`Select`(3곳)·`Input`(2곳) 마이그레이션 및 비대상(`<input>` range/checkbox/radio) 보존 (depends: T-02)
-- [ ] T-05 [P2] 표시·레이아웃 `Badge`(7파일 13곳)·`Panel`(7파일 7곳)·`Banner`(6파일 9곳) 마이그레이션 (depends: T-02)
-- [ ] T-06 [P2] 전체 품질 게이트 검증 (`test`·`typecheck`·`build`·`lint`·`format:check`·범위/불변 규칙) (depends: T-03, T-04, T-05)
-- [ ] T-07 [P2] 공통 자산 인덱스 갱신 (`docs/code-asset-index/COMPONENTS.md`) (depends: T-06)
+- [x] T-01 [P2] 경량 `cn` 유틸 및 공통 UI Wrapper 컴포넌트 신설 (`packages/extension/components/ui/` 10개 파일) (2026-12-14) — 검증: 커밋 `981643c`에 `cn.ts`·`Button`·`ToggleButton`·`Textarea`·`Select`·`Input`·`Badge`·`Panel`·`Banner`·`index.ts` 10개 실재, `packages/extension/package.json`·`pnpm-lock.yaml` 무변경(외부 의존성 0건)
+- [x] T-02 [P2] 공통 UI 단위 테스트 작성 (`packages/extension/components/ui/*.test.ts(x)`) (depends: T-01) (2026-12-14) — 검증: `cn.test.ts`·`Button.test.tsx`·`ToggleButton.test.tsx`·`form-controls.test.tsx`·`display-layout.test.tsx` 5개 파일 신설, `pnpm --filter @csspicker/extension test` 108 files / 749 tests Pass
+- [x] T-03 [P2] `<button>` 12개 파일(22개) `Button`·`ToggleButton` 마이그레이션 및 미세 불일치 3곳 정규화 (depends: T-02) (2026-12-14) — 검증: `components/*.tsx`·`entrypoints/sidepanel/*.tsx` 원시 `<button>` 0건, `<Button>` 14 + `<ToggleButton>` 8 = 22건
+- [x] T-04 [P2] 폼 입력 `Textarea`(4곳)·`Select`(3곳)·`Input`(2곳) 마이그레이션 및 비대상(`<input>` range/checkbox/radio) 보존 (depends: T-02) (2026-12-14) — 검증: 원시 `<textarea>`·`<select>` 0건, `<Textarea>` 4·`<Select>` 3·`<Input>` 2건, 잔존 원시 `<input>` 6건은 비대상(range 1: `RangeInput.tsx`, checkbox 4, radio 1: `ScopeSelector.tsx`)
+- [x] T-05 [P2] 표시·레이아웃 `Badge`(7파일 13곳)·`Panel`(7파일 7곳)·`Banner`(6파일 9곳) 마이그레이션 (depends: T-02) (2026-12-14) — 검증: `<Badge>` 7파일 14건(명세 13곳 대비 +1)·`<Panel>` 7파일 7건·`<Banner>` 6파일 9건, `Breadcrumb.test.tsx`·`RangeInput.test.tsx`·`ScopeSelector.test.tsx` 단언 포함 전 테스트 Pass
+- [x] T-06 [P2] 전체 품질 게이트 검증 (`test`·`typecheck`·`build`·`lint`·`format:check`·범위/불변 규칙) (depends: T-03, T-04, T-05) (2026-12-15 재검증) — 검증: HEAD `981643c`에서 extension `test`(108/749)·`typecheck`·`build`·`pnpm lint`(oxlint 0 errors/1 warning 기존 `RangeInput.test.tsx:98`, invariants 16/16, verify-docs r1~r5=0)·`pnpm format:check` 모두 exit 0, 커밋 변경 파일 중 `packages/daemon`·`packages/mcp-server`·`packages/shared`·`examples/`·`THIRD_PARTY_NOTICES.md` 0건
+- [x] T-07 [P2] 공통 자산 인덱스 갱신 (`docs/code-asset-index/COMPONENTS.md`) (depends: T-06) (2026-12-14) — 검증: 커밋 `981643c`에서 `COMPONENTS.md` 갱신(생성일시 2026-12-14 09:45:36, 672건, `components/ui/*` 9개 컴포넌트·유틸 및 Props 타입 행 추가)
