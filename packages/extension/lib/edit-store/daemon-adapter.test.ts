@@ -48,3 +48,115 @@ describe('createDaemonAdapter error mapping', () => {
     });
   });
 });
+
+// INT-20261215-140846 — Headless 실행기 라우트(GET/PUT /agents, /runs) envelope 분류.
+const RUN = {
+  runId: 'run-1',
+  agentId: 'claude',
+  status: 'running',
+  projectRoot: '/work/app',
+  changeIds: ['c1'],
+  startedAt: '2026-12-16T00:00:00.000Z',
+  finishedAt: null,
+  exitCode: null,
+  errorMessage: null,
+} as const;
+
+describe('createDaemonAdapter headless runner routes', () => {
+  it('sends PUT /agents/config with the preference body', async () => {
+    const runtime = runtimeWith({
+      kind: 'ok',
+      status: 200,
+      data: { preference: 'gemini', activeAgentId: 'gemini' },
+    });
+    const adapter = createDaemonAdapter(runtime);
+    await expect(adapter.updateAgentConfig('gemini')).resolves.toEqual({
+      kind: 'ok',
+      response: { preference: 'gemini', activeAgentId: 'gemini' },
+    });
+    expect(runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: '/agents/config',
+        method: 'PUT',
+        body: { preference: 'gemini' },
+      }),
+    );
+  });
+
+  it('requests a refreshed agent list and parses the response', async () => {
+    const runtime = runtimeWith({
+      kind: 'ok',
+      status: 200,
+      data: {
+        agents: [
+          {
+            id: 'claude',
+            displayName: 'Claude Code',
+            available: true,
+            version: '2.0.0',
+            binaryPath: '~/bin/claude',
+            reason: null,
+          },
+        ],
+        preference: 'auto',
+        activeAgentId: 'claude',
+      },
+    });
+    const outcome = await createDaemonAdapter(runtime).getAgents(true);
+    expect(outcome.kind).toBe('ok');
+    expect(runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/agents?refresh=1', method: 'GET' }),
+    );
+  });
+
+  it('maps POST /runs 202 to ok and a structured 409 to run-error', async () => {
+    await expect(
+      createDaemonAdapter(runtimeWith({ kind: 'ok', status: 202, data: { run: RUN } })).startRun({
+        changeIds: ['c1'],
+      }),
+    ).resolves.toEqual({ kind: 'ok', run: RUN });
+
+    const conflict = {
+      error: 'run-already-active',
+      message: 'A run is already active',
+      activeRunId: 'run-0',
+    };
+    await expect(
+      createDaemonAdapter(runtimeWith({ kind: 'error', status: 409, data: conflict })).startRun({
+        changeIds: ['c1'],
+      }),
+    ).resolves.toEqual({ kind: 'run-error', error: conflict });
+  });
+
+  it('maps 401 to pairing-required and an unstructured 403 to network', async () => {
+    await expect(
+      createDaemonAdapter(
+        runtimeWith({ kind: 'error', status: 401, data: { error: 'unauthorized' } }),
+      ).cancelRun('run-1'),
+    ).resolves.toEqual({ kind: 'pairing-required' });
+    await expect(
+      createDaemonAdapter(
+        runtimeWith({ kind: 'error', status: 403, data: { error: 'forbidden' } }),
+      ).startRun({ changeIds: ['c1'] }),
+    ).resolves.toEqual({ kind: 'network' });
+  });
+
+  it('parses GET /runs/:runId with logs and posts cancel to the encoded path', async () => {
+    const entry = { seq: 0, stream: 'stdout', text: 'hi', timestamp: '2026-12-16T00:00:01.000Z' };
+    await expect(
+      createDaemonAdapter(
+        runtimeWith({ kind: 'ok', status: 200, data: { run: RUN, logs: [entry] } }),
+      ).getRun('run-1'),
+    ).resolves.toEqual({ kind: 'ok', response: { run: RUN, logs: [entry] } });
+
+    const runtime = runtimeWith({
+      kind: 'ok',
+      status: 200,
+      data: { run: { ...RUN, status: 'cancelled' } },
+    });
+    await createDaemonAdapter(runtime).cancelRun('run/1');
+    expect(runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/runs/run%2F1/cancel', method: 'POST' }),
+    );
+  });
+});

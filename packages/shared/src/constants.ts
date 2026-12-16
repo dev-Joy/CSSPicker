@@ -51,3 +51,14 @@ export const PREVIEW_SESSION_TTL_MS = 1_800_000 as const;
 export const MAX_DOM_MOVE_SELECTOR_LENGTH = 2_048 as const;
 export const MAX_DOM_MOVE_LIST_KEY_HINT_LENGTH = 256 as const;
 export const MAX_DOM_MOVE_HISTORY = 50 as const;
+// INT-20261215-140846 §6.1.10 — Headless 코딩 에이전트 CLI 실행기 상수.
+export const AGENT_CONFIG_FILE_NAME = 'agent-config.json' as const;
+export const DEFAULT_RUN_TIMEOUT_MS = 120_000 as const;
+export const MIN_RUN_TIMEOUT_MS = 10_000 as const;
+export const MAX_RUN_TIMEOUT_MS = 600_000 as const;
+export const AGENT_PROBE_TIMEOUT_MS = 5_000 as const;
+export const RUN_KILL_GRACE_MS = 5_000 as const;
+export const RUN_LOG_FLUSH_MS = 100 as const;
+export const RUN_LOG_CHUNK_BYTES = 4_096 as const;
+export const RUN_LOG_MAX_BYTES = 262_144 as const;
+export const MAX_RUN_CHANGE_IDS = MAX_ITEMS_PER_REQUEST;

@@ -35,6 +35,8 @@ export type EditPanelProps = {
   readonly onConfirmInstance: () => void;
   readonly onSend: () => void;
   readonly sendDisabled?: boolean;
+  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 'Pending 일괄 전송'. */
+  readonly sendLabel?: string;
   readonly hoverPinActive?: boolean;
   readonly hoverPinMode?: HoverPinMode;
   readonly hoverPinFallback?: HoverPinFallbackReason;
@@ -51,6 +53,7 @@ export function EditPanel({
   onConfirmInstance,
   onSend,
   sendDisabled = false,
+  sendLabel = 'Pending 일괄 전송',
   hoverPinActive = false,
   hoverPinMode = 'stylesheet-clone',
   hoverPinFallback,
@@ -97,7 +100,7 @@ export function EditPanel({
             onClick={onSend}
             className="font-medium"
           >
-            Pending 일괄 전송
+            {sendLabel}
           </Button>
         </div>
         {blockReason === null ? null : (
@@ -242,7 +245,7 @@ export function EditPanel({
           onClick={onSend}
           className="font-medium"
         >
-          Pending 일괄 전송
+          {sendLabel}
         </Button>
       </div>
       {blockReason === null ? null : (

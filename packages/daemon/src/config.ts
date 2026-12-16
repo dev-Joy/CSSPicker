@@ -1,4 +1,11 @@
-import { CLAIM_TIMEOUT_MS_DEFAULT, DEFAULT_PORT, PORT_RANGE_END } from '@csspicker/shared';
+import {
+  CLAIM_TIMEOUT_MS_DEFAULT,
+  DEFAULT_PORT,
+  DEFAULT_RUN_TIMEOUT_MS,
+  MAX_RUN_TIMEOUT_MS,
+  MIN_RUN_TIMEOUT_MS,
+  PORT_RANGE_END,
+} from '@csspicker/shared';
 
 // spec §6.4.3 — 환경변수 CSSPICKER_PORT · CSSPICKER_CLAIM_TIMEOUT_MS · CSSPICKER_EXTENSION_IDS
 export type DaemonConfig = {
@@ -8,6 +15,8 @@ export type DaemonConfig = {
   /** 허용 Extension ID 목록. null 이면 `chrome-extension://[a-p]{32}` 형식 + 유효 토큰 허용. */
   readonly extensionIds: readonly string[] | null;
   readonly homeDir: string;
+  /** INT-20261215-140846 — Headless CLI 실행 타임아웃(CSSPICKER_RUN_TIMEOUT_MS). */
+  readonly runTimeoutMs: number;
 };
 
 export type DaemonEnv = Readonly<Record<string, string | undefined>>;
@@ -66,11 +75,21 @@ export const resolveDaemonConfig = (env: DaemonEnv, homeDir: string): DaemonConf
           1,
           2_147_483_647,
         );
+  const runTimeoutMs =
+    env.CSSPICKER_RUN_TIMEOUT_MS === undefined || env.CSSPICKER_RUN_TIMEOUT_MS.trim() === ''
+      ? DEFAULT_RUN_TIMEOUT_MS
+      : parseInteger(
+          'CSSPICKER_RUN_TIMEOUT_MS',
+          env.CSSPICKER_RUN_TIMEOUT_MS,
+          MIN_RUN_TIMEOUT_MS,
+          MAX_RUN_TIMEOUT_MS,
+        );
   return {
     startPort,
     portRangeEnd,
     claimTimeoutMs,
     extensionIds: parseExtensionIds(env.CSSPICKER_EXTENSION_IDS),
     homeDir,
+    runTimeoutMs,
   };
 };

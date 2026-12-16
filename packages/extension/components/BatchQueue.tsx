@@ -21,6 +21,14 @@ export type BatchQueueProps = {
   readonly onResendUnknown: (item: EditItem) => void;
   /** FR-09.2 — 전송 in-flight. Reset 과 dom_move 항목 Undo·삭제를 잠근다. */
   readonly sending?: boolean;
+  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 'Pending 일괄 전송'. */
+  readonly sendLabel?: string;
+  /** Headless 실행 중 등 전송 버튼만 잠근다. */
+  readonly sendDisabled?: boolean;
+  /** Headless 모드 — 이미 전송된 활성 탭 pending 항목만 있어도 [적용]을 허용한다. */
+  readonly includePendingInSend?: boolean;
+  /** 활성 run 이 선점한 데몬 id — 해당 행의 강제 해제를 잠근다. */
+  readonly lockedServerIds?: ReadonlySet<string>;
 };
 
 export function BatchQueue({
@@ -37,10 +45,22 @@ export function BatchQueue({
   onForceRelease,
   onResendUnknown,
   sending = false,
+  sendLabel = 'Pending 일괄 전송',
+  sendDisabled = false,
+  includePendingInSend = false,
+  lockedServerIds,
 }: BatchQueueProps) {
   const state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId, showAllTabs };
   const visible = selectVisibleItems(state);
-  const canSend = activeTabId !== null && selectSendable(state, activeTabId).length > 0;
+  const hasPending =
+    includePendingInSend &&
+    activeTabId !== null &&
+    items.some(
+      (item) =>
+        item.tabId === activeTabId && item.status === 'pending' && item.serverId !== undefined,
+    );
+  const canSend =
+    activeTabId !== null && (selectSendable(state, activeTabId).length > 0 || hasPending);
   const canReset = activeTabId !== null && canResetTab(state, activeTabId);
 
   return (
@@ -80,11 +100,11 @@ export function BatchQueue({
           <Button
             variant="primary"
             size="xs"
-            disabled={!canSend}
+            disabled={!canSend || sendDisabled}
             onClick={onSend}
             className="font-medium"
           >
-            Pending 일괄 전송
+            {sendLabel}
           </Button>
         </div>
       </header>
@@ -104,6 +124,9 @@ export function BatchQueue({
               onForceRelease={onForceRelease}
               onResendUnknown={onResendUnknown}
               lockDomMove={sending}
+              forceReleaseLocked={
+                item.serverId !== undefined && lockedServerIds?.has(item.serverId) === true
+              }
             />
           ))}
         </ul>

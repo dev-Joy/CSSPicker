@@ -1,10 +1,10 @@
 ---
 id: INT-20261215-140846
 title: 로컬 브릿지 데몬 Headless 코딩 에이전트 CLI 자동 탐지·실행 및 로그 스트리밍
-status: planned
+status: done
 priority: P2
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 updated_at: 2026-12-15T14:21:00+09:00
 ---
 
@@ -43,4 +43,14 @@ updated_at: 2026-12-15T14:21:00+09:00
 - [x] 1차로 지원하는 Headless CLI 어댑터 대상을 어디까지로 할지(`claude`, `codex`, `opencode`, `gemini` 중 우선순위)? → 답변: 4종 모두 자동 탐지·어댑터 지원 (claude, codex, opencode, gemini) (2026-12-15)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 공유 계약 SSOT §6 선행 갱신 및 `@csspicker/shared` runner 스키마·상수·WS `run:*` 이벤트 확장 (plan Step 1, FR-01~07 / AC-01, AC-04) (2026-12-16)
+- [x] T-02 [P2] `@csspicker/daemon` 4종 CLI 어댑터(claude·codex·opencode·gemini)·Auto-Discovery·`agent-config.json`(`0600`) 영속화 (plan Step 2, FR-01·02 / AC-01) (depends: T-01) (2026-12-16)
+- [x] T-03 [P2] 고정 프롬프트 빌더(인라인 style 금지) 및 `RunnerService`(`shell: false`·락·타임아웃·취소·배칭·토큰 마스킹) 구현 (plan Step 3, FR-03~07 / AC-02~05) (depends: T-02) (2026-12-16)
+- [x] T-04 [P2] 데몬 HTTP 라우트 5종(`/agents`·`/agents/config`·`/runs`·`/runs/:runId`·`/runs/:runId/cancel`) 등록·`server.ts` 조립·MCP 도구 5종 회귀 검증 (plan Step 4, FR-01~07 / AC-01·02·04·05·06) (depends: T-03) (2026-12-16)
+- [x] T-05 [P2] `@csspicker/extension` 원클릭 `[적용]`·실시간 상태 배지·로그 스트림·`[취소]` UI 및 MCP 폴백 (plan Step 5, FR-08 / AC-07) (depends: T-04) (2026-12-16)
+- [x] T-06 [P2] 전체 lint·typecheck·test·build·E2E(`test:e2e:core`)·브라우저 검증 및 정합성 2-pass 리뷰 (plan Step 6, 전체 / AC-08) (depends: T-05) (2026-12-16)
+
+## 결과
+- 완료일: 2026-12-16 — `@csspicker/shared` runner 스키마·상수·WS `run:*` 5종(계약 SSOT §6.1.14 선행 갱신), `@csspicker/daemon` 4종 CLI 어댑터·Auto-Discovery·`agent-config.json`(`0600`)·프롬프트 빌더·`RunnerService`·HTTP 라우트 5종, `@csspicker/extension` `lib/agent-run/`·`AgentRunStatus`·원클릭 `[적용]`·MCP 폴백을 구현했다.
+- Tier 3 전수 검증(`pnpm lint`·`typecheck`·`format:check`·`test` 211 files/1,758 tests·`build`·`test:e2e:core` 39 passed·Playwright 일회성 브라우저 검증 4 passed) 및 정합성 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`(수정 루프 3회 소진 후 N-1~N-3 해소, 신규 결함 0건)를 통과했다.
+- 상세: [result.md](result.md)

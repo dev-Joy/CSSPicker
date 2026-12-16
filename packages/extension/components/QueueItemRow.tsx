@@ -19,6 +19,8 @@ export type QueueItemRowProps = {
   readonly onResendUnknown: (item: EditItem) => void;
   /** FR-09.2 — 전송 중 dom_move 항목의 Undo·삭제를 잠근다(스타일 항목 무영향). */
   readonly lockDomMove?: boolean;
+  /** INT-20261215-140846 — Headless 실행기가 선점 중인 항목의 강제 해제를 잠근다. */
+  readonly forceReleaseLocked?: boolean;
 };
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
@@ -57,6 +59,7 @@ export function QueueItemRow({
   onForceRelease,
   onResendUnknown,
   lockDomMove = false,
+  forceReleaseLocked = false,
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const domMoveLocked = lockDomMove && item.kind === 'dom_move';
@@ -209,7 +212,13 @@ export function QueueItemRow({
               </Button>
             </span>
           ) : (
-            <Button variant="subtle" size="xs" onClick={() => setConfirmingRelease(true)}>
+            <Button
+              variant="subtle"
+              size="xs"
+              disabled={forceReleaseLocked}
+              title={forceReleaseLocked ? '코딩 에이전트 실행 중 — [취소]를 사용하세요' : undefined}
+              onClick={() => setConfirmingRelease(true)}
+            >
               강제 해제
             </Button>
           )

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RunLogEntrySchema, RunSummarySchema } from './runner.js';
 
 // spec §6.4.5 — 서버 → 클라이언트 이벤트 { type, payload }
 const IdsWithTabPayloadSchema = z.object({
@@ -56,6 +57,15 @@ export const WsServerEventSchema = z.discriminatedUnion('type', [
       tabId: z.number().int().optional(),
     }),
   }),
+  // INT-20261215-140846 — Headless CLI 실행 상태·로그 스트림
+  z.object({ type: z.literal('run:started'), payload: z.object({ run: RunSummarySchema }) }),
+  z.object({
+    type: z.literal('run:log'),
+    payload: z.object({ runId: z.string(), entry: RunLogEntrySchema }),
+  }),
+  z.object({ type: z.literal('run:completed'), payload: z.object({ run: RunSummarySchema }) }),
+  z.object({ type: z.literal('run:failed'), payload: z.object({ run: RunSummarySchema }) }),
+  z.object({ type: z.literal('run:cancelled'), payload: z.object({ run: RunSummarySchema }) }),
 ]);
 
 export type WsServerEvent = z.infer<typeof WsServerEventSchema>;

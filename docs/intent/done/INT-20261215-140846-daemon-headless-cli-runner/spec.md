@@ -126,7 +126,7 @@ export const RunLogStreamSchema = z.enum(['stdout', 'stderr']);
 | :--- | :--- | :--- | :--- |
 | `GET /agents` (`?refresh=1` 선택) | 없음 | `200`: `{ agents: DetectedAgent[], preference: AgentPreference, activeAgentId: AgentAdapterId \| null }` | `401` `unauthorized` |
 | `PUT /agents/config` | `{ preference: AgentPreference }` | `200`: `{ preference: AgentPreference, activeAgentId: AgentAdapterId \| null }` | `400` `invalid-request`, `401` `unauthorized` |
-| `POST /runs` | `{ changeIds: string[], agentId?: AgentAdapterId, projectRoot?: string }` | `202`: `{ run: RunSummary }` | `400` `invalid-request` / `project-root-unresolved` / `no-available-agent`, `404` `changes-not-found`, `409` `run-already-active` / `changes-already-claimed` |
+| `POST /runs` | `{ changeIds: string[], agentId?: AgentAdapterId, projectRoot?: string }` | `202`: `{ run: RunSummary }` | `400` `invalid-request` / `project-root-unresolved` / `no-available-agent`, `404` `changes-not-found`, `409` `run-already-active` / `changes-already-claimed` / `run-not-active`(데몬 종료 중) |
 | `GET /runs/:runId` | 없음 | `200`: `{ run: RunSummary, logs: RunLogEntry[] }` | `404` `run-not-found` |
 | `POST /runs/:runId/cancel` | 없음 | `200`: `{ run: RunSummary }` | `404` `run-not-found`, `409` `run-not-active` |
 
@@ -181,6 +181,21 @@ export const RunLogEntrySchema = z.object({
 | `codex` | `codex` | `['exec', '--full-auto', '-']` | `stdin` |
 | `opencode` | `opencode` | `['run', '<prompt>']` | 단일 argv 요소(또는 `stdin` 지원 시 `stdin`) |
 | `gemini` | `gemini` | `['-p', '<prompt>', '--yolo']` | 단일 argv 요소(또는 `stdin`) |
+
+### 6.5 구현 보정 노트 (2026-12-16, T-01~T-04 구현 시 실측 반영 — 계약 SSOT는 코어 spec §6.1.14·§6.4.4·§6.4.5)
+- **D-1 경로**: 라우트는 `packages/daemon/src/routes/agents.ts`·`routes/runs.ts`(기존 `routes/` 폴더 관례), 실행기는 `packages/daemon/src/runner/{adapters,discovery,agent-config-store,prompt-builder,log-stream,process-control,runner-service}.ts`.
+- **D-2 WS 형식**: 기존 이벤트와 동일한 `{ type, payload }` 형태 — `run:started|completed|failed|cancelled` → `payload: { run }`, `run:log` → `payload: { runId, entry }`(§6.3 평탄 표기 대체).
+- **D-3·D-4 스키마 보강**: `RunLogEntrySchema.truncated?: boolean`, 오류 본문 `RunErrorSchema { error: RUN_ERROR_CODES, message, activeRunId?, changeIds? }`, `PostRunRequestSchema`는 `.strict()`(임의 키 거부).
+- **D-5 클라이언트 권한**: 상태 변경(`PUT /agents/config`·`POST /runs`·`POST /runs/:runId/cancel`)은 `'extension'` 전용(MCP `403`), 조회(`GET /agents`·`GET /runs/:runId`)는 양쪽 허용.
+- **D-6 MCP 회귀 범위**: 현행 MCP 도구 8종(원 5종 + preview 3종) 전체.
+- **D-7 gemini 인자**: `['--approval-mode', 'auto_edit', '-p', <고정 안내문>]` + 프롬프트 stdin(`--yolo` 미사용 — 최소 권한).
+- **D-8 타임아웃 설정**: `CSSPICKER_RUN_TIMEOUT_MS` 범위(`10_000`~`600_000`) 밖이면 기동 실패(`DaemonConfigError`, 클램프 아님).
+- **D-9 extension 상태**: run 상태는 전용 훅(`lib/agent-run/`)에 두고 `EditState` reducer는 변경하지 않는다(T-05).
+- **선택 규칙**: 명시 선호 에이전트가 미가용이면 자동 폴백 없이 `activeAgentId: null` → `POST /runs` `400 no-available-agent`.
+- **기타**: argv 전달(opencode) 프롬프트가 `30_000`자를 넘으면 claim 전에 `400 invalid-request`로 거부. 로그 토큰 마스킹은 청크 경계에서 토큰 접두와 일치하는 꼬리만 이월한다.
+- **외부 force-release 후 exit 0**: 실행 중 클레임이 외부에서 해제(force-release)된 뒤 CLI가 종료 코드 `0`으로 끝나면 `markApplied`가 거부되어 run은 `status: 'completed'` + `errorMessage: 'claims released externally'`로 종료(`run:completed`)하고, 변경은 `applied`로 전이하지 않아 `pending`으로 남는다(`change:applied` 미발행).
+- **데몬 종료(close) 시 활성 run**: 프로세스 트리 종료 후 클레임을 해제(`change:released`)하고 run은 `status: 'cancelled'` + `errorMessage: 'daemon shutting down'`으로 종료(`run:cancelled`)한다(사용자 취소는 `errorMessage: null`).
+- **데몬 종료 중 `POST /runs`**: 종료(close) 진행 중 새 실행 요청은 `409 run-not-active`(`message: 'runner is shutting down'`)로 거부한다(확장은 '데몬이 종료 중입니다' 안내).
 
 ## 7. 예외 · 엣지 케이스
 - **CLI 4종 모두 미설치**: `GET /agents`는 4종 모두 `available: false`, `activeAgentId: null`을 반환한다. `POST /runs`는 `400` `no-available-agent`를 반환하고, 확장 UI는 오류 배너 대신 기존 MCP `Pending 일괄 전송` 모드로 자연스럽게 폴백하며 CLI 설치 안내를 표시한다.

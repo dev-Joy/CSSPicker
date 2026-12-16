@@ -1,18 +1,31 @@
 import {
+  CancelRunResponseSchema,
   DeleteChangeResponseSchema,
+  GetAgentsResponseSchema,
   GetPreviewsResponseSchema,
+  GetRunResponseSchema,
   InvalidRequestErrorSchema,
   PostChangesResponseSchema,
   PostPreviewDecisionResponseSchema,
   PostPreviewsClearResponseSchema,
+  PostRunResponseSchema,
+  PutAgentConfigResponseSchema,
   ReleaseResponseSchema,
+  RunErrorSchema,
   TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
 } from '@csspicker/shared';
 import type {
+  AgentPreference,
+  GetAgentsResponse,
+  GetRunResponse,
   PendingChangeDraftInput,
   PostPreviewDecisionRequest,
+  PostRunRequest,
   PreviewSession,
+  PutAgentConfigResponse,
+  RunError,
+  RunSummary,
 } from '@csspicker/shared';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import type { RuntimeSend } from '../messages/runtime';
@@ -82,6 +95,53 @@ export type ClearPreviewsOutcome =
   | { readonly kind: 'pairing-required' }
   | { readonly kind: 'network' };
 
+/**
+ * INT-20261215-140846 — Headless 실행기 라우트 공통 결과. 데몬 `RunErrorSchema` 본문은 `run-error` 로,
+ * 400 `invalid-request` 는 `invalid`, 403(MCP 전용 차단 등)·스키마 불일치는 `network` 로 수렴한다.
+ */
+export type RunRouteOutcome<T> =
+  | ({ readonly kind: 'ok' } & T)
+  | { readonly kind: 'run-error'; readonly error: RunError }
+  | { readonly kind: 'invalid'; readonly issues: string[] }
+  | { readonly kind: 'pairing-required' }
+  | { readonly kind: 'network' };
+
+export type GetAgentsOutcome = RunRouteOutcome<{ readonly response: GetAgentsResponse }>;
+export type AgentConfigOutcome = RunRouteOutcome<{ readonly response: PutAgentConfigResponse }>;
+export type StartRunOutcome = RunRouteOutcome<{ readonly run: RunSummary }>;
+export type GetRunOutcome = RunRouteOutcome<{ readonly response: GetRunResponse }>;
+export type CancelRunOutcome = RunRouteOutcome<{ readonly run: RunSummary }>;
+
+const classifyRunRoute = <T>(
+  envelope: DaemonEnvelope | null,
+  parseOk: (data: unknown) => T | null,
+): RunRouteOutcome<T> => {
+  if (envelope === null) {
+    return { kind: 'network' };
+  }
+  if (envelope.kind === 'pairing-required') {
+    return { kind: 'pairing-required' };
+  }
+  if (envelope.kind === 'error') {
+    if (envelope.status === 401) {
+      return { kind: 'pairing-required' };
+    }
+    const runError = RunErrorSchema.safeParse(envelope.data);
+    if (runError.success) {
+      return { kind: 'run-error', error: runError.data };
+    }
+    if (envelope.status === 400) {
+      return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+    }
+    return { kind: 'network' };
+  }
+  const value = parseOk(envelope.data);
+  if (value !== null) {
+    return { kind: 'ok', ...value };
+  }
+  return isUnauthorized(envelope.data) ? { kind: 'pairing-required' } : { kind: 'network' };
+};
+
 export type DaemonAdapter = {
   postChanges(items: readonly PendingChangeDraftInput[]): Promise<PostOutcome>;
   deleteChange(serverId: string): Promise<DeleteOutcome>;
@@ -89,12 +149,17 @@ export type DaemonAdapter = {
   getPreviews(): Promise<GetPreviewsOutcome>;
   decidePreview(previewId: string, req: PostPreviewDecisionRequest): Promise<DecidePreviewOutcome>;
   clearPreviews(previewIds?: readonly string[]): Promise<ClearPreviewsOutcome>;
+  getAgents(refresh?: boolean): Promise<GetAgentsOutcome>;
+  updateAgentConfig(preference: AgentPreference): Promise<AgentConfigOutcome>;
+  startRun(req: PostRunRequest): Promise<StartRunOutcome>;
+  getRun(runId: string): Promise<GetRunOutcome>;
+  cancelRun(runId: string): Promise<CancelRunOutcome>;
 };
 
 export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
   const request = async (
     path: string,
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     body?: unknown,
   ): Promise<DaemonEnvelope | null> => {
     try {
@@ -267,6 +332,46 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
         : isUnauthorized(envelope.data)
           ? { kind: 'pairing-required' }
           : { kind: 'network' };
+    },
+
+    async getAgents(refresh) {
+      const envelope = await request(refresh === true ? '/agents?refresh=1' : '/agents', 'GET');
+      return classifyRunRoute(envelope, (data) => {
+        const parsed = GetAgentsResponseSchema.safeParse(data);
+        return parsed.success ? { response: parsed.data } : null;
+      });
+    },
+
+    async updateAgentConfig(preference) {
+      const envelope = await request('/agents/config', 'PUT', { preference });
+      return classifyRunRoute(envelope, (data) => {
+        const parsed = PutAgentConfigResponseSchema.safeParse(data);
+        return parsed.success ? { response: parsed.data } : null;
+      });
+    },
+
+    async startRun(req) {
+      const envelope = await request('/runs', 'POST', req);
+      return classifyRunRoute(envelope, (data) => {
+        const parsed = PostRunResponseSchema.safeParse(data);
+        return parsed.success ? { run: parsed.data.run } : null;
+      });
+    },
+
+    async getRun(runId) {
+      const envelope = await request(`/runs/${encodeURIComponent(runId)}`, 'GET');
+      return classifyRunRoute(envelope, (data) => {
+        const parsed = GetRunResponseSchema.safeParse(data);
+        return parsed.success ? { response: parsed.data } : null;
+      });
+    },
+
+    async cancelRun(runId) {
+      const envelope = await request(`/runs/${encodeURIComponent(runId)}/cancel`, 'POST', {});
+      return classifyRunRoute(envelope, (data) => {
+        const parsed = CancelRunResponseSchema.safeParse(data);
+        return parsed.success ? { run: parsed.data.run } : null;
+      });
     },
   };
 };

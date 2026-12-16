@@ -44,6 +44,8 @@ import { domMoveEditItemOf, domMoveShortcutOf, originOfUrl } from '../../lib/edi
 import { selectMoveEditLocked, selectMoveHistory } from '../../lib/edit-store/selectors';
 import { createDaemonAdapter } from '../../lib/edit-store/daemon-adapter';
 import { useAgentPreviews } from '../../lib/agent-preview/use-agent-previews';
+import { useAgentRun } from '../../lib/agent-run/use-agent-run';
+import { isRunActive } from '../../lib/agent-run/agent-run-state';
 import {
   createPairingAutoWatch,
   type PairingAutoStatus,
@@ -58,6 +60,7 @@ import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { PairingBanner } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';
 import { AgentPreviewPanel } from '../../components/AgentPreviewPanel';
+import { AgentRunStatus } from '../../components/AgentRunStatus';
 import { Breadcrumb } from '../../components/Breadcrumb';
 import { ScopeSelector } from '../../components/ScopeSelector';
 import { EditPanel } from '../../components/EditPanel';
@@ -283,6 +286,14 @@ function SidePanel() {
     getEditItems: () => storeRef.current.state.items,
   });
   const agentPreviewsRef = useRef(agentPreviews);
+  // INT-20261215-140846 FR-08 — Headless 코딩 에이전트 실행(원클릭 [적용]·상태 배지).
+  const agentRun = useAgentRun({
+    daemon: previewDaemon,
+    onPairingRequired: () => setRepairRequired(true),
+  });
+  const agentRunRef = useRef(agentRun);
+  /** handleSend 가 띄운 '적용 요청' 안내 — run 종료 시 지운다(배지가 종료 결과를 표시). */
+  const runRequestNoticeRef = useRef<string | null>(null);
   const scopeRef = useRef<ChangeScope>(scope);
   const contextPickRef = useRef<string | null>(null);
   const layerRequestRef = useRef<number | null>(null);
@@ -384,6 +395,21 @@ function SidePanel() {
   }, [agentPreviews]);
 
   useEffect(() => {
+    agentRunRef.current = agentRun;
+  }, [agentRun]);
+
+  const runStatus = agentRun.state.run?.status;
+  useEffect(() => {
+    if (runStatus === undefined || runStatus === 'running') {
+      return;
+    }
+    if (notice !== null && notice === runRequestNoticeRef.current) {
+      runRequestNoticeRef.current = null;
+      setNotice(null);
+    }
+  }, [runStatus, notice]);
+
+  useEffect(() => {
     selectionRef.current = selection;
   }, [selection]);
 
@@ -406,6 +432,7 @@ function SidePanel() {
       onEvent: (event) => {
         storeRef.current.onDaemonEvent(event);
         agentPreviewsRef.current.handleWsEvent(event);
+        agentRunRef.current.handleWsEvent(event);
       },
       onSyncResolved: (resolved) => storeRef.current.onSyncResolved(resolved),
       onPreviewsResync: (previews) => agentPreviewsRef.current.handleResync(previews),
@@ -418,6 +445,13 @@ function SidePanel() {
       connection.stop();
     };
   }, []);
+
+  useEffect(() => {
+    // INT-20261215-140846 — WS 연결(재연결 포함) 시 에이전트 목록 갱신 + 진행 중 run 복구.
+    if (daemon.ws === 'open' && daemon.pairing === 'ok') {
+      agentRunRef.current.handleReconnect();
+    }
+  }, [daemon.ws, daemon.pairing]);
 
   useEffect(() => {
     // E-23 — 자동 페어링 대기(60초) → 실패 시에만 복사 폴백을 노출한다.
@@ -1064,6 +1098,16 @@ function SidePanel() {
 
   const handleSend = async (): Promise<void> => {
     const currentSelected = selectedId;
+    const headless = agentRun.canRunHeadless;
+    const activeTabId = store.state.activeTabId;
+    // 전송 전 이미 데몬에 있는 활성 탭 pending — Headless [적용] 대상에 합류시킨다.
+    const pendingBefore = store.state.items.flatMap((item) =>
+      item.status === 'pending' &&
+      item.serverId !== undefined &&
+      (activeTabId === null || item.tabId === activeTabId)
+        ? [item.serverId]
+        : [],
+    );
     const result = await store.sendPending();
     setNotice(noticeOfSend(result));
     if (result.kind === 'pairing-required') {
@@ -1074,8 +1118,28 @@ function SidePanel() {
       if (pair !== undefined) {
         setSelectedId(pair.toId);
       }
+      if (headless) {
+        // FR-08 — Headless 가능 시 [적용] = 전송 + 즉시 실행. 불가 시 기존 MCP 큐 흐름 유지.
+        const ids = [
+          ...new Set([...pendingBefore, ...result.pairs.map((entry) => entry.serverId)]),
+        ];
+        if (ids.length > 0) {
+          const started = await agentRun.start(ids);
+          const nextNotice =
+            started === 'started'
+              ? `코딩 에이전트에 ${ids.length}건 적용을 요청했습니다.`
+              : '코딩 에이전트 실행을 시작하지 못했습니다 — 변경은 대기열에 남아 MCP로 반영할 수 있습니다.';
+          runRequestNoticeRef.current = started === 'started' ? nextNotice : null;
+          setNotice(nextNotice);
+        }
+      }
     }
   };
+
+  const runActive = isRunActive(agentRun.state);
+  const sendLabel = agentRun.canRunHeadless ? '적용' : undefined;
+  const lockedServerIds =
+    runActive && agentRun.state.run !== null ? new Set(agentRun.state.run.changeIds) : undefined;
 
   const activeLayer =
     selection !== null && activeChainIndex !== null
@@ -1146,6 +1210,8 @@ function SidePanel() {
           onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
           onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
           onSend={() => void handleSend()}
+          {...(sendLabel === undefined ? {} : { sendLabel })}
+          sendDisabled={runActive}
         />
       ) : selection === null ? (
         <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>
@@ -1181,6 +1247,8 @@ function SidePanel() {
               onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
               onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
               onSend={() => void handleSend()}
+              {...(sendLabel === undefined ? {} : { sendLabel })}
+              sendDisabled={runActive}
               hoverPinActive={hoverPin.active}
               hoverPinMode={hoverPin.mode}
               {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) === undefined
@@ -1196,6 +1264,15 @@ function SidePanel() {
         </section>
       )}
 
+      {agentRun.state.loaded ? (
+        <AgentRunStatus
+          state={agentRun.state}
+          onSelectMode={(mode) => void agentRun.setMode(mode)}
+          onCancel={() => void agentRun.cancel()}
+          onRefresh={() => void agentRun.refreshAgents(true)}
+        />
+      ) : null}
+
       <BatchQueue
         items={store.state.items}
         activeTabId={store.state.activeTabId}
@@ -1210,6 +1287,10 @@ function SidePanel() {
         onRemove={(item) => store.removeItem(item.changeId)}
         onForceRelease={(item) => void store.forceReleaseClaimed(item)}
         onResendUnknown={store.resendUnknown}
+        {...(sendLabel === undefined ? {} : { sendLabel })}
+        sendDisabled={runActive}
+        includePendingInSend={agentRun.canRunHeadless}
+        {...(lockedServerIds === undefined ? {} : { lockedServerIds })}
       />
 
       {notice === null ? null : (

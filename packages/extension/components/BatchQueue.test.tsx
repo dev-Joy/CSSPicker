@@ -116,4 +116,62 @@ describe('BatchQueue', () => {
     );
     expect(resetOf(container).disabled).toBe(true);
   });
+
+  it('labels the send button 적용 and allows pending-only apply in headless mode (INT-20261215-140846)', () => {
+    const pendingOnly = [
+      createEditItem({ changeId: 'p', tabId: 101, status: 'pending', serverId: 's1' }),
+    ];
+    const view = render(
+      <BatchQueue
+        {...baseProps}
+        items={pendingOnly}
+        activeTabId={101}
+        showAllTabs={false}
+        sendLabel="적용"
+        includePendingInSend
+      />,
+    );
+    const apply = Array.from(view.container.querySelectorAll('button')).find(
+      (button) => button.textContent === '적용',
+    ) as HTMLButtonElement;
+    expect(apply.disabled).toBe(false);
+
+    view.rerender(
+      <BatchQueue
+        {...baseProps}
+        items={pendingOnly}
+        activeTabId={101}
+        showAllTabs={false}
+        sendLabel="적용"
+        includePendingInSend
+        sendDisabled
+      />,
+    );
+    const locked = Array.from(view.container.querySelectorAll('button')).find(
+      (button) => button.textContent === '적용',
+    ) as HTMLButtonElement;
+    expect(locked.disabled).toBe(true);
+  });
+
+  it('locks force release for rows claimed by the active headless run', () => {
+    const claimed = [
+      createEditItem({ changeId: UUID_A, tabId: 101, status: 'claimed', serverId: 's1' }),
+      createEditItem({ changeId: UUID_B, tabId: 101, status: 'claimed', serverId: 's2' }),
+    ];
+    const { container } = render(
+      <BatchQueue
+        {...baseProps}
+        items={claimed}
+        activeTabId={101}
+        showAllTabs={false}
+        lockedServerIds={new Set(['s1'])}
+      />,
+    );
+    const releaseOf = (changeId: string): HTMLButtonElement =>
+      Array.from(container.querySelectorAll(`[data-change-id="${changeId}"] button`)).find(
+        (button) => button.textContent?.includes('강제 해제'),
+      ) as HTMLButtonElement;
+    expect(releaseOf(UUID_A).disabled).toBe(true);
+    expect(releaseOf(UUID_B).disabled).toBe(false);
+  });
 });

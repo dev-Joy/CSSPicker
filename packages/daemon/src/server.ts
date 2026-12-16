@@ -1,11 +1,14 @@
+import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { isAbsolute } from 'node:path';
 import {
+  AGENT_PROBE_TIMEOUT_MS,
   CLAIM_TIMEOUT_MS_DEFAULT,
   DAEMON_HOST,
   DEFAULT_PORT,
+  DEFAULT_RUN_TIMEOUT_MS,
   PORT_RANGE_END,
   TERMINAL_RETENTION_MS,
   TOKEN_HEADER,
@@ -32,8 +35,15 @@ import { createPairRoutes } from './routes/pair.js';
 import { createPreviewsRoutes } from './routes/previews.js';
 import { createManualBindingStore } from './root/manual-bindings.js';
 import { createCwdQuery, createNodeExecFile, type CwdQuery } from './root/os-adapters/index.js';
+import type { ExecFileFn } from './root/os-adapters/types.js';
 import { createProjectRootResolver } from './root/project-root-resolver.js';
 import { createProjectRootsRoutes } from './routes/project-roots.js';
+import { createAgentsRoutes } from './routes/agents.js';
+import { createRunsRoutes } from './routes/runs.js';
+import { createAgentConfigStore } from './runner/agent-config-store.js';
+import { createAgentDiscovery } from './runner/discovery.js';
+import { createKillTree, type KillTreeFn } from './runner/process-control.js';
+import { createRunnerService, type SpawnFn } from './runner/runner-service.js';
 import { createScreenshotRoutes, createScreenshotStore } from './routes/screenshots.js';
 import {
   isPidAlive as defaultIsPidAlive,
@@ -67,6 +77,16 @@ export type DaemonDeps = {
   readonly cwdQuery: CwdQuery;
   /** Source Map 번들·맵 조회용 fetch(루프백만). */
   readonly sourceMapFetch: FetchFn;
+  /** INT-20261215-140846 — Headless CLI 실행(shell: false 고정). 테스트는 모의 spawn 주입. */
+  readonly agentSpawn: SpawnFn;
+  /** CLI `--version` 프로브(shell: false · 5초). */
+  readonly agentExecFile: ExecFileFn;
+  /** 자식 프로세스 env 원본·PATH 탐지 기준(CSSPICKER_*·토큰 포함 키는 실행 시 제거). */
+  readonly agentEnv: Readonly<Record<string, string | undefined>>;
+  readonly platform: NodeJS.Platform;
+  readonly nodeExecPath: string;
+  /** 프로세스 트리 종료(POSIX 프로세스 그룹 · win32 taskkill /T). */
+  readonly killTree: KillTreeFn;
 };
 
 export type StartDaemonOptions = {
@@ -74,6 +94,8 @@ export type StartDaemonOptions = {
   readonly startPort?: number;
   readonly portRangeEnd?: number;
   readonly claimTimeoutMs?: number;
+  /** INT-20261215-140846 — CSSPICKER_RUN_TIMEOUT_MS(기본 120000). */
+  readonly runTimeoutMs?: number;
   readonly extensionIds?: readonly string[] | null;
   /** `--rotate-token` — 기동 시 영속 토큰을 새로 발급한다. */
   readonly rotateToken?: boolean;
@@ -130,6 +152,8 @@ const resolveDeps = (claimTimeoutMs: number, overrides: Partial<DaemonDeps> = {}
   const fs = overrides.fs ?? nodeFsDeps;
   const runtime = overrides.runtime ?? detectRuntimeEnv({ platform: process.platform, fs });
   const distro = process.env.WSL_DISTRO_NAME;
+  const platform = overrides.platform ?? process.platform;
+  const agentExecFile = overrides.agentExecFile ?? createNodeExecFile(AGENT_PROBE_TIMEOUT_MS);
   return {
     fs,
     now: Date.now,
@@ -142,6 +166,18 @@ const resolveDeps = (claimTimeoutMs: number, overrides: Partial<DaemonDeps> = {}
     wslDistro: runtime === 'wsl' && distro !== undefined && distro !== '' ? distro : undefined,
     cwdQuery: overrides.cwdQuery ?? createCwdQuery({ runtime, execFile: createNodeExecFile(), fs }),
     sourceMapFetch: (input, init) => fetch(input, init),
+    agentSpawn: (command, args, spawnOptions) => nodeSpawn(command, [...args], spawnOptions),
+    agentExecFile,
+    agentEnv: process.env,
+    platform,
+    nodeExecPath: process.execPath,
+    killTree: createKillTree({
+      platform,
+      execFile: agentExecFile,
+      kill: (pid, signal) => {
+        process.kill(pid, signal);
+      },
+    }),
     ...overrides,
   };
 };
@@ -213,6 +249,35 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     runtime: deps.runtime,
     now: deps.now,
   });
+  const agentDiscovery = createAgentDiscovery({
+    fs: deps.fs,
+    execFile: deps.agentExecFile,
+    env: deps.agentEnv,
+    platform: deps.platform,
+    nodeExecPath: deps.nodeExecPath,
+    homeDir,
+  });
+  const agentConfig = await createAgentConfigStore({ homeDir, fs: deps.fs, logger, now: deps.now });
+  const runner = createRunnerService({
+    store,
+    discovery: agentDiscovery,
+    config: agentConfig,
+    rootResolver,
+    fs: deps.fs,
+    homeDir,
+    runtime: deps.runtime,
+    platform: deps.platform,
+    emit,
+    spawn: deps.agentSpawn,
+    killTree: deps.killTree,
+    env: deps.agentEnv,
+    secrets: () => [token],
+    now: deps.now,
+    randomUUID: deps.randomUUID,
+    runTimeoutMs: options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS,
+    claimTimeoutMs,
+    logger,
+  });
   const anchor = createCodeAnchorVerifier(deps.fs, { files, anchors });
   const pipeline = createChangePipeline({
     now: deps.now,
@@ -245,6 +310,8 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     ...createProjectRootsRoutes({ projectRoots }),
     ...createScreenshotRoutes({ screenshots }),
     ...createPreviewsRoutes({ previewStore }),
+    ...createAgentsRoutes({ discovery: agentDiscovery, config: agentConfig }),
+    ...createRunsRoutes({ runner }),
   ]);
   const authOptions = (): {
     port: number;
@@ -309,6 +376,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   try {
     await writeRuntimeFile(homeDir, { pid: deps.pid, port, version: readDaemonVersion() }, deps.fs);
   } catch (error) {
+    await runner.dispose();
     await hub.close();
     await closeServer(server);
     throw error;
@@ -337,6 +405,8 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const close = (): Promise<void> => {
     closing ??= (async () => {
       clearInterval(sweepTimer);
+      // 활성 실행 정리(종료 이벤트·release 브로드캐스트) 후 소켓을 닫는다.
+      await runner.dispose();
       await hub?.close();
       await closeServer(server);
       await removeRuntimeFile(homeDir, deps.pid, deps.fs);

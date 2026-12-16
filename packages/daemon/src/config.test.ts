@@ -11,6 +11,7 @@ describe('resolveDaemonConfig', () => {
       claimTimeoutMs: 7_200_000,
       extensionIds: null,
       homeDir: HOME,
+      runTimeoutMs: 120_000,
     });
   });
 
@@ -40,6 +41,21 @@ describe('resolveDaemonConfig', () => {
     expect(() => resolveDaemonConfig({ CSSPICKER_CLAIM_TIMEOUT_MS: 'soon' }, HOME)).toThrow(
       DaemonConfigError,
     );
+  });
+
+  it('parses CSSPICKER_RUN_TIMEOUT_MS within 10000..600000 and rejects others', () => {
+    expect(resolveDaemonConfig({ CSSPICKER_RUN_TIMEOUT_MS: '10000' }, HOME).runTimeoutMs).toBe(
+      10_000,
+    );
+    expect(resolveDaemonConfig({ CSSPICKER_RUN_TIMEOUT_MS: '600000' }, HOME).runTimeoutMs).toBe(
+      600_000,
+    );
+    expect(resolveDaemonConfig({ CSSPICKER_RUN_TIMEOUT_MS: ' ' }, HOME).runTimeoutMs).toBe(120_000);
+    for (const value of ['9999', '600001', 'abc']) {
+      expect(() => resolveDaemonConfig({ CSSPICKER_RUN_TIMEOUT_MS: value }, HOME)).toThrow(
+        DaemonConfigError,
+      );
+    }
   });
 
   it('parses comma separated CSSPICKER_EXTENSION_IDS', () => {

@@ -367,6 +367,7 @@ export const ClaimTokenMismatchErrorSchema = z.object({
 ```
 - **영속 토큰 파일 [확정: D-09·D-10 변경]**: `~/.csspicker/pairing-token` — 내용은 토큰 문자열 1줄(+LF). 데몬 최초 기동 시 부재면 CSPRNG 32바이트를 hex 인코딩(64자 — 120552 spec §6.2, 인코딩 전환은 **[초안]** — §9.2 A-16 참조)으로 생성·`0600` 원자 기록하고, 이후 기동은 재사용한다. WIP `token.ts`가 hex 64자·영속·rotate를 구현했다(게이트 검증 대기 — §3.2).
 - **상수 [확정: D-21 ④]**: `CLAIM_TIMEOUT_MS_DEFAULT = 7200000`(WIP `constants.ts:13` `7_200_000` 반영, 구판 `600_000` 대체), `CSSPICKER_CLAIM_TIMEOUT_MS` 재정의 유지, 연장은 단일 `POST /changes/renew`로 수행(INT-20261206-185959 — heartbeat 겸용, 별도 heartbeat/extend 엔드포인트 없음). `CLAIM_TOKEN_BYTES = 32`(`claimToken` 64자 hex, INT-20261206-185959). **[초안]** `PAIRING_TOKEN_FILE_NAME = 'pairing-token'`, `PAIR_CODE_TTL_MS = 60000`.
+- **Headless Runner 상수 [확정: INT-20261215-140846]**: `AGENT_CONFIG_FILE_NAME = 'agent-config.json'`, `DEFAULT_RUN_TIMEOUT_MS = 120_000`(`CSSPICKER_RUN_TIMEOUT_MS` 재정의, 허용 `MIN_RUN_TIMEOUT_MS = 10_000` ~ `MAX_RUN_TIMEOUT_MS = 600_000`, 범위 밖이면 기동 실패), `AGENT_PROBE_TIMEOUT_MS = 5_000`, `RUN_KILL_GRACE_MS = 5_000`(SIGTERM → SIGKILL 유예), `RUN_LOG_FLUSH_MS = 100`, `RUN_LOG_CHUNK_BYTES = 4_096`, `RUN_LOG_MAX_BYTES = 262_144`, `MAX_RUN_CHANGE_IDS = 100`(= `MAX_ITEMS_PER_REQUEST`).
 
 #### 6.1.11 `DocumentTarget` (비React 단일 HTML 문서 좌표) — [확정: selector 기준 → class 보조 → `<style>` 폴백 순서 / 초안: 필드명·상한·판별 신호]
 ```typescript
@@ -488,6 +489,64 @@ export const DomMovePendingChangeBaseSchema = PendingChangeBaseSchema.pick({
 - **최종 HTML 전체 비전송 원칙**: 컴포넌트·props·`.map()` 구조 훼손을 방지하기 위해 `outerHTML`/`innerHTML` 등 최종 HTML 전체 문자열은 스키마에 포함하지 않으며 `.strict()`로 혼입을 차단한다.
 - **타입 가드**: `@csspicker/shared`는 `isDomMovePendingChange`와 `isDomMovePendingChangeDraftInput`을 제공하며, 소비자는 `kind === 'dom_move'`로 유니언을 분기한다.
 
+#### 6.1.14 Headless Runner 스키마 (`schemas/runner.ts`) — [확정: INT-20261215-140846 (2026-12-16)]
+```typescript
+export const AGENT_ADAPTER_IDS = ['claude', 'codex', 'opencode', 'gemini'] as const;
+export const AgentAdapterIdSchema = z.enum(AGENT_ADAPTER_IDS);
+export const AgentPreferenceSchema = z.enum(['auto', ...AGENT_ADAPTER_IDS]);
+export const RunStatusSchema = z.enum(['running', 'completed', 'failed', 'cancelled']);
+export const RunLogStreamSchema = z.enum(['stdout', 'stderr']);
+
+export const DetectedAgentSchema = z.object({
+  id: AgentAdapterIdSchema,
+  displayName: z.string(),
+  available: z.boolean(),
+  version: z.string().nullable(),
+  binaryPath: z.string().nullable(),            // 홈 디렉터리 접두는 '~' 로 치환해 노출
+  reason: z.string().nullable(),                // 미가용 사유(not-found · probe-failed · unsupported-windows-shim 등)
+});
+export const RunSummarySchema = z.object({
+  runId: z.string(),
+  agentId: AgentAdapterIdSchema,
+  status: RunStatusSchema,
+  projectRoot: z.string(),                      // realpath 검증 완료 실행 cwd
+  changeIds: z.array(z.string()).min(1),
+  startedAt: z.string().datetime(),
+  finishedAt: z.string().datetime().nullable(),
+  exitCode: z.number().int().nullable(),
+  errorMessage: z.string().nullable(),          // 페어링 토큰 [REDACTED] 치환 후 값
+});
+export const RunLogEntrySchema = z.object({
+  seq: z.number().int().nonnegative(),
+  stream: RunLogStreamSchema,
+  text: z.string(),                             // ANSI 제거 · 토큰 마스킹 · ≤ RUN_LOG_CHUNK_BYTES
+  timestamp: z.string().datetime(),
+  truncated: z.boolean().optional(),            // 실행당 RUN_LOG_MAX_BYTES 초과 시 1회 안내 항목
+});
+export const AgentConfigFileSchema = z.object({ preference: AgentPreferenceSchema, updatedAt: z.string().datetime() }); // ~/.csspicker/agent-config.json (0600)
+export const GetAgentsQuerySchema = z.object({ refresh: z.enum(['1', 'true']).optional() });
+export const GetAgentsResponseSchema = z.object({ agents: z.array(DetectedAgentSchema), preference: AgentPreferenceSchema, activeAgentId: AgentAdapterIdSchema.nullable() });
+export const PutAgentConfigRequestSchema = z.object({ preference: AgentPreferenceSchema });
+export const PutAgentConfigResponseSchema = z.object({ preference: AgentPreferenceSchema, activeAgentId: AgentAdapterIdSchema.nullable() });
+export const PostRunRequestSchema = z.object({
+  changeIds: z.array(z.string().min(1)).min(1).max(MAX_RUN_CHANGE_IDS),
+  agentId: AgentAdapterIdSchema.optional(),
+  projectRoot: z.string().optional(),           // 확인 용도 — 확정 루트와 realpath 동일할 때만 허용
+}).strict();                                    // binary·args 등 임의 키 주입 차단
+export const PostRunResponseSchema = z.object({ run: RunSummarySchema });
+export const GetRunResponseSchema = z.object({ run: RunSummarySchema, logs: z.array(RunLogEntrySchema) });
+export const CancelRunResponseSchema = z.object({ run: RunSummarySchema });
+export const RUN_ERROR_CODES = ['project-root-unresolved', 'no-available-agent', 'changes-not-found', 'run-already-active', 'changes-already-claimed', 'run-not-found', 'run-not-active'] as const;
+export const RunErrorSchema = z.object({
+  error: z.enum(RUN_ERROR_CODES),
+  message: z.string(),
+  activeRunId: z.string().optional(),           // run-already-active
+  changeIds: z.array(z.string()).optional(),    // changes-not-found · changes-already-claimed
+});
+```
+- **선택 규칙**: `preference === 'auto'`면 가용 CLI 중 `claude → codex → opencode → gemini` 첫 번째, 명시 선택이 미가용이면 자동 폴백 없이 `activeAgentId: null`(`POST /runs` → `400 no-available-agent`).
+- **클라이언트 권한**: 상태 변경 라우트(`PUT /agents/config`·`POST /runs`·`POST /runs/:runId/cancel`)는 `'extension'` 전용(MCP → `403`, 에이전트 재귀 실행 방지), 조회(`GET /agents`·`GET /runs/:runId`)는 `'mcp' | 'extension'` 허용.
+
 ### 6.2 공통 명명 · 정규화 규칙 (`packages/shared/src/normalize/`) — [확정]
 1. **바인딩·Origin 키**: 데몬 바인딩 호스트는 `127.0.0.1` 고정(`localhost`·`0.0.0.0` 바인딩 금지). `normalizeOriginKey(input: string): string | null` — `http(s)://localhost:<port>`·`http(s)://127.0.0.1:<port>`·`http(s)://[::1]:<port>`를 `http://127.0.0.1:<port>`로 정규화, 포트 생략 시 스킴 기본 포트, 비루프백 호스트는 소문자 `scheme://host:port` 그대로 반환(포트별 독립 키 유지), 파싱 불가 시 `null`.
 2. **소스 위치 표기**: `formatSourceLocation({ file, line, column }): string` → `file:line:column`(1-based, `column` 미상 시 `1`); `parseSourceLocation(text)`는 Windows 드라이브 문자 콜론(`C:\…`)을 오인하지 않는다. `ownerFile:line` 등 2항 표기 금지.
@@ -572,6 +631,11 @@ export const BridgeEnvelopeSchema = z.object({
 | `GET /previews/:id` | — | `{ preview: PreviewSession }` / `404` | **[확정: INT-20261215-143721]** `'mcp' \| 'extension'` 허용. 단일 프리뷰 세션 상세 조회 |
 | `POST /previews/:id/decision` | `{ action: 'select' \| 'approve' \| 'reject' \| 'revise', variantId?, feedback? }` | `{ preview: PreviewSession }` / `400` / `403` / `404` / `409` | **[확정: INT-20261215-143721]** `'extension'` 전용(MCP → `403`). `select` → WS `preview:updated`, `approve`/`reject`/`revise` → WS `preview:decided`. 이미 종결(`cleared`/`expired`) 시 `409` |
 | `POST /previews/clear` | `{ previewIds?: string[] }` | `{ clearedIds: string[], notFoundIds: string[] }` | **[확정: INT-20261215-143721]** `'mcp' \| 'extension'` 허용, 멱등. 생략 시 전체 `active`/`approved` 세션 정리 + WS `preview:cleared` |
+| `GET /agents` | `?refresh=1\|true` | `{ agents: DetectedAgent[], preference, activeAgentId }` | **[확정: INT-20261215-140846]** `'mcp' \| 'extension'` 허용. 4종 `--version` 프로브(`shell: false`, 개별 5초, 병렬) 결과 메모리 캐시, `refresh`로만 재탐지 |
+| `PUT /agents/config` | `{ preference: AgentPreference }` | `{ preference, activeAgentId }` / `400` / `403` | **[확정: INT-20261215-140846]** `'extension'` 전용. `~/.csspicker/agent-config.json` `0600` 원자 기록 |
+| `POST /runs` | `PostRunRequest` `{ changeIds(1~100), agentId?, projectRoot? }`(strict) | `202 { run: RunSummary }` / `400 invalid-request\|project-root-unresolved\|no-available-agent` / `403` / `404 changes-not-found` / `409 run-already-active\|changes-already-claimed\|run-not-active`(데몬 종료 중) | **[확정: INT-20261215-140846]** `'extension'` 전용. 동시 활성 실행 1개. 대상이 모두 `pending`일 때만 원자적 claim(부분 선점 시 즉시 release 후 `409`). `spawn(절대경로, 고정 인자, { cwd: 검증 projectRoot, shell: false, windowsHide: true })` |
+| `GET /runs/:runId` | — | `{ run, logs: RunLogEntry[] }` / `404 run-not-found` | **[확정: INT-20261215-140846]** `'mcp' \| 'extension'` 허용. 종료 run은 최근 20건 메모리 보관 |
+| `POST /runs/:runId/cancel` | — | `{ run }` / `403` / `404 run-not-found` / `409 run-not-active` | **[확정: INT-20261215-140846]** `'extension'` 전용. SIGTERM → 5초 후 SIGKILL, claim release |
 | `WS /ws` | §6.4.5 | — | 장수명 |
 - 모든 요청·응답 본문은 §6.1 스키마로 `zod` 검증하며 실패 시 `400 { error: 'invalid-request', issues }`.
 - **`claimToken` 소유 검증 [확정: INT-20261206-185959 Q3]**: `renew`·`applied`·`release`에서 `claimed` 항목의 `claimToken`이 불일치·누락이면 `409 { error: 'claim-token-mismatch', message }`. 다건 요청 중 1건이라도 불일치면 요청 전체를 원자적으로 거부한다(상태 변경 0건). 비교는 상수 시간(`tokensEqual`)이며 토큰 원문은 응답·로그·WS에 반향하지 않는다.
@@ -603,6 +667,11 @@ export const BridgeEnvelopeSchema = z.object({
   - `preview:updated` `{ previewId: string, activeVariantId: string, tabId?: number }` (**[확정: INT-20261215-143721]** `POST /previews/:id/decision` `select` 성공 시)
   - `preview:decided` `{ previewId: string, status: 'approved' | 'rejected', approvedVariantId?: string, tabId?: number }` (**[확정: INT-20261215-143721]** `approve`·`reject`·`revise` 성공 시)
   - `preview:cleared` `{ previewIds: string[], tabId?: number }` (**[확정: INT-20261215-143721]** `POST /previews/clear` 또는 TTL 만료 정리 시)
+  - `run:started` `{ run: RunSummary }` (**[확정: INT-20261215-140846]** `POST /runs` 성공 직후)
+  - `run:log` `{ runId: string, entry: RunLogEntry }` (**[확정: INT-20261215-140846]** stdout/stderr 100ms 배칭·4KiB 분할·토큰 마스킹)
+  - `run:completed` · `run:failed` · `run:cancelled` `{ run: RunSummary }` (**[확정: INT-20261215-140846]** 종료 코드 0 / 비0·spawn 오류·타임아웃 / 취소). 순서: `change:claimed` → `run:started` → `run:log*` → `change:applied|released` → `run:completed|failed|cancelled`
+    - 외부 force-release 후 종료 코드 0: `run:completed` + `errorMessage: 'claims released externally'`, 변경은 `pending` 유지(`change:applied` 미발행)
+    - 데몬 종료(close) 시 활성 run: 클레임 해제(`change:released`) 후 `run:cancelled` + `errorMessage: 'daemon shutting down'`
 #### 6.4.6 Extension 연결 복원력 · 포트 프로브 — [확정: 방식 D-17 / 초안: 수치]
 - **포트 프로브 [확정: D-17 변경 · 120552 spec §6.3]**: Extension은 `runtime.json`을 읽지 않는다(자동 디스커버리는 Node MCP 프록시·`pair` CLI ↔ 데몬 구간에만 적용). 저장된 페어링 토큰을 전제로 ① 마지막 성공 포트(`chrome.storage.local` `csspicker.pairing`의 `port`) → ② `19520`부터 `19529`까지(①에서 시도한 포트 제외) 순서로 `GET http://127.0.0.1:<port>/health`를 호출해 `200` + `service === "csspicker-daemon"`인 첫 포트로 WS 연결·토큰 인증을 수행하고, 성공 포트를 저장한다. `401` 응답은 본문 `repairRequired: true`를 확인한 경우에만 "데몬 발견·재페어링 필요"로 판정해 `pairing: 'required'`를 노출하고, 본문이 없거나 `repairRequired`가 `true`가 아닌 `401`은 다른 서비스로 보고 다음 포트로 넘어간다(**[확정: D-17 보강 2026-12-04]** — WIP `probe.ts:50`은 상태 코드만 확인하는 결함, `plan.md` Step 7 보정). 전 포트 실패 시 아래 지수 백오프로 프로브 주기를 반복한다.
 - **지수 백오프**: 초기 `500ms`, 배수 `2`, 상한 `30000ms`, ±20% 지터(**[초안]** — `constants.ts:18-23` `BACKOFF`). 재연결 성공 시 `GET /changes/pending?includeClaimed=true`(+ 로컬 미종결 ID에 대해 `GET /changes?ids=`) 재동기화 → 응답에 없는 로컬 미종결 ID는 종결로 간주해 ②에 `sync:resolved { appliedIds, skipped: [{id, reason}], unknownIds }` 전달 — **[확정: 2026-12-04 — 구현 `resync.ts:5-10,21-40`·`connection.ts:52,119-161`]** 전달 수단은 `createDaemonConnection` 옵션 콜백 `onSyncResolved`(3배열 합계 0이면 미호출), `GET /changes?ids=` 결과 `applied`→`appliedIds`, `skipped`→`skipped[{ id, reason: skipReason }]`, 미존재→`unknownIds`, `pending`·`claimed`(조회 사이 경합)는 미종결 유지.

@@ -2,6 +2,15 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.182] - 2026-12-16
+
+### Added
+
+- 로컬 코딩 에이전트 CLI 4종(claude·codex·opencode·gemini) 자동 탐지 및 기본 어댑터 설정(`~/.csspicker/agent-config.json`, 0600) 저장
+- 데몬 Headless 실행기: 고정 프롬프트 빌더(인라인 style 금지), `shell: false` 자식 프로세스 실행, 동시 실행 락·타임아웃·취소·로그 배칭·토큰 마스킹 및 HTTP 라우트 5종(`/agents`, `/agents/config`, `/runs`, `/runs/:runId`, `/runs/:runId/cancel`)
+- WebSocket `run:*` 실시간 실행 이벤트 5종 및 `@csspicker/shared` runner 스키마·상수 추가
+- 사이드패널 원클릭 [적용], 실행 상태 배지·실시간 로그 뷰어·[취소] 버튼 및 CLI 미탐지 시 MCP Pending 전송 폴백
+
 ## [0.1.181] - 2026-12-16
 
 ### Changed

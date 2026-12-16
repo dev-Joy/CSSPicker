@@ -144,6 +144,43 @@ describe('EditPanel', () => {
     expect(onChange).toHaveBeenCalledWith({ styleRequest: '글자색 흰색' });
   });
 
+  it('uses the headless sendLabel and honours sendDisabled (INT-20261215-140846)', () => {
+    const onSend = vi.fn();
+    const view = render(
+      <EditPanel
+        item={createItem({ styleRequest: '배경색 토마토로' })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={onSend}
+        sendLabel="적용"
+      />,
+    );
+    const apply = Array.from(view.container.querySelectorAll('button')).find(
+      (button) => button.textContent === '적용',
+    ) as HTMLButtonElement;
+    expect(apply.disabled).toBe(false);
+    expect(view.container.textContent).not.toContain('Pending 일괄 전송');
+    act(() => apply.click());
+    expect(onSend).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <EditPanel
+        item={createItem({ styleRequest: '배경색 토마토로' })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={onSend}
+        sendLabel="적용"
+        sendDisabled
+      />,
+    );
+    const locked = Array.from(view.container.querySelectorAll('button')).find(
+      (button) => button.textContent === '적용',
+    ) as HTMLButtonElement;
+    expect(locked.disabled).toBe(true);
+  });
+
   it('forwards plain control, pseudoState and preview changes', () => {
     const onChange = vi.fn();
     const onPreviewToggle = vi.fn();
