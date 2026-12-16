@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.184] - 2026-12-16
+
+### Added
+
+- INBOX 후속 NOTE 8건을 intent `INT-20261216-151400`~`INT-20261216-151407`로 승격하고 각 `spec.md`·`plan.md` 작성(dom_move 전송 잠금·SPA 이동 원복·Undo/Send 경합·전송 중 이력 보존·숨긴 초안 정리·카운트 재동기화·이력 50건 초과 누락, 실행 취소 409 상태 보정)
+
+### Changed
+
+- README에 DOM 이동·에이전트 라이브 프리뷰·Headless CLI 실행·`@csspicker/vite-plugin`·`npx csspicker` 스크립트 모드·기본 포트 `49152`·MCP 도구 8종 반영
+- 코드 자산 인덱스(`COMPONENTS.md`)에 agent-run·agent-preview·dom-move·메시지 스키마 등 신규 자산 갱신
+- intent `INDEX.md` 재작성 및 INBOX 아이디어 `DONE.md` 이동
+
 ## [0.1.183] - 2026-12-16
 
 ### Added
