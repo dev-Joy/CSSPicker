@@ -1,6 +1,6 @@
 {
   "name": "csspicker",
-  "version": "0.1.185",
+  "version": "0.1.189",
   "bin": {
     "csspicker": "./dist/bin.js"
   },
