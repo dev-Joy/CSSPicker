@@ -2,6 +2,8 @@
 
 CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 대상 프로젝트에는 별도 패키지 설치가 필요 없으며, `npx csspicker` 1회 실행으로 Vite 설정의 dev 전용 스크립트 주입 패치·데몬 기동·dev 서버 실행·브라우저 열기까지 진행하는 **원스텝(스크립트 모드)** 흐름을 제공합니다. Shadow DOM 인스펙터 패널은 `<script src>` 한 줄로 로드되고, 코어 브리지(데몬·공유 계약·MCP)·DOM 이동·에이전트 라이브 프리뷰·Headless CLI 실행기·Vite `data-source` 플러그인을 함께 제공합니다. Windows/WSL 실환경 크로스 검증만 `docs/intent/planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/`에서 계획 중입니다.
 
+**게시 전 실행 안내**: `csspicker`는 아직 npm 레지스트리에 게시되지 않아 `npx csspicker`가 동작하지 않습니다(`npm view csspicker` → 404). 게시 전까지는 이 저장소에서 `pnpm install && pnpm build` 후 `node packages/cli/dist/bin.js <명령|프로젝트-경로>`로 실행하거나(저장소 루트에서는 `pnpm csspicker <프로젝트-경로>`), 아래 문서의 `npx csspicker <인자>` 명령을 `node packages/cli/dist/bin.js <인자>`로 바꿔 실행하세요. npm 게시 후에는 README의 `npx csspicker` 명령을 그대로 사용하면 됩니다.
+
 ## 1. 요구사항
 
 | 항목 | 요구사항 | 근거 |
@@ -52,7 +54,9 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 
    환경 조건 검사는 dev 실행 경로에만 적용하며 `init`·`uninstall`에는 적용하지 않습니다.
 
-5. 대상 디렉터리가 없거나, `vite.config.*`(`vite.config.ts`·`.js`·`.mts`·`.mjs`)가 없거나, 지원하지 않는 Vite 설정 형식이면 파일을 변경하지 않고 오류 안내 후 종료합니다(Exit 1; 알 수 없는 옵션·잘못된 인자는 Exit 2). 경로를 생략하면 현재 디렉터리가 대상이 됩니다. `vite.config.*`가 없는 프로젝트는 2.2의 수동 삽입, `npx csspicker init --mode html`, 또는 2.4의 `dev -- <dev-command>`를 사용하세요.
+5. 브라우저 인스펙터 패널에서 요소를 선택해 스타일을 편집하면 변경이 데몬 큐에 쌓이고, 에이전트는 MCP 도구(`list_pending_changes` 등)로 그 변경을 조회해 소스에 반영합니다. 에이전트 쪽에는 MCP 클라이언트 설정 등록이 필요하며 예시는 5.3을 참조하세요. npm 게시 전에는 5.3 예시의 `npx csspicker mcp` 대신 `node packages/cli/dist/bin.js mcp`(저장소 절대경로 기준)를 `command`/`args`로 넣습니다.
+
+6. 대상 디렉터리가 없거나, `vite.config.*`(`vite.config.ts`·`.js`·`.mts`·`.mjs`)가 없거나, 지원하지 않는 Vite 설정 형식이면 파일을 변경하지 않고 오류 안내 후 종료합니다(Exit 1; 알 수 없는 옵션·잘못된 인자는 Exit 2). 경로를 생략하면 현재 디렉터리가 대상이 됩니다. `vite.config.*`가 없는 프로젝트는 2.2의 수동 삽입, `npx csspicker init --mode html`, 또는 2.4의 `dev -- <dev-command>`를 사용하세요.
 
 ### 2.2 수동·독립 실행 (데몬 + script 한 줄)
 
@@ -211,6 +215,8 @@ MCP 클라이언트 설정(`mcpServers` 항목) 등록 예:
 ```
 
 클라이언트 설정 형식이 `mcpServers`가 아니면 해당 클라이언트의 서버 등록 항목에 `command: "npx"`, `args: ["csspicker", "mcp"]`를 동일하게 넣습니다.
+
+npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장소-절대경로>/packages/cli/dist/bin.js", "mcp"]`로 바꿔 사용합니다(OpenCode 등 `mcp` 키 형식 클라이언트도 동일하게 `command`·`args`만 바꿉니다).
 
 | 도구 | 용도 | 인자 요약 |
 | :--- | :--- | :--- |
