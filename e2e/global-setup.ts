@@ -4,10 +4,13 @@ import { repoRoot, extensionPath } from './support/paths';
 import { findStaleArtifacts, formatStaleReport } from './support/build-freshness';
 import type { FreshnessTarget } from './support/build-freshness';
 
+const extensionPkg = join(repoRoot, 'packages/extension');
+
 const REQUIRED = [
   { path: join(repoRoot, 'packages/shared/dist/index.js'), build: 'pnpm build' },
   { path: join(repoRoot, 'packages/daemon/dist/bin.js'), build: 'pnpm build' },
   { path: join(repoRoot, 'packages/mcp-server/dist/index.js'), build: 'pnpm build' },
+  { path: join(extensionPkg, 'dist/inspector.iife.js'), build: 'pnpm --filter @csspicker/extension build' },
   { path: join(extensionPath, 'manifest.json'), build: 'pnpm --filter @csspicker/extension build' },
   { path: join(extensionPath, 'background.js'), build: 'pnpm --filter @csspicker/extension build' },
 ];
@@ -46,15 +49,24 @@ const NODE_TARGETS: FreshnessTarget[] = [
   nodePackageTarget('mcp-server', 'dist/index.js'),
 ];
 
-const extensionPkg = join(repoRoot, 'packages/extension');
-
 const EXTENSION_TARGET: FreshnessTarget = {
   label: 'extension',
-  artifacts: [join(extensionPath, 'manifest.json'), join(extensionPath, 'background.js')],
+  artifacts: [
+    join(extensionPath, 'manifest.json'),
+    join(extensionPath, 'background.js'),
+    join(extensionPkg, 'dist/inspector.iife.js'),
+  ],
   inputs: [
-    ...['entrypoints', 'lib', 'components', 'wxt.config.ts', 'package.json', 'tsconfig.json'].map(
-      (entry) => join(extensionPkg, entry),
-    ),
+    ...[
+      'entrypoints',
+      'lib',
+      'components',
+      'embed',
+      'scripts/build-embed.mjs',
+      'wxt.config.ts',
+      'package.json',
+      'tsconfig.json',
+    ].map((entry) => join(extensionPkg, entry)),
     join(repoRoot, 'packages/shared/dist/index.js'),
   ],
   exclude: (path) => path.endsWith('.test.ts') || path.endsWith('.test.tsx'),

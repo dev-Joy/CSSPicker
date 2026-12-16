@@ -18,7 +18,7 @@ export const formatStartupBanner = ({
 }): StartupBanner => {
   const base = `http://${DAEMON_HOST}:${port}`;
   if (isTTY) {
-    const lines = [`CSSPicker daemon listening on ${base}`];
+    const lines = [`CSSPicker daemon listening on ${base}`, `Script mode: ${base}/inspector.js`];
     if (pairCode === undefined) {
       lines.push('Get a one-time pairing URL with: csspicker-daemon pair');
     } else {
@@ -34,6 +34,7 @@ export const formatStartupBanner = ({
     stream: 'stderr',
     text: [
       `[csspicker-daemon] listening on ${base}`,
+      `[csspicker-daemon] Script mode: ${base}/inspector.js`,
       '[csspicker-daemon] pair the extension with: csspicker-daemon pair',
       '',
     ].join('\n'),

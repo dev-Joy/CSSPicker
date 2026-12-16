@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   findInnerHtmlViolations,
+  findProcessCwdViolations,
   findSyncFsViolations,
   findTokenCompareViolations,
 } from './verify-invariants.mjs';
@@ -129,6 +130,19 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
   });
 });
 
+describe('verify-invariants 규칙: no-process-cwd', () => {
+  it('allowlist의 CLI bin.ts는 허용하고 다른 CLI 파일은 차단한다 (INT-20261215-140847)', () => {
+    const line = 'const cwd = process.cwd();';
+    assert.equal(findProcessCwdViolations('packages/cli/src/bin.ts', lines(line)).length, 0);
+    assertViolation(findProcessCwdViolations('packages/cli/src/cli.ts', lines(line)), {
+      rule: 'no-process-cwd',
+      file: 'packages/cli/src/cli.ts',
+      line: 1,
+    });
+    assert.equal(findProcessCwdViolations('packages/cli/src/cli.test.ts', lines(line)).length, 0);
+  });
+});
+
 describe('verify-invariants 규칙: no-inner-html', () => {
   it('프로덕션 소스의 innerHTML 계열 사용을 차단한다 (양성)', () => {
     assertViolation(
@@ -173,6 +187,20 @@ describe('verify-invariants 규칙: no-inner-html', () => {
       findInnerHtmlViolations('packages/extension/lib/overlay/other.ts', lines(line)),
       { rule: 'no-inner-html', file: 'packages/extension/lib/overlay/other.ts', line: 1 },
     );
+  });
+
+  it('extension/embed와 cli 소스의 innerHTML도 차단한다 (INT-20261215-140847)', () => {
+    const line = 'el.innerHTML = html;';
+    assertViolation(findInnerHtmlViolations('packages/extension/embed/main.ts', lines(line)), {
+      rule: 'no-inner-html',
+      file: 'packages/extension/embed/main.ts',
+      line: 1,
+    });
+    assertViolation(findInnerHtmlViolations('packages/cli/src/proxy.ts', lines(line)), {
+      rule: 'no-inner-html',
+      file: 'packages/cli/src/proxy.ts',
+      line: 1,
+    });
   });
 
   it('문자열 내부 //·/* 는 주석이 아니고, 인라인 주석 뒤 코드는 미탐하지 않는다 (A-1)', () => {

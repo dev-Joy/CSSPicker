@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "wxt",
-    "build": "wxt build && node scripts/verify-manifest.mjs",
+    "build": "wxt build && node scripts/build-embed.mjs && node scripts/verify-manifest.mjs",
+    "build:embed": "node scripts/build-embed.mjs",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run",
     "postinstall": "wxt prepare"
@@ -19,9 +20,11 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "@wxt-dev/module-react": "^1.2.2",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1",
     "wxt": "^0.21.5"
   }
 }

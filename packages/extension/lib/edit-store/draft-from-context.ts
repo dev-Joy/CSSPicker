@@ -5,10 +5,10 @@ import type {
   ReactTarget,
   StyleContext,
 } from '@csspicker/shared';
-import { createBaseline } from '../../lib/diff/baseline';
-import type { EditItem } from '../../lib/edit-store/types';
-import { newChangeId } from '../../lib/ids/uuid';
-import type { EditContextResult } from '../../lib/messages/types';
+import { createBaseline } from '../diff/baseline';
+import type { EditItem } from './types';
+import { newChangeId } from '../ids/uuid';
+import type { EditContextResult } from '../messages/types';
 
 // SidePanel Pick 선택 상태 + 편집 컨텍스트 → 로컬 Draft(EditItem) 조립(App.tsx 에서 순수 이동, 동작 동일).
 

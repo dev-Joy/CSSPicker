@@ -9,6 +9,7 @@ describe('formatStartupBanner (NFR-02 · AC-04)', () => {
     expect(banner.stream).toBe('stdout');
     expect(banner.text).toContain('http://127.0.0.1:19520/pair?code=one-time-code');
     expect(banner.text.split('/pair?code=')).toHaveLength(2);
+    expect(banner.text).toContain('Script mode: http://127.0.0.1:19520/inspector.js');
     expect(banner.text).not.toContain(token);
   });
 
@@ -19,6 +20,7 @@ describe('formatStartupBanner (NFR-02 · AC-04)', () => {
     expect(banner.text).not.toContain('hidden-code');
     expect(banner.text).not.toContain('/pair?code=');
     expect(banner.text).toContain('http://127.0.0.1:19521');
+    expect(banner.text).toContain('Script mode: http://127.0.0.1:19521/inspector.js');
     expect(banner.text).toContain('csspicker-daemon pair');
   });
 });

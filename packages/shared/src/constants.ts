@@ -1,7 +1,14 @@
 // spec §6.2·§6.3·§6.4.3~§6.4.6·§6.6·NFR-05 수치 상수
 export const DAEMON_HOST = '127.0.0.1' as const;
-export const DEFAULT_PORT = 19520 as const;
-export const PORT_RANGE_END = 19529 as const;
+// INT-20261215-140847 §6.1 — 고정 스크립트 URL용 기본 포트·범위, 전환기 레거시 상수 유지.
+export const DEFAULT_PORT = 49152 as const;
+export const PORT_RANGE_END = 49161 as const;
+export const LEGACY_DEFAULT_PORT = 19520 as const;
+export const LEGACY_PORT_RANGE_END = 19529 as const;
+export const EMBED_PROXY_PREFIX = '/__csspicker' as const;
+export const EMBED_SCRIPT_PATH = '/inspector.js' as const;
+export const AUTH_BOOTSTRAP_PATH = '/auth/bootstrap' as const;
+export const BOOTSTRAP_TOKEN_TTL_MS = 15 * 60 * 1000;
 export const TOKEN_HEADER = 'x-csspicker-token' as const;
 export const WS_PATH = '/ws' as const;
 export const WS_PROTOCOL = 'csspicker' as const;

@@ -12,7 +12,12 @@ export type PreviewEmulationToggleProps = {
   readonly error?: PreviewEmulationError | null;
   readonly onSelectColorScheme: (next: ColorScheme | null) => void;
   readonly onSelectViewport: (next: PreviewViewport) => void;
+  /** INT-20261215-140847 FR-3 — script embed 모드의 chrome.debugger CDP 미지원 분기. */
+  readonly cdpAvailable?: boolean;
 };
+
+const CDP_UNSUPPORTED_TITLE =
+  '스크립트 삽입 모드에서는 브라우저 확장 CDP 기능을 사용할 수 없습니다';
 
 const COLOR_SCHEME_OPTIONS: readonly { readonly value: ColorScheme; readonly label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -37,9 +42,20 @@ export function PreviewEmulationToggle({
   error,
   onSelectColorScheme,
   onSelectViewport,
+  cdpAvailable = true,
 }: PreviewEmulationToggleProps) {
+  const unsupported = !cdpAvailable;
+  const unsupportedProps = unsupported
+    ? { title: CDP_UNSUPPORTED_TITLE, 'aria-disabled': true as const }
+    : {};
   return (
-    <div className="space-y-1" data-preview-emulation="">
+    <div
+      className="space-y-1"
+      data-preview-emulation=""
+      {...(unsupported
+        ? { 'data-cdp-unsupported': 'true', title: CDP_UNSUPPORTED_TITLE }
+        : {})}
+    >
       <div className="flex items-center gap-2">
         <div role="group" aria-label="미리보기 배경" className="flex items-center gap-1">
           {COLOR_SCHEME_OPTIONS.map((option) => {
@@ -50,7 +66,14 @@ export function PreviewEmulationToggle({
                 pressed={selected}
                 tone="slate-outline"
                 size="sm"
-                onClick={() => onSelectColorScheme(selected ? null : option.value)}
+                disabled={unsupported}
+                {...unsupportedProps}
+                onClick={() => {
+                  if (!cdpAvailable) {
+                    return;
+                  }
+                  onSelectColorScheme(selected ? null : option.value);
+                }}
               >
                 {option.label}
               </ToggleButton>
@@ -67,10 +90,13 @@ export function PreviewEmulationToggle({
                 pressed={selected}
                 tone="slate-outline"
                 size="sm"
+                disabled={unsupported}
+                {...unsupportedProps}
                 onClick={() => {
-                  if (!selected) {
-                    onSelectViewport(option.value);
+                  if (!cdpAvailable || selected) {
+                    return;
                   }
+                  onSelectViewport(option.value);
                 }}
               >
                 {option.label}
@@ -79,6 +105,12 @@ export function PreviewEmulationToggle({
           })}
         </div>
       </div>
+
+      {unsupported ? (
+        <p className="text-[10px] text-slate-400" data-cdp-unsupported-note="true">
+          Light/Dark·Mobile 390은 Chrome 확장에서만 지원됩니다
+        </p>
+      ) : null}
 
       {error === undefined || error === null ? null : (
         <Banner as="p" tone="warning" density="compact" bordered={false} role="status">

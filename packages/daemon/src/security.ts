@@ -2,16 +2,25 @@ import type { IncomingHttpHeaders } from 'node:http';
 import {
   DAEMON_HOST,
   TOKEN_HEADER,
+  isLoopbackReferer,
+  isLoopbackWebOrigin,
   type ForbiddenError,
   type UnauthorizedError,
 } from '@csspicker/shared';
 import { tokensEqual } from './token.js';
 
+export { isLoopbackReferer, isLoopbackWebOrigin } from '@csspicker/shared';
+
 // spec §6.4.3 — 1차 Host(403) → 2차 Origin(403) + X-CSSPicker-Token(401)
+export type BootstrapTokenVerifier = {
+  verify(token: string | undefined, origin: string): boolean;
+};
+
 export type AuthOptions = {
   readonly port: number;
   readonly token: string;
   readonly extensionIds: readonly string[] | null;
+  readonly bootstrapTokens?: BootstrapTokenVerifier;
 };
 
 export type AuthClient = 'mcp' | 'extension';
@@ -43,7 +52,7 @@ export const isAllowedHost = (host: string | undefined, port: number): boolean =
   host === `${DAEMON_HOST}:${port}`;
 
 /** chrome-extension Origin 허용 여부. extensionIds 가 있으면 목록 일치만 허용. */
-export const isAllowedOrigin = (
+export const isExtensionOrigin = (
   origin: string,
   extensionIds: readonly string[] | null,
 ): boolean => {
@@ -54,6 +63,40 @@ export const isAllowedOrigin = (
   return extensionIds === null || extensionIds.includes(match[1] ?? '');
 };
 
+/** Extension Origin 또는 루프백 웹 Origin 허용 여부. */
+export const isAllowedOrigin = (origin: string, extensionIds: readonly string[] | null): boolean =>
+  isExtensionOrigin(origin, extensionIds) || isLoopbackWebOrigin(origin);
+
+/** GET /inspector.js — 비루프백 Origin/Referer 및 외부 cross-site(루프백 단서 없음) 차단. */
+export const isStaticInspectorRequestAllowed = (headers: IncomingHttpHeaders): boolean => {
+  const origin = headerValue(headers.origin);
+  const referer = headerValue(headers.referer);
+  if (origin !== undefined && !isLoopbackWebOrigin(origin)) {
+    return false;
+  }
+  if (referer !== undefined && !isLoopbackReferer(referer)) {
+    return false;
+  }
+  if (
+    headerValue(headers['sec-fetch-site']) === 'cross-site' &&
+    origin === undefined &&
+    referer === undefined
+  ) {
+    return false;
+  }
+  return true;
+};
+
+/** POST /auth/bootstrap — 루프백 Origin 필수 + 비루프백 Referer 차단. */
+export const isBootstrapRequestAllowed = (headers: IncomingHttpHeaders): boolean => {
+  const origin = headerValue(headers.origin);
+  if (origin === undefined || !isLoopbackWebOrigin(origin)) {
+    return false;
+  }
+  const referer = headerValue(headers.referer);
+  return referer === undefined || isLoopbackReferer(referer);
+};
+
 export const authorizeCredentials = (
   credentials: Credentials,
   options: AuthOptions,
@@ -61,14 +104,19 @@ export const authorizeCredentials = (
   if (!isAllowedHost(credentials.host, options.port)) {
     return { ok: false, status: 403, body: FORBIDDEN_BODY };
   }
-  const hasOrigin = credentials.origin !== undefined;
-  if (hasOrigin && !isAllowedOrigin(credentials.origin, options.extensionIds)) {
+  const origin = credentials.origin;
+  if (origin !== undefined && !isAllowedOrigin(origin, options.extensionIds)) {
     return { ok: false, status: 403, body: FORBIDDEN_BODY };
   }
-  if (!tokensEqual(options.token, credentials.token)) {
+  const masterOk = tokensEqual(options.token, credentials.token);
+  const bootstrapOk =
+    origin !== undefined &&
+    isLoopbackWebOrigin(origin) &&
+    options.bootstrapTokens?.verify(credentials.token, origin) === true;
+  if (!masterOk && !bootstrapOk) {
     return { ok: false, status: 401, body: UNAUTHORIZED_BODY };
   }
-  return { ok: true, client: hasOrigin ? 'extension' : 'mcp' };
+  return { ok: true, client: origin !== undefined ? 'extension' : 'mcp' };
 };
 
 export type RequestLike = { readonly headers: IncomingHttpHeaders };

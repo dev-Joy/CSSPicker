@@ -1,10 +1,10 @@
 ---
 id: INT-20261215-140847
 title: <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포
-status: planned
+status: active
 priority: P2
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 updated_at: 2026-12-15T14:23:11+09:00
 ---
 
@@ -51,4 +51,9 @@ updated_at: 2026-12-15T14:23:11+09:00
 - [x] `<script src>` 고정 URL용 데몬 기본 포트를 현행 `19520`으로 고정 우선 사용할지, 제안의 `49152` 등 신규 포트를 도입할지? → 답변: 신규 포트 49152 도입 (2026-12-15)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P1] 공유 계약(`INT-20261204-014556` §6) 및 `@csspicker/shared` 포트 `49152`·부트스트랩 스키마 갱신 (depends: 없음)
+- [ ] T-02 [P1] `@csspicker/daemon` 루프백 Origin 허용·정적 서빙(`/inspector.js`)·단기 부트스트랩 토큰(`/auth/bootstrap`) 구현 (depends: T-01)
+- [ ] T-03 [P1] `@csspicker/extension` Shadow DOM IIFE 번들(`inspector.iife.js`)·인메모리 어댑터·CDP 분기 구현 (depends: T-01)
+- [ ] T-04 [P1] `packages/cli`(`npx csspicker`) Dev 래퍼·`/__csspicker/*` same-origin 프록시·`init` 패치·번들 빌드 (depends: T-02, T-03)
+- [ ] T-05 [P1] 통합·보안·멀티 프로젝트 격리·MCP/Extension 회귀 테스트 (depends: T-04)
+- [ ] T-06 [P1] 브라우저 실측(`ego-browser → Aside MCP → Playwright`) 및 E2E 검증 (depends: T-05)

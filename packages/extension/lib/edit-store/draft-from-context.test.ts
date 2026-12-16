@@ -1,6 +1,6 @@
 import type { StyleProps } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
-import type { EditContextResult } from '../../lib/messages/types';
+import type { EditContextResult } from '../messages/types';
 import { draftFromContext, type Selection } from './draft-from-context';
 
 const selection: Selection = {

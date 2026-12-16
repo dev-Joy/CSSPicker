@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.183] - 2026-12-16
+
+### Added
+
+- `<script src>` Shadow DOM 인스펙터 IIFE 번들(`inspector.iife.js`) 및 `npx csspicker` Zero-Config CLI 패키지 추가
+- 데몬 `GET /inspector.js` 정적 서빙, 루프백 웹 Origin CORS, `POST /auth/bootstrap` 단기 부트스트랩 토큰 인증 추가
+
+### Changed
+
+- 기본 데몬 포트를 `49152~49161`로 전환하고 공유 계약·스키마·프록시/부트스트랩 경로 상수 갱신
+- Extension CDP 미지원 분기(`cdpAvailable`·`debuggerAvailable`) 추가 및 `draft-from-context` 순수 코어 이동
+- 루트 패키지명 `csspicker-monorepo` 정비, 순차 빌드 스크립트 및 불변식 스캔 범위 확장
+
 ## [0.1.182] - 2026-12-16
 
 ### Added

@@ -2,7 +2,7 @@ import { HealthResponseSchema, TOKEN_HEADER } from '@csspicker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { daemonFetch, isSafeDaemonPath, type FetchLike } from './daemon-fetch';
 
-const PAIRING = { port: 19521, token: 'tok' };
+const PAIRING = { port: 49152, token: 'tok' };
 
 const respond = (status: number, body: unknown): FetchLike =>
   vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }));
@@ -32,7 +32,7 @@ describe('daemonFetch', () => {
       { pairing: PAIRING, fetchFn, schema: HealthResponseSchema },
     );
     expect(result).toMatchObject({ kind: 'ok', data: { ok: true } });
-    expect(fetchFn).toHaveBeenCalledWith('http://127.0.0.1:19521/health', {
+    expect(fetchFn).toHaveBeenCalledWith('http://127.0.0.1:49152/health', {
       method: 'GET',
       headers: { [TOKEN_HEADER]: 'tok' },
       cache: 'no-store',
@@ -47,7 +47,7 @@ describe('daemonFetch', () => {
       { pairing: PAIRING, fetchFn },
     );
     expect(fetchFn).toHaveBeenCalledWith(
-      'http://127.0.0.1:19521/changes/applied',
+      'http://127.0.0.1:49152/changes/applied',
       expect.objectContaining({
         method: 'POST',
         body: '{"ids":[]}',

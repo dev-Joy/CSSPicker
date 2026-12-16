@@ -5,8 +5,8 @@ import type { AuthClient } from '../security.js';
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
-/** token: Host + Origin + 토큰 전체 검증 / host-only: Host 만(GET /pair). */
-export type RouteAuth = 'token' | 'host-only';
+/** token: Host + Origin + 토큰 전체 검증 / host-only: Host 만(GET /pair) / public: Host 만 + 핸들러 자체 Origin 검증. */
+export type RouteAuth = 'token' | 'host-only' | 'public';
 
 export type RouteContext = {
   readonly req: IncomingMessage;

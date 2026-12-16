@@ -301,12 +301,18 @@ describe('daemon security (AC-04)', () => {
     expect(pair.status).toBe(403);
   });
 
-  it('rejects non-extension Origins with 403', async () => {
+  it('rejects foreign Origins with 403 and accepts loopback web Origins with CORS headers only', async () => {
     const daemon = await start();
-    for (const origin of ['http://localhost:5173', 'https://evil.example', 'null']) {
+    for (const origin of ['https://evil.example', 'null', 'http://localhost:5173.evil.example']) {
       const res = await daemon.request({ path: '/health', headers: { origin } });
       expect(res.status).toBe(403);
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
     }
+    const origin = 'http://localhost:5173';
+    const loopback = await daemon.request({ path: '/health', headers: { origin } });
+    expect(loopback.status).toBe(200);
+    expect(loopback.headers['access-control-allow-origin']).toBe(origin);
+    expect(loopback.headers.vary).toBe('Origin');
   });
 
   it('enforces CSSPICKER_EXTENSION_IDS when configured', async () => {
@@ -366,19 +372,44 @@ describe('daemon security (AC-04)', () => {
     expect(HealthResponseSchema.parse(tokenHeader.json()).service).toBe('csspicker-daemon');
   });
 
-  it('authenticates unknown paths before answering 404 and rejects OPTIONS preflight without CORS', async () => {
+  it('authenticates unknown paths before answering 404 and validates OPTIONS preflight', async () => {
     const daemon = await start();
     expect((await rawRequest({ port: daemon.handle.port, path: '/nope' })).status).toBe(401);
     expect((await daemon.request({ path: '/nope' })).status).toBe(404);
-    const preflight = await daemon.request({
+
+    const extensionPreflight = await daemon.request({
       method: 'OPTIONS',
       path: '/changes',
       headers: { origin: EXTENSION_ORIGIN, 'access-control-request-method': 'POST' },
     });
-    expect(preflight.status).toBe(405);
+    expect(extensionPreflight.status).toBe(403);
+    expect(extensionPreflight.headers['access-control-allow-origin']).toBeUndefined();
+
+    const missingOrigin = await rawRequest({
+      port: daemon.handle.port,
+      method: 'OPTIONS',
+      path: '/changes',
+    });
+    expect(missingOrigin.status).toBe(403);
+
+    const preflight = await daemon.request({
+      method: 'OPTIONS',
+      path: '/changes',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'POST' },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.body.length).toBe(0);
+    expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(preflight.headers['access-control-allow-methods']).toBe(
+      'GET, POST, PUT, DELETE, OPTIONS',
+    );
+    expect(preflight.headers['access-control-allow-headers']).toBe(
+      'content-type, x-csspicker-token',
+    );
+    expect(preflight.headers['access-control-max-age']).toBe('600');
   });
 
-  it('never emits CORS headers on any response', async () => {
+  it('emits CORS headers only for loopback web Origins', async () => {
     const daemon = await start();
     const { port } = daemon.handle;
     const responses = await Promise.all([
@@ -396,6 +427,32 @@ describe('daemon security (AC-04)', () => {
         [],
       );
     }
+
+    const loopback = await daemon.request({
+      path: '/health',
+      headers: { origin: 'http://localhost:5173' },
+    });
+    expect(loopback.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(loopback.headers.vary).toBe('Origin');
+  });
+
+  it('enforces Host on public /inspector.js and /auth/bootstrap routes', async () => {
+    const daemon = await start();
+    const { port } = daemon.handle;
+    const wrongHostInspector = await rawRequest({
+      port,
+      path: '/inspector.js',
+      host: `evil.example:${port}`,
+    });
+    expect(wrongHostInspector.status).toBe(403);
+    const wrongHostBootstrap = await rawRequest({
+      port,
+      method: 'POST',
+      path: '/auth/bootstrap',
+      host: `evil.example:${port}`,
+      headers: { origin: 'http://localhost:5173' },
+    });
+    expect(wrongHostBootstrap.status).toBe(403);
   });
 
   it('never writes the token to captured logs', async () => {

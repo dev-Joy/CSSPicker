@@ -111,4 +111,31 @@ describe('PreviewEmulationToggle', () => {
 
     expect(result.container.querySelector('[role="status"]')).toBeNull();
   });
+
+  it('disables CDP toggles, shows the unsupported note and never calls callbacks when cdpAvailable is false (FR-3)', () => {
+    const onSelectColorScheme = vi.fn();
+    const onSelectViewport = vi.fn();
+    const result = renderToggle({ cdpAvailable: false, onSelectColorScheme, onSelectViewport });
+
+    expect(result.container.querySelector('[data-cdp-unsupported="true"]')).not.toBeNull();
+    expect(result.container.textContent).toContain(
+      'Light/Dark·Mobile 390은 Chrome 확장에서만 지원됩니다',
+    );
+    const buttons = Array.from(result.container.querySelectorAll('button'));
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Light',
+      'Dark',
+      'Desktop',
+      'Mobile 390',
+    ]);
+    for (const button of buttons) {
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe(
+        '스크립트 삽입 모드에서는 브라우저 확장 CDP 기능을 사용할 수 없습니다',
+      );
+      click(button as HTMLButtonElement);
+    }
+    expect(onSelectColorScheme).not.toHaveBeenCalled();
+    expect(onSelectViewport).not.toHaveBeenCalled();
+  });
 });

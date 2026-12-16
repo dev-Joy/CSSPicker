@@ -17,6 +17,8 @@ export type DaemonConfig = {
   readonly homeDir: string;
   /** INT-20261215-140846 — Headless CLI 실행 타임아웃(CSSPICKER_RUN_TIMEOUT_MS). */
   readonly runTimeoutMs: number;
+  /** INT-20261215-140847 — inspector.iife.js 번들 경로(CSSPICKER_INSPECTOR_BUNDLE, 미설정 시 null). */
+  readonly inspectorBundlePath: string | null;
 };
 
 export type DaemonEnv = Readonly<Record<string, string | undefined>>;
@@ -55,9 +57,17 @@ const parseExtensionIds = (raw: string | undefined): readonly string[] | null =>
   return Object.freeze([...new Set(ids)]);
 };
 
+const parseInspectorBundlePath = (raw: string | undefined): string | null => {
+  if (raw === undefined) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  return trimmed.length === 0 ? null : trimmed;
+};
+
 /**
  * 환경변수에서 데몬 설정을 산출한다.
- * - 시작 포트가 기본 범위(19520~19529) 안이면 그 범위 끝까지 자동 할당, 범위 밖이면 지정 포트 1개만 시도한다.
+ * - 시작 포트가 기본 범위(49152~49161) 안이면 그 범위 끝까지 자동 할당, 범위 밖이면 지정 포트 1개만 시도한다.
  */
 export const resolveDaemonConfig = (env: DaemonEnv, homeDir: string): DaemonConfig => {
   const startPort =
@@ -91,5 +101,6 @@ export const resolveDaemonConfig = (env: DaemonEnv, homeDir: string): DaemonConf
     extensionIds: parseExtensionIds(env.CSSPICKER_EXTENSION_IDS),
     homeDir,
     runTimeoutMs,
+    inspectorBundlePath: parseInspectorBundlePath(env.CSSPICKER_INSPECTOR_BUNDLE),
   };
 };

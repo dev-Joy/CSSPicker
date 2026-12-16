@@ -95,6 +95,31 @@ describe('EditPanel', () => {
     expect(prompt.value).toContain('- 폭: `width: 24px`');
   });
 
+  it('passes cdpAvailable=false to HoverPinToggle and locks hover pin to stylesheet-clone (FR-3)', () => {
+    const onHoverPinToggle = vi.fn();
+    const { container } = render(
+      <EditPanel
+        item={createItem()}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+        hoverPinActive={false}
+        hoverPinMode="stylesheet-clone"
+        onHoverPinToggle={onHoverPinToggle}
+        cdpAvailable={false}
+      />,
+    );
+    openAdvanced(container);
+    expect(container.querySelector('[data-hover-pin-cdp-unsupported="true"]')).not.toBeNull();
+    expect(container.querySelector('option[value="chrome-debugger"]')).toBeNull();
+    const hoverToggle = container.querySelector(
+      'button[aria-label="hover 고정 토글"]',
+    ) as HTMLButtonElement;
+    act(() => hoverToggle.click());
+    expect(onHoverPinToggle).toHaveBeenCalledWith(true, 'stylesheet-clone');
+  });
+
   it('blocks sending when only a note is present (E-09)', () => {
     const { container } = render(
       <EditPanel

@@ -55,7 +55,7 @@ import type { SendDraftsResult } from '../../lib/edit-store/batch';
 import { EditStoreProvider } from '../../lib/edit-store/provider';
 import { useEditStore } from '../../lib/edit-store/use-edit-store';
 import { createEditStoreProviderBridges } from './provider-bridges';
-import { draftFromContext, type Selection } from './draft-from-context';
+import { draftFromContext, type Selection } from '../../lib/edit-store/draft-from-context';
 import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { PairingBanner } from '../../components/PairingBanner';
 import { PickToolbar } from '../../components/PickToolbar';

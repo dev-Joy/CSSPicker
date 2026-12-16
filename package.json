@@ -1,6 +1,6 @@
 {
-  "name": "csspicker",
-  "version": "0.1.182",
+  "name": "csspicker-monorepo",
+  "version": "0.1.183",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.26.1",
@@ -16,7 +16,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:scripts": "node --test scripts/verify-invariants.test.mjs && node --test scripts/verify-docs.test.mjs",
-    "build": "pnpm -r build",
+    "build": "pnpm --filter @csspicker/shared build && pnpm --filter @csspicker/extension build && pnpm --filter @csspicker/daemon build && pnpm --filter @csspicker/mcp-server build && pnpm --filter @csspicker/vite-plugin build && pnpm --filter csspicker build",
     "test:e2e:core": "playwright test --config=e2e/playwright.core.config.ts",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",
     "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",

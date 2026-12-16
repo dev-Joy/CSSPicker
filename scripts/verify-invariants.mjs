@@ -12,21 +12,29 @@ const CWD_SCAN_DIRS = [
   'packages/daemon/src',
   'packages/mcp-server/src',
   'packages/vite-plugin/src',
+  'packages/cli/src',
   'packages/extension/entrypoints',
   'packages/extension/lib',
+  'packages/extension/embed',
 ];
 const DUP_SCAN_DIRS = [
   'packages/daemon/src',
   'packages/mcp-server/src',
   'packages/vite-plugin/src',
+  'packages/cli/src',
   'packages/extension/entrypoints',
   'packages/extension/lib',
+  'packages/extension/embed',
 ];
 const SHARED_INDEX = 'packages/shared/src/index.ts';
 
-// 파일 단위 allowlist(현재 비어 있음). CLI 진입점 예외가 필요하면
-// `packages/daemon/src/bin.ts`만 사유와 함께 추가한다.
-const PROCESS_CWD_ALLOWLIST = new Map();
+// 파일 단위 allowlist — CLI 진입점만 프로세스 런타임 cwd를 읽을 수 있다(INT-20261215-140847).
+const PROCESS_CWD_ALLOWLIST = new Map([
+  [
+    'packages/cli/src/bin.ts',
+    'CLI 진입점 — 런타임 process.cwd()를 deps.cwd로 주입(INT-20261215-140847 NFR-3)',
+  ],
+]);
 
 const PROCESS_CWD_RE = /\bprocess\s*\.\s*cwd\s*\(/;
 const SHARED_EXPORT_RE = /^\s{2,}(?:type\s+)?([A-Za-z_$][\w$]*),?\s*$/;
@@ -66,10 +74,12 @@ const INNER_HTML_SCAN_DIRS = [
   'packages/extension/components',
   'packages/extension/entrypoints',
   'packages/extension/lib',
+  'packages/extension/embed',
   'packages/shared/src',
   'packages/daemon/src',
   'packages/mcp-server/src',
   'packages/vite-plugin/src',
+  'packages/cli/src',
 ];
 const INNER_HTML_EXCLUDED_DIR = 'packages/extension/lib/testing/';
 const INNER_HTML_RE =
@@ -78,7 +88,7 @@ const INNER_HTML_RE =
 const INNER_HTML_ALLOWLIST = new Set();
 
 /** require-timing-safe-token-compare: 토큰/코드 직접 동등 비교 금지. */
-const TOKEN_SCAN_DIRS = ['packages/daemon/src', 'packages/mcp-server/src'];
+const TOKEN_SCAN_DIRS = ['packages/daemon/src', 'packages/mcp-server/src', 'packages/cli/src'];
 const TOKEN_TESTING_SEGMENT = '/src/testing/';
 const TOKEN_BARE_CODE_FILES = new Set([
   'packages/daemon/src/pair-code.ts',
@@ -303,6 +313,25 @@ function sharedExportNames() {
 }
 
 const violations = [];
+
+/** no-process-cwd — 파일 단위 순수 스캐너(테스트 주입용). */
+export function findProcessCwdViolations(rel, lines) {
+  if (!isUnderAny(rel, CWD_SCAN_DIRS)) return [];
+  if (isTestFile(rel)) return [];
+  if (PROCESS_CWD_ALLOWLIST.has(rel)) return [];
+  const found = [];
+  for (const [index, line] of lines.entries()) {
+    if (PROCESS_CWD_RE.test(line)) {
+      found.push({
+        file: rel,
+        line: index + 1,
+        rule: 'no-process-cwd',
+        detail: 'process.cwd() 금지 — 루트는 런타임 전달/주입으로 해결',
+      });
+    }
+  }
+  return found;
+}
 
 function scanProcessCwd(dirRel) {
   for (const rel of walk(dirRel)) {

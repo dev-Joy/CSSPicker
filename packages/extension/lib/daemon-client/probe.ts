@@ -7,7 +7,7 @@ import {
 } from '@csspicker/shared';
 import { daemonUrl, type FetchLike } from './daemon-fetch';
 
-// spec §6.4.6 — Extension 포트 프로브. 마지막 성공 포트 → 19520~19529 순서로 /health 1회씩 확인한다.
+// spec §6.4.6 — Extension 포트 프로브. 마지막 성공 포트 → 49152~49161 순서로 /health 1회씩 확인한다.
 // 토큰은 X-CSSPicker-Token 헤더로만 보내며, service 식별자 확인 전에는 WS 연결을 시도하지 않는다.
 
 export type ProbeResult =
@@ -24,7 +24,7 @@ export type ProbeOptions = {
 /** [초안] 포트당 /health 1회 — hung 연결이 전체 프로브를 막지 않도록 짧게 끊는다. */
 export const PROBE_TIMEOUT_MS = 2_000;
 
-/** 마지막 성공 포트(유효할 때) → 19520~19529(중복 제외) 순서. */
+/** 마지막 성공 포트(유효할 때) → 49152~49161(중복 제외) 순서. */
 export const probePorts = (lastPort?: number): number[] => {
   const ports: number[] = [];
   if (lastPort !== undefined && Number.isInteger(lastPort) && lastPort >= 1 && lastPort <= 65_535) {

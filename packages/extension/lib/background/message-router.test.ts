@@ -10,7 +10,7 @@ import {
 } from './message-router';
 
 const createDeps = (overrides: Partial<BackgroundDeps> = {}): BackgroundDeps => ({
-  storage: createMemoryStorage({ [PAIRING_STORAGE_KEY]: { port: 19523, token: 'tok' } }).storage,
+  storage: createMemoryStorage({ [PAIRING_STORAGE_KEY]: { port: 49155, token: 'tok' } }).storage,
   fetchFn: vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) })),
   broadcast: vi.fn(async () => undefined),
   sessions: createTabSessionRegistry(),
@@ -26,7 +26,7 @@ describe('background message router', () => {
       deps,
     );
     expect(result).toEqual({ kind: 'ok', status: 200, data: { ok: true } });
-    expect(deps.fetchFn).toHaveBeenCalledWith('http://127.0.0.1:19523/health', expect.anything());
+    expect(deps.fetchFn).toHaveBeenCalledWith('http://127.0.0.1:49155/health', expect.anything());
   });
 
   it('rejects invalid daemon request shapes', async () => {
@@ -79,11 +79,11 @@ const HEALTH_BODY = {
   pendingCount: 0,
   claimedCount: 0,
 };
-const PAIR_URL = 'http://127.0.0.1:19520/pair?code=one-time';
+const PAIR_URL = 'http://127.0.0.1:49152/pair?code=one-time';
 const SYNTHETIC_TOKEN = 'synthetic-pair-token';
 const pairMessage = (overrides: Record<string, unknown> = {}) => ({
   type: RUNTIME_MESSAGE_TYPES.PAIR_TOKEN,
-  port: 19_520,
+  port: 49_152,
   token: SYNTHETIC_TOKEN,
   ...overrides,
 });
@@ -106,30 +106,30 @@ describe('background /pair token routing (D-23)', () => {
     expect(result).toEqual({ kind: 'ok' });
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(fetchFn).toHaveBeenCalledWith(
-      'http://127.0.0.1:19520/health',
+      'http://127.0.0.1:49152/health',
       expect.objectContaining({ method: 'GET', headers: { [TOKEN_HEADER]: SYNTHETIC_TOKEN } }),
     );
-    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_520, token: SYNTHETIC_TOKEN });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 49_152, token: SYNTHETIC_TOKEN });
     expect(broadcast).toHaveBeenCalledWith({
       type: RUNTIME_MESSAGE_TYPES.PAIRING_UPDATED,
       pairing: 'ok',
-      port: 19_520,
+      port: 49_152,
     });
   });
 
   it('rejects forged sender.url (other host, path, or port) without saving', async () => {
     const { storage, data } = createMemoryStorage({
-      [PAIRING_STORAGE_KEY]: { port: 19_523, token: 'existing-token' },
+      [PAIRING_STORAGE_KEY]: { port: 49_155, token: 'existing-token' },
     });
     const fetchFn = createFetch(200, HEALTH_BODY);
     const deps = createDeps({ storage, fetchFn });
 
     for (const url of [
-      'http://localhost:19520/pair?code=one-time',
+      'http://localhost:49152/pair?code=one-time',
       'http://example.com/pair?code=one-time',
-      'http://127.0.0.1:19520/other?code=one-time',
-      'http://127.0.0.1:19521/pair?code=one-time',
-      'https://127.0.0.1:19520/pair?code=one-time',
+      'http://127.0.0.1:49152/other?code=one-time',
+      'http://127.0.0.1:49153/pair?code=one-time',
+      'https://127.0.0.1:49152/pair?code=one-time',
       'not-a-url',
       undefined,
     ]) {
@@ -141,7 +141,7 @@ describe('background /pair token routing (D-23)', () => {
       expect(result).toEqual({ kind: 'error' });
     }
     expect(fetchFn).not.toHaveBeenCalled();
-    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_523, token: 'existing-token' });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 49_155, token: 'existing-token' });
   });
 
   it('rejects malformed messages without saving', async () => {
@@ -152,8 +152,8 @@ describe('background /pair token routing (D-23)', () => {
     for (const message of [
       pairMessage({ port: 0 }),
       pairMessage({ port: 65_536 }),
-      pairMessage({ port: 19_520.5 }),
-      pairMessage({ port: '19520' }),
+      pairMessage({ port: 49_152.5 }),
+      pairMessage({ port: '49152' }),
       pairMessage({ token: '' }),
       pairMessage({ token: 42 }),
     ]) {
@@ -167,7 +167,7 @@ describe('background /pair token routing (D-23)', () => {
 
   it('does not save when /health responds 401', async () => {
     const { storage, data } = createMemoryStorage({
-      [PAIRING_STORAGE_KEY]: { port: 19_523, token: 'existing-token' },
+      [PAIRING_STORAGE_KEY]: { port: 49_155, token: 'existing-token' },
     });
     const deps = createDeps({
       storage,
@@ -177,7 +177,7 @@ describe('background /pair token routing (D-23)', () => {
     expect(await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps)).toEqual({
       kind: 'error',
     });
-    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_523, token: 'existing-token' });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 49_155, token: 'existing-token' });
   });
 
   it('does not save when /health identifies another service or fails the schema', async () => {
@@ -197,7 +197,7 @@ describe('background /pair token routing (D-23)', () => {
 
   it('does not save on network errors and keeps the previous pairing', async () => {
     const { storage, data } = createMemoryStorage({
-      [PAIRING_STORAGE_KEY]: { port: 19_523, token: 'existing-token' },
+      [PAIRING_STORAGE_KEY]: { port: 49_155, token: 'existing-token' },
     });
     const deps = createDeps({
       storage,
@@ -209,7 +209,7 @@ describe('background /pair token routing (D-23)', () => {
     expect(await handleRuntimeMessage(pairMessage(), { url: PAIR_URL }, deps)).toEqual({
       kind: 'error',
     });
-    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19_523, token: 'existing-token' });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 49_155, token: 'existing-token' });
   });
 
   it('never exposes the token in results, broadcasts, or logs', async () => {

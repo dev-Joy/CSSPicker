@@ -4,12 +4,18 @@ export {
   AGENT_PROBE_TIMEOUT_MS,
   ANCHOR_MAX_FILE_BYTES,
   ANCHOR_WINDOW,
+  AUTH_BOOTSTRAP_PATH,
   BACKOFF,
+  BOOTSTRAP_TOKEN_TTL_MS,
   CLAIM_TIMEOUT_MS_DEFAULT,
   CLAIM_TOKEN_BYTES,
   DAEMON_HOST,
   DEFAULT_PORT,
   DEFAULT_RUN_TIMEOUT_MS,
+  EMBED_PROXY_PREFIX,
+  EMBED_SCRIPT_PATH,
+  LEGACY_DEFAULT_PORT,
+  LEGACY_PORT_RANGE_END,
   MAX_CHANGES_PER_ITEM,
   MAX_DOM_MOVE_HISTORY,
   MAX_DOM_MOVE_LIST_KEY_HINT_LENGTH,
@@ -61,6 +67,7 @@ export {
   type CssSafetyViolation,
 } from './css-safety.js';
 export { isLoopbackHost, normalizeOriginKey } from './normalize/origin-key.js';
+export { isLoopbackReferer, isLoopbackWebOrigin } from './normalize/loopback.js';
 export { isProtectedArea } from './normalize/protected-area.js';
 export {
   formatSourceLocation,
@@ -78,6 +85,10 @@ export {
   isTerminal,
   type TerminalStatus,
 } from './queue/transitions.js';
+export {
+  BootstrapTokenResponseSchema,
+  type BootstrapTokenResponse,
+} from './schemas/auth-bootstrap.js';
 export {
   BRIDGE_NS,
   BridgeEnvelopeSchema,

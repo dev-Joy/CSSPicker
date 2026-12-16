@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   AppliedResponseSchema,
+  DEFAULT_PORT,
   GetChangesResponseSchema,
   McpListPendingResultSchema,
   PendingResponseSchema,
@@ -102,7 +103,7 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
     // 1) 임시 홈 · 동적 포트 데몬 + runtime.json 0600
     daemon = await startTestDaemon({ homeDir: home });
     const { token } = daemon.handle;
-    expect(daemon.handle.port).not.toBe(19520);
+    expect(daemon.handle.port).not.toBe(DEFAULT_PORT);
     const runtimePath = join(home, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME);
     expect(statSync(runtimePath).mode & 0o777).toBe(0o600);
 

@@ -15,6 +15,7 @@ import {
   type WsServerEvent,
 } from '@csspicker/shared';
 import { createCodeAnchorVerifier, maskCode } from './anchor/code-anchor-verifier.js';
+import { createBootstrapTokenStore } from './bootstrap-tokens.js';
 import { createAnchorResultCache } from './cache/anchor-result-cache.js';
 import { createFileContentCache } from './cache/file-content-cache.js';
 import { createChangeStore } from './change-store.js';
@@ -29,9 +30,15 @@ import { detectRuntimeEnv, type RuntimeEnv } from './path/wsl-path-bridge.js';
 import { createChangePipeline } from './pipeline/change-pipeline.js';
 import { listenInRange } from './port-allocator.js';
 import { createPreviewStore } from './preview-store.js';
+import { createAuthBootstrapRoutes } from './routes/auth-bootstrap.js';
 import { createChangesRoutes } from './routes/changes.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createPairRoutes } from './routes/pair.js';
+import {
+  createInspectorBundleLoader,
+  createStaticInspectorRoutes,
+  defaultInspectorBundlePath,
+} from './routes/static-inspector.js';
 import { createPreviewsRoutes } from './routes/previews.js';
 import { createManualBindingStore } from './root/manual-bindings.js';
 import { createCwdQuery, createNodeExecFile, type CwdQuery } from './root/os-adapters/index.js';
@@ -52,7 +59,15 @@ import {
   runtimeFilePath,
   writeRuntimeFile,
 } from './runtime-file.js';
-import { FORBIDDEN_BODY, authorizeRequest, checkHostOnly, type AuthClient } from './security.js';
+import {
+  FORBIDDEN_BODY,
+  authorizeRequest,
+  checkHostOnly,
+  headerValue,
+  isLoopbackWebOrigin,
+  type AuthClient,
+  type AuthOptions,
+} from './security.js';
 import { createNextLocalSourceMapResolver } from './sourcemap/next-eval-sourcemap-resolver.js';
 import { createSourceMapResolver, type FetchFn } from './sourcemap/sourcemap-resolver.js';
 import { createPairCodeStore } from './pair-code.js';
@@ -97,6 +112,8 @@ export type StartDaemonOptions = {
   /** INT-20261215-140846 — CSSPICKER_RUN_TIMEOUT_MS(기본 120000). */
   readonly runTimeoutMs?: number;
   readonly extensionIds?: readonly string[] | null;
+  /** INT-20261215-140847 — inspector.iife.js 번들 경로(미지정 시 모노레포 기본 경로). */
+  readonly inspectorBundlePath?: string;
   /** `--rotate-token` — 기동 시 영속 토큰을 새로 발급한다. */
   readonly rotateToken?: boolean;
   readonly logger?: Logger;
@@ -198,6 +215,8 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const portRangeEnd =
     options.portRangeEnd ?? (options.startPort === undefined ? PORT_RANGE_END : startPort);
   const extensionIds = options.extensionIds ?? null;
+  const inspectorBundlePath = options.inspectorBundlePath ?? defaultInspectorBundlePath();
+  const inspectorLoader = createInspectorBundleLoader({ filePath: inspectorBundlePath });
   const logger = options.logger ?? createLogger();
   const deps = resolveDeps(claimTimeoutMs, options.deps);
 
@@ -217,6 +236,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   });
   logger.addSecret(token);
   const pairCodes = createPairCodeStore({ now: deps.now });
+  const bootstrapTokens = createBootstrapTokenStore({ now: deps.now });
 
   let hub: WsHub | null = null;
   const emit = (event: WsServerEvent): void => hub?.broadcast(event);
@@ -306,6 +326,8 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const router = createRouter([
     ...createHealthRoutes({ store, version: readDaemonVersion() }),
     ...createPairRoutes({ getPort: () => port, token, codes: pairCodes, extensionIds }),
+    ...createStaticInspectorRoutes({ loader: inspectorLoader }),
+    ...createAuthBootstrapRoutes({ tokens: bootstrapTokens }),
     ...createChangesRoutes({ store, pipeline, isolation, limiter }),
     ...createProjectRootsRoutes({ projectRoots }),
     ...createScreenshotRoutes({ screenshots }),
@@ -313,21 +335,42 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     ...createAgentsRoutes({ discovery: agentDiscovery, config: agentConfig }),
     ...createRunsRoutes({ runner }),
   ]);
-  const authOptions = (): {
-    port: number;
-    token: string;
-    extensionIds: readonly string[] | null;
-  } => ({
+  const authOptions = (): AuthOptions => ({
     port,
     token,
     extensionIds,
+    bootstrapTokens,
   });
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const origin = headerValue(req.headers.origin);
+    if (origin !== undefined && isLoopbackWebOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      if (!checkHostOnly(req, port) || origin === undefined || !isLoopbackWebOrigin(origin)) {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'content-type, x-csspicker-token',
+        'Access-Control-Max-Age': '600',
+        'Cache-Control': 'no-store',
+        Vary: 'Origin',
+      });
+      res.end();
+      return;
+    }
     const url = new URL(req.url ?? '/', `http://${DAEMON_HOST}:${port}`);
     const match = router.match(req.method ?? 'GET', url.pathname);
     let client: AuthClient | null = null;
-    if (match.kind === 'matched' && match.route.auth === 'host-only') {
+    if (
+      match.kind === 'matched' &&
+      (match.route.auth === 'host-only' || match.route.auth === 'public')
+    ) {
       if (!checkHostOnly(req, port)) {
         sendJson(res, 403, FORBIDDEN_BODY);
         return;
@@ -371,7 +414,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   });
 
   port = await listenInRange(server, startPort, portRangeEnd);
-  hub = attachWsHub(server, { port, token, extensionIds, logger });
+  hub = attachWsHub(server, { port, token, extensionIds, bootstrapTokens, logger });
 
   try {
     await writeRuntimeFile(homeDir, { pid: deps.pid, port, version: readDaemonVersion() }, deps.fs);
@@ -396,6 +439,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     store.sweep();
     screenshots.sweep();
     previewStore.sweep();
+    bootstrapTokens.sweep();
   }, deps.sweepIntervalMs);
   sweepTimer.unref();
 

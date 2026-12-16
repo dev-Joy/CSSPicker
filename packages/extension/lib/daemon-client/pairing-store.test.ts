@@ -7,9 +7,9 @@ describe('pairing-store', () => {
   it('saves, loads and clears { port, token }', async () => {
     const { storage, data } = createMemoryStorage();
     expect(await loadPairing(storage)).toBeNull();
-    await savePairing(storage, { port: 19520, token: 'tok' });
-    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19520, token: 'tok' });
-    expect(await loadPairing(storage)).toEqual({ port: 19520, token: 'tok' });
+    await savePairing(storage, { port: 49152, token: 'tok' });
+    expect(data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 49152, token: 'tok' });
+    expect(await loadPairing(storage)).toEqual({ port: 49152, token: 'tok' });
     await clearPairing(storage);
     expect(await loadPairing(storage)).toBeNull();
   });

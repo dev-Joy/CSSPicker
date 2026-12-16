@@ -39,7 +39,7 @@ describe('hardenPairingStorage', () => {
   it('deletes only PAIRING_STORAGE_KEY from legacy local storage while preserving other keys', async () => {
     const setAccessLevel = vi.fn().mockResolvedValue(undefined);
     const { storage, data } = createMemoryStorage({
-      [PAIRING_STORAGE_KEY]: { port: 19520, token: 'legacy-tok' },
+      [PAIRING_STORAGE_KEY]: { port: 49152, token: 'legacy-tok' },
       other: 'keep',
     });
 

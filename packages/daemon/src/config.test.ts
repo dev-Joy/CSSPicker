@@ -6,19 +6,20 @@ const HOME = '/tmp/csspicker-home';
 describe('resolveDaemonConfig', () => {
   it('uses defaults when env is empty', () => {
     expect(resolveDaemonConfig({}, HOME)).toEqual({
-      startPort: 19520,
-      portRangeEnd: 19529,
+      startPort: 49152,
+      portRangeEnd: 49161,
       claimTimeoutMs: 7_200_000,
       extensionIds: null,
       homeDir: HOME,
       runTimeoutMs: 120_000,
+      inspectorBundlePath: null,
     });
   });
 
-  it('keeps the 19520..19529 window when CSSPICKER_PORT is inside it', () => {
-    const config = resolveDaemonConfig({ CSSPICKER_PORT: '19525' }, HOME);
-    expect(config.startPort).toBe(19525);
-    expect(config.portRangeEnd).toBe(19529);
+  it('keeps the 49152..49161 window when CSSPICKER_PORT is inside it', () => {
+    const config = resolveDaemonConfig({ CSSPICKER_PORT: '49157' }, HOME);
+    expect(config.startPort).toBe(49157);
+    expect(config.portRangeEnd).toBe(49161);
   });
 
   it('tries only the given port when CSSPICKER_PORT is outside the default window', () => {
@@ -56,6 +57,18 @@ describe('resolveDaemonConfig', () => {
         DaemonConfigError,
       );
     }
+  });
+
+  it('trims CSSPICKER_INSPECTOR_BUNDLE and maps empty values to null', () => {
+    expect(
+      resolveDaemonConfig(
+        { CSSPICKER_INSPECTOR_BUNDLE: ' /opt/csspicker/inspector.iife.js ' },
+        HOME,
+      ).inspectorBundlePath,
+    ).toBe('/opt/csspicker/inspector.iife.js');
+    expect(
+      resolveDaemonConfig({ CSSPICKER_INSPECTOR_BUNDLE: '   ' }, HOME).inspectorBundlePath,
+    ).toBeNull();
   });
 
   it('parses comma separated CSSPICKER_EXTENSION_IDS', () => {

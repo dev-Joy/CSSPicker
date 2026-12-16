@@ -15,6 +15,8 @@ export type HoverPinToggleProps = {
   /** CORS 등으로 복제하지 못한 시트 수(E-02 안내, 선택). */
   readonly blockedCount?: number;
   readonly onToggle: (enabled: boolean, mode: HoverPinMode) => void;
+  /** INT-20261215-140847 FR-3 — script embed 모드의 chrome-debugger CDP 미지원 분기. */
+  readonly debuggerAvailable?: boolean;
 };
 
 export function HoverPinToggle({
@@ -23,6 +25,7 @@ export function HoverPinToggle({
   fallbackReason,
   blockedCount = 0,
   onToggle,
+  debuggerAvailable = true,
 }: HoverPinToggleProps) {
   const [selected, setSelected] = useState<HoverPinMode>(mode);
   const [lastMode, setLastMode] = useState<HoverPinMode>(mode);
@@ -33,7 +36,16 @@ export function HoverPinToggle({
     setSelected(mode);
   }
 
+  const effectiveMode: HoverPinMode = debuggerAvailable ? selected : 'stylesheet-clone';
+
   const selectMode = (next: HoverPinMode): void => {
+    if (!debuggerAvailable) {
+      setSelected('stylesheet-clone');
+      if (active) {
+        onToggle(true, 'stylesheet-clone');
+      }
+      return;
+    }
     setSelected(next);
     if (active) {
       onToggle(true, next); // 켜진 상태에서 모드를 바꾸면 즉시 재적용한다.
@@ -41,7 +53,12 @@ export function HoverPinToggle({
   };
 
   return (
-    <Panel as="section" className="space-y-1 text-[11px]" aria-label="hover 고정">
+    <Panel
+      as="section"
+      className="space-y-1 text-[11px]"
+      aria-label="hover 고정"
+      {...(debuggerAvailable ? {} : { 'data-hover-pin-cdp-unsupported': 'true' })}
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <ToggleButton
@@ -49,7 +66,7 @@ export function HoverPinToggle({
             tone="sky"
             size="sm"
             aria-label="hover 고정 토글"
-            onClick={() => onToggle(!active, selected)}
+            onClick={() => onToggle(!active, effectiveMode)}
             className="font-medium"
           >
             {active ? 'hover 고정 해제' : 'hover 고정'}
@@ -57,7 +74,8 @@ export function HoverPinToggle({
           <Select
             size="xs"
             aria-label="hover 고정 모드"
-            value={selected}
+            value={effectiveMode}
+            disabled={!debuggerAvailable}
             onChange={(event) => {
               const next = event.target.value;
               if (next === 'stylesheet-clone' || next === 'chrome-debugger') {
@@ -66,17 +84,25 @@ export function HoverPinToggle({
             }}
           >
             <option value="stylesheet-clone">stylesheet-clone (기본)</option>
-            <option value="chrome-debugger">chrome-debugger (고급)</option>
+            {debuggerAvailable ? (
+              <option value="chrome-debugger">chrome-debugger (고급)</option>
+            ) : null}
           </Select>
         </div>
-        <span className="text-[10px] text-slate-400" data-hover-pin-mode={selected}>
+        <span className="text-[10px] text-slate-400" data-hover-pin-mode={effectiveMode}>
           {active ? '고정 중' : '꺼짐'}
         </span>
       </div>
 
-      <p className="text-slate-500" data-hover-pin-c8="true">
-        JS hover 미재현 시 debugger 옵션 사용
-      </p>
+      {debuggerAvailable ? (
+        <p className="text-slate-500" data-hover-pin-c8="true">
+          JS hover 미재현 시 debugger 옵션 사용
+        </p>
+      ) : (
+        <p className="text-slate-500" data-hover-pin-cdp-unsupported-note="true">
+          스크립트 모드에서는 stylesheet-clone만 사용합니다
+        </p>
+      )}
 
       {fallbackReason === undefined ? null : (
         <Banner
@@ -97,9 +123,11 @@ export function HoverPinToggle({
         </p>
       ) : null}
 
-      <p className="text-[10px] text-slate-400" data-hover-permission-note="true">
-        debugger 모드는 설치 시 부여된 권한을 사용합니다.
-      </p>
+      {debuggerAvailable ? (
+        <p className="text-[10px] text-slate-400" data-hover-permission-note="true">
+          debugger 모드는 설치 시 부여된 권한을 사용합니다.
+        </p>
+      ) : null}
     </Panel>
   );
 }

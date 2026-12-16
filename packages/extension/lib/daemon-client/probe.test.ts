@@ -32,39 +32,39 @@ const probedUrls = (fetchFn: ReturnType<typeof fetchFor>): string[] =>
   fetchFn.mock.calls.map(([url]) => url);
 
 describe('probePorts', () => {
-  it('puts the last port first, then 19520~19529 without duplicates', () => {
-    expect(probePorts()).toEqual(Array.from({ length: 10 }, (_, index) => 19520 + index));
-    expect(probePorts(19523).slice(0, 2)).toEqual([19523, 19520]);
-    expect(probePorts(19523).filter((port) => port === 19523)).toHaveLength(1);
-    expect(probePorts(3000).slice(0, 2)).toEqual([3000, 19520]);
-    expect(probePorts(70_000)).toEqual(Array.from({ length: 10 }, (_, index) => 19520 + index));
+  it('puts the last port first, then 49152~49161 without duplicates', () => {
+    expect(probePorts()).toEqual(Array.from({ length: 10 }, (_, index) => 49152 + index));
+    expect(probePorts(49155).slice(0, 2)).toEqual([49155, 49152]);
+    expect(probePorts(49155).filter((port) => port === 49155)).toHaveLength(1);
+    expect(probePorts(3000).slice(0, 2)).toEqual([3000, 49152]);
+    expect(probePorts(70_000)).toEqual(Array.from({ length: 10 }, (_, index) => 49152 + index));
   });
 });
 
 describe('probeDaemon', () => {
   it('returns found on the first port whose /health identifies csspicker-daemon', async () => {
-    const fetchFn = fetchFor({ 19520: { status: 200, body: HEALTH } });
+    const fetchFn = fetchFor({ 49152: { status: 200, body: HEALTH } });
     await expect(probeDaemon({ token: 'tok', fetchFn })).resolves.toEqual({
       kind: 'found',
-      port: 19520,
+      port: 49152,
     });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('tries the last port first and sends the token only via the header (AC-11)', async () => {
     const fetchFn = fetchFor({
-      19521: { status: 200, body: { ...HEALTH, service: 'other-service' } },
-      19520: { status: 200, body: { ...HEALTH, service: 'other-service' } },
-      19522: { status: 200, body: HEALTH },
+      49153: { status: 200, body: { ...HEALTH, service: 'other-service' } },
+      49152: { status: 200, body: { ...HEALTH, service: 'other-service' } },
+      49154: { status: 200, body: HEALTH },
     });
-    await expect(probeDaemon({ token: 'tok', lastPort: 19521, fetchFn })).resolves.toEqual({
+    await expect(probeDaemon({ token: 'tok', lastPort: 49153, fetchFn })).resolves.toEqual({
       kind: 'found',
-      port: 19522,
+      port: 49154,
     });
     expect(probedUrls(fetchFn)).toEqual([
-      'http://127.0.0.1:19521/health',
-      'http://127.0.0.1:19520/health',
-      'http://127.0.0.1:19522/health',
+      'http://127.0.0.1:49153/health',
+      'http://127.0.0.1:49152/health',
+      'http://127.0.0.1:49154/health',
     ]);
     for (const [, init] of fetchFn.mock.calls) {
       expect(init).toMatchObject({
@@ -77,25 +77,25 @@ describe('probeDaemon', () => {
 
   it('skips ports with a different service or a mismatched health schema', async () => {
     const fetchFn = fetchFor({
-      19520: { status: 200, body: { ...HEALTH, service: 'some-other-daemon' } },
-      19521: { status: 200, body: { ok: true, service: 'csspicker-daemon' } },
-      19522: { status: 200, body: HEALTH },
+      49152: { status: 200, body: { ...HEALTH, service: 'some-other-daemon' } },
+      49153: { status: 200, body: { ok: true, service: 'csspicker-daemon' } },
+      49154: { status: 200, body: HEALTH },
     });
     await expect(probeDaemon({ token: 'tok', fetchFn })).resolves.toEqual({
       kind: 'found',
-      port: 19522,
+      port: 49154,
     });
     expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 
   it('stops immediately with repair-required on 401', async () => {
     const fetchFn = fetchFor({
-      19521: { status: 401, body: { error: 'unauthorized', repairRequired: true } },
-      19522: { status: 200, body: HEALTH },
+      49153: { status: 401, body: { error: 'unauthorized', repairRequired: true } },
+      49154: { status: 200, body: HEALTH },
     });
-    await expect(probeDaemon({ token: 'tok', lastPort: 19521, fetchFn })).resolves.toEqual({
+    await expect(probeDaemon({ token: 'tok', lastPort: 49153, fetchFn })).resolves.toEqual({
       kind: 'repair-required',
-      port: 19521,
+      port: 49153,
     });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
@@ -103,21 +103,21 @@ describe('probeDaemon', () => {
   it('treats a 401 without repairRequired:true as another service and keeps probing', async () => {
     for (const body of [undefined, {}, { error: 'unauthorized', repairRequired: false }]) {
       const missing = fetchFor({
-        19520: { status: 401, body },
-        19521: { status: 200, body: HEALTH },
+        49152: { status: 401, body },
+        49153: { status: 200, body: HEALTH },
       });
       await expect(probeDaemon({ token: 'tok', fetchFn: missing })).resolves.toEqual({
         kind: 'found',
-        port: 19521,
+        port: 49153,
       });
       expect(missing).toHaveBeenCalledTimes(2);
     }
 
     const allRejected = fetchFor({
-      19520: { status: 401, body: { repairRequired: false } },
+      49152: { status: 401, body: { repairRequired: false } },
     });
     await expect(
-      probeDaemon({ token: 'tok', lastPort: 19520, fetchFn: allRejected }),
+      probeDaemon({ token: 'tok', lastPort: 49152, fetchFn: allRejected }),
     ).resolves.toEqual({ kind: 'not-found' });
     expect(allRejected).toHaveBeenCalledTimes(10);
   });

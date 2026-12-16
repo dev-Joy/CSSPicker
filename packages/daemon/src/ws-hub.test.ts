@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import WebSocket from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WS_PATH, WS_PROTOCOL, WS_TOKEN_PROTOCOL_PREFIX } from '@csspicker/shared';
+import { createBootstrapTokenStore } from './bootstrap-tokens.js';
 import { createLogger } from './logger.js';
 import { generatePairingToken } from './token.js';
 import { EXTENSION_ORIGIN, openWs } from './testing/daemon-harness.js';
@@ -79,12 +80,40 @@ describe('attachWsHub', () => {
     expect(await errorStatus(openWs(port, [`csspicker.token.${token}`]))).toBe(401);
   });
 
-  it('rejects a web page Origin and a foreign Host with 403', async () => {
+  it('accepts a loopback web Origin with the master token and echoes only csspicker', async () => {
+    const client = await openWs(port, ['csspicker', `csspicker.token.${token}`], {
+      Origin: 'http://localhost:5173',
+    });
+    expect(client.socket.protocol).toBe('csspicker');
+    client.close();
+  });
+
+  it('rejects a non-loopback web Origin and a foreign Host with 403', async () => {
     const protocols = ['csspicker', `csspicker.token.${token}`];
-    expect(await errorStatus(openWs(port, protocols, { Origin: 'http://localhost:5173' }))).toBe(
+    expect(await errorStatus(openWs(port, protocols, { Origin: 'https://evil.example' }))).toBe(
       403,
     );
     expect(await errorStatus(openWs(port, protocols, { Host: `localhost:${port}` }))).toBe(403);
+  });
+
+  it('accepts an Origin-bound bootstrap token and rejects other Origins', async () => {
+    await hub.close();
+    const bootstrapTokens = createBootstrapTokenStore();
+    hub = attach({ bootstrapTokens });
+    const issued = bootstrapTokens.issue('http://localhost:5173');
+    const protocols = ['csspicker', `csspicker.token.${issued.token}`];
+
+    const accepted = await openWs(port, protocols, { Origin: 'http://localhost:5173' });
+    expect(accepted.socket.protocol).toBe('csspicker');
+    accepted.close();
+
+    expect(await errorStatus(openWs(port, protocols, { Origin: 'http://localhost:3000' }))).toBe(
+      401,
+    );
+    expect(await errorStatus(openWs(port, protocols, { Origin: 'https://evil.example' }))).toBe(
+      403,
+    );
+    expect(await errorStatus(openWs(port, protocols, { Origin: EXTENSION_ORIGIN }))).toBe(401);
   });
 
   it('rejects the 33rd concurrent connection with 429 (AC-07 · FR-07)', async () => {

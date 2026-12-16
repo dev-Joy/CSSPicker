@@ -8,7 +8,7 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `zod` | `^4.6.7` | 4.6.7 | MIT | https://github.com/colinhacks/zod | `@csspicker/shared`, `@csspicker/daemon`, `@csspicker/mcp-server` |
 | `@jridgewell/trace-mapping` | `^0.3.31` | 0.3.31 | MIT | https://github.com/jridgewell/sourcemaps | `@csspicker/daemon` |
-| `ws` | `^8.23.1` | 8.23.1 | MIT | https://github.com/websockets/ws | `@csspicker/daemon` (런타임), `@csspicker/mcp-server` (dev) |
+| `ws` | `^8.23.1` | 8.23.1 | MIT | https://github.com/websockets/ws | `@csspicker/daemon` (런타임), `@csspicker/mcp-server` (dev), `csspicker` (dev, 번들 포함) |
 | `@modelcontextprotocol/sdk` | `^1.32.2` | 1.32.2 | MIT | https://github.com/modelcontextprotocol/typescript-sdk | `@csspicker/mcp-server` |
 | `react` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/extension` |
 | `react-dom` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/extension` |
@@ -25,9 +25,9 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@playwright/test` | `1.65.2` | 1.65.2 | Apache-2.0 | https://github.com/microsoft/playwright | 루트 (E2E) |
 | `oxlint` | `^1.96.0` | 1.96.0 | MIT | https://github.com/oxc-project/oxc | 루트 |
 | `oxfmt` | `^0.81.0` | 0.81.0 | MIT | https://github.com/oxc-project/oxc | 루트 |
-| `@types/node` | `^22.20.7` | 22.20.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 루트 |
+| `@types/node` | `^22.20.7` | 22.20.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 루트, `csspicker` |
 | `@jridgewell/gen-mapping` | `^0.3.13` | 0.3.13 | MIT | https://github.com/jridgewell/sourcemaps | `@csspicker/daemon` |
-| `@types/ws` | `^8.18.2` | 8.18.2 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/daemon`, `@csspicker/mcp-server` |
+| `@types/ws` | `^8.18.2` | 8.18.2 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/daemon`, `@csspicker/mcp-server`, `csspicker` |
 | `wxt` | `^0.21.5` | 0.21.5 | MIT | https://github.com/wxt-dev/wxt | `@csspicker/extension` |
 | `@wxt-dev/module-react` | `^1.2.2` | 1.2.2 | MIT | https://github.com/wxt-dev/wxt | `@csspicker/extension` |
 | `tailwindcss` | `^4.3.5` | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss | `@csspicker/extension` |
@@ -37,7 +37,8 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `happy-dom` | `^21.0.4` | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | `@csspicker/extension` |
 | `fast-check` | `^4.11.0` | 4.11.0 | MIT | https://github.com/dubzzz/fast-check | 루트 (Property-based 퍼징 테스트) |
 | `@types/babel__traverse` | `^7.28.0` | 7.28.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/vite-plugin` |
-| `vite` | `^8.4.1` | 8.4.1 | MIT | https://github.com/vitejs/vite | `@csspicker/vite-plugin` (peer/dev) |
+| `vite` | `^8.4.1` | 8.4.1 | MIT | https://github.com/vitejs/vite | `@csspicker/extension`, `@csspicker/vite-plugin` (peer/dev), `csspicker` (dev, 빌드·프로젝트 런타임 동적 로드) |
+| `@vitejs/plugin-react` | `^6.3.1` | 6.3.1 | MIT | https://github.com/vitejs/vite-plugin-react | `@csspicker/extension` (dev, embed IIFE 빌드) |
 
 ## E2E Fixture 의존성 (examples/)
 

@@ -43,6 +43,8 @@ export type EditPanelProps = {
   /** E-02 — CORS 로 복제하지 못한 `:hover` 시트 수. */
   readonly hoverPinBlockedCount?: number;
   readonly onHoverPinToggle?: (enabled: boolean, mode: HoverPinMode) => void;
+  /** INT-20261215-140847 FR-3 — script embed 모드의 chrome.debugger CDP 미지원 분기. */
+  readonly cdpAvailable?: boolean;
 };
 
 export function EditPanel({
@@ -59,6 +61,7 @@ export function EditPanel({
   hoverPinFallback,
   hoverPinBlockedCount = 0,
   onHoverPinToggle,
+  cdpAvailable = true,
 }: EditPanelProps) {
   // 같은 항목 rerender 시 펼침 유지, 항목(changeId) 전환 시(재선택 포함) 렌더 중 기본 접힘으로 초기화한다.
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -211,6 +214,7 @@ export function EditPanel({
             {...(hoverPinFallback === undefined ? {} : { fallbackReason: hoverPinFallback })}
             blockedCount={hoverPinBlockedCount}
             onToggle={onHoverPinToggle}
+            debuggerAvailable={cdpAvailable}
           />
         )}
 

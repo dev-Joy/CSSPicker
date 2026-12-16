@@ -5,17 +5,17 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 2 | 0 | 3 | 62 | 2 | **69** |
+| 건수 | 1 | 1 | 3 | 62 | 2 | **69** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261211-214414](planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) | Windows·WSL 실환경 Playwright E2E 크로스 검증 | P2 | 0/1 | 2026-12-11 |
-| [INT-20261215-140847](planned/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 0/1 | 2026-12-15 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 0/6 | 2026-12-16 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

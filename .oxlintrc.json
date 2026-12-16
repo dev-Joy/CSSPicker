@@ -73,7 +73,8 @@
     {
       "files": [
         "packages/extension/entrypoints/**/*.{ts,tsx}",
-        "packages/extension/lib/**/*.{ts,tsx}"
+        "packages/extension/lib/**/*.{ts,tsx}",
+        "packages/extension/embed/**/*.{ts,tsx}"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -88,6 +89,25 @@
                 "regex": "^(node:)?(assert|buffer|child_process|cluster|constants|crypto|dgram|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.*)?$",
                 "message": "extension은 Node 내장 모듈 금지"
               },
+              { "group": ["@csspicker/shared/*"], "message": "shared는 루트 import만" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/cli/src/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "@csspicker/extension", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/daemon", "message": "dev/test 전용 의존" },
+              { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/vite-plugin", "message": "역방향 의존 금지" }
+            ],
+            "patterns": [
               { "group": ["@csspicker/shared/*"], "message": "shared는 루트 import만" }
             ]
           }

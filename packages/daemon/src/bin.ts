@@ -83,8 +83,10 @@ export const runMain = async (deps: MainDeps = {}): Promise<void> => {
   let handle: DaemonHandle;
   try {
     const config = resolveDaemonConfig(env, homeDir);
+    const { inspectorBundlePath, ...restConfig } = config;
     handle = await start({
-      ...config,
+      ...restConfig,
+      ...(inspectorBundlePath === null ? {} : { inspectorBundlePath }),
       rotateToken: command.rotateToken,
       logger,
     });

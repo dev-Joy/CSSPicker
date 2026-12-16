@@ -60,4 +60,38 @@ describe('HoverPinToggle', () => {
       '설치 시 부여된 권한',
     );
   });
+
+  it('locks to stylesheet-clone and hides debugger controls when debuggerAvailable is false (FR-3)', () => {
+    const onToggle = vi.fn();
+    const { container } = render(
+      <HoverPinToggle active={false} mode="chrome-debugger" debuggerAvailable={false} onToggle={onToggle} />,
+    );
+
+    expect(container.querySelector('[data-hover-pin-cdp-unsupported="true"]')).not.toBeNull();
+    expect(container.textContent).toContain('스크립트 모드에서는 stylesheet-clone만 사용합니다');
+    expect(container.querySelector('option[value="chrome-debugger"]')).toBeNull();
+    expect(container.querySelector('[data-hover-pin-c8="true"]')).toBeNull();
+    expect(container.querySelector('[data-hover-permission-note="true"]')).toBeNull();
+    expect(container.querySelector('[data-hover-pin-mode]')?.getAttribute('data-hover-pin-mode')).toBe(
+      'stylesheet-clone',
+    );
+
+    const button = container.querySelector(
+      'button[aria-label="hover 고정 토글"]',
+    ) as HTMLButtonElement;
+    act(() => button.click());
+    expect(onToggle).toHaveBeenCalledWith(true, 'stylesheet-clone');
+  });
+
+  it('toggles off with stylesheet-clone when debuggerAvailable is false', () => {
+    const onToggle = vi.fn();
+    const { container } = render(
+      <HoverPinToggle active mode="stylesheet-clone" debuggerAvailable={false} onToggle={onToggle} />,
+    );
+    const button = container.querySelector(
+      'button[aria-label="hover 고정 토글"]',
+    ) as HTMLButtonElement;
+    act(() => button.click());
+    expect(onToggle).toHaveBeenCalledWith(false, 'stylesheet-clone');
+  });
 });

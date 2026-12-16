@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTH_BOOTSTRAP_PATH,
+  BOOTSTRAP_TOKEN_TTL_MS,
   CLAIM_TIMEOUT_MS_DEFAULT,
   CLAIM_TOKEN_BYTES,
+  DEFAULT_PORT,
+  EMBED_PROXY_PREFIX,
+  EMBED_SCRIPT_PATH,
+  LEGACY_DEFAULT_PORT,
+  LEGACY_PORT_RANGE_END,
   MAX_CHANGES_PER_ITEM,
   MAX_ITEMS_PER_REQUEST,
   MAX_NOTE_LENGTH,
@@ -12,9 +19,21 @@ import {
   PAIR_CODE_TTL_MS,
   PAIRING_TOKEN_BYTES,
   PAIRING_TOKEN_FILE_NAME,
+  PORT_RANGE_END,
 } from './constants.js';
 
 describe('shared constants (spec §6.1.10)', () => {
+  it('pins the script-embed port range and bootstrap constants (INT-20261215-140847)', () => {
+    expect(DEFAULT_PORT).toBe(49152);
+    expect(PORT_RANGE_END).toBe(49161);
+    expect(LEGACY_DEFAULT_PORT).toBe(19520);
+    expect(LEGACY_PORT_RANGE_END).toBe(19529);
+    expect(EMBED_PROXY_PREFIX).toBe('/__csspicker');
+    expect(EMBED_SCRIPT_PATH).toBe('/inspector.js');
+    expect(AUTH_BOOTSTRAP_PATH).toBe('/auth/bootstrap');
+    expect(BOOTSTRAP_TOKEN_TTL_MS).toBe(15 * 60 * 1000);
+  });
+
   it('uses the 2 hour claim timeout', () => {
     expect(CLAIM_TIMEOUT_MS_DEFAULT).toBe(7_200_000);
   });

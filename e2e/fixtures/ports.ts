@@ -1,6 +1,10 @@
 import { createServer } from 'node:net';
+import { DEFAULT_PORT, PORT_RANGE_END } from '@csspicker/shared';
 
-const RESERVED = new Set<number>([19520, 19521, 19522, 19523, 19524, 19525, 19526, 19527, 19528, 19529]);
+const RESERVED = new Set<number>();
+for (let port = DEFAULT_PORT; port <= PORT_RANGE_END; port += 1) {
+  RESERVED.add(port);
+}
 
 const listenOnce = (): Promise<number> =>
   new Promise((resolve, reject) => {
@@ -21,7 +25,7 @@ const listenOnce = (): Promise<number> =>
     });
   });
 
-/** 실 데몬 포트 창(19520~19529)을 피하는 빈 포트를 동적으로 할당한다(spec §7 X-05). */
+/** 실 데몬 포트 창(49152~49161)을 피하는 빈 포트를 동적으로 할당한다(spec §7 X-05). */
 export const allocatePort = async (): Promise<number> => {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const port = await listenOnce();

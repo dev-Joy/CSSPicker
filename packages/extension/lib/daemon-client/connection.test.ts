@@ -28,14 +28,14 @@ const setup = (
   const { storage, data } = createMemoryStorage(
     options.pairing === null
       ? {}
-      : { [PAIRING_STORAGE_KEY]: options.pairing ?? { port: 19522, token: 'tok' } },
+      : { [PAIRING_STORAGE_KEY]: options.pairing ?? { port: 49154, token: 'tok' } },
   );
   const routes = options.routes ?? {};
   const fetchFn = vi.fn<FetchLike>(async (url) => {
     const match = /^http:\/\/127\.0\.0\.1:(\d+)(\/.*)$/.exec(url);
     const port = match === null ? 0 : Number(match[1]);
     const path = match === null ? url : (match[2] ?? '');
-    // 포트별 라우트(`19523/health`) 우선, 없으면 경로 전역 라우트, /health 기본은 성공.
+    // 포트별 라우트(`49155/health`) 우선, 없으면 경로 전역 라우트, /health 기본은 성공.
     const route = routes[`${port}${path}`] ??
       routes[path] ??
       (path === '/health' ? HEALTH_OK : undefined) ?? {
@@ -108,36 +108,36 @@ describe('createDaemonConnection', () => {
   it('connects with csspicker subprotocol + token protocol on 127.0.0.1', async () => {
     const t = setup();
     await t.connection.start();
-    expect(t.sockets[0]?.url).toBe('ws://127.0.0.1:19522/ws');
+    expect(t.sockets[0]?.url).toBe('ws://127.0.0.1:49154/ws');
     expect(t.sockets[0]?.protocols).toEqual(['csspicker', 'csspicker.token.tok']);
     expect(t.connection.state()).toEqual({ ws: 'connecting', pairing: 'ok' });
   });
 
   it('probes the last port first, skips other services and saves the found port (AC-11)', async () => {
     const t = setup({
-      pairing: { port: 19521, token: 'tok' },
+      pairing: { port: 49156, token: 'tok' },
       routes: {
-        '19521/health': { status: 200, body: { ...HEALTH_BODY, service: 'other-service' } },
-        '19520/health': { status: 200, body: { ...HEALTH_BODY, service: 'other-service' } },
-        '19522/health': HEALTH_OK,
+        '49156/health': { status: 200, body: { ...HEALTH_BODY, service: 'other-service' } },
+        '49152/health': { status: 200, body: { ...HEALTH_BODY, service: 'other-service' } },
+        '49153/health': HEALTH_OK,
       },
     });
     await t.connection.start();
     expect(t.fetchFn.mock.calls.map(([url]) => url)).toEqual([
-      'http://127.0.0.1:19521/health',
-      'http://127.0.0.1:19520/health',
-      'http://127.0.0.1:19522/health',
+      'http://127.0.0.1:49156/health',
+      'http://127.0.0.1:49152/health',
+      'http://127.0.0.1:49153/health',
     ]);
     expect(t.fetchFn.mock.calls[0]?.[1].headers).toMatchObject({ 'x-csspicker-token': 'tok' });
-    expect(t.sockets[0]?.url).toBe('ws://127.0.0.1:19522/ws');
-    expect(t.data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 19522, token: 'tok' });
+    expect(t.sockets[0]?.url).toBe('ws://127.0.0.1:49153/ws');
+    expect(t.data.get(PAIRING_STORAGE_KEY)).toEqual({ port: 49153, token: 'tok' });
   });
 
   it('stops probing and requires pairing when the probe gets 401 (E-19)', async () => {
     const t = setup({
-      pairing: { port: 19521, token: 'tok' },
+      pairing: { port: 49156, token: 'tok' },
       routes: {
-        '19521/health': { status: 401, body: { error: 'unauthorized', repairRequired: true } },
+        '49156/health': { status: 401, body: { error: 'unauthorized', repairRequired: true } },
       },
     });
     await t.connection.start();
@@ -181,7 +181,7 @@ describe('createDaemonConnection', () => {
     t.fire(t.sockets[0], 'onopen');
     await flush();
     expect(t.fetchFn).toHaveBeenCalledWith(
-      'http://127.0.0.1:19522/changes/pending?includeClaimed=true',
+      'http://127.0.0.1:49154/changes/pending?includeClaimed=true',
       expect.anything(),
     );
     expect(t.onSyncResolved).toHaveBeenCalledWith({
