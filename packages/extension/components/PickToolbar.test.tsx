@@ -33,4 +33,26 @@ describe('PickToolbar', () => {
     rerender(<PickToolbar active={false} disabled onToggle={onToggle} />);
     expect(button.disabled).toBe(true);
   });
+
+  it('disables move Undo/Redo while history is locked (FR-09.2)', () => {
+    const buttonsOf = (container: HTMLElement) => ({
+      undo: container.querySelector('[aria-label="DOM 이동 실행 취소"]') as HTMLButtonElement,
+      redo: container.querySelector('[aria-label="DOM 이동 다시 실행"]') as HTMLButtonElement,
+    });
+    const props = {
+      active: false,
+      onToggle: () => undefined,
+      undoCount: 1,
+      redoCount: 1,
+      onUndoMove: () => undefined,
+      onRedoMove: () => undefined,
+    };
+    const { container, rerender } = render(<PickToolbar {...props} />);
+    expect(buttonsOf(container).undo.disabled).toBe(false);
+    expect(buttonsOf(container).redo.disabled).toBe(false);
+
+    rerender(<PickToolbar {...props} moveHistoryDisabled />);
+    expect(buttonsOf(container).undo.disabled).toBe(true);
+    expect(buttonsOf(container).redo.disabled).toBe(true);
+  });
 });

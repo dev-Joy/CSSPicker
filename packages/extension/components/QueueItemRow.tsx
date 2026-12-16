@@ -17,12 +17,18 @@ export type QueueItemRowProps = {
   readonly onRemove: (item: EditItem) => void;
   readonly onForceRelease: (item: EditItem) => void;
   readonly onResendUnknown: (item: EditItem) => void;
+  /** FR-09.2 — 전송 중 dom_move 항목의 Undo·삭제를 잠근다(스타일 항목 무영향). */
+  readonly lockDomMove?: boolean;
 };
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
 const STYLE_REQUEST_SUMMARY_MAX = 40;
 
 const summaryOf = (item: EditItem): string => {
+  if (item.kind === 'dom_move' && item.domMove !== undefined) {
+    const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
+    return `[이동] ${item.domMove.movedSelector} → ${item.domMove.referenceSelector} ${posLabel} (${item.domMove.fromIndex}→${item.domMove.toIndex})`;
+  }
   if (item.changes.length === 0) {
     if (item.rawCss !== undefined && item.rawCss.trim().length > 0) {
       return 'Raw CSS';
@@ -50,8 +56,10 @@ export function QueueItemRow({
   onRemove,
   onForceRelease,
   onResendUnknown,
+  lockDomMove = false,
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
+  const domMoveLocked = lockDomMove && item.kind === 'dom_move';
   const claimed = item.status === 'claimed';
   const terminal = isTerminal(item.status);
   const unresolved =
@@ -119,18 +127,20 @@ export function QueueItemRow({
         </p>
       ) : null}
 
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-1 text-[11px] text-slate-600">
-          <input
-            type="checkbox"
-            aria-label={`${item.changeId} 프리뷰`}
-            checked={item.previewEnabled}
-            disabled={terminal}
-            onChange={(event) => onTogglePreview(item.changeId, event.target.checked)}
-          />
-          <span>프리뷰</span>
-        </label>
-      </div>
+      {item.kind === 'dom_move' ? null : (
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 text-[11px] text-slate-600">
+            <input
+              type="checkbox"
+              aria-label={`${item.changeId} 프리뷰`}
+              checked={item.previewEnabled}
+              disabled={terminal}
+              onChange={(event) => onTogglePreview(item.changeId, event.target.checked)}
+            />
+            <span>프리뷰</span>
+          </label>
+        </div>
+      )}
 
       <InstanceImpactBadge
         instanceCount={item.instanceCount}
@@ -148,7 +158,12 @@ export function QueueItemRow({
           <Button variant="primary" size="xs" onClick={() => onResendUnknown(item)}>
             재전송
           </Button>
-          <Button variant="secondary" size="xs" onClick={() => onRemove(item)}>
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={domMoveLocked}
+            onClick={() => onRemove(item)}
+          >
             삭제
           </Button>
         </div>
@@ -156,15 +171,20 @@ export function QueueItemRow({
 
       <div className="flex items-center gap-2 border-t border-slate-100 pt-1">
         {terminal ? (
-          <Button variant="secondary" size="xs" onClick={() => onRemove(item)}>
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={domMoveLocked}
+            onClick={() => onRemove(item)}
+          >
             닫기
           </Button>
         ) : (
           <Button
             variant="secondary"
             size="xs"
-            disabled={claimed}
-            title={claimed ? '에이전트 반영 중' : undefined}
+            disabled={claimed || domMoveLocked}
+            title={claimed ? '에이전트 반영 중' : domMoveLocked ? '전송 중' : undefined}
             onClick={() => onUndo(item)}
           >
             Undo

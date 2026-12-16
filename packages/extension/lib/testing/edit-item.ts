@@ -1,4 +1,4 @@
-import type { PendingChange, ReactTarget, StyleContext } from '@csspicker/shared';
+import type { ReactTarget, StyleContext, StylePendingChange } from '@csspicker/shared';
 import { createBaseline } from '../diff/baseline';
 import type { EditItem } from '../edit-store/types';
 
@@ -49,7 +49,9 @@ export const createEditItem = (overrides: Partial<EditItem> = {}): EditItem => (
   ...overrides,
 });
 
-export const createPendingChange = (overrides: Partial<PendingChange> = {}): PendingChange => ({
+export const createPendingChange = (
+  overrides: Partial<StylePendingChange> = {},
+): StylePendingChange => ({
   id: 'server-1',
   clientChangeId: UUID_A,
   createdAt: '2026-12-05T00:00:00.000Z',

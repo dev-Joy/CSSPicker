@@ -5,6 +5,13 @@ import { applyForceHover, clearForceHovers, cloneHoverRules } from '../hover-pin
 import { createOverlayHost, type OverlayHost } from '../overlay/host';
 import { createHighlight, type Highlight } from '../overlay/highlight';
 import { createPickController, type PickController } from '../overlay/controller';
+import { createDropIndicator, type DropIndicator } from '../overlay/drop-indicator';
+import { createDomMoveHistory, type DomMoveHistory } from '../overlay/dom-move-history';
+import {
+  createDomMoveController,
+  type DomMoveController,
+  type DomMoveResolvedSources,
+} from '../overlay/dom-move-controller';
 import { newId } from '../ids/uuid';
 import { fireAndForget } from './runtime';
 import { clearMountStamps } from '../main-world/stamp';
@@ -20,6 +27,12 @@ import { createContentRouter } from './content-router';
 import {
   parseAgentPreviewClear,
   parseAgentPreviewSet,
+  parseDomMoveClearHistory,
+  parseDomMoveModeSet,
+  parseDomMoveRedo,
+  parseDomMoveResolveResult,
+  parseDomMoveRevertItem,
+  parseDomMoveUndo,
   parseEditContextErrorResult,
   parseEditContextRequest,
   parseEditContextResult,
@@ -34,7 +47,7 @@ import {
   parsePreviewToggleItem,
   parseSetHoverPin,
 } from './schemas';
-import { FEATURE_MESSAGE_TYPES } from './types';
+import { FEATURE_MESSAGE_TYPES, type DomMoveHistoryUpdatedPayload } from './types';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계.
 // top frame 에만 Overlay·프리뷰를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
@@ -64,6 +77,16 @@ type PickCacheEntry = {
 };
 
 const newRequestId = (): string => newId('pick');
+const DOM_MOVE_RESOLVE_TIMEOUT_MS = 300;
+const EMPTY_DOM_MOVE_SOURCES: DomMoveResolvedSources = {
+  movedElementSource: null,
+  referenceElementSource: null,
+};
+
+const timers = globalThis as unknown as {
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+};
 
 /** FR-02 — Pick 종료/취소를 SidePanel 이 알 수 있도록 상태를 올린다(tabId 는 SW 보강). */
 const sendPickState = (deps: InstallContentDeps, enabled: boolean): void => {
@@ -76,12 +99,36 @@ const sendPickState = (deps: InstallContentDeps, enabled: boolean): void => {
   );
 };
 
+const sendDomMoveModeState = (deps: InstallContentDeps, enabled: boolean): void => {
+  fireAndForget(() =>
+    deps.sendRuntime({
+      type: FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_STATE,
+      payload: { enabled },
+    }),
+  );
+};
+
+const sendDomMoveHistoryUpdated = (
+  deps: InstallContentDeps,
+  payload: DomMoveHistoryUpdatedPayload,
+): void => {
+  fireAndForget(() =>
+    deps.sendRuntime({
+      type: FEATURE_MESSAGE_TYPES.DOM_MOVE_HISTORY_UPDATED,
+      payload,
+    }),
+  );
+};
+
 export const installContentFeatures = (deps: InstallContentDeps): ContentFeatures => {
   const router = createContentRouter();
   const unregister: Array<() => void> = [];
   const picks = createLruMap<string, PickCacheEntry>(DEFAULT_PICK_LRU_LIMIT);
 
   let controller: PickController | null = null;
+  let domMoveController: DomMoveController | null = null;
+  let domMoveHistory: DomMoveHistory | null = null;
+  let dropIndicator: DropIndicator | null = null;
   let preview: PreviewController | null = null;
   let previewEngine: PreviewEngine | null = null;
   let overlayHost: OverlayHost | null = null;
@@ -89,12 +136,80 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let postLayerStackRequest:
     | ((requestId: string, point: { readonly x: number; readonly y: number }) => void)
     | null = null;
+  let postDomMoveResolveRequest: ((moveId: string) => void) | null = null;
+  const pendingMoveResolves = new Map<
+    string,
+    {
+      readonly settle: (sources: DomMoveResolvedSources) => void;
+    }
+  >();
+  const clearPendingMoveResolves = (): void => {
+    for (const pending of pendingMoveResolves.values()) {
+      pending.settle(EMPTY_DOM_MOVE_SOURCES);
+    }
+    pendingMoveResolves.clear();
+  };
+  const resolveDomMoveSources = (
+    moveId: string,
+    movedEl: Element,
+    referenceEl: Element,
+  ): Promise<DomMoveResolvedSources> =>
+    new Promise((resolve) => {
+      movedEl.setAttribute('data-cp-move-src', moveId);
+      referenceEl.setAttribute('data-cp-move-ref', moveId);
+      let settled = false;
+      const cleanupAttrs = (): void => {
+        movedEl.removeAttribute('data-cp-move-src');
+        referenceEl.removeAttribute('data-cp-move-ref');
+      };
+      const timer = timers.setTimeout(() => {
+        settle(EMPTY_DOM_MOVE_SOURCES);
+      }, DOM_MOVE_RESOLVE_TIMEOUT_MS);
+      const settle = (sources: DomMoveResolvedSources): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        timers.clearTimeout(timer);
+        pendingMoveResolves.delete(moveId);
+        cleanupAttrs();
+        resolve(sources);
+      };
+      pendingMoveResolves.set(moveId, { settle });
+      postDomMoveResolveRequest?.(moveId);
+    });
   const lastContext: PreviewContext = {};
   if (deps.isTopFrame) {
     const host = createOverlayHost(deps.doc);
     overlayHost = host;
     const activeHighlight = createHighlight(deps.doc, host.shadow);
     highlight = activeHighlight;
+    dropIndicator = createDropIndicator(deps.doc, host.shadow);
+    domMoveHistory = createDomMoveHistory({ doc: deps.doc });
+    domMoveController = createDomMoveController({
+      doc: deps.doc,
+      dropIndicator,
+      history: domMoveHistory,
+      resolveSources: resolveDomMoveSources,
+      onCommit(event) {
+        fireAndForget(() =>
+          deps.sendRuntime({
+            type: FEATURE_MESSAGE_TYPES.DOM_MOVE_COMMITTED,
+            payload: {
+              moveId: event.moveId,
+              mutation: event.mutation,
+              pageUrl: deps.doc.location?.href ?? '',
+              title: deps.doc.title ?? '',
+              historyCounts: event.counts,
+              ...(event.undone ? { undone: true } : {}),
+            },
+          }),
+        );
+      },
+      onCancel() {
+        sendDomMoveModeState(deps, false);
+      },
+    });
     controller = createPickController({
       doc: deps.doc,
       overlay: host,
@@ -145,6 +260,29 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         }
         return;
       }
+      if (type === FEATURE_MESSAGE_TYPES.DOM_MOVE_RESOLVE_RESULT) {
+        const parsed = parseDomMoveResolveResult(payload);
+        if (!parsed.ok) {
+          return;
+        }
+        const pending = pendingMoveResolves.get(parsed.value.moveId);
+        if (pending !== undefined) {
+          pending.settle({
+            movedElementSource: parsed.value.movedElementSource,
+            referenceElementSource: parsed.value.referenceElementSource,
+            ...(parsed.value.movedReactTarget === undefined
+              ? {}
+              : { movedReactTarget: parsed.value.movedReactTarget }),
+            ...(parsed.value.referenceReactTarget === undefined
+              ? {}
+              : { referenceReactTarget: parsed.value.referenceReactTarget }),
+            ...(parsed.value.listKeyHint === undefined
+              ? {}
+              : { listKeyHint: parsed.value.listKeyHint }),
+          });
+        }
+        return;
+      }
       if (type !== FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT) {
         return;
       }
@@ -178,6 +316,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       y: point.y,
     });
   };
+  postDomMoveResolveRequest = (moveId) => {
+    channel.post(FEATURE_MESSAGE_TYPES.DOM_MOVE_RESOLVE_REQUEST, { moveId });
+  };
   unregister.push(channel.install());
 
   unregister.push(
@@ -187,10 +328,104 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       if (parsed.value.enabled) {
+        if (domMoveController?.isActive() === true) {
+          domMoveController.disable();
+          sendDomMoveModeState(deps, false);
+        }
         controller.enable();
       } else {
         controller.disable();
       }
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_SET, (payload) => {
+      const parsed = parseDomMoveModeSet(payload);
+      if (!parsed.ok || domMoveController === null) {
+        return;
+      }
+      if (parsed.value.enabled) {
+        if (controller?.isActive() === true) {
+          controller.disable();
+          sendPickState(deps, false);
+        }
+        domMoveController.enable();
+        sendDomMoveModeState(deps, true);
+      } else {
+        domMoveController.disable();
+        sendDomMoveModeState(deps, false);
+      }
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO, (payload) => {
+      const parsed = parseDomMoveUndo(payload);
+      if (!parsed.ok || domMoveHistory === null) {
+        return;
+      }
+      const outcome = domMoveHistory.undo();
+      sendDomMoveHistoryUpdated(deps, {
+        undoCount: outcome.counts.undoCount,
+        redoCount: outcome.counts.redoCount,
+        ...(outcome.moveId === undefined ? {} : { revertedMoveId: outcome.moveId }),
+        ...(outcome.warning === undefined ? {} : { warning: outcome.warning }),
+      });
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.DOM_MOVE_REDO, (payload) => {
+      const parsed = parseDomMoveRedo(payload);
+      if (!parsed.ok || domMoveHistory === null) {
+        return;
+      }
+      const outcome = domMoveHistory.redo();
+      sendDomMoveHistoryUpdated(deps, {
+        undoCount: outcome.counts.undoCount,
+        redoCount: outcome.counts.redoCount,
+        ...(outcome.ok && outcome.moveId !== undefined ? { reappliedMoveId: outcome.moveId } : {}),
+        ...(outcome.warning === undefined ? {} : { warning: outcome.warning }),
+      });
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.DOM_MOVE_REVERT_ITEM, (payload) => {
+      const parsed = parseDomMoveRevertItem(payload);
+      if (!parsed.ok || domMoveHistory === null) {
+        return;
+      }
+      const outcome = domMoveHistory.revertById(parsed.value.moveId);
+      sendDomMoveHistoryUpdated(deps, {
+        undoCount: outcome.counts.undoCount,
+        redoCount: outcome.counts.redoCount,
+        ...(outcome.moveId === undefined ? {} : { revertedMoveId: outcome.moveId }),
+        ...(outcome.warning === undefined ? {} : { warning: outcome.warning }),
+      });
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.DOM_MOVE_CLEAR_HISTORY, (payload) => {
+      const parsed = parseDomMoveClearHistory(payload);
+      if (!parsed.ok || domMoveHistory === null) {
+        return;
+      }
+      if (parsed.value.revert === true) {
+        // FR-09.1 — Reset: LIFO Undo 로 DOM 을 원복한 뒤 기록을 비운다.
+        const outcome = domMoveHistory.revertAll(parsed.value.expectedMoveIds ?? []);
+        sendDomMoveHistoryUpdated(deps, {
+          undoCount: 0,
+          redoCount: 0,
+          ...(outcome.warning === undefined ? {} : { warning: outcome.warning }),
+        });
+        return;
+      }
+      // 전송 직전 드롭돼 소스 해석 대기 중(≤300ms)인 이동은 아직 큐에 없으므로 기록을 보존한다.
+      domMoveHistory.clear(new Set(pendingMoveResolves.keys()));
+      sendDomMoveHistoryUpdated(deps, domMoveHistory.counts());
     }),
   );
 
@@ -298,6 +533,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       preview?.clear();
       preview?.setHoverPinRule(null);
       clearForceHovers(deps.doc);
+      domMoveController?.disable();
+      domMoveHistory?.clear();
+      clearPendingMoveResolves();
       picks.clear();
       lastContext.mountTokens = undefined;
       lastContext.slotSelector = undefined;
@@ -426,10 +664,17 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       clearMountStamps(deps.doc);
       clearForceHovers(deps.doc);
       controller?.destroy();
+      domMoveController?.destroy();
+      dropIndicator?.destroy();
+      domMoveHistory?.clear();
+      clearPendingMoveResolves();
       previewEngine?.destroy();
       overlayHost?.destroy();
       overlayHost = null;
       highlight = null;
+      dropIndicator = null;
+      domMoveController = null;
+      domMoveHistory = null;
       picks.clear();
     },
   };

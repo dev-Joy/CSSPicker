@@ -1,10 +1,10 @@
 ---
 id: INT-20261215-140844
 title: 드래그 기반 DOM 이동(순서 변경·컨테이너 이동) 편집 및 계약 확장
-status: planned
+status: done
 priority: P2
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 updated_at: 2026-12-15T14:19:25+09:00
 ---
 
@@ -43,4 +43,15 @@ updated_at: 2026-12-15T14:19:25+09:00
 - [x] 공유 계약 확장을 기존 `PendingChangeBaseSchema`에 선택적 `domMoves`/`mutations` 필드를 추가하는 방식으로 할지, 별도 mutation 유니언 스키마로 분리할지? → 답변: 별도 mutation 유니언 스키마로 분리 (2026-12-15)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 공유 계약 SSOT 선행 갱신 (014556 §6)
+- [x] T-02 [P2] @csspicker/shared 별도 mutation 유니언 스키마 및 하위 호환 테스트
+- [x] T-03 [P2] @csspicker/daemon 복수 좌표 역매핑 및 워크스페이스 격리 확장
+- [x] T-04 [P2] @csspicker/mcp-server dom_move 응답 매핑 및 테스트
+- [x] T-05 [P2] @csspicker/extension Pointer Events 드래그 이동·Drop Indicator·Undo/Redo·UI 연동
+- [x] T-06 [P2] 전체 빌드·불변식·단위·E2E/브라우저 통합 검증
+
+## 결과
+- 완료일: 2026-12-16 — 공유 계약 `DomMoveMutationSchema`(014556 §6.1.13) 선행 갱신·`@csspicker/shared` 반영, `@csspicker/daemon` 복수 좌표 역매핑·워크스페이스 격리, `@csspicker/mcp-server` `dom_move` 뷰를 구현했다.
+- `@csspicker/extension` Pointer Events 드래그 이동·Shadow DOM Drop Indicator·Undo/Redo(50 FIFO) 및 FR-09 상호작용 규칙(Reset LIFO 원복·전송 잠금·탭별 카운트·UUID v4 `clientChangeId`)을 구현했다.
+- Tier 3 전수 검증(`pnpm test` 1659/0·`test:e2e:core` 39/39·`ui-shadcn` 14/14 등 exit 0) 및 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES(신규 차단 결함 0).
+- 상세: [result.md](result.md)

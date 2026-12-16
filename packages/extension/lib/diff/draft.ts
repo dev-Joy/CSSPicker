@@ -1,6 +1,7 @@
 import {
   PendingChangeDraftInputSchema,
   STYLE_REQUEST_MAX_LENGTH,
+  isDomMovePendingChangeDraftInput,
   normalizeStyleRequest,
 } from '@csspicker/shared';
 import type { PendingChangeDraftInput } from '@csspicker/shared';
@@ -23,6 +24,17 @@ export type BuildDraftResult =
   | { readonly ok: false; readonly issues: string[] };
 
 export const buildDraft = (input: PendingChangeDraftInput): BuildDraftResult => {
+  if (isDomMovePendingChangeDraftInput(input)) {
+    const parsed = PendingChangeDraftInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        issues: Array.from(new Set(parsed.error.issues.map((issue) => issue.message))),
+      };
+    }
+    return { ok: true, value: parsed.data };
+  }
+
   const issues: string[] = [];
 
   const hasRawCss = typeof input.rawCss === 'string' && input.rawCss.trim().length > 0;

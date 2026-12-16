@@ -19,6 +19,11 @@ const RELAY_TYPES = [
   'EDIT_CONTEXT_REQUEST',
   'SET_HOVER_PIN',
   'HIGHLIGHT_2D_NODE',
+  'DOM_MOVE_MODE_SET',
+  'DOM_MOVE_UNDO',
+  'DOM_MOVE_REDO',
+  'DOM_MOVE_REVERT_ITEM',
+  'DOM_MOVE_CLEAR_HISTORY',
 ] as const;
 
 type RelayState = {
@@ -80,7 +85,7 @@ const installSidePanelRelay = async (stack: Stack): Promise<void> => {
   );
 };
 
-const waitForRelayed = async (
+export const waitForRelayed = async (
   stack: Stack,
   type: string,
   timeoutMs = 10_000,

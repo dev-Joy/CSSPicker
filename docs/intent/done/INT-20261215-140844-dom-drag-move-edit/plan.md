@@ -14,7 +14,7 @@
 > 각 Step은 원자적 단위로 수행하며, 선행 Step 검증 통과 후 다음 Step으로 진행한다. 기존 완료 기반(MV3, 데몬 바인딩, MCP 5종 도구, 스타일 편집 UI)은 재구현하지 않는다.
 
 ### Step 1: 공유 계약 SSOT 선행 갱신 (`014556` §6)
-- **대상**: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:118-614` (§6.1, §6.4, §6.5)
+- **대상**: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 (§6.1, §6.4, §6.5)
 - **작업**:
   - 기존 스타일 전용 `PendingChange` 하위 호환 불변 규칙 명시.
   - `DomMoveMutationSchema`(`kind: 'dom_move'`, `action: 'reorder'`, `movedElementSource`, `referenceElementSource`, `newPosition`, 셀렉터·인덱스·선택적 `ReactTarget`/`listKeyHint`), `ChangeMutationSchema` 별도 유니언, HTTP/MCP 응답 확장 계약 반영.
@@ -121,13 +121,13 @@
   - `pnpm format:check` (Exit 0)
   - `pnpm typecheck` 및 `pnpm typecheck:e2e` (Exit 0)
 - **단위 · 통합 · 빌드**:
-  - `pnpm test` (전 4개 패키지 단위 테스트 전체 통과, 기존 스타일 전용 하위 호환 테스트 무수정 통과)
+  - `pnpm test` (전 4개 패키지 단위 테스트 전체 통과, 기존 스타일 전용 하위 호환 테스트 단언 보존 통과 — 유니언 타입 좁히기 보정(타입 가드·Style* 타입 치환)만 허용, spec NFR-01)
   - `pnpm build` (전 패키지 빌드 성공, Exit 0)
 - **브라우저 · E2E 검증 (Tier 3 F-E 필수)**:
   - `pnpm test:e2e:core` (및 드래그 이동·Undo/Redo·MCP 라운드트립 E2E 통과)
   - 브라우저 검증 도구 우선순위: `ego-browser` → `Aside MCP` → `Playwright` 순으로 실제 렌더링·Drop Indicator·Undo/Redo·콘솔 에러 0건 확인.
 - **정합성 리뷰 (`zAgent-conformance-reviewer` 2-pass)**:
-  - `spec.md` FR-01~FR-08 / AC-01~AC-07 및 `AGENTS.md` 컨벤션 대조 `PASS` 또는 비차단 근거 1줄 기재 `PASS_WITH_NOTES` 확보.
+  - `spec.md` FR-01~FR-09 / AC-01~AC-08 및 `AGENTS.md` 컨벤션 대조 `PASS` 또는 비차단 근거 1줄 기재 `PASS_WITH_NOTES` 확보.
 
 ## 5. 리스크 · 파급
 | 리스크 / 파급 항목 | 영향 범위 | 완화 및 대응 전략 |

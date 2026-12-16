@@ -2,10 +2,14 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PendingChange, SourceAnchorVerification } from '@csspicker/shared';
+import {
+  isDomMovePendingChange,
+  type PendingChange,
+  type SourceAnchorVerification,
+} from '@csspicker/shared';
 import { createCodeAnchorVerifier } from '../anchor/code-anchor-verifier.js';
 import { nodeFsDeps } from '../fs-deps.js';
-import { draftInput, pendingChange } from '../testing/fixtures.js';
+import { domMovePendingChange, draftInput, pendingChange } from '../testing/fixtures.js';
 import {
   createWorkspaceIsolationFilter,
   type IsolationFs,
@@ -1499,5 +1503,172 @@ describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · 
         expect(JSON.stringify(result)).not.toContain(outsideFile);
       }
     }
+  });
+});
+
+describe('createWorkspaceIsolationFilter dom_move multi-location isolation (INT-20261215-140844)', () => {
+  let base: string;
+  let workspaceRoot: string;
+  let subProjectRoot: string;
+  let outsideDir: string;
+  let filter: WorkspaceIsolationFilter;
+
+  const write = (path: string, content: string): void => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  };
+
+  beforeEach(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-dom-move-iso-')));
+    workspaceRoot = join(base, 'monorepo');
+    subProjectRoot = join(workspaceRoot, 'apps', 'web');
+    outsideDir = join(base, 'other-project');
+    write(join(subProjectRoot, 'package.json'), '{}');
+    write(join(subProjectRoot, 'src', 'components', 'ItemA.tsx'), BUTTON_TSX);
+    write(join(subProjectRoot, 'src', 'components', 'ItemB.tsx'), BUTTON_TSX);
+    write(join(outsideDir, 'Secret.tsx'), 'export const Secret = () => null;\n');
+    filter = createWorkspaceIsolationFilter({
+      fs: nodeFsDeps,
+      verify: createCodeAnchorVerifier(nodeFsDeps),
+      runtime: 'darwin',
+    });
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  const confirmedVerification = (projectRoot: string): SourceAnchorVerification => ({
+    confidence: 'exact',
+    projectRoot,
+    rootResolutionSource: 'manual-binding',
+    originalLine: 4,
+    originalColumn: 1,
+    matchCount: 1,
+  });
+
+  it('excludes dom_move when only movedElementSource is outside workspace', async () => {
+    const outsideFile = join(outsideDir, 'Secret.tsx');
+    const item = domMovePendingChange({
+      reactTarget: {
+        reactVersion: '19.0.0',
+        fiberKey: '__reactFiber$',
+        location: { file: 'src/components/ItemA.tsx', line: 4, column: 1, source: 'debugSource' },
+        componentChain: [{ name: 'ItemA', isUserCode: true }],
+        slotSelector: 'ul > li:nth-child(2)',
+        scope: 'instance',
+      },
+      mutation: {
+        movedElementSource: { file: outsideFile, line: 1, column: 1, source: 'debugSource' },
+        referenceElementSource: {
+          file: 'src/components/ItemB.tsx',
+          line: 4,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: confirmedVerification(subProjectRoot),
+    });
+
+    const result = await filter.apply([item], workspaceRoot);
+    expect(result.included).toEqual([]);
+  });
+
+  it('excludes dom_move when only referenceElementSource escapes via parent segment', async () => {
+    const item = domMovePendingChange({
+      reactTarget: {
+        reactVersion: '19.0.0',
+        fiberKey: '__reactFiber$',
+        location: { file: 'src/components/ItemA.tsx', line: 4, column: 1, source: 'debugSource' },
+        componentChain: [{ name: 'ItemA', isUserCode: true }],
+        slotSelector: 'ul > li:nth-child(2)',
+        scope: 'instance',
+      },
+      mutation: {
+        movedElementSource: {
+          file: 'src/components/ItemA.tsx',
+          line: 4,
+          column: 1,
+          source: 'debugSource',
+        },
+        referenceElementSource: {
+          file: '../../../other-project/Secret.tsx',
+          line: 1,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: confirmedVerification(subProjectRoot),
+    });
+
+    const result = await filter.apply([item], workspaceRoot);
+    expect(result.included).toEqual([]);
+  });
+
+  it('rebases both movedElementSource and referenceElementSource to workspaceRoot-relative paths when inside', async () => {
+    const item = domMovePendingChange({
+      reactTarget: {
+        reactVersion: '19.0.0',
+        fiberKey: '__reactFiber$',
+        location: { file: 'src/components/ItemA.tsx', line: 4, column: 1, source: 'debugSource' },
+        componentChain: [{ name: 'ItemA', isUserCode: true }],
+        slotSelector: 'ul > li:nth-child(2)',
+        scope: 'instance',
+      },
+      mutation: {
+        movedElementSource: {
+          file: 'src/components/ItemA.tsx',
+          line: 4,
+          column: 1,
+          source: 'debugSource',
+        },
+        referenceElementSource: {
+          file: join(subProjectRoot, 'src', 'components', 'ItemB.tsx'),
+          line: 4,
+          column: 1,
+          source: 'debugSource',
+        },
+      },
+      verification: confirmedVerification(subProjectRoot),
+    });
+
+    const result = await filter.apply([item], workspaceRoot);
+    expect(result.included).toHaveLength(1);
+    const first = result.included[0];
+    expect(first && isDomMovePendingChange(first)).toBe(true);
+    if (!first || !isDomMovePendingChange(first)) {
+      return;
+    }
+    expect(first.reactTarget.location.file).toBe('apps/web/src/components/ItemA.tsx');
+    expect(first.mutation.movedElementSource?.file).toBe('apps/web/src/components/ItemA.tsx');
+    expect(first.mutation.referenceElementSource?.file).toBe('apps/web/src/components/ItemB.tsx');
+  });
+
+  it('allows non-React dom_move with null movedElementSource and referenceElementSource', async () => {
+    const item = domMovePendingChange({
+      reactTarget: {
+        reactVersion: '19.0.0',
+        fiberKey: '__reactFiber$',
+        location: { file: 'src/components/ItemA.tsx', line: 4, column: 1, source: 'debugSource' },
+        componentChain: [{ name: 'ItemA', isUserCode: true }],
+        slotSelector: 'ul > li:nth-child(2)',
+        scope: 'instance',
+      },
+      mutation: {
+        movedElementSource: null,
+        referenceElementSource: null,
+      },
+      verification: confirmedVerification(subProjectRoot),
+    });
+
+    const result = await filter.apply([item], workspaceRoot);
+    expect(result.included).toHaveLength(1);
+    const first = result.included[0];
+    expect(first && isDomMovePendingChange(first)).toBe(true);
+    if (!first || !isDomMovePendingChange(first)) {
+      return;
+    }
+    expect(first.mutation.movedElementSource).toBeNull();
+    expect(first.mutation.referenceElementSource).toBeNull();
   });
 });

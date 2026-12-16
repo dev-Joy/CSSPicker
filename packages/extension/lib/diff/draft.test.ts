@@ -1,5 +1,5 @@
-import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
-import type { PendingChangeDraftInput, ReactTarget, StyleContext } from '@csspicker/shared';
+import { STYLE_REQUEST_MAX_LENGTH, isDomMovePendingChangeDraftInput } from '@csspicker/shared';
+import type { ReactTarget, StyleContext, StylePendingChangeDraftInput } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_DRAFT_MESSAGE, STYLE_REQUEST_TOO_LONG_MESSAGE, buildDraft } from './draft';
 
@@ -18,7 +18,9 @@ const styleContext: StyleContext = {
   recommendedEdit: 'plain-css-file',
 };
 
-const draft = (overrides: Partial<PendingChangeDraftInput> = {}): PendingChangeDraftInput => ({
+const draft = (
+  overrides: Partial<StylePendingChangeDraftInput> = {},
+): StylePendingChangeDraftInput => ({
   clientChangeId: '0f8fad5b-d9cb-469f-a165-70867728950e',
   origin: 'http://localhost:5173',
   pageUrl: 'http://localhost:5173/',
@@ -40,7 +42,9 @@ describe('buildDraft — E-09 refine pre-validation', () => {
   it('keeps styleProps after schema validation (INT-20261211-140650 AC-7)', () => {
     const styleProps = { componentName: 'Paper', sx: { p: 2 } };
     const result = buildDraft(draft({ styleProps }));
-    expect(result.ok && result.value.styleProps).toEqual(styleProps);
+    expect(
+      result.ok && !isDomMovePendingChangeDraftInput(result.value) && result.value.styleProps,
+    ).toEqual(styleProps);
   });
 
   it('accepts a draft with at least one change', () => {

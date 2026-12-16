@@ -25,6 +25,8 @@ export type FiberLike = {
   readonly name?: unknown;
   /** INT-20261211-140650 — 스타일 결정 props(allowlist) 수집 소스(collectStyleProps). */
   readonly memoizedProps?: unknown;
+  /** INT-20261215-140844 — .map() 반복 목록 힌트(listKeyHint) 수집용 React key. */
+  readonly key?: string | number | null;
 };
 
 export type FoundFiber = {

@@ -6,6 +6,10 @@ import {
 } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
+import {
+  DOM_MOVE_DETACHED_WARNING,
+  DOM_MOVE_RESET_PARTIAL_WARNING,
+} from '../overlay/dom-move-history';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { PREVIEW_ATTR, buildPreviewRule } from '../preview/rule';
 import { asTrusted } from '../testing/trusted-event';
@@ -755,5 +759,263 @@ describe('installContentFeatures', () => {
     expect(target.hasAttribute('data-cp-preview')).toBe(false);
 
     features.destroy();
+  });
+
+  it('omits reappliedMoveId and reports warning when DOM_MOVE_REDO fails on a detached element', () => {
+    const win = createBridgeWindow();
+    const list = document.createElement('div');
+    list.id = 'dom-move-list';
+    const a = document.createElement('div');
+    a.id = 'dom-move-a';
+    const b = document.createElement('div');
+    b.id = 'dom-move-b';
+    const c = document.createElement('div');
+    c.id = 'dom-move-c';
+    list.append(a, b, c);
+    document.body.append(list);
+
+    const mockRect = (el: Element, top: number) => {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top,
+        right: 200,
+        bottom: top + 40,
+        width: 200,
+        height: 40,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      });
+    };
+    mockRect(a, 0);
+    mockRect(b, 40);
+    mockRect(c, 80);
+
+    const previousElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = (_x, y) => (y < 40 ? a : y < 80 ? b : c);
+
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+
+    try {
+      features.handleMessage({
+        type: 'DOM_MOVE_MODE_SET',
+        payload: { tabId: 1, enabled: true },
+      });
+
+      const dispatchPointer = (type: string, x: number, y: number) => {
+        document.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            button: 0,
+          }),
+        );
+      };
+
+      dispatchPointer('pointerdown', 50, 20);
+      dispatchPointer('pointermove', 50, 110);
+      dispatchPointer('pointerup', 50, 110);
+      expect(Array.from(list.children).map((el) => el.id)).toEqual([
+        'dom-move-b',
+        'dom-move-c',
+        'dom-move-a',
+      ]);
+
+      features.handleMessage({ type: 'DOM_MOVE_UNDO', payload: { tabId: 1 } });
+      expect(Array.from(list.children).map((el) => el.id)).toEqual([
+        'dom-move-a',
+        'dom-move-b',
+        'dom-move-c',
+      ]);
+
+      a.remove();
+      sendRuntime.mockClear();
+
+      features.handleMessage({ type: 'DOM_MOVE_REDO', payload: { tabId: 1 } });
+
+      expect(sendRuntime).toHaveBeenCalledWith({
+        type: 'DOM_MOVE_HISTORY_UPDATED',
+        payload: {
+          undoCount: 0,
+          redoCount: 0,
+          warning: DOM_MOVE_DETACHED_WARNING,
+        },
+      });
+      const historyUpdate = sendRuntime.mock.calls.find(
+        (call) => (call[0] as { type?: string }).type === 'DOM_MOVE_HISTORY_UPDATED',
+      )?.[0] as { payload?: Record<string, unknown> } | undefined;
+      expect(historyUpdate?.payload).not.toHaveProperty('reappliedMoveId');
+    } finally {
+      features.destroy();
+      document.elementFromPoint = previousElementFromPoint;
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('installContentFeatures dom_move boundaries (FR-09)', () => {
+  const setupDomMove = () => {
+    vi.useFakeTimers();
+    const win = createBridgeWindow();
+    const list = document.createElement('div');
+    list.id = 'fr09-list';
+    const items = ['a', 'b', 'c'].map((id) => {
+      const el = document.createElement('div');
+      el.id = `fr09-${id}`;
+      return el;
+    });
+    list.append(...items);
+    document.body.append(list);
+    items.forEach((el, index) => {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: index * 40,
+        right: 200,
+        bottom: index * 40 + 40,
+        width: 200,
+        height: 40,
+        x: 0,
+        y: index * 40,
+        toJSON: () => ({}),
+      });
+    });
+    const previousElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = (_x, y) => items[Math.min(2, Math.floor(y / 40))] ?? null;
+
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win,
+      doc: document,
+      nonce: NONCE,
+      requestPick: vi.fn(),
+      sendRuntime,
+      isTopFrame: true,
+    });
+    features.handleMessage({ type: 'DOM_MOVE_MODE_SET', payload: { tabId: 1, enabled: true } });
+
+    const drag = (): void => {
+      for (const [type, y] of [
+        ['pointerdown', 20],
+        ['pointermove', 110],
+        ['pointerup', 110],
+      ] as const) {
+        document.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: y }),
+        );
+      }
+    };
+    const order = (): string[] => Array.from(list.children).map((el) => el.id);
+    const sentOf = (type: string): Array<Record<string, unknown>> =>
+      sendRuntime.mock.calls
+        .map((call) => call[0] as { type?: string; payload?: Record<string, unknown> })
+        .filter((message) => message.type === type)
+        .map((message) => message.payload ?? {});
+    const cleanup = (): void => {
+      features.destroy();
+      document.elementFromPoint = previousElementFromPoint;
+      vi.restoreAllMocks();
+    };
+    return { features, sendRuntime, drag, order, sentOf, cleanup };
+  };
+
+  it('reports a pre-commit undone move with undone: true and latest counts', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      ctx.features.handleMessage({ type: 'DOM_MOVE_UNDO', payload: { tabId: 1 } });
+      await vi.advanceTimersByTimeAsync(300);
+
+      const committed = ctx.sentOf('DOM_MOVE_COMMITTED');
+      expect(committed).toHaveLength(1);
+      expect(committed[0]?.['undone']).toBe(true);
+      expect(committed[0]?.['historyCounts']).toEqual({ undoCount: 0, redoCount: 1 });
+    } finally {
+      ctx.cleanup();
+    }
+  });
+
+  it('omits undone for a normally committed move', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      await vi.advanceTimersByTimeAsync(300);
+      const committed = ctx.sentOf('DOM_MOVE_COMMITTED');
+      expect(committed).toHaveLength(1);
+      expect(committed[0]).not.toHaveProperty('undone');
+    } finally {
+      ctx.cleanup();
+    }
+  });
+
+  it('reverts DOM order on CLEAR_HISTORY with revert: true (Reset)', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      await vi.advanceTimersByTimeAsync(300);
+      const moveId = ctx.sentOf('DOM_MOVE_COMMITTED')[0]?.['moveId'];
+      expect(ctx.order()).toEqual(['fr09-b', 'fr09-c', 'fr09-a']);
+      ctx.sendRuntime.mockClear();
+
+      ctx.features.handleMessage({
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 1, revert: true, expectedMoveIds: [moveId] },
+      });
+
+      expect(ctx.order()).toEqual(['fr09-a', 'fr09-b', 'fr09-c']);
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([{ undoCount: 0, redoCount: 0 }]);
+    } finally {
+      ctx.cleanup();
+    }
+  });
+
+  it('warns with refresh guidance when an expected move cannot be reverted', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      await vi.advanceTimersByTimeAsync(300);
+      ctx.sendRuntime.mockClear();
+
+      ctx.features.handleMessage({
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 1, revert: true, expectedMoveIds: ['ghost-move'] },
+      });
+
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([
+        { undoCount: 0, redoCount: 0, warning: DOM_MOVE_RESET_PARTIAL_WARNING },
+      ]);
+    } finally {
+      ctx.cleanup();
+    }
+  });
+
+  it('keeps DOM on plain CLEAR_HISTORY and preserves moves still pending resolve', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      // 소스 해석 대기 중(커밋 전) 전송 성공 → plain clear
+      ctx.features.handleMessage({ type: 'DOM_MOVE_CLEAR_HISTORY', payload: { tabId: 1 } });
+      expect(ctx.order()).toEqual(['fr09-b', 'fr09-c', 'fr09-a']);
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([{ undoCount: 1, redoCount: 0 }]);
+
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ctx.sentOf('DOM_MOVE_COMMITTED')).toHaveLength(1);
+
+      ctx.sendRuntime.mockClear();
+      ctx.features.handleMessage({ type: 'DOM_MOVE_CLEAR_HISTORY', payload: { tabId: 1 } });
+      expect(ctx.order()).toEqual(['fr09-b', 'fr09-c', 'fr09-a']);
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([{ undoCount: 0, redoCount: 0 }]);
+    } finally {
+      ctx.cleanup();
+    }
   });
 });

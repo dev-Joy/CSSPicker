@@ -18,6 +18,8 @@ import {
   PendingChangeBaseSchema,
   PendingChangeDraftInputSchema,
   PendingChangeSchema,
+  isDomMovePendingChange,
+  isDomMovePendingChangeDraftInput,
 } from './pending-change.js';
 
 const sampleDocumentTarget = (): DocumentTarget => ({
@@ -392,12 +394,16 @@ describe('styleProps (spec §6.1.12, INT-20261211-140650)', () => {
     expect(PendingChangeBaseSchema.parse(samplePendingChange({ styleProps })).styleProps).toEqual(
       styleProps,
     );
-    expect(PendingChangeSchema.parse(samplePendingChange({ styleProps })).styleProps).toEqual(
-      styleProps,
-    );
-    expect(
-      PendingChangeDraftInputSchema.parse({ ...sampleDraftInput(), styleProps }).styleProps,
-    ).toEqual(styleProps);
+    const parsedChange = PendingChangeSchema.parse(samplePendingChange({ styleProps }));
+    expect(isDomMovePendingChange(parsedChange)).toBe(false);
+    if (!isDomMovePendingChange(parsedChange)) {
+      expect(parsedChange.styleProps).toEqual(styleProps);
+    }
+    const parsedDraft = PendingChangeDraftInputSchema.parse({ ...sampleDraftInput(), styleProps });
+    expect(isDomMovePendingChangeDraftInput(parsedDraft)).toBe(false);
+    if (!isDomMovePendingChangeDraftInput(parsedDraft)) {
+      expect(parsedDraft.styleProps).toEqual(styleProps);
+    }
   });
 
   it('omits the key when styleProps is absent', () => {

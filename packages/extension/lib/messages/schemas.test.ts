@@ -3,6 +3,8 @@ import {
   parseAgentPreviewClear,
   parseAgentPreviewResult,
   parseAgentPreviewSet,
+  parseDomMoveClearHistory,
+  parseDomMoveCommitted,
   parseEditContextBridgeRequest,
   parseEditContextErrorResult,
   parseEditContextRequest,
@@ -453,5 +455,57 @@ describe('feature payload guards', () => {
         unmatchedTargets: [],
       }).ok,
     ).toBe(false);
+  });
+});
+
+describe('dom_move FR-09 payload guards', () => {
+  it('parses DOM_MOVE_CLEAR_HISTORY with optional revert and expectedMoveIds', () => {
+    expect(parseDomMoveClearHistory({ tabId: 1 })).toEqual({ ok: true, value: { tabId: 1 } });
+    expect(
+      parseDomMoveClearHistory({ tabId: 1, revert: true, expectedMoveIds: ['m1', 'm2'] }),
+    ).toEqual({ ok: true, value: { tabId: 1, revert: true, expectedMoveIds: ['m1', 'm2'] } });
+    expect(parseDomMoveClearHistory({ tabId: 1, revert: false, expectedMoveIds: [] }).ok).toBe(
+      true,
+    );
+  });
+
+  it('rejects malformed DOM_MOVE_CLEAR_HISTORY payloads', () => {
+    expect(parseDomMoveClearHistory({ tabId: 1.5 }).ok).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, revert: 'yes' }).ok).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, expectedMoveIds: 'm1' }).ok).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, expectedMoveIds: [''] }).ok).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, expectedMoveIds: [1] }).ok).toBe(false);
+    expect(
+      parseDomMoveClearHistory({
+        tabId: 1,
+        expectedMoveIds: Array.from({ length: 1_001 }, (_, i) => `m${i}`),
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('accepts an optional boolean undone on DOM_MOVE_COMMITTED', () => {
+    const base = {
+      moveId: 'm1',
+      mutation: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: null,
+        referenceElementSource: null,
+        newPosition: 'after',
+        parentSelector: '#list',
+        movedSelector: '#a',
+        referenceSelector: '#b',
+        fromIndex: 0,
+        toIndex: 1,
+      },
+      pageUrl: 'http://localhost:5173/',
+      title: 'App',
+      historyCounts: { undoCount: 0, redoCount: 1 },
+    };
+    const plain = parseDomMoveCommitted(base);
+    expect(plain.ok && !('undone' in plain.value)).toBe(true);
+    const undone = parseDomMoveCommitted({ ...base, undone: true });
+    expect(undone.ok && undone.value.undone).toBe(true);
+    expect(parseDomMoveCommitted({ ...base, undone: 'true' }).ok).toBe(false);
   });
 });

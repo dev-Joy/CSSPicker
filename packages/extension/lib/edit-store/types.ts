@@ -6,6 +6,7 @@ import type {
   CssDeclarationDiff,
   CssValueUnit,
   DocumentTarget,
+  DomMoveMutation,
   HoverPinMode,
   PendingChangeDraftInput,
   PseudoState,
@@ -64,18 +65,38 @@ export type EditItem = {
   readonly forceReleaseOpen?: boolean;
   /** FR-09 — 마지막 hover 고정 폴백 사유(비차단 배지). */
   readonly hoverPinFallbackReason?: HoverPinFallbackReason;
+  /** INT-20261215-140844 — 변경 유형(미지정 시 'style'). */
+  readonly kind?: 'style' | 'dom_move';
+  /** INT-20261215-140844 — dom_move mutation 페이로드. */
+  readonly domMove?: DomMoveMutation;
+  /** INT-20261215-140844 — Undo 로 숨겨진 dom_move 항목(Redo 시 복원). */
+  readonly hiddenByUndo?: boolean;
+};
+
+/** INT-20261215-140844 — content 측 DOM 이동 Undo/Redo 카운트. */
+export type MoveCounts = {
+  readonly undoCount: number;
+  readonly redoCount: number;
 };
 
 export type EditState = {
   readonly items: readonly EditItem[];
   readonly activeTabId: number | null;
   readonly showAllTabs: boolean;
+  readonly moveMode: boolean;
+  /** FR-09.3 — 탭별 이동 히스토리 카운트(키 부재 = 0). */
+  readonly moveHistoryByTab: Readonly<Record<number, MoveCounts>>;
+  /** FR-09.2 — 전송 in-flight. dom_move Undo·Redo·개별 삭제·Reset 을 잠근다. */
+  readonly sending: boolean;
 };
 
 export const INITIAL_EDIT_STATE: EditState = {
   items: [],
   activeTabId: null,
   showAllTabs: false,
+  moveMode: false,
+  moveHistoryByTab: {},
+  sending: false,
 };
 
 /** POST /changes 응답의 clientChangeId 짝짓기 결과(B-01 — 응답 순서 비의존). */
@@ -129,13 +150,37 @@ export type EditAction =
       readonly type: 'item/forceReleaseOpen';
       readonly changeId: string;
       readonly open: boolean;
+    }
+  | { readonly type: 'send/start' }
+  | { readonly type: 'send/end' }
+  | { readonly type: 'domMove/setMode'; readonly enabled: boolean }
+  | {
+      readonly type: 'domMove/historyUpdated';
+      readonly tabId: number;
+      readonly undoCount: number;
+      readonly redoCount: number;
+      readonly revertedMoveId?: string;
+      readonly reappliedMoveId?: string;
     };
 
 /** EditItem → POST /changes 요청 항목. clientChangeId 는 로컬 changeId 를 그대로 싣는다. */
 export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
+  const note = item.note?.trim() ?? '';
+  if (item.kind === 'dom_move' && item.domMove !== undefined) {
+    return {
+      kind: 'dom_move',
+      clientChangeId: item.changeId,
+      origin: item.origin,
+      pageUrl: item.pageUrl,
+      tabId: item.tabId,
+      reactTarget: item.reactTarget,
+      ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
+      ...(note.length === 0 ? {} : { note: item.note }),
+      mutation: item.domMove,
+    };
+  }
   const changes = item.changes.map((change) => ({ ...change }));
   const rawCss = item.rawCss?.trim() ?? '';
-  const note = item.note?.trim() ?? '';
   // D-06④ — 제어문자 제거·trim 후 비어 있으면 키 생략(미입력 취급)
   const styleRequest = normalizeStyleRequest(item.styleRequest);
   return {

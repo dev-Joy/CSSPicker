@@ -39,7 +39,7 @@
 ### 기존 참조 파일 (`경로:라인` ±0행 재실존 확인)
 | 패키지 / 구분 | 파일 경로 및 라인 | 확인된 역할 및 변경 사항 |
 | :--- | :--- | :--- |
-| 계약 SSOT | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:118-614` | `## 6. 인터페이스 · 데이터 스키마` SSOT (`AGENTS.md §4.2`에 따라 `packages/shared` 수정 전 선행 갱신) |
+| 계약 SSOT | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 | `## 6. 인터페이스 · 데이터 스키마` SSOT (`AGENTS.md §4.2`에 따라 `packages/shared` 수정 전 선행 갱신) |
 | `@csspicker/shared` | `packages/shared/src/constants.ts:2-12` | `DAEMON_HOST = '127.0.0.1'`, `DEFAULT_PORT = 19520`, `PORT_RANGE_END = 19529`, `TOKEN_HEADER = 'x-csspicker-token'`, `WS_PATH = '/ws'`, `RUNTIME_DIR_NAME = '.csspicker'` 등 상수 (`AGENT_CONFIG_FILE_NAME = 'agent-config.json'` 추가) |
 | `@csspicker/shared` | `packages/shared/src/schemas/ws-events.ts:9-31` | `WsServerEventSchema` (`z.discriminatedUnion('type', [...])`, 현행 5종 `change:*`에 `run:*` 5종 추가) |
 | `@csspicker/shared` | `packages/shared/src/schemas/http.ts:17-150` | HTTP 요청·응답·오류 스키마 (에이전트 탐지/설정 및 실행 요청/상태/취소 스키마 추가 또는 전용 `schemas/runner.ts` 분리 후 재수출) |

@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
+  isDomMovePendingChangeDraftInput,
   isProtectedArea,
   normalizeOriginKey,
   normalizeStyleRequest,
   type ChangeWarning,
   type ComponentNode,
+  type DomMoveMutation,
   type PendingChange,
   type PendingChangeDraftInput,
+  type ReactTarget,
   type SourceAnchorVerification,
   type SourceLocation,
   type VerificationReason,
@@ -440,11 +443,74 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
           ...(deps.resolution.anchors === undefined ? {} : { anchors: deps.resolution.anchors }),
         }));
 
+  const resolveSingleLocation = async (
+    resolution: Resolution,
+    location: SourceLocation | null,
+    projectRoot: string | undefined,
+    local: boolean,
+    scanBudget: NextScanBudget,
+    warnings: ChangeWarning[],
+    prefetched?: ReverseMapResult,
+  ): Promise<SourceLocation | null> => {
+    if (location === null) {
+      return null;
+    }
+    const first = prefetched ?? (await reverseMap(resolution, location, local));
+    const mapped = await remapLocal(resolution, first, projectRoot, local, scanBudget);
+    if (mapped.failed) {
+      appendWarning(warnings, SOURCEMAP_UNRESOLVED_WARNING);
+    }
+    const normalized = normalizeLocationPath(resolution, mapped.location, projectRoot);
+    const candidates =
+      normalized !== null && projectRoot !== undefined
+        ? await resolveCandidates(normalized, projectRoot, resolution.fs)
+        : [];
+    const verdict = await judgeProtection(resolution, normalized, candidates, projectRoot);
+    if (verdict === 'protected') {
+      appendWarning(warnings, PROTECTED_AREA_WARNING);
+    }
+    return withNormalizedFile(mapped.location, normalized, candidates, projectRoot);
+  };
+
+  const resolveOptionalReactTarget = async (
+    resolution: Resolution,
+    reactTarget: ReactTarget | undefined,
+    projectRoot: string | undefined,
+    local: boolean,
+    scanBudget: NextScanBudget,
+    warnings: ChangeWarning[],
+  ): Promise<ReactTarget | undefined> => {
+    if (reactTarget === undefined) {
+      return undefined;
+    }
+    const resolvedLocation = await resolveSingleLocation(
+      resolution,
+      reactTarget.location,
+      projectRoot,
+      local,
+      scanBudget,
+      warnings,
+    );
+    const chain: ComponentNode[] = [];
+    for (const node of reactTarget.componentChain) {
+      chain.push(await resolveChainNode(resolution, node, projectRoot, local, scanBudget));
+    }
+    return {
+      ...reactTarget,
+      location: resolvedLocation ?? reactTarget.location,
+      componentChain: chain,
+    };
+  };
+
   const resolveLocations = async (
     resolution: Resolution,
     input: PendingChangeDraftInput,
     originKey: string | null,
-  ): Promise<Pick<PendingChange, 'reactTarget' | 'verification' | 'warnings'>> => {
+  ): Promise<
+    Pick<PendingChange, 'reactTarget' | 'verification' | 'warnings'> & {
+      readonly mutation?: DomMoveMutation;
+    }
+  > => {
     const warnings: ChangeWarning[] = (input.warnings ?? []).map((warning) => ({ ...warning }));
     const local = isLoopbackOriginKey(originKey);
     const target = input.reactTarget;
@@ -455,11 +521,47 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     const first = await reverseMap(resolution, target.location, local);
     // 2) 정규화
     const hinted = normalizeLocationPath(resolution, first.location);
+    const absolutePathHints: string[] =
+      hinted !== null && hinted.kind !== 'project-relative' ? [hinted.path] : [];
+    let relativePath: string | undefined =
+      hinted?.kind === 'project-relative' ? hinted.path : undefined;
+
+    let movedPrefetched: ReverseMapResult | undefined;
+    let refPrefetched: ReverseMapResult | undefined;
+    if (isDomMovePendingChangeDraftInput(input)) {
+      if (input.mutation.movedElementSource !== null) {
+        movedPrefetched = await reverseMap(resolution, input.mutation.movedElementSource, local);
+        const extraHinted = normalizeLocationPath(resolution, movedPrefetched.location);
+        if (extraHinted !== null) {
+          if (extraHinted.kind !== 'project-relative') {
+            if (!absolutePathHints.includes(extraHinted.path)) {
+              absolutePathHints.push(extraHinted.path);
+            }
+          } else if (relativePath === undefined) {
+            relativePath = extraHinted.path;
+          }
+        }
+      }
+      if (input.mutation.referenceElementSource !== null) {
+        refPrefetched = await reverseMap(resolution, input.mutation.referenceElementSource, local);
+        const extraHinted = normalizeLocationPath(resolution, refPrefetched.location);
+        if (extraHinted !== null) {
+          if (extraHinted.kind !== 'project-relative') {
+            if (!absolutePathHints.includes(extraHinted.path)) {
+              absolutePathHints.push(extraHinted.path);
+            }
+          } else if (relativePath === undefined) {
+            relativePath = extraHinted.path;
+          }
+        }
+      }
+    }
+
     // 3) projectRoot 확정
     const rootResolution = await resolution.rootResolver.resolve({
       origin: input.origin,
-      absolutePathHints: hinted !== null && hinted.kind !== 'project-relative' ? [hinted.path] : [],
-      ...(hinted?.kind === 'project-relative' ? { relativePath: hinted.path } : {}),
+      absolutePathHints,
+      ...(relativePath === undefined ? {} : { relativePath }),
     });
     const projectRoot = rootResolution.projectRoot;
     // 3-1) 로컬 `.next` 2차 역매핑(루프백 한정 — E-07·NFR-01)
@@ -517,6 +619,52 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       warnings,
     );
 
+    // 8) dom_move 복수 좌표 역매핑(INT-20261215-140844)
+    let mutation: DomMoveMutation | undefined;
+    if (isDomMovePendingChangeDraftInput(input)) {
+      const movedElementSource = await resolveSingleLocation(
+        resolution,
+        input.mutation.movedElementSource,
+        projectRoot,
+        local,
+        scanBudget,
+        warnings,
+        movedPrefetched,
+      );
+      const referenceElementSource = await resolveSingleLocation(
+        resolution,
+        input.mutation.referenceElementSource,
+        projectRoot,
+        local,
+        scanBudget,
+        warnings,
+        refPrefetched,
+      );
+      const movedReactTarget = await resolveOptionalReactTarget(
+        resolution,
+        input.mutation.movedReactTarget,
+        projectRoot,
+        local,
+        scanBudget,
+        warnings,
+      );
+      const referenceReactTarget = await resolveOptionalReactTarget(
+        resolution,
+        input.mutation.referenceReactTarget,
+        projectRoot,
+        local,
+        scanBudget,
+        warnings,
+      );
+      mutation = {
+        ...input.mutation,
+        movedElementSource,
+        referenceElementSource,
+        ...(movedReactTarget === undefined ? {} : { movedReactTarget }),
+        ...(referenceReactTarget === undefined ? {} : { referenceReactTarget }),
+      };
+    }
+
     return {
       reactTarget: {
         ...target,
@@ -525,6 +673,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       },
       verification,
       ...(warnings.length === 0 ? {} : { warnings }),
+      ...(mutation === undefined ? {} : { mutation }),
     };
   };
 
@@ -565,22 +714,45 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
   return {
     process: async (input) => {
       const originKey = normalizeOriginKey(input.origin);
-      // D-06④: 비-extension 클라이언트 방어 — styleRequest 제어문자 제거·trim 후 저장(빈 값이면 키 생략)
-      const { styleRequest: rawStyleRequest, ...rest } = input;
-      const styleRequest = normalizeStyleRequest(rawStyleRequest);
-      const base: PendingChange = {
-        ...rest,
-        ...(styleRequest === undefined ? {} : { styleRequest }),
+      const common = {
         id: uuid(),
         createdAt: new Date(now()).toISOString(),
-        status: 'pending',
+        status: 'pending' as const,
         origin: originKey ?? input.origin,
       };
+      let base: PendingChange;
+      if (isDomMovePendingChangeDraftInput(input)) {
+        base = {
+          ...input,
+          ...common,
+        };
+      } else {
+        // D-06④: 비-extension 클라이언트 방어 — styleRequest 제어문자 제거·trim 후 저장(빈 값이면 키 생략)
+        const { styleRequest: rawStyleRequest, ...rest } = input;
+        const styleRequest = normalizeStyleRequest(rawStyleRequest);
+        base = {
+          ...rest,
+          ...(styleRequest === undefined ? {} : { styleRequest }),
+          ...common,
+        };
+      }
       if (deps.resolution === undefined) {
         return base;
       }
       try {
-        return { ...base, ...(await resolveLocations(deps.resolution, input, originKey)) };
+        const { mutation, ...restResolved } = await resolveLocations(
+          deps.resolution,
+          input,
+          originKey,
+        );
+        if (base.kind === 'dom_move') {
+          return {
+            ...base,
+            ...restResolved,
+            ...(mutation === undefined ? {} : { mutation }),
+          };
+        }
+        return { ...base, ...restResolved };
       } catch {
         // NFR-04: 경로 해석 실패는 크래시 없이 입력 그대로 저장
         return base;

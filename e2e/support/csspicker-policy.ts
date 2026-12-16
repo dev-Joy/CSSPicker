@@ -1,5 +1,6 @@
 import {
   formatSourceLocation,
+  isDomMovePendingChange,
   isProtectedArea,
   type McpPendingChange,
   type PendingChange,
@@ -50,7 +51,7 @@ const isInside = (root: string, file: string): boolean => {
   return target.startsWith(`${base}/`);
 };
 
-const locationText = (change: PendingChange): string => {
+const locationText = (change: PolicyChange): string => {
   const verification = change.verification;
   const location: SourceLocation = change.reactTarget.location;
   return formatSourceLocation({
@@ -60,7 +61,7 @@ const locationText = (change: PendingChange): string => {
   });
 };
 
-export const resolvedKey = (change: PendingChange): string => {
+export const resolvedKey = (change: PolicyChange): string => {
   const verification = change.verification;
   return [
     verification?.resolvedFile ?? change.reactTarget.location.file,
@@ -69,13 +70,10 @@ export const resolvedKey = (change: PendingChange): string => {
   ].join(':');
 };
 
-const targetUserNode = (change: PendingChange) =>
+const targetUserNode = (change: PolicyChange) =>
   change.reactTarget.componentChain.find((node) => node.isUserCode);
 
-const verificationFailure = (
-  change: PendingChange,
-  ctx: PolicyContext,
-): string | null => {
+const verificationFailure = (change: PolicyChange, ctx: PolicyContext): string | null => {
   const verification = change.verification;
   if (verification === undefined) {
     return '위치 검증 실패 — verification-missing';
@@ -103,7 +101,7 @@ const verificationFailure = (
   return null;
 };
 
-const classifyOne = (change: PendingChange, ctx: PolicyContext): PolicyVerdict => {
+const classifyOne = (change: PolicyChange, ctx: PolicyContext): PolicyVerdict => {
   const verification = change.verification;
   const resolved = verification?.resolvedFile;
 
@@ -126,6 +124,18 @@ const classifyOne = (change: PendingChange, ctx: PolicyContext): PolicyVerdict =
   // #3 anchored & matchCount !== 1
   if (verification !== undefined && verification.confidence === 'anchored' && verification.matchCount !== 1) {
     return { id: change.id, action: 'skip', reason: REASON.multipleMatches };
+  }
+
+  // dom_move 변경은 스타일 전용 규칙(#4~#5) 없이 #7 반영 후보로 분류한다.
+  if (isDomMovePendingChange(change)) {
+    return {
+      id: change.id,
+      action: 'apply',
+      resolvedLocation: locationText(change),
+      ...(verification?.confidence === 'anchored' && verification.lineDelta !== undefined
+        ? { lineDelta: verification.lineDelta }
+        : {}),
+    };
   }
 
   const location = change.reactTarget.location;
@@ -172,6 +182,9 @@ const styleRequestText = (change: PolicyChange): string => {
 };
 
 const kindOf = (change: PolicyChange): CandidateKind => {
+  if (isDomMovePendingChange(change)) {
+    return 'other';
+  }
   if (change.changes.length > 0) {
     return 'properties';
   }
@@ -202,10 +215,14 @@ export const classifyAll = (
   // rawCss 단독 항목은 styleRequest 보다 우선해 'other' 로 판정되어 #6 그룹화에서 제외된다.
   // INT-20261206-005538 D-03·FR-10 의 changes 우선순위는 동일 항목 내 필드 우선순위라
   // #6 의 교차 항목 대체 근거가 아니다.
+  type StylePolicyChange = Exclude<PolicyChange, { readonly kind: 'dom_move' }>;
   const candidates = changes.filter(
-    (change) => base.get(change.id)?.action === 'apply' && kindOf(change) !== 'other',
+    (change): change is StylePolicyChange =>
+      !isDomMovePendingChange(change) &&
+      base.get(change.id)?.action === 'apply' &&
+      kindOf(change) !== 'other',
   );
-  const groups = new Map<string, PendingChange[]>();
+  const groups = new Map<string, StylePolicyChange[]>();
   for (const change of candidates) {
     const key = resolvedKey(change);
     const list = groups.get(key) ?? [];

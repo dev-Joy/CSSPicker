@@ -27,7 +27,8 @@ describe('draftInputOf — styleProps (spec §6.1.12, INT-20261211-140650 AC-7)'
   const styleProps: StyleProps = { componentName: 'Button', variant: 'outlined', sx: { p: 2 } };
 
   it('forwards styleProps when present', () => {
-    expect(draftInputOf(createEditItem({ styleProps })).styleProps).toEqual(styleProps);
+    const built = draftInputOf(createEditItem({ styleProps }));
+    expect(built.kind !== 'dom_move' && built.styleProps).toEqual(styleProps);
   });
 
   it('omits the key when absent', () => {

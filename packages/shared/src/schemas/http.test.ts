@@ -30,6 +30,7 @@ import {
   TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
 } from './http.js';
+import { isDomMovePendingChangeDraftInput } from './pending-change.js';
 
 describe('POST /changes schemas', () => {
   it('accepts distinct clientChangeIds and echoes them in the response', () => {
@@ -98,7 +99,10 @@ describe('POST /changes schemas', () => {
     const parsed = PostChangesRequestSchema.parse({
       items: [sampleDraftInput({ styleProps })],
     });
-    expect(parsed.items[0]?.styleProps).toEqual(styleProps);
+    const first = parsed.items[0];
+    expect(
+      first && !isDomMovePendingChangeDraftInput(first) ? first.styleProps : undefined,
+    ).toEqual(styleProps);
     expect(
       PostChangesRequestSchema.safeParse({
         items: [

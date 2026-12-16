@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from '@playwright/test';
-import type { AppliedResponse, McpListPendingResult } from '@csspicker/shared';
+import {
+  isDomMovePendingChange,
+  type AppliedResponse,
+  type McpListPendingResult,
+} from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
 import {
   domClickButton,
@@ -119,6 +123,7 @@ test('쉬운말 컨트롤로 조정하고 생성 프롬프트를 복사·전송�
   expect(claimed.changes).toHaveLength(1);
   const [item] = claimed.changes;
   assert.ok(item !== undefined);
+  assert.ok(!isDomMovePendingChange(item));
   expect(item.clientChangeId).toBe(draftChangeId);
   expect(item.changes).toHaveLength(1);
   const [sentChange] = item.changes;

@@ -82,6 +82,11 @@ const TO_CONTENT_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_CLEAR,
   FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
   FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_SET,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_REDO,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_REVERT_ITEM,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_CLEAR_HISTORY,
 ];
 
 /** content → SidePanel 로 중계하는 ② 결과(요청성 메시지는 제외). */
@@ -92,6 +97,9 @@ const TO_SIDEPANEL_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_STATE,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_COMMITTED,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_HISTORY_UPDATED,
 ];
 
 /** content 가 tabId 를 모르므로 SW 가 sender.tab.id 를 payload 에 보강하는 결과 타입(§6.4). */
@@ -101,6 +109,9 @@ const TAB_ID_ENRICHED_TYPES: readonly string[] = [
   FEATURE_MESSAGE_TYPES.PREVIEW_SET_RESULT,
   FEATURE_MESSAGE_TYPES.AGENT_PREVIEW_RESULT,
   FEATURE_MESSAGE_TYPES.SET_HOVER_PIN_RESULT,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_STATE,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_COMMITTED,
+  FEATURE_MESSAGE_TYPES.DOM_MOVE_HISTORY_UPDATED,
 ];
 
 const isListed = (list: readonly string[], type: string): boolean => list.includes(type);
@@ -170,22 +181,34 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
    * SidePanel 이 낙관적 활성 상태를 되돌릴 수 있도록 실패를 알린다. 끄기·다른 타입 실패는 무발신.
    */
   const reportPickUnavailable = (tabId: number, type: string, payload: unknown): void => {
-    if (type !== FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE) {
-      return;
-    }
     if (!isRecord(payload) || payload['enabled'] !== true) {
       return;
     }
-    swallow(
-      Promise.resolve(
-        deps.broadcast({
-          type: FEATURE_MESSAGE_TYPES.PICK_STATE,
-          payload: { tabId, enabled: false, reason: 'content-unavailable' },
-          tabId,
-          frameId: 0,
-        }),
-      ),
-    );
+    if (type === FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE) {
+      swallow(
+        Promise.resolve(
+          deps.broadcast({
+            type: FEATURE_MESSAGE_TYPES.PICK_STATE,
+            payload: { tabId, enabled: false, reason: 'content-unavailable' },
+            tabId,
+            frameId: 0,
+          }),
+        ),
+      );
+      return;
+    }
+    if (type === FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_SET) {
+      swallow(
+        Promise.resolve(
+          deps.broadcast({
+            type: FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_STATE,
+            payload: { tabId, enabled: false, reason: 'content-unavailable' },
+            tabId,
+            frameId: 0,
+          }),
+        ),
+      );
+    }
   };
 
   const fallbackToClone = (tabId: number, reason: SetHoverPinResult['fallbackReason']): void => {
@@ -346,9 +369,10 @@ export const createFeatureRouter = (deps: FeatureRouterDeps): FeatureRouter => {
         isListed(TAB_ID_ENRICHED_TYPES, type) && isRecord(message['payload'])
           ? { ...message['payload'], tabId: sender.tab.id }
           : message['payload'];
-      // PICK_STATE 의 reason 은 SW 실패 보고 전용이므로 content 발신 값은 중계 시 제거한다(스푸핑 차단).
+      // PICK_STATE·DOM_MOVE_MODE_STATE 의 reason 은 SW 실패 보고 전용이므로 content 발신 값은 중계 시 제거한다(스푸핑 차단).
       const relayPayload =
-        type === FEATURE_MESSAGE_TYPES.PICK_STATE
+        type === FEATURE_MESSAGE_TYPES.PICK_STATE ||
+        type === FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_STATE
           ? stripPickStateReason(forwardedPayload)
           : forwardedPayload;
       swallow(

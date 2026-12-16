@@ -36,7 +36,7 @@ export type ResolveReactTargetResult = {
 const MAX_OWNER_DEPTH = 64;
 const MAX_CHAIN_LENGTH = 10;
 
-const UNRESOLVED_LOCATION: SourceLocation = Object.freeze({
+export const UNRESOLVED_LOCATION: SourceLocation = Object.freeze({
   file: '',
   line: 1,
   column: 1,

@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import type { PendingChangeDraftInput } from '@csspicker/shared';
+import type { StylePendingChangeDraftInput } from '@csspicker/shared';
 import type { Stack } from '../fixtures/stack';
 import { buildDriverDraft, type DriverPick } from './draft';
 import type { EditContextResult } from './extension';
@@ -8,7 +8,7 @@ export type RealDriverDraft = {
   readonly pick: DriverPick;
   readonly editContext: EditContextResult;
   readonly pickId: string;
-  readonly draft: PendingChangeDraftInput;
+  readonly draft: StylePendingChangeDraftInput;
 };
 
 export type CreateRealDraftOptions = {

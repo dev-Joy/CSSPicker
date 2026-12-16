@@ -66,6 +66,48 @@ export function EditPanel({
   }
   const pseudoState = item.styleContext.pseudoState ?? 'default';
   const blockReason = selectSendBlockReason(item);
+
+  if (item.kind === 'dom_move' && item.domMove !== undefined) {
+    const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
+    return (
+      <Panel as="section" className="space-y-2 text-xs" aria-label="편집 패널">
+        <header className="space-y-0.5">
+          <h2 className="text-[11px] font-semibold text-slate-600">DOM 이동 편집</h2>
+          <p className="font-mono text-[11px] text-slate-700 [overflow-wrap:anywhere]">
+            {item.domMove.movedSelector} → {item.domMove.referenceSelector} {posLabel} (
+            {item.domMove.fromIndex}→{item.domMove.toIndex})
+          </p>
+          <p className="text-[11px] text-slate-500">
+            부모: <code className="[overflow-wrap:anywhere]">{item.domMove.parentSelector}</code>
+          </p>
+          {item.domMove.listKeyHint === undefined ? null : (
+            <p className="text-[11px] text-slate-500">
+              목록 키 힌트: <code>{item.domMove.listKeyHint}</code>
+            </p>
+          )}
+        </header>
+
+        <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />
+
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={blockReason !== null || sendDisabled}
+            onClick={onSend}
+            className="font-medium"
+          >
+            Pending 일괄 전송
+          </Button>
+        </div>
+        {blockReason === null ? null : (
+          <p className="text-[11px] text-slate-500" data-send-block="true">
+            전송 불가: {blockReason}
+          </p>
+        )}
+      </Panel>
+    );
+  }
   const matchedTokenHints = tokenHintOf(item.changes, item.styleContext.cssVariables ?? []);
   const authoredTokens = Array.from(item.baseline.values())
     .filter((entry) => entry.matchedToken !== undefined)

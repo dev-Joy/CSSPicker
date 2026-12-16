@@ -1,5 +1,5 @@
 # Spec: 드래그 기반 DOM 이동(순서 변경·컨테이너 이동) 편집 및 계약 확장
-- Intent: [INT-20261215-140844](intent.md) | Status: planned | 작성일: 2026-12-15
+- Intent: [INT-20261215-140844](intent.md) | Status: active | 작성일: 2026-12-15
 - Intent updated_at: 2026-12-15T14:19:25+09:00
 
 ## 1. 개요
@@ -38,7 +38,7 @@
 
 | 패키지 / 영역 | 파일 경로 및 라인 | 역할 및 변경 영향 |
 | :--- | :--- | :--- |
-| 계약 SSOT | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:118-614` (§6.1 `122-419`, §6.1.1 `123-145`, §6.1.6 `252-286`, §6.4 `450-529`, §6.5 `531-540`) | 공유 계약 선행 갱신 대상(하위 호환 규칙 + `dom_move` mutation 유니언 명세 추가) |
+| 계약 SSOT | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 (§6.1, §6.1.1, §6.1.6, §6.4, §6.5) | 공유 계약 선행 갱신 대상(하위 호환 규칙 + `dom_move` mutation 유니언 명세 추가) |
 | `@csspicker/shared` | `packages/shared/package.json:21-23` | `zod` (`^4.6.7`) 단일 런타임 의존성 유지 제약 |
 | `@csspicker/shared` | `packages/shared/src/schemas/source-location.ts:4-27` (`SourceResolutionSchema` `7-13`, `SourceLocationSchema` `15-21`) | `movedElementSource`, `referenceElementSource` 타입 재사용 |
 | `@csspicker/shared` | `packages/shared/src/schemas/react-target.ts:5-31` (`ReactTargetSchema` `19-27`) | 이동·기준 요소의 React 대상 정보 재사용 |
@@ -91,9 +91,15 @@
   - `workspace-isolation-filter`는 `dom_move` 항목에 포함된 모든 `SourceLocation`에 대해 워크스페이스 루트 탈출 여부를 검사(`shouldExclude`)하고, MCP 응답 직전 모든 파일 경로를 워크스페이스 상대 경로로 정제(`sanitizeForMcp`)한다.
 - **FR-08 (MCP 서버 `dom_move` 응답 노출)**:
   - `@csspicker/mcp-server`의 `list_pending_changes`(`pending-view.ts`, `daemon-client.ts`)는 대기 중인 `dom_move` 항목을 `McpPendingChangeSchema` 규격으로 반환하여 코딩 에이전트가 이동 대상·기준 요소의 파일/라인 좌표와 `newPosition`/`action`/`fromIndex`/`toIndex`를 즉시 판독할 수 있게 한다.
+- **FR-09 (dom_move 상호작용 경계 규칙)**:
+  1. **Reset(탭 일괄 초기화)**: 해당 탭의 `dom_move` 이동 기록을 LIFO로 Undo하여 DOM 순서를 원복한다. 원복할 수 없는 항목(분리 노드·기록 없음·FIFO로 밀려남 등)이 있으면 새로고침 안내 경고를 표시한다. 이후 이동 기록은 비운다.
+  2. **전송 중(send in-flight)**: Undo·Redo·`dom_move` 항목 개별 삭제·Reset을 비활성화(버튼 `disabled`, 단축키 무시)한다.
+  3. **탭 전환**: Undo/Redo 카운트와 이동 모드는 탭별 상태로 관리한다. 탭 전환 시 활성 탭의 카운트를 표시하며, 이전 탭의 이동 모드는 종료하거나 탭별로 유지·표시가 일치해야 한다(표시와 실제 동작 불일치 금지).
+  4. **커밋 확정 전(소스 해석 대기 ≤300ms) Undo**: 되돌려진 이동이 큐에 가시 항목으로 남지 않아야 하며, 카운트는 최신 값만 반영한다.
+  5. **이동 ID**: `dom_move`의 `clientChangeId`는 비보안 컨텍스트(`crypto.randomUUID` 부재)에서도 UUID v4 형식이어야 한다.
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-01 (하위 호환성 무파괴)**: 기존 스타일 전용 `PendingChange` 테스트 스위트와 기존 클라이언트 페이로드가 계약 확장 후에도 수정 없이 100% 통과해야 한다.
+- **NFR-01 (하위 호환성 무파괴)**: 기존 스타일 전용 `PendingChange` 클라이언트 페이로드는 계약 확장 후에도 런타임에서 수정 없이 100% 통과해야 하며, 기존 테스트 스위트는 단언(검증 내용)을 보존한 채 통과해야 한다. 유니언 타입(§6.1.3) 도입에 따른 타입 좁히기 보정(`isDomMovePendingChange` 타입 가드·Style* 타입 치환) 추가는 허용한다.
 - **NFR-02 (단일 Shadow DOM 호스트 및 DOM 오염 방지)**: Drop Indicator와 드래그 하이라이트는 `packages/extension/lib/overlay/host.ts:4-36`의 기존 단일 Shadow DOM 호스트(`OVERLAY_HOST_ID`, `OVERLAY_Z_INDEX`) 내부에만 렌더링하며, 호스트 페이지 DOM에 추가 스타일시트나 `innerHTML`을 주입하지 않는다(`scripts/verify-invariants.mjs:64-78` `no-inner-html` 준수).
 - **NFR-03 (패키지 의존 방향 및 번들 규약)**:
   - `packages/shared` ← `daemon`·`mcp-server`·`extension` 단방향 의존을 유지한다.
@@ -179,7 +185,7 @@ export const ChangeMutationSchema = z.discriminatedUnion('kind', [
   - `McpPendingChangeSchema`(`74-87`)는 기존 스타일 항목 필드를 그대로 유지하면서 `dom_move` 항목에 대해 `kind: 'dom_move'`와 `mutation: McpDomMoveMutationSchema`(`action`, `movedElementSource`, `referenceElementSource`, `newPosition`, `parentSelector`, `movedSelector`, `referenceSelector`, `fromIndex`, `toIndex`, `movedReactTarget?`, `referenceReactTarget?`, `listKeyHint?`)를 노출한다.
   - **금지**: `outerHTML` / `innerHTML` 등 최종 HTML 전체 문자열 필드는 스키마에 포함하지 않는다.
 
-### 6.2 [초안] 확장 내부 메시지 · Undo/Redo 히스토리 계약 (`@csspicker/extension`)
+### 6.2 [확정] 확장 내부 메시지 · Undo/Redo 히스토리 계약 (`@csspicker/extension`)
 > 아래 세부 메시지 명칭과 내부 상태 구조는 구현 단계(`zAgent-code-planner`)에서 기존 `FEATURE_MESSAGE_TYPES`(`packages/extension/lib/messages/types.ts:16-37`) 컨벤션에 맞춰 최종 확정한다.
 
 - **확장 메시지 추가 후보 (`FEATURE_MESSAGE_TYPES` 및 `background-router.ts:74-100`)**:
@@ -241,6 +247,7 @@ export const ChangeMutationSchema = z.discriminatedUnion('kind', [
 - **AC-05 (데몬 복수 좌표 역매핑 및 워크스페이스 격리)**: `POST /changes`로 전송된 `dom_move` 항목의 `movedElementSource`와 `referenceElementSource`가 모두 데몬 파이프라인에서 역매핑되며, 둘 중 하나라도 워크스페이스 외부 경로이면 `workspace-isolation-filter`가 MCP 노출에서 제외한다.
 - **AC-06 (MCP 도구 구조화 응답 및 HTML 전체 비전송)**: `@csspicker/mcp-server`의 `list_pending_changes` 호출 결과에 `dom_move` 항목이 `kind: 'dom_move'`, `action: 'reorder'`, `movedElementSource`, `referenceElementSource`, `newPosition`, `fromIndex`, `toIndex` 구조로 포함되고 최종 HTML 전체 문자열은 포함되지 않는다.
 - **AC-07 (전체 품질 게이트 및 불변식 통과)**: `pnpm lint`, `pnpm lint:invariants`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm typecheck:e2e`, `pnpm test:e2e:core`(및 브라우저 드래그 이동 E2E)가 모두 Exit Code 0으로 통과한다.
+- **AC-08 (dom_move 상호작용 경계 규칙)**: (a) Reset 시 해당 탭의 이동이 LIFO Undo로 DOM 순서가 원복되고 원복 불가 항목이 있으면 새로고침 안내 경고가 표시되며 이동 기록이 비워진다, (b) 전송 중에는 Undo·Redo·`dom_move` 개별 삭제·Reset 버튼이 `disabled`이고 단축키가 무시된다, (c) 탭 전환 시 활성 탭의 Undo/Redo 카운트가 표시되고 이동 모드 표시와 실제 동작이 일치한다, (d) 커밋 확정 전(≤300ms) Undo된 이동은 큐에 가시 항목으로 남지 않고 카운트는 최신 값만 반영된다, (e) `crypto.randomUUID` 부재 환경에서도 `dom_move` `clientChangeId`가 UUID v4 형식임이 단위 테스트로 검증된다.
 
 ## 9. 가정과 리스크
 ### 가정
@@ -261,7 +268,7 @@ export const ChangeMutationSchema = z.discriminatedUnion('kind', [
 | :--- | :--- | :--- | :--- | :--- |
 | ① 원 요구·출처 | `## 배경 · 결정 · 참조` `- 원 요구:` (출처: 대화 요청) | §1 (원 요구 맥락·Zero-Config 및 4개 영역 분해 배경) | §2 (실행 목표·범위 전제) | 일치 |
 | ② 문제·영향 | `## 문제` (`PendingChangeBaseSchema`, `EditPanel`, `StyleRequestInput` 스타일 한정) | §1 (배경 및 문제), §2 (In/Out-of-scope) | §5 (리스크·파급) | 일치 |
-| ③ 제안 결과 | `## 제안 결과` (Pointer Events + Drop Indicator, Undo/Redo, `dom_move` 계약) | §4 (FR-01~FR-08), §8 (AC-01~AC-07) | §3 (T-01 태스크 매핑) | 일치 |
+| ③ 제안 결과 | `## 제안 결과` (Pointer Events + Drop Indicator, Undo/Redo, `dom_move` 계약) | §4 (FR-01~FR-09), §8 (AC-01~AC-08) | §3 (T-01 태스크 매핑) | 일치 |
 | ④ 영향 시스템·`경로:라인` | `## 영향 사용자 및 시스템` + `- 참조:` 5건 | §3 (전 패키지 실존 `경로:라인` 매핑표) | §2 (Step 1~6 대상 경로) | 일치 |
 | ⑤ 제약·금지·불변 계약 | `## 제약` (`014556` §6 선행 갱신, 최종 HTML 비전송, Pointer Events 사용) | §5 (NFR-01~NFR-06), §7 (예외·불변식) | §5 (제약·불변식 리스크) | 일치 |
 | ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:` (기반 재구현 금지), `- D-02:` (그룹 1/4 분리) | §9 (A-01, A-04 가정) | §5 (형제 intent 경계 파급) | 일치 |
@@ -271,9 +278,11 @@ export const ChangeMutationSchema = z.discriminatedUnion('kind', [
 | ⑩ 미확정·가정 | `## 미해결 질문` 2건 `[x]` 확정 완료 (`reorder` 1차 한정, 별도 mutation 유니언 분리) | §9 (A-02, A-03), §10 (미확인 0건) | §5 (후속 확장 리스크) | 일치 |
 | ⑪ 다음 단계·인계 지시 | `- 인계 지시:` (`014556` §6 하위 호환성 + Undo/Redo 히스토리 스택) + `- 관련 intent:` 3건 | §1, §4 (FR-04, FR-05), §6, §9 (모의 독해) | §3, §6 (Mermaid 실행 흐름) | 일치 |
 
-- **`경로:라인` 재실존 검증**: `intent.md` 인용 5건(`packages/shared/src/schemas/pending-change.ts:37-40`, `packages/extension/components/EditPanel.tsx:19-26`, `packages/extension/components/StyleRequestInput.tsx:4-31`, `packages/extension/lib/overlay/host.ts:4-27`, `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md:118-614`) 및 `zAgent-researcher` 수집 전 경로 ±0행 재실존 확인 완료.
+- **`경로:라인` 재실존 검증**: `intent.md` 인용 5건(`packages/shared/src/schemas/pending-change.ts:37-40`, `packages/extension/components/EditPanel.tsx:19-26`, `packages/extension/components/StyleRequestInput.tsx:4-31`, `packages/extension/lib/overlay/host.ts:4-27`, `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6) 및 `zAgent-researcher` 수집 전 경로 ±0행 재실존 확인 완료.
 - **원문 보존 검증**: 수치(`127.0.0.1`, `19520~19529`, `MAX_ITEMS_PER_REQUEST = 100`, `MAX_CHANGES_PER_ITEM = 100`, `MAX_NOTE_LENGTH = 65_536`, `MAX_RAW_CSS_LENGTH = 65_536`, `MAX_PENDING_QUEUE_SIZE = 1_000`, `^4.6.7`), 명령(`pnpm lint`, `pnpm lint:invariants`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e:core`, `pnpm typecheck:e2e`), 식별자(`INT-20261215-140844`, `INT-20261215-140845`, `INT-20261215-140846`, `INT-20261215-140847`, `movedElementSource`, `referenceElementSource`, `newPosition`, `action`, `dom_move`, `reorder`, `reparent`) 원문 그대로 보존 확인 완료.
 - **새 세션 모의 독해 판정**: 통과 — 본 `spec.md`와 `plan.md`만으로 `014556` §6 SSOT 갱신 → `@csspicker/shared` 별도 mutation 유니언 구현 → 데몬/MCP/확장 연동 및 Undo/Redo·검증까지 외부 대화 맥락 없이 즉시 실행 가능함.
 
 ## 10. 미해결 질문 (Open questions)
 - 없음 (미확인 질문이 없습니다)
+- [x] NFR-01 "수정 없이 100% 통과"와 §6.1.3 `PendingChangeSchema` 유니언 전환 간 충돌 처리 → 답변: 런타임 페이로드 무수정 + 테스트 단언 보존, 타입 좁히기 보정(타입 가드·Style* 타입 치환) 허용 (2026-12-15, 정합성 리뷰 NFR-01 충돌 해소·사용자 결정 A안)
+- [x] dom_move 상호작용 경계(Reset·전송 중·탭 전환·커밋 확정 전 Undo·이동 ID) 규칙 누락 처리 → 답변: FR-09·AC-08 신설로 명시(Reset은 LIFO Undo 원복+원복 불가 시 새로고침 경고 후 기록 비움, 전송 중 Undo/Redo/개별 삭제/Reset 비활성, 탭별 카운트·이동 모드 표시-동작 일치, 커밋 확정 전 Undo 항목 큐 비노출·카운트 최신화, 비보안 컨텍스트에서도 UUID v4 `clientChangeId`) (2026-12-15, 정합성 리뷰 4차 결함 해소·사용자 결정 1안)

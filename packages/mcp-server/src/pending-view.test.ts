@@ -2,17 +2,63 @@ import { describe, expect, it } from 'vitest';
 import {
   McpListPendingResultSchema,
   USER_DESIRED_VISUAL_RESULT_LABEL,
-  type PendingChange,
+  isDomMovePendingChange,
+  type DomMovePendingChange,
+  type StylePendingChange,
 } from '@csspicker/shared';
-import { samplePendingChange } from '../../shared/src/testing/fixtures.js';
+import {
+  CLIENT_CHANGE_ID_B,
+  samplePendingChange,
+  sampleReactTarget,
+} from '../../shared/src/testing/fixtures.js';
 import { toMcpListPendingResult, toMcpPendingChange } from './pending-view.js';
 
-const change = (overrides: Partial<PendingChange> = {}): PendingChange =>
+const change = (overrides: Partial<StylePendingChange> = {}): StylePendingChange =>
   samplePendingChange({ changes: [], ...overrides });
+
+const domMoveChange = (overrides: Partial<DomMovePendingChange> = {}): DomMovePendingChange => ({
+  id: 'd4b8e1f5-6c7a-4d2e-9f0a-1b2c3d4e5f60',
+  clientChangeId: CLIENT_CHANGE_ID_B,
+  createdAt: '2026-12-15T05:10:00.000Z',
+  origin: 'http://127.0.0.1:5173',
+  pageUrl: 'http://localhost:5173/list',
+  tabId: 7,
+  status: 'pending',
+  reactTarget: sampleReactTarget(),
+  kind: 'dom_move',
+  mutation: {
+    kind: 'dom_move',
+    action: 'reorder',
+    movedElementSource: {
+      file: 'src/components/List.tsx',
+      line: 18,
+      column: 7,
+      source: 'debugSource',
+    },
+    referenceElementSource: {
+      file: 'src/components/List.tsx',
+      line: 12,
+      column: 7,
+      source: 'debugSource',
+    },
+    newPosition: 'before',
+    parentSelector: 'ul.todo-list',
+    movedSelector: 'li:nth-of-type(3)',
+    referenceSelector: 'li:nth-of-type(1)',
+    fromIndex: 2,
+    toIndex: 0,
+    listKeyHint: 'item-3',
+  },
+  ...overrides,
+});
 
 describe('toMcpPendingChange (D-S6)', () => {
   it('moves styleRequest into the labeled userDesiredVisualResult field', () => {
     const view = toMcpPendingChange(change({ styleRequest: '배경색 토마토로', note: '메모' }));
+    expect(isDomMovePendingChange(view)).toBe(false);
+    if (isDomMovePendingChange(view)) {
+      throw new Error('expected style change');
+    }
     expect('styleRequest' in view).toBe(false);
     expect(view.userDesiredVisualResult).toEqual({
       label: USER_DESIRED_VISUAL_RESULT_LABEL,
@@ -23,6 +69,10 @@ describe('toMcpPendingChange (D-S6)', () => {
 
   it('omits userDesiredVisualResult when styleRequest is absent', () => {
     const view = toMcpPendingChange(change({ rawCss: 'color: red' }));
+    expect(isDomMovePendingChange(view)).toBe(false);
+    if (isDomMovePendingChange(view)) {
+      throw new Error('expected style change');
+    }
     expect('styleRequest' in view).toBe(false);
     expect('userDesiredVisualResult' in view).toBe(false);
     expect(view.rawCss).toBe('color: red');
@@ -50,6 +100,10 @@ describe('toMcpPendingChange — styleProps (INT-20261211-140650 AC-10)', () => 
   it('keeps styleProps as-is independently of userDesiredVisualResult and omits the key when absent', () => {
     const styleProps = { componentName: 'Button', variant: 'outlined', sx: { p: 2 } };
     const view = toMcpPendingChange(change({ styleRequest: '배경색 토마토로', styleProps }));
+    expect(isDomMovePendingChange(view)).toBe(false);
+    if (isDomMovePendingChange(view)) {
+      throw new Error('expected style change');
+    }
     expect(view.styleProps).toEqual(styleProps);
     expect(view.userDesiredVisualResult).toEqual({
       label: USER_DESIRED_VISUAL_RESULT_LABEL,
@@ -60,16 +114,53 @@ describe('toMcpPendingChange — styleProps (INT-20261211-140650 AC-10)', () => 
   });
 });
 
+describe('toMcpPendingChange — dom_move (INT-20261215-140844 AC-06)', () => {
+  it('returns dom_move items intact without styleRequest, outerHTML, or innerHTML', () => {
+    const input = domMoveChange();
+    const view = toMcpPendingChange(input);
+    expect(view).toEqual(input);
+    expect(isDomMovePendingChange(view)).toBe(true);
+    if (!isDomMovePendingChange(view)) {
+      throw new Error('expected dom_move change');
+    }
+    expect(view.kind).toBe('dom_move');
+    expect(view.mutation).toMatchObject({
+      kind: 'dom_move',
+      action: 'reorder',
+      movedElementSource: input.mutation.movedElementSource,
+      referenceElementSource: input.mutation.referenceElementSource,
+      newPosition: 'before',
+      fromIndex: 2,
+      toIndex: 0,
+      listKeyHint: 'item-3',
+    });
+    const serialized = JSON.stringify(view);
+    expect(serialized).not.toContain('"outerHTML"');
+    expect(serialized).not.toContain('"innerHTML"');
+    expect(serialized).not.toContain('"styleRequest"');
+    expect(serialized).not.toContain('"userDesiredVisualResult"');
+  });
+});
+
 describe('toMcpListPendingResult', () => {
-  it('maps every change and keeps warnings', () => {
+  it('maps mixed style and dom_move changes and keeps warnings', () => {
     const warnings = [{ code: 'workspace-root-not-provided', message: 'x' }];
     const result = toMcpListPendingResult({
-      changes: [change({ styleRequest: '배경색 토마토로' }), change({ rawCss: 'a: b' })],
+      changes: [
+        change({ styleRequest: '배경색 토마토로' }),
+        domMoveChange(),
+        change({ rawCss: 'a: b' }),
+      ],
       warnings,
     });
     expect(McpListPendingResultSchema.parse(result)).toEqual(result);
+    expect(result.changes).toHaveLength(3);
+    expect(isDomMovePendingChange(result.changes[1]!)).toBe(true);
     expect(result.warnings).toEqual(warnings);
-    expect(JSON.stringify(result)).not.toContain('"styleRequest"');
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain('"styleRequest"');
+    expect(serialized).not.toContain('"outerHTML"');
+    expect(serialized).not.toContain('"innerHTML"');
   });
 
   it('omits warnings when absent', () => {

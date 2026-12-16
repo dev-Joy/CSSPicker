@@ -10,8 +10,15 @@ import {
   ReleaseResponseSchema,
   RenewResponseSchema,
   ScreenshotUploadResponseSchema,
+  isDomMovePendingChange,
+  type DomMovePendingChange,
   type PendingChange,
 } from '@csspicker/shared';
+import {
+  CLIENT_CHANGE_ID_B,
+  samplePendingChange,
+  sampleReactTarget,
+} from '../../shared/src/testing/fixtures.js';
 import {
   EXTENSION_ORIGIN,
   getFreePort,
@@ -110,8 +117,12 @@ describe('MCP tools (AC-10)', () => {
       const body = McpListPendingResultSchema.parse(result.structuredContent);
       expect(body.changes).toHaveLength(1);
       const [change] = body.changes;
-      expect(change && 'styleRequest' in change).toBe(false);
-      expect(change?.userDesiredVisualResult).toEqual({
+      expect(change && !isDomMovePendingChange(change)).toBe(true);
+      if (!change || isDomMovePendingChange(change)) {
+        throw new Error('expected style change');
+      }
+      expect('styleRequest' in change).toBe(false);
+      expect(change.userDesiredVisualResult).toEqual({
         label: "user's desired visual result",
         text: styleRequest,
       });
@@ -152,7 +163,12 @@ describe('MCP tools (AC-10)', () => {
     const result = await mcp!.call('list_pending_changes', {});
     expect(result.isError).toBeFalsy();
     const body = McpListPendingResultSchema.parse(result.structuredContent);
-    expect(body.changes[0]?.styleProps).toEqual(styleProps);
+    const first = body.changes[0];
+    expect(first && !isDomMovePendingChange(first)).toBe(true);
+    if (!first || isDomMovePendingChange(first)) {
+      throw new Error('expected style change');
+    }
+    expect(first.styleProps).toEqual(styleProps);
 
     const { tools } = await mcp!.client.listTools();
     const description =
@@ -441,5 +457,122 @@ describe('MCP tools (AC-10)', () => {
     });
     expect(unsafe.isError).toBe(true);
     expect(firstText(unsafe)).toContain('400');
+  });
+
+  it('list_pending_changes exposes mixed style and dom_move items without outerHTML/innerHTML and documents dom_move statically (INT-20261215-140844 AC-06)', async () => {
+    const styleItem = samplePendingChange({ styleRequest: '배경색 토마토로', changes: [] });
+    const domMoveItem: DomMovePendingChange = {
+      id: 'd4b8e1f5-6c7a-4d2e-9f0a-1b2c3d4e5f60',
+      clientChangeId: CLIENT_CHANGE_ID_B,
+      createdAt: '2026-12-15T05:10:00.000Z',
+      origin: 'http://127.0.0.1:5173',
+      pageUrl: 'http://localhost:5173/list',
+      tabId: 7,
+      status: 'pending',
+      reactTarget: sampleReactTarget(),
+      kind: 'dom_move',
+      mutation: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: {
+          file: 'src/components/List.tsx',
+          line: 18,
+          column: 7,
+          source: 'debugSource',
+        },
+        referenceElementSource: {
+          file: 'src/components/List.tsx',
+          line: 12,
+          column: 7,
+          source: 'debugSource',
+        },
+        newPosition: 'before',
+        parentSelector: 'ul.todo-list',
+        movedSelector: 'li:nth-of-type(3)',
+        referenceSelector: 'li:nth-of-type(1)',
+        fromIndex: 2,
+        toIndex: 0,
+        listKeyHint: 'unique-key-hint-xyz',
+      },
+    };
+
+    writeRuntimeJson(home, { pid: process.pid, port: 45678, version: '0.1.0' });
+    writePairingToken(home, FAKE_TOKEN);
+    const stubClient = await connectClient(
+      createCssPickerMcpServer({
+        homeDir: home,
+        fetchFn: async (input) => {
+          if (input.endsWith('/changes/claim')) {
+            return new Response(
+              JSON.stringify({
+                claimed: [
+                  { ...styleItem, status: 'claimed' },
+                  { ...domMoveItem, status: 'claimed' },
+                ],
+                claimToken: 'a'.repeat(64),
+                claimedAt: '2026-12-15T05:11:00.000Z',
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(JSON.stringify({ changes: [styleItem, domMoveItem] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      }),
+    );
+
+    try {
+      for (const args of [{}, { claim: true }]) {
+        const result = await stubClient.call('list_pending_changes', args);
+        expect(result.isError).toBeFalsy();
+        const body = McpListPendingResultSchema.parse(result.structuredContent);
+        expect(body.changes).toHaveLength(2);
+
+        const [first, second] = body.changes;
+        expect(first && !isDomMovePendingChange(first)).toBe(true);
+        expect(second && isDomMovePendingChange(second)).toBe(true);
+        if (!second || !isDomMovePendingChange(second)) {
+          throw new Error('expected dom_move change');
+        }
+        expect(second.kind).toBe('dom_move');
+        expect(second.mutation).toMatchObject({
+          action: 'reorder',
+          movedElementSource: domMoveItem.mutation.movedElementSource,
+          referenceElementSource: domMoveItem.mutation.referenceElementSource,
+          newPosition: 'before',
+          fromIndex: 2,
+          toIndex: 0,
+          listKeyHint: 'unique-key-hint-xyz',
+        });
+
+        const rawText = firstText(result);
+        expect(rawText).not.toContain('"outerHTML"');
+        expect(rawText).not.toContain('"innerHTML"');
+        expect(rawText).not.toContain('"styleRequest"');
+        expect(JSON.parse(rawText)).toEqual(result.structuredContent);
+      }
+
+      const { tools } = await stubClient.client.listTools();
+      const description =
+        tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+      for (const token of [
+        'dom_move',
+        'reorder',
+        'movedElementSource',
+        'referenceElementSource',
+        'newPosition',
+        'fromIndex',
+        'toIndex',
+        'listKeyHint',
+        '.map()',
+      ]) {
+        expect(description).toContain(token);
+      }
+      expect(description).not.toContain('unique-key-hint-xyz');
+    } finally {
+      await stubClient.close();
+    }
   });
 });

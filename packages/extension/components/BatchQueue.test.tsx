@@ -100,4 +100,20 @@ describe('BatchQueue', () => {
     expect(send.disabled).toBe(true);
     expect(reset.disabled).toBe(true);
   });
+
+  it('disables Reset while sending (FR-09.2)', () => {
+    const resetOf = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('전체 Reset'),
+      ) as HTMLButtonElement;
+    const { container, rerender } = render(
+      <BatchQueue {...baseProps} items={items} activeTabId={101} showAllTabs={false} />,
+    );
+    expect(resetOf(container).disabled).toBe(false);
+
+    rerender(
+      <BatchQueue {...baseProps} items={items} activeTabId={101} showAllTabs={false} sending />,
+    );
+    expect(resetOf(container).disabled).toBe(true);
+  });
 });

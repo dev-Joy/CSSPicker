@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import type { PendingChange, PendingChangeDraftInput } from '@csspicker/shared';
+import type {
+  DomMoveMutation,
+  DomMovePendingChange,
+  DomMovePendingChangeDraftInput,
+  StylePendingChange,
+  StylePendingChangeDraftInput,
+} from '@csspicker/shared';
 
 // 테스트 전용 fixture — 타입은 @csspicker/shared 에서 import(재정의 금지)
 export const draftInput = (
-  overrides: Partial<PendingChangeDraftInput> = {},
-): PendingChangeDraftInput => ({
+  overrides: Partial<StylePendingChangeDraftInput> = {},
+): StylePendingChangeDraftInput => ({
   clientChangeId: randomUUID(),
   origin: 'http://localhost:5173',
   pageUrl: 'http://localhost:5173/dashboard?tab=1',
@@ -35,10 +41,74 @@ export const draftInput = (
   ...overrides,
 });
 
-export const pendingChange = (overrides: Partial<PendingChange> = {}): PendingChange => ({
+export const pendingChange = (overrides: Partial<StylePendingChange> = {}): StylePendingChange => ({
   ...draftInput(),
   id: randomUUID(),
   createdAt: new Date(0).toISOString(),
   status: 'pending',
   ...overrides,
 });
+
+export const domMoveDraftInput = (
+  overrides: Partial<Omit<DomMovePendingChangeDraftInput, 'mutation'>> & {
+    readonly mutation?: Partial<DomMoveMutation>;
+  } = {},
+): DomMovePendingChangeDraftInput => {
+  const { mutation: mutationOverrides, ...rest } = overrides;
+  return {
+    kind: 'dom_move',
+    clientChangeId: randomUUID(),
+    origin: 'http://localhost:5173',
+    pageUrl: 'http://localhost:5173/dashboard?tab=1',
+    tabId: 101,
+    reactTarget: {
+      reactVersion: '19.0.0',
+      fiberKey: '__reactFiber$',
+      location: { file: 'src/components/Button.tsx', line: 42, column: 5, source: 'debugSource' },
+      componentChain: [{ name: 'Button', isUserCode: true }],
+      slotSelector: 'ul > li:nth-child(2)',
+      scope: 'instance',
+    },
+    mutation: {
+      kind: 'dom_move',
+      action: 'reorder',
+      movedElementSource: {
+        file: 'src/components/Button.tsx',
+        line: 42,
+        column: 5,
+        source: 'debugSource',
+      },
+      referenceElementSource: {
+        file: 'src/components/Button.tsx',
+        line: 50,
+        column: 5,
+        source: 'debugSource',
+      },
+      newPosition: 'before',
+      parentSelector: 'ul.list',
+      movedSelector: 'ul.list > li:nth-child(2)',
+      referenceSelector: 'ul.list > li:nth-child(1)',
+      fromIndex: 1,
+      toIndex: 0,
+      ...mutationOverrides,
+    },
+    ...rest,
+  };
+};
+
+export const domMovePendingChange = (
+  overrides: Partial<Omit<DomMovePendingChange, 'mutation'>> & {
+    readonly mutation?: Partial<DomMoveMutation>;
+  } = {},
+): DomMovePendingChange => {
+  const { mutation: mutationOverrides, ...rest } = overrides;
+  return {
+    ...domMoveDraftInput({
+      ...(mutationOverrides === undefined ? {} : { mutation: mutationOverrides }),
+    }),
+    id: randomUUID(),
+    createdAt: new Date(0).toISOString(),
+    status: 'pending',
+    ...rest,
+  };
+};

@@ -34,6 +34,7 @@ export default defineConfig<E2ECustomOptions>({
         '**/read-only.spec.ts',
         '**/domirror-gaps.spec.ts',
         '**/agent-preview.spec.ts',
+        '**/dom-move.spec.ts',
         '**/fixture-smoke.spec.ts',
       ],
     },

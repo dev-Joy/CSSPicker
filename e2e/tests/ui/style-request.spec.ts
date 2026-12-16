@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { USER_DESIRED_VISUAL_RESULT_LABEL, type McpListPendingResult } from '@csspicker/shared';
+import {
+  isDomMovePendingChange,
+  USER_DESIRED_VISUAL_RESULT_LABEL,
+  type McpListPendingResult,
+} from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
 import { openSidePanel, pickFromSidePanel, sendPending, setTextValue } from '../../support/ui';
 
@@ -37,6 +41,7 @@ test('스타일 변경 요청 단독 항목이 전송되어 pending에 changes �
   assert.equal(claimed.changes.length, 1);
   const item = claimed.changes[0];
   assert.ok(item !== undefined);
+  assert.ok(!isDomMovePendingChange(item));
   expect(item.changes).toEqual([]);
   expect(item.rawCss).toBeUndefined();
   expect(item.userDesiredVisualResult).toEqual({

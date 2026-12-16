@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
-  PendingChangeDraftInputSchema,
+  StylePendingChangeDraftInputSchema,
   type CssDeclarationDiff,
-  type PendingChangeDraftInput,
   type ReactTarget,
   type StyleContext,
+  type StylePendingChangeDraftInput,
 } from '@csspicker/shared';
 import type { AuthoredDeclaration, EditContextResult } from './extension';
 
@@ -66,7 +66,9 @@ const mergeStyleContext = (
 });
 
 /** 실제 Pick + 편집 컨텍스트로 SidePanel 이 보낼 드래프트를 조립한다(spec §9.2 B-03). */
-export const buildDriverDraft = (options: BuildDriverDraftOptions): PendingChangeDraftInput => {
+export const buildDriverDraft = (
+  options: BuildDriverDraftOptions,
+): StylePendingChangeDraftInput => {
   const { declaration, property } = pickAuthored(options.editContext.authored, options.property);
   const after = options.after ?? DEFAULT_AFTER[property] ?? 'rgb(15, 23, 42)';
   const change: CssDeclarationDiff = {
@@ -80,7 +82,7 @@ export const buildDriverDraft = (options: BuildDriverDraftOptions): PendingChang
       : { resolvedTokenValue: declaration.resolvedTokenValue }),
   };
 
-  return PendingChangeDraftInputSchema.parse({
+  return StylePendingChangeDraftInputSchema.parse({
     clientChangeId: randomUUID(),
     origin: new URL(options.pageUrl).origin,
     pageUrl: options.pageUrl,
@@ -117,8 +119,8 @@ export type SyntheticDraftOptions = {
 };
 
 /** E-5·E-9·E-10 주입용 합성 드래프트(X-08). 실제 파일을 가리키는 위치·지문을 호출부가 제공한다. */
-export const syntheticDraft = (options: SyntheticDraftOptions): PendingChangeDraftInput =>
-  PendingChangeDraftInputSchema.parse({
+export const syntheticDraft = (options: SyntheticDraftOptions): StylePendingChangeDraftInput =>
+  StylePendingChangeDraftInputSchema.parse({
     clientChangeId: randomUUID(),
     origin: options.origin ?? new URL(options.pageUrl).origin,
     pageUrl: options.pageUrl,

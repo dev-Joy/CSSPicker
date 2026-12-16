@@ -23,8 +23,10 @@ import {
   RenewResponseSchema,
   STYLE_REQUEST_MAX_LENGTH,
   TooManyRequestsErrorSchema,
+  isDomMovePendingChange,
   type PendingChange,
   type PendingChangeDraftInput,
+  type StylePendingChange,
 } from '@csspicker/shared';
 import type { ChangeStore } from '../change-store.js';
 import { createInFlightLimiter } from '../http/in-flight-limiter.js';
@@ -36,7 +38,7 @@ import {
   type TestDaemon,
   type WsClient,
 } from '../testing/daemon-harness.js';
-import { draftInput } from '../testing/fixtures.js';
+import { domMoveDraftInput, draftInput } from '../testing/fixtures.js';
 import { createChangesRoutes, type ChangesRouteDeps } from './changes.js';
 
 // AC-05 큐·엔드포인트·WS·멀티탭 통합 테스트
@@ -178,14 +180,22 @@ describe('/changes endpoints (AC-05)', () => {
       styleRequest: ' 배경\u0000색\u202E 토마토 ',
     });
     const changes = await post(daemon, [plain, dirty]);
-    const byClientId = new Map(changes.map((change) => [change.clientChangeId, change]));
+    const byClientId = new Map(
+      changes
+        .filter((change): change is StylePendingChange => !isDomMovePendingChange(change))
+        .map((change) => [change.clientChangeId, change]),
+    );
     expect(byClientId.get(plain.clientChangeId)?.styleRequest).toBe('배경색 토마토로');
     expect(byClientId.get(dirty.clientChangeId)?.styleRequest).toBe('배경색 토마토');
 
     const pending = PendingResponseSchema.parse(
       (await daemon.request({ path: '/changes/pending' })).json(),
     );
-    const stored = new Map(pending.changes.map((change) => [change.clientChangeId, change]));
+    const stored = new Map(
+      pending.changes
+        .filter((change): change is StylePendingChange => !isDomMovePendingChange(change))
+        .map((change) => [change.clientChangeId, change]),
+    );
     expect(stored.get(plain.clientChangeId)?.styleRequest).toBe('배경색 토마토로');
     expect(stored.get(dirty.clientChangeId)?.styleRequest).toBe('배경색 토마토');
   });
@@ -219,12 +229,20 @@ describe('/changes endpoints (AC-05)', () => {
     daemon = await startTestDaemon();
     const item = draftInput({ changes: [], styleRequest: ' 배경\u3164색\uFE0F 토마토 ' });
     const changes = await post(daemon, [item]);
-    expect(changes[0]?.styleRequest).toBe('배경색 토마토');
+    const first = changes[0];
+    expect(first !== undefined && !isDomMovePendingChange(first)).toBe(true);
+    if (first !== undefined && !isDomMovePendingChange(first)) {
+      expect(first.styleRequest).toBe('배경색 토마토');
+    }
 
     const pending = PendingResponseSchema.parse(
       (await daemon.request({ path: '/changes/pending' })).json(),
     );
-    expect(pending.changes[0]?.styleRequest).toBe('배경색 토마토');
+    const storedFirst = pending.changes[0];
+    expect(storedFirst !== undefined && !isDomMovePendingChange(storedFirst)).toBe(true);
+    if (storedFirst !== undefined && !isDomMovePendingChange(storedFirst)) {
+      expect(storedFirst.styleRequest).toBe('배경색 토마토');
+    }
   });
 
   it('POST /changes rejects note-only and over-length styleRequest items with 400', async () => {
@@ -289,14 +307,22 @@ describe('/changes endpoints (AC-05)', () => {
     const withProps = { ...draftInput(), styleProps };
     const without = draftInput();
     const changes = await post(daemon, [withProps, without]);
-    const byClientId = new Map(changes.map((change) => [change.clientChangeId, change]));
+    const byClientId = new Map(
+      changes
+        .filter((change): change is StylePendingChange => !isDomMovePendingChange(change))
+        .map((change) => [change.clientChangeId, change]),
+    );
     expect(byClientId.get(withProps.clientChangeId)?.styleProps).toEqual(styleProps);
     expect('styleProps' in byClientId.get(without.clientChangeId)!).toBe(false);
 
     const pending = PendingResponseSchema.parse(
       (await daemon.request({ path: '/changes/pending' })).json(),
     );
-    const stored = new Map(pending.changes.map((change) => [change.clientChangeId, change]));
+    const stored = new Map(
+      pending.changes
+        .filter((change): change is StylePendingChange => !isDomMovePendingChange(change))
+        .map((change) => [change.clientChangeId, change]),
+    );
     expect(stored.get(withProps.clientChangeId)?.styleProps).toEqual(styleProps);
     expect('styleProps' in stored.get(without.clientChangeId)!).toBe(false);
 
@@ -1209,4 +1235,58 @@ describe('POST /changes queue-full integration (AC-05)', () => {
       retryAfterMs: 5_000,
     });
   }, 60_000);
+});
+
+describe('POST /changes & GET /changes/pending dom_move integration (INT-20261215-140844)', () => {
+  let daemon: TestDaemon | undefined;
+  afterEach(async () => {
+    await daemon?.stop();
+    daemon = undefined;
+  });
+
+  it('accepts mixed style and dom_move items and returns both via GET /changes/pending', async () => {
+    daemon = await startTestDaemon();
+    const styleItem = draftInput();
+    const moveItem = domMoveDraftInput();
+
+    const postRes = await daemon.json('POST', '/changes', { items: [styleItem, moveItem] });
+    expect(postRes.status).toBe(200);
+    const posted = PostChangesResponseSchema.parse(postRes.json()).changes;
+    expect(posted).toHaveLength(2);
+
+    const pendingRes = await daemon.request({ path: '/changes/pending' });
+    expect(pendingRes.status).toBe(200);
+    const pending = PendingResponseSchema.parse(pendingRes.json()).changes;
+    expect(pending).toHaveLength(2);
+
+    const storedStyle = pending.find((c) => c.clientChangeId === styleItem.clientChangeId);
+    const storedMove = pending.find((c) => c.clientChangeId === moveItem.clientChangeId);
+    expect(storedStyle !== undefined && !isDomMovePendingChange(storedStyle)).toBe(true);
+    expect(storedMove !== undefined && isDomMovePendingChange(storedMove)).toBe(true);
+    if (storedMove !== undefined && isDomMovePendingChange(storedMove)) {
+      expect(storedMove.mutation).toMatchObject({
+        kind: 'dom_move',
+        action: 'reorder',
+        fromIndex: 1,
+        toIndex: 0,
+        newPosition: 'before',
+      });
+    }
+  });
+
+  it('rejects invalid dom_move (fromIndex === toIndex) with 400', async () => {
+    daemon = await startTestDaemon();
+    const invalidMove = domMoveDraftInput({
+      mutation: { fromIndex: 2, toIndex: 2 },
+    });
+
+    const res = await daemon.json('POST', '/changes', { items: [invalidMove] });
+    expect(res.status).toBe(400);
+    expect(InvalidRequestErrorSchema.parse(res.json()).error).toBe('invalid-request');
+
+    const pending = PendingResponseSchema.parse(
+      (await daemon.request({ path: '/changes/pending' })).json(),
+    );
+    expect(pending.changes).toEqual([]);
+  });
 });

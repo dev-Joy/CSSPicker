@@ -1,9 +1,12 @@
 import { isAbsolute, join, posix } from 'node:path';
-import type {
-  ChangeWarning,
-  ComponentNode,
-  PendingChange,
-  SourceLocation,
+import {
+  isDomMovePendingChange,
+  type ChangeWarning,
+  type ComponentNode,
+  type DomMoveMutation,
+  type PendingChange,
+  type ReactTarget,
+  type SourceLocation,
 } from '@csspicker/shared';
 import { syncLocationWithVerification } from '../anchor/code-anchor-verifier.js';
 import type { FsDeps } from '../fs-deps.js';
@@ -50,6 +53,27 @@ export type WorkspaceIsolationFilter = {
     changes: readonly PendingChange[],
     workspaceRoot?: string,
   ): Promise<WorkspaceIsolationResult>;
+};
+
+const locationsOf = (change: PendingChange): SourceLocation[] => {
+  const locations: SourceLocation[] = [change.reactTarget.location];
+  if (isDomMovePendingChange(change)) {
+    const { movedElementSource, referenceElementSource, movedReactTarget, referenceReactTarget } =
+      change.mutation;
+    if (movedElementSource !== null) {
+      locations.push(movedElementSource);
+    }
+    if (referenceElementSource !== null) {
+      locations.push(referenceElementSource);
+    }
+    if (movedReactTarget !== undefined) {
+      locations.push(movedReactTarget.location);
+    }
+    if (referenceReactTarget !== undefined) {
+      locations.push(referenceReactTarget.location);
+    }
+  }
+  return locations;
 };
 
 const isConfirmed = (
@@ -283,19 +307,25 @@ export const createWorkspaceIsolationFilter = (
     if (change.verification?.reason === 'path-outside-project-root') {
       return true;
     }
-    // E-06: workspaceRoot 유무와 무관하게 상대 `..` 탈출 주 위치는 제외한다(D-05).
-    if (hasParentSegment(change.reactTarget.location.file)) {
-      return true;
+    const confirmed = isConfirmed(change);
+    const baseRoot = confirmed ? change.verification.projectRoot : undefined;
+    for (const location of locationsOf(change)) {
+      // E-06: workspaceRoot 유무와 무관하게 상대 `..` 탈출 주 위치는 제외한다(D-05).
+      if (hasParentSegment(location.file)) {
+        return true;
+      }
+      if (confirmed) {
+        if (isOutsideRootAbsolute(await parse(location.file, baseRoot), baseRoot)) {
+          return true;
+        }
+      } else {
+        const parsed = await parse(location.file);
+        if (!hasWorkspaceRoot && parsed.isAbsolute) {
+          return true;
+        }
+      }
     }
-    if (isConfirmed(change)) {
-      const baseRoot = change.verification.projectRoot;
-      return isOutsideRootAbsolute(
-        await parse(change.reactTarget.location.file, baseRoot),
-        baseRoot,
-      );
-    }
-    const parsed = await parse(change.reactTarget.location.file);
-    return !hasWorkspaceRoot && parsed.isAbsolute;
+    return false;
   };
 
   const sanitizeMainLocation = async (
@@ -352,6 +382,33 @@ export const createWorkspaceIsolationFilter = (
     };
   };
 
+  const sanitizeSubReactTarget = async (
+    target: ReactTarget,
+    ctx: RebaseContext,
+  ): Promise<ReactTarget | null> => {
+    const nextLocation = await sanitizeMainLocation(target.location, ctx);
+    if (nextLocation === null) {
+      return null;
+    }
+    let chainChanged = false;
+    const nextChain: ComponentNode[] = [];
+    for (const node of target.componentChain) {
+      const nextNode = await sanitizeComponentNode(node, ctx);
+      if (nextNode !== node) {
+        chainChanged = true;
+      }
+      nextChain.push(nextNode);
+    }
+    if (nextLocation === target.location && !chainChanged) {
+      return target;
+    }
+    return {
+      ...target,
+      location: nextLocation,
+      ...(chainChanged ? { componentChain: nextChain } : {}),
+    };
+  };
+
   const sanitizeForMcp = async (
     change: PendingChange,
     ctx: RebaseContext,
@@ -396,6 +453,75 @@ export const createWorkspaceIsolationFilter = (
       } else if (outcome.kind === 'rebased') {
         nextVerification = { ...base, resolvedRelativeFile: outcome.file };
       }
+    }
+
+    if (isDomMovePendingChange(change)) {
+      const { mutation } = change;
+      const nextMovedSource =
+        mutation.movedElementSource === null
+          ? null
+          : await sanitizeMainLocation(mutation.movedElementSource, ctx);
+      if (mutation.movedElementSource !== null && nextMovedSource === null) {
+        return null;
+      }
+      const nextRefSource =
+        mutation.referenceElementSource === null
+          ? null
+          : await sanitizeMainLocation(mutation.referenceElementSource, ctx);
+      if (mutation.referenceElementSource !== null && nextRefSource === null) {
+        return null;
+      }
+      let nextMovedTarget = mutation.movedReactTarget;
+      if (mutation.movedReactTarget !== undefined) {
+        const sanitizedTarget = await sanitizeSubReactTarget(mutation.movedReactTarget, ctx);
+        if (sanitizedTarget === null) {
+          return null;
+        }
+        nextMovedTarget = sanitizedTarget;
+      }
+      let nextRefTarget = mutation.referenceReactTarget;
+      if (mutation.referenceReactTarget !== undefined) {
+        const sanitizedTarget = await sanitizeSubReactTarget(mutation.referenceReactTarget, ctx);
+        if (sanitizedTarget === null) {
+          return null;
+        }
+        nextRefTarget = sanitizedTarget;
+      }
+      const mutationChanged =
+        nextMovedSource !== mutation.movedElementSource ||
+        nextRefSource !== mutation.referenceElementSource ||
+        nextMovedTarget !== mutation.movedReactTarget ||
+        nextRefTarget !== mutation.referenceReactTarget;
+
+      if (
+        nextLocation === change.reactTarget.location &&
+        !chainChanged &&
+        nextVerification === change.verification &&
+        !mutationChanged
+      ) {
+        return change;
+      }
+
+      const nextMutation: DomMoveMutation = mutationChanged
+        ? {
+            ...mutation,
+            movedElementSource: nextMovedSource,
+            referenceElementSource: nextRefSource,
+            ...(nextMovedTarget === undefined ? {} : { movedReactTarget: nextMovedTarget }),
+            ...(nextRefTarget === undefined ? {} : { referenceReactTarget: nextRefTarget }),
+          }
+        : mutation;
+
+      return {
+        ...change,
+        reactTarget: {
+          ...change.reactTarget,
+          location: nextLocation,
+          ...(chainChanged ? { componentChain: nextChain } : {}),
+        },
+        mutation: nextMutation,
+        ...(nextVerification === undefined ? {} : { verification: nextVerification }),
+      };
     }
 
     if (

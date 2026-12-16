@@ -1,9 +1,9 @@
 import type {
   CssDeclarationDiff,
-  PendingChange,
-  PendingChangeDraftInput,
   ReactTarget,
   StyleContext,
+  StylePendingChange,
+  StylePendingChangeDraftInput,
 } from '../index.js';
 
 // 테스트 전용 fixture (빌드 제외: tsconfig.build.json exclude src/testing/**)
@@ -48,8 +48,8 @@ export const sampleDiff = (): CssDeclarationDiff => ({
 });
 
 export const sampleDraftInput = (
-  overrides: Partial<PendingChangeDraftInput> = {},
-): PendingChangeDraftInput => ({
+  overrides: Partial<StylePendingChangeDraftInput> = {},
+): StylePendingChangeDraftInput => ({
   clientChangeId: CLIENT_CHANGE_ID_A,
   origin: 'http://127.0.0.1:5173',
   pageUrl: 'http://localhost:5173/',
@@ -60,7 +60,9 @@ export const sampleDraftInput = (
   ...overrides,
 });
 
-export const samplePendingChange = (overrides: Partial<PendingChange> = {}): PendingChange => ({
+export const samplePendingChange = (
+  overrides: Partial<StylePendingChange> = {},
+): StylePendingChange => ({
   ...sampleDraftInput(),
   id: 'c2a7f0d4-5b6e-4c1d-8e9f-0a1b2c3d4e5f',
   createdAt: '2026-12-04T01:02:03.000Z',

@@ -7,6 +7,7 @@ import {
   USER_DESIRED_VISUAL_RESULT_LABEL,
   UserDesiredVisualResultSchema,
 } from './mcp.js';
+import { isDomMovePendingChange } from './pending-change.js';
 
 const styleOnlyView = () => {
   const { styleRequest: _styleRequest, ...rest } = samplePendingChange({ changes: [] });
@@ -62,8 +63,11 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
   it('passes styleProps through (INT-20261211-140650)', () => {
     const styleProps = { componentName: 'Paper', sx: { p: 2 } };
     const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleProps });
-    expect(parsed.styleProps).toEqual(styleProps);
-    expect(parsed.userDesiredVisualResult).toEqual(styleOnlyView().userDesiredVisualResult);
+    expect(isDomMovePendingChange(parsed)).toBe(false);
+    if (!isDomMovePendingChange(parsed)) {
+      expect(parsed.styleProps).toEqual(styleProps);
+      expect(parsed.userDesiredVisualResult).toEqual(styleOnlyView().userDesiredVisualResult);
+    }
   });
 
   it('does not keep a raw styleRequest key after parsing', () => {

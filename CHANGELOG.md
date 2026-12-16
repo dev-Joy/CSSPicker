@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.180] - 2026-12-16
+
+### Added
+
+- 드래그 기반 DOM 순서 변경(dom_move) 편집: Pointer Events 드래그, Shadow DOM Drop Indicator, Undo/Redo(최대 50건) 및 단축키
+- 공유 계약 `DomMoveMutationSchema`(kind: dom_move, action: reorder) 및 PendingChange 유니언 확장
+- 데몬 이동 요소·기준 요소 복수 좌표 역매핑 및 워크스페이스 격리, MCP `list_pending_changes` dom_move 노출
+- dom_move 상호작용 경계 규칙: Reset 시 LIFO 원복·경고, 전송 중 잠금, 탭별 Undo/Redo 카운트·이동 모드, 커밋 확정 전 Undo 비노출
+
+### Fixed
+
+- 비보안 컨텍스트에서도 clientChangeId를 UUID v4로 생성
+
 ## [0.1.179] - 2026-12-15
 
 ### Added

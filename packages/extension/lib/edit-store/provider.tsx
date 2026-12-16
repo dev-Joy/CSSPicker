@@ -55,6 +55,8 @@ const resendOf = (item: EditItem): EditItem => ({
     ? {}
     : { definitionLocationText: item.definitionLocationText }),
   ...(item.warnings === undefined ? {} : { warnings: item.warnings }),
+  ...(item.kind === undefined ? {} : { kind: item.kind }),
+  ...(item.domMove === undefined ? {} : { domMove: item.domMove }),
 });
 
 export type EditStoreProviderProps = {
@@ -171,6 +173,14 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
 
   const removeItem = useCallback(
     (changeId: string) => {
+      const current = stateRef.current;
+      // FR-09.2 — 전송 중 dom_move 개별 삭제는 무시한다(DOM 원복과 전송 결과가 어긋나지 않게).
+      if (
+        current.sending &&
+        current.items.some((item) => item.changeId === changeId && item.kind === 'dom_move')
+      ) {
+        return;
+      }
       dispatch({ type: 'item/remove', changeId });
     },
     [dispatch],
@@ -182,6 +192,10 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
 
   const resetTab = useCallback(
     (tabId?: number) => {
+      // FR-09.2 — 전송 중에는 Reset 을 무시한다.
+      if (stateRef.current.sending) {
+        return;
+      }
       const target = tabId ?? stateRef.current.activeTabId;
       if (target !== null) {
         dispatch({ type: 'draft/resetTab', tabId: target });

@@ -3,15 +3,23 @@ import { componentNameOf, resolveReactTarget } from '../fiber/resolve-react-targ
 import { postEnvelope } from '../bridge/envelope';
 import type { StyleSheetLike } from '../style/detect-style-system';
 import type { FiberLike } from '../fiber/find-fiber';
-import { PREVIEW_STYLE_ID, type LayerRect } from '@csspicker/shared';
+import {
+  MAX_DOM_MOVE_LIST_KEY_HINT_LENGTH,
+  PREVIEW_STYLE_ID,
+  type LayerRect,
+  type ReactTarget,
+  type SourceLocation,
+} from '@csspicker/shared';
 import { createBridgeChannel, type BridgeWindowWithEvents } from '../messages/bridge';
 import {
   FEATURE_MESSAGE_TYPES,
+  type DomMoveResolveResultPayload,
   type EditContextResult,
   type LayerStackItem,
 } from '../messages/types';
 import {
   MAX_LAYER_STACK_ITEMS,
+  parseDomMoveResolveRequest,
   parseEditContextBridgeRequest,
   parseLayerStackRequest,
 } from '../messages/schemas';
@@ -99,6 +107,55 @@ export const firstPageElementOf = (candidates: readonly Element[]): Element | nu
   candidates.find((element) => !isOwnCollectorElement(element)) ?? null;
 
 const MAX_OWNER_LOOKUP_DEPTH = 32;
+const MAX_LIST_KEY_WALK_DEPTH = 4;
+const SAFE_MOVE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+const extractListKeyHint = (element: Element | null): string | undefined => {
+  if (element === null) {
+    return undefined;
+  }
+  const found = findFiber(element);
+  if (found === null) {
+    return undefined;
+  }
+  let current: FiberLike | null = found.fiber;
+  for (let depth = 0; current !== null && depth <= MAX_LIST_KEY_WALK_DEPTH; depth += 1) {
+    const key = current.key;
+    if (key !== null && key !== undefined) {
+      const normalized = String(key).slice(0, MAX_DOM_MOVE_LIST_KEY_HINT_LENGTH);
+      if (normalized.length > 0) {
+        return normalized;
+      }
+    }
+    current = current.return ?? null;
+  }
+  return undefined;
+};
+
+const resolveDomMoveElement = (
+  element: Element | null,
+): { readonly source: SourceLocation | null; readonly reactTarget?: ReactTarget } => {
+  if (element === null) {
+    return { source: null };
+  }
+  const { reactTarget, warnings } = resolveReactTarget(element);
+  const fiberFound = !warnings.some((warning) => warning.code === 'react-fiber-not-found');
+  if (!fiberFound) {
+    return { source: null };
+  }
+  return { source: reactTarget.location, reactTarget };
+};
+
+const queryByMoveAttr = (doc: Document, attr: string, moveId: string): Element | null => {
+  if (!SAFE_MOVE_ID_PATTERN.test(moveId)) {
+    return null;
+  }
+  try {
+    return doc.querySelector(`[${attr}="${moveId}"]`);
+  } catch {
+    return null;
+  }
+};
 
 const nearestComponentNameOf = (element: Element): string | undefined => {
   const found = findFiber(element);
@@ -166,6 +223,29 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
           requestId: request.value.requestId,
           items,
         });
+        return;
+      }
+
+      if (type === FEATURE_MESSAGE_TYPES.DOM_MOVE_RESOLVE_REQUEST) {
+        const request = parseDomMoveResolveRequest(payload);
+        if (!request.ok) {
+          return;
+        }
+        const { moveId } = request.value;
+        const movedEl = queryByMoveAttr(deps.doc, 'data-cp-move-src', moveId);
+        const refEl = queryByMoveAttr(deps.doc, 'data-cp-move-ref', moveId);
+        const moved = resolveDomMoveElement(movedEl);
+        const ref = resolveDomMoveElement(refEl);
+        const listKeyHint = extractListKeyHint(movedEl) ?? extractListKeyHint(refEl);
+        const result: DomMoveResolveResultPayload = {
+          moveId,
+          movedElementSource: moved.source,
+          referenceElementSource: ref.source,
+          ...(moved.reactTarget === undefined ? {} : { movedReactTarget: moved.reactTarget }),
+          ...(ref.reactTarget === undefined ? {} : { referenceReactTarget: ref.reactTarget }),
+          ...(listKeyHint === undefined ? {} : { listKeyHint }),
+        };
+        postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.DOM_MOVE_RESOLVE_RESULT, nonce, result);
         return;
       }
 

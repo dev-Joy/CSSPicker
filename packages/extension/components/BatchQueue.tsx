@@ -1,4 +1,4 @@
-import type { EditItem, EditState } from '../lib/edit-store/types';
+import { INITIAL_EDIT_STATE, type EditItem, type EditState } from '../lib/edit-store/types';
 import { canResetTab, selectSendable, selectVisibleItems } from '../lib/edit-store/selectors';
 import { QueueItemRow } from './QueueItemRow';
 import { Button, Panel, ToggleButton } from './ui';
@@ -19,6 +19,8 @@ export type BatchQueueProps = {
   readonly onRemove: (item: EditItem) => void;
   readonly onForceRelease: (item: EditItem) => void;
   readonly onResendUnknown: (item: EditItem) => void;
+  /** FR-09.2 — 전송 in-flight. Reset 과 dom_move 항목 Undo·삭제를 잠근다. */
+  readonly sending?: boolean;
 };
 
 export function BatchQueue({
@@ -34,8 +36,9 @@ export function BatchQueue({
   onRemove,
   onForceRelease,
   onResendUnknown,
+  sending = false,
 }: BatchQueueProps) {
-  const state: EditState = { items, activeTabId, showAllTabs };
+  const state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId, showAllTabs };
   const visible = selectVisibleItems(state);
   const canSend = activeTabId !== null && selectSendable(state, activeTabId).length > 0;
   const canReset = activeTabId !== null && canResetTab(state, activeTabId);
@@ -71,7 +74,7 @@ export function BatchQueue({
           <span className="text-[11px] text-slate-500">{visible.length}건</span>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="secondary" size="xs" disabled={!canReset} onClick={onReset}>
+          <Button variant="secondary" size="xs" disabled={!canReset || sending} onClick={onReset}>
             전체 Reset
           </Button>
           <Button
@@ -100,6 +103,7 @@ export function BatchQueue({
               onRemove={onRemove}
               onForceRelease={onForceRelease}
               onResendUnknown={onResendUnknown}
+              lockDomMove={sending}
             />
           ))}
         </ul>

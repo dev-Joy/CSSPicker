@@ -2,8 +2,8 @@ import { canTransition } from '@csspicker/shared';
 import type { ChangeStatus, CssValueUnit } from '@csspicker/shared';
 import { collectChanges } from '../diff/baseline';
 import { applyUnit } from '../diff/units';
-import { idOf, matches } from './selectors';
-import type { DraftPatch, EditAction, EditItem, EditState, SendPair } from './types';
+import { hasDomMoveHistory, idOf, matches } from './selectors';
+import type { DraftPatch, EditAction, EditItem, EditState, MoveCounts, SendPair } from './types';
 
 // FR-07·FR-08 — 순수 리듀서. 상태 전이는 ① canTransition 만 따르고, WS 이벤트는
 // `payload.tabId ?? item.tabId` 로 격리한다(타 탭 무영향). unknownIds 는 자동 재전송하지 않는다.
@@ -103,6 +103,30 @@ const dropTabDrafts = (state: EditState, tabId: number): EditState => {
   return items.length === state.items.length ? state : { ...state, items };
 };
 
+/** FR-09.3 — 탭의 이동 카운트를 기록한다(같으면 같은 state). */
+const setTabMoveCounts = (state: EditState, tabId: number, counts: MoveCounts): EditState => {
+  const current = state.moveHistoryByTab[tabId];
+  if (
+    current !== undefined &&
+    current.undoCount === counts.undoCount &&
+    current.redoCount === counts.redoCount
+  ) {
+    return state;
+  }
+  return { ...state, moveHistoryByTab: { ...state.moveHistoryByTab, [tabId]: counts } };
+};
+
+/** 탭의 이동 카운트 키를 지운다(탭 닫힘·이동). */
+const dropTabMoveCounts = (state: EditState, tabId: number): EditState => {
+  if (!(tabId in state.moveHistoryByTab)) {
+    return state;
+  }
+  const { [tabId]: _removed, ...rest } = state.moveHistoryByTab;
+  return { ...state, moveHistoryByTab: rest };
+};
+
+const ZERO_COUNTS: MoveCounts = { undoCount: 0, redoCount: 0 };
+
 const transition = (item: EditItem, next: ChangeStatus, patch?: Partial<EditItem>): EditItem => {
   if (item.status === next) {
     return patch === undefined ? item : { ...item, ...patch };
@@ -183,11 +207,24 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
     case 'item/updateMeta':
       return updateItem(state, action.changeId, (item) => applyDraftPatch(item, action.patch));
 
-    case 'draft/resetTab':
-      return dropTabDrafts(state, action.tabId);
+    case 'draft/resetTab': {
+      const dropped = dropTabDrafts(state, action.tabId);
+      return hasDomMoveHistory(state, action.tabId)
+        ? setTabMoveCounts(dropped, action.tabId, ZERO_COUNTS)
+        : dropped;
+    }
 
-    case 'send/success':
-      return applySendPairs(state, action.pairs);
+    case 'send/success': {
+      let next = applySendPairs(state, action.pairs);
+      // 전송된 dom_move 가 있는 탭만 content 히스토리를 비우므로 해당 탭 카운트만 0 으로 맞춘다.
+      for (const pair of action.pairs) {
+        const entry = state.items.find((item) => item.changeId === pair.fromId);
+        if (entry?.kind === 'dom_move') {
+          next = setTabMoveCounts(next, entry.tabId, ZERO_COUNTS);
+        }
+      }
+      return next;
+    }
 
     case 'ws/event': {
       const event = action.event;
@@ -259,17 +296,23 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
     }
 
     case 'tab/removed': {
-      const dropped = dropTabDrafts(state, action.tabId);
-      return state.activeTabId === action.tabId ? { ...dropped, activeTabId: null } : dropped;
+      const dropped = dropTabMoveCounts(dropTabDrafts(state, action.tabId), action.tabId);
+      return state.activeTabId === action.tabId
+        ? { ...dropped, activeTabId: null, moveMode: false }
+        : dropped;
     }
 
     case 'tab/navigated': {
       // NFR-05 — 서버에 전송되지 않은 draft 만 무효화한다(pending/claimed/applied 유지).
-      return dropTabDrafts(state, action.tabId);
+      const dropped = dropTabMoveCounts(dropTabDrafts(state, action.tabId), action.tabId);
+      return state.activeTabId === action.tabId ? { ...dropped, moveMode: false } : dropped;
     }
 
     case 'tab/activated':
-      return state.activeTabId === action.tabId ? state : { ...state, activeTabId: action.tabId };
+      // FR-09.3 — 이동 모드는 활성 탭 한정이다. 다른 탭으로 전환하면 표시를 끈다(effects 가 이전 탭에 종료 전송).
+      return state.activeTabId === action.tabId
+        ? state
+        : { ...state, activeTabId: action.tabId, moveMode: false };
 
     case 'view/toggleAllTabs':
       return { ...state, showAllTabs: !state.showAllTabs };
@@ -296,6 +339,33 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
       return updateItem(state, action.changeId, (item) =>
         item.forceReleaseOpen === action.open ? item : { ...item, forceReleaseOpen: action.open },
       );
+
+    case 'send/start':
+      return state.sending ? state : { ...state, sending: true };
+
+    case 'send/end':
+      return state.sending ? { ...state, sending: false } : state;
+
+    case 'domMove/setMode':
+      return state.moveMode === action.enabled ? state : { ...state, moveMode: action.enabled };
+
+    case 'domMove/historyUpdated': {
+      let next = setTabMoveCounts(state, action.tabId, {
+        undoCount: action.undoCount,
+        redoCount: action.redoCount,
+      });
+      if (action.revertedMoveId !== undefined) {
+        next = updateItem(next, action.revertedMoveId, (item) =>
+          item.hiddenByUndo === true ? item : { ...item, hiddenByUndo: true },
+        );
+      }
+      if (action.reappliedMoveId !== undefined) {
+        next = updateItem(next, action.reappliedMoveId, (item) =>
+          item.hiddenByUndo === false ? item : { ...item, hiddenByUndo: false },
+        );
+      }
+      return next;
+    }
 
     default:
       return state;

@@ -3,6 +3,7 @@ import { STYLE_REQUEST_MAX_LENGTH } from '../constants.js';
 import { PostPreviewRequestSchema, SkippedItemSchema } from './http.js';
 import {
   ChangeWarningSchema,
+  DomMovePendingChangeSchema,
   PendingChangeBaseSchema,
   refineSkipReason,
 } from './pending-change.js';
@@ -87,10 +88,10 @@ const MCP_EMPTY_CHANGE_MESSAGE =
   'changes.length + (rawCss ? 1 : 0) + (userDesiredVisualResult ? 1 : 0) must be >= 1';
 
 /**
- * list_pending_changes 항목 view — 원본 styleRequest 키는 제거(단일 노출).
- * 불변식은 PendingChangeSchema 와 동일(styleRequest 자리를 userDesiredVisualResult 가 대신 계수, note 미계수).
+ * list_pending_changes 스타일 항목 view — 원본 styleRequest 키는 제거(단일 노출).
+ * 불변식은 StylePendingChangeSchema 와 동일(styleRequest 자리를 userDesiredVisualResult 가 대신 계수, note 미계수).
  */
-export const McpPendingChangeSchema = PendingChangeBaseSchema.omit({ styleRequest: true })
+export const McpStylePendingChangeSchema = PendingChangeBaseSchema.omit({ styleRequest: true })
   .extend({
     userDesiredVisualResult: UserDesiredVisualResultSchema.optional(),
   })
@@ -105,6 +106,14 @@ export const McpPendingChangeSchema = PendingChangeBaseSchema.omit({ styleReques
     refineSkipReason(value, ctx);
   });
 
+/** list_pending_changes dom_move 항목 view(spec §6.1.13·§6.5). */
+export const McpDomMovePendingChangeSchema = DomMovePendingChangeSchema;
+
+export const McpPendingChangeSchema = z.union([
+  McpStylePendingChangeSchema,
+  McpDomMovePendingChangeSchema,
+]);
+
 export const McpListPendingResultSchema = z.object({
   changes: z.array(McpPendingChangeSchema),
   warnings: z.array(ChangeWarningSchema).optional(),
@@ -113,5 +122,7 @@ export const McpListPendingResultSchema = z.object({
 });
 
 export type UserDesiredVisualResult = z.infer<typeof UserDesiredVisualResultSchema>;
+export type McpStylePendingChange = z.infer<typeof McpStylePendingChangeSchema>;
+export type McpDomMovePendingChange = z.infer<typeof McpDomMovePendingChangeSchema>;
 export type McpPendingChange = z.infer<typeof McpPendingChangeSchema>;
 export type McpListPendingResult = z.infer<typeof McpListPendingResultSchema>;

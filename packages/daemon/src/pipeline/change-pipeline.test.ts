@@ -6,9 +6,11 @@ import {
   ANCHOR_MAX_FILE_BYTES,
   PendingChangeSchema,
   PostChangesResponseSchema,
+  isDomMovePendingChange,
   type ComponentNode,
   type PendingChangeDraftInput,
   type SourceLocation,
+  type StylePendingChangeDraftInput,
 } from '@csspicker/shared';
 import { createCodeAnchorVerifier } from '../anchor/code-anchor-verifier.js';
 import { nodeFsDeps } from '../fs-deps.js';
@@ -26,7 +28,7 @@ import {
 } from '../sourcemap/next-eval-sourcemap-resolver.js';
 import { createSourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 import { startTestDaemon } from '../testing/daemon-harness.js';
-import { draftInput } from '../testing/fixtures.js';
+import { domMoveDraftInput, draftInput } from '../testing/fixtures.js';
 import { PACKAGE_DIR, createProjectTree, type ProjectTree } from '../testing/project-tree.js';
 import {
   buildEvalChunk,
@@ -82,7 +84,10 @@ describe('createChangePipeline without resolution deps (Step 3 behavior)', () =>
     const pipeline = createChangePipeline();
     const styleProps = { componentName: 'Paper', variant: 'outlined', sx: { p: 2 } };
     const change = await pipeline.process({ ...draftInput(), styleProps });
-    expect(change.styleProps).toEqual(styleProps);
+    expect(isDomMovePendingChange(change)).toBe(false);
+    if (!isDomMovePendingChange(change)) {
+      expect(change.styleProps).toEqual(styleProps);
+    }
     expect('styleProps' in (await pipeline.process(draftInput()))).toBe(false);
   });
 
@@ -90,7 +95,10 @@ describe('createChangePipeline without resolution deps (Step 3 behavior)', () =>
     const pipeline = createChangePipeline();
     const change = await pipeline.process(draftInput({ origin: 'not a url' }));
     expect(change.origin).toBe('not a url');
-    expect(change.changes[0]?.before).toBeNull();
+    expect(isDomMovePendingChange(change)).toBe(false);
+    if (!isDomMovePendingChange(change)) {
+      expect(change.changes[0]?.before).toBeNull();
+    }
   });
 });
 
@@ -132,8 +140,8 @@ describe('createChangePipeline Step 4 (FR-10 · FR-11 · AC-06 · AC-07)', () =>
 
   const withLocation = (
     location: SourceLocation,
-    overrides: Partial<PendingChangeDraftInput> = {},
-  ): PendingChangeDraftInput => {
+    overrides: Partial<StylePendingChangeDraftInput> = {},
+  ): StylePendingChangeDraftInput => {
     const base = draftInput({ origin: server.origin.replace('127.0.0.1', 'localhost') });
     return { ...base, ...overrides, reactTarget: { ...base.reactTarget, location } };
   };
@@ -1421,5 +1429,177 @@ describe('dataSource resolution and path traversal defense (FR-08)', () => {
     } finally {
       await server.close();
     }
+  });
+});
+
+describe('createChangePipeline dom_move multi-coordinate resolution (INT-20261215-140844)', () => {
+  let tree: ProjectTree;
+  let server: SourceMapServer;
+  let manual: ManualBindingStore;
+  let pipeline: ChangePipeline;
+
+  beforeEach(async () => {
+    tree = createProjectTree();
+    server = await startSourceMapServer();
+    manual = await createManualBindingStore({
+      homeDir: join(tree.base, 'home'),
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: () => {} }),
+    });
+    pipeline = createChangePipeline({
+      resolution: {
+        sourceMap: createSourceMapResolver({ timeoutMs: 500 }),
+        rootResolver: createProjectRootResolver({
+          manual,
+          cwdQuery: async () => null,
+          fs: nodeFsDeps,
+          homeDir: join(tree.base, 'home'),
+          runtime: 'darwin',
+        }),
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await server.close();
+    tree.remove();
+  });
+
+  it('reverse-maps both movedElementSource and referenceElementSource and nested reactTargets', async () => {
+    await manual.set(server.origin, tree.root);
+    const movedMap = buildSourceMap([
+      {
+        source: `file://${tree.files.webButton}`,
+        generatedLine: 10,
+        generatedColumn: 4,
+        originalLine: 1,
+        originalColumn: 4,
+      },
+    ]);
+    const refMap = buildSourceMap([
+      {
+        source: `file://${tree.files.appTsx}`,
+        generatedLine: 12,
+        generatedColumn: 2,
+        originalLine: 1,
+        originalColumn: 29,
+      },
+    ]);
+    const movedPath = '/assets/moved.js';
+    const refPath = '/assets/ref.js';
+    server.set(movedPath, {
+      body: `${'\n'.repeat(9)}    x();\n${inlineSourceMapComment(movedMap)}\n`,
+    });
+    server.set(refPath, { body: `${'\n'.repeat(11)}  y();\n${inlineSourceMapComment(refMap)}\n` });
+    const movedUrl = `${server.origin}${movedPath}`;
+    const refUrl = `${server.origin}${refPath}`;
+
+    const movedLoc: SourceLocation = {
+      file: movedUrl,
+      line: 10,
+      column: 5,
+      source: 'unresolved',
+      rawFile: movedUrl,
+    };
+    const refLoc: SourceLocation = {
+      file: refUrl,
+      line: 12,
+      column: 3,
+      source: 'unresolved',
+      rawFile: refUrl,
+    };
+
+    const input = domMoveDraftInput({
+      origin: server.origin.replace('127.0.0.1', 'localhost'),
+      reactTarget: {
+        reactVersion: '19.0.0',
+        fiberKey: '__reactFiber$',
+        location: movedLoc,
+        componentChain: [{ name: 'Button', isUserCode: true, location: movedLoc }],
+        slotSelector: 'ul > li:nth-child(2)',
+        scope: 'instance',
+      },
+      mutation: {
+        movedElementSource: movedLoc,
+        referenceElementSource: refLoc,
+        movedReactTarget: {
+          reactVersion: '19.0.0',
+          fiberKey: '__reactFiber$',
+          location: movedLoc,
+          componentChain: [{ name: 'Button', isUserCode: true, location: movedLoc }],
+          slotSelector: 'ul > li:nth-child(2)',
+          scope: 'instance',
+        },
+        referenceReactTarget: {
+          reactVersion: '19.0.0',
+          fiberKey: '__reactFiber$',
+          location: refLoc,
+          componentChain: [{ name: 'App', isUserCode: true, location: refLoc }],
+          slotSelector: 'ul > li:nth-child(1)',
+          scope: 'instance',
+        },
+      },
+    });
+
+    const change = await pipeline.process(input);
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+    expect(isDomMovePendingChange(change)).toBe(true);
+    if (!isDomMovePendingChange(change)) {
+      return;
+    }
+    expect(change.mutation.movedElementSource).toMatchObject({
+      file: 'apps/web/src/components/Button.tsx',
+      line: 1,
+      column: 5,
+      source: 'debugStack+sourcemap',
+      rawFile: movedUrl,
+    });
+    expect(change.mutation.referenceElementSource).toMatchObject({
+      file: 'src/App.tsx',
+      line: 1,
+      column: 30,
+      source: 'debugStack+sourcemap',
+      rawFile: refUrl,
+    });
+    expect(change.mutation.movedReactTarget?.location).toMatchObject({
+      file: 'apps/web/src/components/Button.tsx',
+      source: 'debugStack+sourcemap',
+    });
+    expect(change.mutation.movedReactTarget?.componentChain[0]?.location).toMatchObject({
+      file: 'apps/web/src/components/Button.tsx',
+      source: 'debugStack+sourcemap',
+    });
+    expect(change.mutation.referenceReactTarget?.location).toMatchObject({
+      file: 'src/App.tsx',
+      source: 'debugStack+sourcemap',
+    });
+  });
+
+  it('safely skips null movedElementSource and referenceElementSource for non-React DOM', async () => {
+    const input = domMoveDraftInput({
+      origin: server.origin.replace('127.0.0.1', 'localhost'),
+      reactTarget: {
+        fiberKey: 'unknown',
+        location: UNRESOLVED_LOCATION,
+        componentChain: [],
+        slotSelector: 'ul > li:nth-child(2)',
+        scope: 'instance',
+      },
+      mutation: {
+        movedElementSource: null,
+        referenceElementSource: null,
+      },
+    });
+
+    const change = await pipeline.process(input);
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+    expect(isDomMovePendingChange(change)).toBe(true);
+    if (!isDomMovePendingChange(change)) {
+      return;
+    }
+    expect(change.mutation.movedElementSource).toBeNull();
+    expect(change.mutation.referenceElementSource).toBeNull();
   });
 });

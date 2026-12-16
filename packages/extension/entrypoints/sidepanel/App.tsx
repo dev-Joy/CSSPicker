@@ -29,6 +29,9 @@ import { DEFAULT_PREVIEW_EMULATION_STATE } from '../../lib/debugger/preview-emul
 import { fireAndForget, type TimerApi } from '../../lib/messages/runtime';
 import {
   parseAgentPreviewResult,
+  parseDomMoveCommitted,
+  parseDomMoveHistoryUpdated,
+  parseDomMoveModeState,
   parseEditContextErrorResult,
   parseEditContextResult,
   parsePickState,
@@ -37,6 +40,8 @@ import {
   parseSetHoverPinResult,
   parseTabNavigated,
 } from '../../lib/messages/schemas';
+import { domMoveEditItemOf, domMoveShortcutOf, originOfUrl } from '../../lib/edit-store/dom-move';
+import { selectMoveEditLocked, selectMoveHistory } from '../../lib/edit-store/selectors';
 import { createDaemonAdapter } from '../../lib/edit-store/daemon-adapter';
 import { useAgentPreviews } from '../../lib/agent-preview/use-agent-previews';
 import {
@@ -139,15 +144,12 @@ const resolveActiveTab = async (): Promise<ActiveTab | null> => {
   }
 };
 
-const originOfUrl = (url: string | undefined): string | null => {
-  if (url === undefined || url.length === 0) {
-    return null;
+const isEditableFocusTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) {
+    return false;
   }
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
+  const tag = target.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
 };
 
 const resolveTabUrl = async (tabId: number): Promise<string> => {
@@ -548,6 +550,8 @@ function SidePanel() {
       // F1 — activeTabId 단일 기준(전환 직후 이전 탭 selection 보다 우선).
       const expectedTabId = storeRef.current.state.activeTabId ?? selectionRef.current?.tabId;
       const fromOtherTab = tabId !== null && expectedTabId !== null && tabId !== expectedTabId;
+      const isExpectedTab = (id: number): boolean =>
+        expectedTabId === null || expectedTabId === undefined || id === expectedTabId;
 
       if (record.type === RUNTIME_MESSAGE_TYPES.PICK_RESULT) {
         if (tabId !== null && blockedPickTabRef.current === tabId) {
@@ -658,6 +662,82 @@ function SidePanel() {
           setNotice(
             '대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요.',
           );
+        }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_STATE) {
+        const parsed = parseDomMoveModeState(record.payload);
+        if (!parsed.ok || fromOtherTab) {
+          return false;
+        }
+        storeRef.current.dispatch({ type: 'domMove/setMode', enabled: parsed.value.enabled });
+        if (parsed.value.enabled) {
+          setPickActive(false);
+        }
+        if (parsed.value.reason === 'content-unavailable') {
+          setNotice(
+            '대상 탭에 CSSPicker가 연결되지 않았습니다. 탭을 새로고침한 뒤 다시 시도하세요.',
+          );
+        }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.DOM_MOVE_COMMITTED) {
+        const parsed = parseDomMoveCommitted(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        // FR-09.3 — 탭별 카운트로 라우팅한다(다른 탭 커밋도 해당 탭 큐·카운트에 반영).
+        const resolvedTabId = parsed.value.tabId ?? tabId ?? storeRef.current.state.activeTabId;
+        if (resolvedTabId === null) {
+          return false;
+        }
+        const undone = parsed.value.undone === true;
+        const item = domMoveEditItemOf(
+          parsed.value.moveId,
+          parsed.value.mutation,
+          resolvedTabId,
+          frameId,
+          parsed.value.pageUrl,
+          undone,
+        );
+        storeRef.current.dispatch({ type: 'draft/add', item });
+        storeRef.current.dispatch({
+          type: 'domMove/historyUpdated',
+          tabId: resolvedTabId,
+          undoCount: parsed.value.historyCounts.undoCount,
+          redoCount: parsed.value.historyCounts.redoCount,
+        });
+        if (!undone && isExpectedTab(resolvedTabId)) {
+          setSelectedId(item.changeId);
+        }
+        return false;
+      }
+
+      if (record.type === FEATURE_MESSAGE_TYPES.DOM_MOVE_HISTORY_UPDATED) {
+        const parsed = parseDomMoveHistoryUpdated(record.payload);
+        if (!parsed.ok) {
+          return false;
+        }
+        const resolvedTabId = parsed.value.tabId ?? tabId ?? storeRef.current.state.activeTabId;
+        if (resolvedTabId === null) {
+          return false;
+        }
+        storeRef.current.dispatch({
+          type: 'domMove/historyUpdated',
+          tabId: resolvedTabId,
+          undoCount: parsed.value.undoCount,
+          redoCount: parsed.value.redoCount,
+          ...(parsed.value.revertedMoveId === undefined
+            ? {}
+            : { revertedMoveId: parsed.value.revertedMoveId }),
+          ...(parsed.value.reappliedMoveId === undefined
+            ? {}
+            : { reappliedMoveId: parsed.value.reappliedMoveId }),
+        });
+        if (parsed.value.warning !== undefined && isExpectedTab(resolvedTabId)) {
+          setNotice(parsed.value.warning);
         }
         return false;
       }
@@ -786,6 +866,55 @@ function SidePanel() {
     return () => browser.runtime.onMessage.removeListener(listener);
   }, []);
 
+  const sendDomMoveUndo = (): void => {
+    const tabId = currentTabId();
+    // FR-09.2 — 전송 중에는 이동 Undo 를 보내지 않는다.
+    if (tabId === null || selectMoveEditLocked(storeRef.current.state)) {
+      return;
+    }
+    fireAndForget(() =>
+      browser.runtime.sendMessage({
+        type: FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO,
+        tabId,
+        payload: { tabId },
+      }),
+    );
+  };
+
+  const sendDomMoveRedo = (): void => {
+    const tabId = currentTabId();
+    if (tabId === null || selectMoveEditLocked(storeRef.current.state)) {
+      return;
+    }
+    fireAndForget(() =>
+      browser.runtime.sendMessage({
+        type: FEATURE_MESSAGE_TYPES.DOM_MOVE_REDO,
+        tabId,
+        payload: { tabId },
+      }),
+    );
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isEditableFocusTarget(event.target)) {
+        return;
+      }
+      const shortcut = domMoveShortcutOf(event, storeRef.current.state);
+      if (shortcut === 'undo') {
+        event.preventDefault();
+        sendDomMoveUndo();
+        return;
+      }
+      if (shortcut === 'redo') {
+        event.preventDefault();
+        sendDomMoveRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const togglePick = async (): Promise<void> => {
     const tab = await resolveActiveTab();
     if (tab === null) {
@@ -797,6 +926,9 @@ function SidePanel() {
     if (next) {
       // F-4 — 사용자가 새 Pick 을 시작하면 이전 네비게이션 차단을 해제한다.
       blockedPickTabRef.current = null;
+      if (storeRef.current.state.moveMode) {
+        storeRef.current.dispatch({ type: 'domMove/setMode', enabled: false });
+      }
     }
     setPickActive(next);
     setNotice(null);
@@ -812,11 +944,37 @@ function SidePanel() {
     }
   };
 
+  const toggleMove = async (): Promise<void> => {
+    const tab = await resolveActiveTab();
+    if (tab === null) {
+      setNotice('활성 탭을 찾지 못했습니다.');
+      return;
+    }
+    storeRef.current.setActiveTab(tab.id);
+    const next = !storeRef.current.state.moveMode;
+    if (next && pickActive) {
+      setPickActive(false);
+    }
+    storeRef.current.dispatch({ type: 'domMove/setMode', enabled: next });
+    setNotice(null);
+    try {
+      await browser.runtime.sendMessage({
+        type: FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_SET,
+        tabId: tab.id,
+        payload: { tabId: tab.id, enabled: next },
+      });
+    } catch {
+      storeRef.current.dispatch({ type: 'domMove/setMode', enabled: !next });
+      setNotice('DOM 이동 모드를 전환하지 못했습니다.');
+    }
+  };
+
   const selectedDraft =
     store.state.items.find(
       (item) =>
         item.changeId === selectedId &&
         item.status === 'draft' &&
+        item.hiddenByUndo !== true &&
         (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
     ) ?? null;
 
@@ -953,7 +1111,17 @@ function SidePanel() {
         />
       ) : null}
 
-      <PickToolbar active={pickActive} onToggle={() => void togglePick()} />
+      <PickToolbar
+        active={pickActive}
+        onToggle={() => void togglePick()}
+        moveActive={store.state.moveMode}
+        onToggleMove={() => void toggleMove()}
+        undoCount={selectMoveHistory(store.state).undoCount}
+        redoCount={selectMoveHistory(store.state).redoCount}
+        moveHistoryDisabled={selectMoveEditLocked(store.state)}
+        onUndoMove={sendDomMoveUndo}
+        onRedoMove={sendDomMoveRedo}
+      />
 
       <AgentPreviewPanel
         sessions={agentPreviews.sessions}
@@ -971,7 +1139,15 @@ function SidePanel() {
         onClear={(previewId) => void agentPreviews.clearPreview(previewId)}
       />
 
-      {selection === null ? (
+      {selectedDraft !== null && selectedDraft.kind === 'dom_move' ? (
+        <EditPanel
+          item={selectedDraft}
+          onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
+          onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
+          onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
+          onSend={() => void handleSend()}
+        />
+      ) : selection === null ? (
         <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>
       ) : (
         <section className="space-y-2" aria-label="선택한 요소">
@@ -1027,6 +1203,7 @@ function SidePanel() {
         onToggleAllTabs={store.toggleAllTabs}
         onSend={() => void handleSend()}
         onReset={() => store.resetTab()}
+        sending={selectMoveEditLocked(store.state)}
         onTogglePreview={store.togglePreview}
         onConfirmInstance={store.confirmInstance}
         onUndo={(item) => void store.undo(item)}

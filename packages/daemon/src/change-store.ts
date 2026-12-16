@@ -4,9 +4,11 @@ import {
   TERMINAL_RETENTION_MS,
   canDelete,
   canTransition,
+  isDomMovePendingChange,
   isTerminal,
   type AppliedResponse,
   type ChangeStatus,
+  type DomMoveMutation,
   type PendingChange,
   type ReleaseResponse,
   type SkippedItem,
@@ -74,7 +76,9 @@ export type AddResult =
 export const QUEUE_FULL_RETRY_AFTER_MS = 5_000;
 
 /** 격리 필터의 교차 확정 결과(§6.6.5-2) 반영 대상 필드 — 상태·식별자는 바꾸지 않는다. */
-export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verification'>;
+export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verification'> & {
+  readonly mutation?: DomMoveMutation;
+};
 
 export type ChangeStore = {
   add(changes: readonly PendingChange[]): AddResult;
@@ -282,12 +286,21 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       if (entry === undefined || isTerminal(entry.change.status)) {
         return false;
       }
-      const { reactTarget, verification } = structuredClone(patch);
-      entry.change = {
-        ...entry.change,
-        reactTarget,
-        ...(verification === undefined ? {} : { verification }),
-      };
+      const { reactTarget, verification, mutation } = structuredClone(patch);
+      if (isDomMovePendingChange(entry.change) && mutation !== undefined) {
+        entry.change = {
+          ...entry.change,
+          reactTarget,
+          mutation,
+          ...(verification === undefined ? {} : { verification }),
+        };
+      } else {
+        entry.change = {
+          ...entry.change,
+          reactTarget,
+          ...(verification === undefined ? {} : { verification }),
+        };
+      }
       return true;
     },
 

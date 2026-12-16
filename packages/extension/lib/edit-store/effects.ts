@@ -1,6 +1,14 @@
 import type { EditAction, EditItem, EditState, SendPair } from './types';
 import { forceRelease, sendDrafts, undoItem, type BatchDeps, type SendDraftsResult } from './batch';
-import { idOf, matches, selectDraftsOfTab, selectPseudoState, selectSendable } from './selectors';
+import {
+  hasDomMoveHistory,
+  idOf,
+  matches,
+  selectDraftsOfTab,
+  selectMoveEditLocked,
+  selectPseudoState,
+  selectSendable,
+} from './selectors';
 import { editReducer } from './reducer';
 import { buildPreviewRule } from '../preview/rule';
 import { validateRawCss } from '../diff/raw-css';
@@ -31,6 +39,9 @@ export type EditEffects = {
 
 export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   const removePreview = (item: EditItem): void => {
+    if (item.kind === 'dom_move') {
+      return;
+    }
     deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM, {
       tabId: item.tabId,
       changeId: item.changeId,
@@ -38,6 +49,9 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   };
 
   const sendPreviewSet = (item: EditItem): void => {
+    if (item.kind === 'dom_move') {
+      return;
+    }
     // FR-04·E-08 — 규칙 탈출 구문이 있는 rawCss 는 프리뷰에 반영하지 않는다.
     // 이전 프리뷰가 남아 조작된 규칙을 유지하지 않도록 제거 후 PREVIEW_SET 을 보내지 않는다.
     // F2 — changes[].after 도 미종결 주석/따옴표·탈출 구문이면 프리뷰에 싣지 않는다.
@@ -84,9 +98,19 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
   ): readonly EditItem[] => state.items.filter((item) => matches(item, id, tabId));
 
   const sendRekeys = (state: EditState, pairs: readonly SendPair[]): void => {
+    const domMoveClearedTabs = new Set<number>();
     for (const pair of pairs) {
       const item = state.items.find((entry) => entry.changeId === pair.fromId);
       if (item === undefined) {
+        continue;
+      }
+      if (item.kind === 'dom_move') {
+        if (!domMoveClearedTabs.has(item.tabId)) {
+          domMoveClearedTabs.add(item.tabId);
+          deps.sendFeature(FEATURE_MESSAGE_TYPES.DOM_MOVE_CLEAR_HISTORY, {
+            tabId: item.tabId,
+          });
+        }
         continue;
       }
       deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_REKEY, {
@@ -133,7 +157,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
 
         case 'item/togglePreview': {
           const item = state.items.find((entry) => entry.changeId === action.changeId);
-          if (item === undefined) {
+          if (item === undefined || item.kind === 'dom_move') {
             return;
           }
           deps.sendFeature(FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM, {
@@ -146,9 +170,19 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
 
         case 'item/remove': {
           const item = state.items.find((entry) => entry.changeId === action.changeId);
-          if (item !== undefined) {
-            removePreview(item);
+          if (item === undefined) {
+            return;
           }
+          if (item.kind === 'dom_move') {
+            if (item.status === 'draft') {
+              deps.sendFeature(FEATURE_MESSAGE_TYPES.DOM_MOVE_REVERT_ITEM, {
+                tabId: item.tabId,
+                moveId: item.changeId,
+              });
+            }
+            return;
+          }
+          removePreview(item);
           return;
         }
 
@@ -160,11 +194,33 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
               changeIds,
             });
           }
+          // FR-09.1 — 탭의 DOM 이동을 LIFO 로 원복한 뒤 content 측 히스토리를 비운다.
+          // 화면에 적용된(숨김 아님) 이동이 기록에 없으면 content 가 새로고침 안내 경고를 보낸다.
+          if (hasDomMoveHistory(state, action.tabId)) {
+            const expectedMoveIds = selectDraftsOfTab(state, action.tabId)
+              .filter((item) => item.kind === 'dom_move')
+              .map((item) => item.changeId);
+            deps.sendFeature(FEATURE_MESSAGE_TYPES.DOM_MOVE_CLEAR_HISTORY, {
+              tabId: action.tabId,
+              revert: true,
+              expectedMoveIds,
+            });
+          }
           return;
         }
 
         case 'send/success':
           sendRekeys(state, action.pairs);
+          return;
+
+        case 'tab/activated':
+          // FR-09.3 — 다른 탭으로 전환하면 이전 탭의 이동 모드를 실제로 종료해 표시와 일치시킨다.
+          if (state.moveMode && state.activeTabId !== null && state.activeTabId !== action.tabId) {
+            deps.sendFeature(FEATURE_MESSAGE_TYPES.DOM_MOVE_MODE_SET, {
+              tabId: state.activeTabId,
+              enabled: false,
+            });
+          }
           return;
 
         case 'ws/event': {
@@ -213,17 +269,26 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
 
     async sendPending(tabId) {
       const items = selectSendable(deps.getState(), tabId);
-      const result = await sendDrafts(deps.batch, items);
-      if (result.kind === 'ok' || result.kind === 'partial') {
-        if (result.pairs.length > 0) {
-          // 재키잉 알림은 send/success 부수효과 한 경로에서만 보낸다(중복 전송 금지).
-          deps.dispatch({ type: 'send/success', pairs: result.pairs });
+      // FR-09.2 — 전송 in-flight 동안 dom_move Undo·Redo·개별 삭제·Reset 을 잠근다.
+      deps.dispatch({ type: 'send/start' });
+      try {
+        const result = await sendDrafts(deps.batch, items);
+        if (result.kind === 'ok' || result.kind === 'partial') {
+          if (result.pairs.length > 0) {
+            // 재키잉 알림은 send/success 부수효과 한 경로에서만 보낸다(중복 전송 금지).
+            deps.dispatch({ type: 'send/success', pairs: result.pairs });
+          }
         }
+        return result;
+      } finally {
+        deps.dispatch({ type: 'send/end' });
       }
-      return result;
     },
 
     async undo(item) {
+      if (item.kind === 'dom_move' && selectMoveEditLocked(deps.getState())) {
+        return;
+      }
       const result = await undoItem(deps.batch, item);
       switch (result.kind) {
         case 'local':

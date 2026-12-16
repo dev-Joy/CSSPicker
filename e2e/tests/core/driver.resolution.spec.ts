@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { isAbsolute } from 'node:path';
 import {
   formatSourceLocation,
+  isDomMovePendingChange,
   parseSourceLocation,
   type PendingChange,
 } from '@csspicker/shared';
@@ -21,6 +22,7 @@ test('reactTarget 위치·앵커·정의 위치가 Fixture 소스로 해석된�
 
   const pending: PendingChange | undefined = (await stack.postDraft(draft)).changes[0];
   assert.ok(pending !== undefined);
+  assert.ok(!isDomMovePendingChange(pending));
 
   const locationText = formatSourceLocation(pending.reactTarget.location);
   expect(locationText).toMatch(/^.+:\d+:\d+$/);

@@ -2,10 +2,12 @@ import type {
   ChangeScope,
   ColorScheme,
   CssVariableEntry,
+  DomMoveMutation,
   HoverPinMode,
   LayerRect,
   PreviewPatch,
   ReactTarget,
+  SourceLocation,
   StyleProps,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
@@ -38,6 +40,17 @@ export const FEATURE_MESSAGE_TYPES = {
   HIGHLIGHT_2D_NODE: 'HIGHLIGHT_2D_NODE',
   LAYER_STACK_REQUEST: 'LAYER_STACK_REQUEST',
   LAYER_STACK_RESULT: 'LAYER_STACK_RESULT',
+  /** INT-20261215-140844 — 드래그 기반 DOM 이동(reorder) 모드·히스토리·좌표 수집. */
+  DOM_MOVE_MODE_SET: 'DOM_MOVE_MODE_SET',
+  DOM_MOVE_MODE_STATE: 'DOM_MOVE_MODE_STATE',
+  DOM_MOVE_UNDO: 'DOM_MOVE_UNDO',
+  DOM_MOVE_REDO: 'DOM_MOVE_REDO',
+  DOM_MOVE_REVERT_ITEM: 'DOM_MOVE_REVERT_ITEM',
+  DOM_MOVE_CLEAR_HISTORY: 'DOM_MOVE_CLEAR_HISTORY',
+  DOM_MOVE_COMMITTED: 'DOM_MOVE_COMMITTED',
+  DOM_MOVE_HISTORY_UPDATED: 'DOM_MOVE_HISTORY_UPDATED',
+  DOM_MOVE_RESOLVE_REQUEST: 'DOM_MOVE_RESOLVE_REQUEST',
+  DOM_MOVE_RESOLVE_RESULT: 'DOM_MOVE_RESOLVE_RESULT',
   TAB_NAVIGATED: 'TAB_NAVIGATED',
 } as const;
 
@@ -265,4 +278,86 @@ export type LayerStackItem = {
 export type LayerStackResultPayload = {
   readonly requestId: string;
   readonly items: readonly LayerStackItem[];
+};
+
+/** INT-20261215-140844 — SidePanel → SW → content 이동 모드 활성/비활성 전환. */
+export type DomMoveModeSetPayload = {
+  readonly tabId: number;
+  readonly enabled: boolean;
+};
+
+/** INT-20261215-140844 — content → SW → SidePanel 이동 모드 상태 통지(reason 은 SW 전용). */
+export type DomMoveModeStatePayload = {
+  readonly tabId?: number;
+  readonly enabled: boolean;
+  readonly reason?: PickStateReason;
+};
+
+/** INT-20261215-140844 — SidePanel → SW → content 이동 Undo 명령. */
+export type DomMoveUndoPayload = {
+  readonly tabId: number;
+  readonly entryId?: string;
+};
+
+/** INT-20261215-140844 — SidePanel → SW → content 이동 Redo 명령. */
+export type DomMoveRedoPayload = {
+  readonly tabId: number;
+  readonly entryId?: string;
+};
+
+/** INT-20261215-140844 — SidePanel → SW → content 특정 dom_move 항목 DOM 원복 명령. */
+export type DomMoveRevertItemPayload = {
+  readonly tabId: number;
+  readonly moveId: string;
+};
+
+/**
+ * INT-20261215-140844 — SidePanel → SW → content 히스토리 스택 초기화 명령.
+ * `revert: true` 면 LIFO Undo 로 DOM 을 원복한 뒤 비운다(FR-09.1 Reset).
+ * `expectedMoveIds` 는 원복돼야 할 이동 id — 기록에 없으면 새로고침 안내 경고를 보낸다.
+ */
+export type DomMoveClearHistoryPayload = {
+  readonly tabId: number;
+  readonly revert?: boolean;
+  readonly expectedMoveIds?: readonly string[];
+};
+
+/** INT-20261215-140844 — content → SW → SidePanel 드롭 커밋 보고. */
+export type DomMoveCommittedPayload = {
+  readonly tabId?: number;
+  readonly moveId: string;
+  readonly mutation: DomMoveMutation;
+  readonly pageUrl: string;
+  readonly title: string;
+  readonly historyCounts: {
+    readonly undoCount: number;
+    readonly redoCount: number;
+  };
+  // FR-09.4 — 소스 해석 대기 중 Undo 된 이동(큐에 숨김 항목으로만 기록).
+  readonly undone?: boolean;
+};
+
+/** INT-20261215-140844 — content → SW → SidePanel Undo/Redo/원복 결과 동기화. */
+export type DomMoveHistoryUpdatedPayload = {
+  readonly tabId?: number;
+  readonly undoCount: number;
+  readonly redoCount: number;
+  readonly revertedMoveId?: string;
+  readonly reappliedMoveId?: string;
+  readonly warning?: string;
+};
+
+/** INT-20261215-140844 — ISOLATED → MAIN 이동·기준 요소 React Fiber 좌표 조회 요청. */
+export type DomMoveResolveRequestPayload = {
+  readonly moveId: string;
+};
+
+/** INT-20261215-140844 — MAIN → ISOLATED 이동·기준 요소 React Fiber 좌표 조회 결과. */
+export type DomMoveResolveResultPayload = {
+  readonly moveId: string;
+  readonly movedElementSource: SourceLocation | null;
+  readonly referenceElementSource: SourceLocation | null;
+  readonly movedReactTarget?: ReactTarget;
+  readonly referenceReactTarget?: ReactTarget;
+  readonly listKeyHint?: string;
 };

@@ -6,6 +6,7 @@ import {
   PostChangesRequestSchema,
   ReleaseRequestSchema,
   RenewRequestSchema,
+  isDomMovePendingChange,
   type AppliedResponse,
   type ClaimResponse,
   type ClaimTokenMismatchError,
@@ -88,6 +89,7 @@ const applyIsolation = async (
     store.updateResolution(change.id, {
       reactTarget: change.reactTarget,
       ...(change.verification === undefined ? {} : { verification: change.verification }),
+      ...(isDomMovePendingChange(change) ? { mutation: change.mutation } : {}),
     });
   }
   return isolated;

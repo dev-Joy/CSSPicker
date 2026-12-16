@@ -47,3 +47,7 @@ export const MAX_PREVIEW_SELECTOR_MATCHES = 50 as const;
 export const MAX_PREVIEW_TITLE_LENGTH = 120 as const;
 export const MAX_PREVIEW_FEEDBACK_LENGTH = 1_000 as const;
 export const PREVIEW_SESSION_TTL_MS = 1_800_000 as const;
+// INT-20261215-140844 §6.1.13 — 드래그 기반 DOM 이동(reorder) 상한·히스토리 상수.
+export const MAX_DOM_MOVE_SELECTOR_LENGTH = 2_048 as const;
+export const MAX_DOM_MOVE_LIST_KEY_HINT_LENGTH = 256 as const;
+export const MAX_DOM_MOVE_HISTORY = 50 as const;
