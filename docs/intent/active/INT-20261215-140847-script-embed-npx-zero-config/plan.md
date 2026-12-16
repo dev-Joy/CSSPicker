@@ -1,6 +1,6 @@
 # Plan: <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포
 - Intent: [INT-20261215-140847](intent.md) | Tier: 3 | 작성일: 2026-12-16
-- Intent updated_at: 2026-12-16T16:56:22+09:00
+- Intent updated_at: 2026-12-16T17:30:08+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
@@ -21,7 +21,7 @@
 | **Step 3** | **embed 무페어링·자동 재발급·무해화 (T-07, FR-10·FR-13)**<br>- `packages/extension/embed/auth-client.ts:98-151` `refreshBootstrapToken`, `connection.ts`, `main.ts`: 만료·`401`·데몬 재시작 시 재발급 → 요청 1회 재시도·WS 재연결, 연속 실패 백오프·상한, 연결 실패 `console.info` 세션당 1회, uncaught 예외 0<br>- `config.ts:118-121`: `localhost`/`[::1]` 표기 script src도 bootstrap 모드 확인(테스트 보강)<br>- 데몬 연결 실패 시 인스펙터 `console.info` 1줄(세션당 1회) — `onerror` 확장형은 README 선택 안내 전용(D-07 ⑤) | 없음 | `pnpm --filter @csspicker/extension test && pnpm --filter @csspicker/extension build` | `git checkout -- packages/extension/embed` |
 | **Step 4** | **통합·보안 회귀 (T-05)**<br>- 루프백 임의 포트·`[::1]` Origin에서 `/inspector.js`·`/auth/bootstrap`·API·WS 통과, 비루프백 `403`, 토큰 비노출<br>- 기존 CLI·Extension·MCP·멀티 Origin 격리 회귀 | Step 1~3 | `pnpm lint && pnpm typecheck && pnpm test && pnpm build` | 결함 수정 루프 회귀 |
 | **Step 5** | **teraplan 브라우저 실측·유지 (T-06, FR-15)**<br>- `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts` `plugins`에 dev 전용 인라인 플러그인 `{ name: 'csspicker-inspector', apply: 'serve', transformIndexHtml: () => [{ tag: 'script', attrs: { src: 'http://127.0.0.1:49152/inspector.js' }, injectTo: 'head' }] }` 추가(`index.html` 수정 금지, D-07 ①)<br>- `pnpm daemon` 기동 → teraplan `npm run dev`(`[::1]:5173`) → `ego-browser → Aside MCP → Playwright` 순으로 패널 표시·요소 선택·스타일 편집·큐 전달·앱 콘솔 에러 0·데몬 정지 시 무해화 확인<br>- **원복 금지·teraplan 커밋 금지**, teraplan `npm run build` 산출물 `dist/`에 `inspector.js` 0건 확인(빌드 산출물은 커밋·유지 대상 아님), `git -C /Users/dev-juhee/dev-Joy/teraplan status`로 `vite.config.ts`만 변경 잔존 확인 후 사용자 보고 | Step 4 | 브라우저 실측 결과 + `pnpm test:e2e:core && pnpm typecheck:e2e` | teraplan은 원복하지 않음(사용자 지시). CSSPicker 결함은 수정 루프 회귀 |
-| **Step 6** | **README 재작성 (T-09, FR-14)**<br>- `README.md:65-73` 포함 시작 섹션을 "① `pnpm install && pnpm build` ② `pnpm daemon` ③ script 한 줄"로 재작성, npm 미배포·로컬 실행법·프로덕션 제거 주의·Vite dev 전용 인라인 플러그인 예시·`onerror` 확장형 선택 안내·HTTPS/CSP 대안·루프백 신뢰 모델, 보조 경로(`npx` 래퍼·T-10)·Extension 레거시 섹션 | Step 2·Step 5(명령·문구 확정) | `node scripts/verify-docs.mjs && pnpm lint` | `git checkout -- README.md` |
+| **Step 6** | **README 재작성 (T-09, FR-14)**<br>- `README.md:65-73` 포함 시작 섹션을 원커맨드 우선("① `pnpm install && pnpm build` ② `pnpm csspicker <project-dir>`", D-08/T-11)으로 안내하고 수동/독립 실행("① 1회 빌드 ② `pnpm daemon` ③ script 한 줄" 또는 Vite dev 전용 인라인 플러그인)을 함께 병기, npm 미배포·로컬 실행법·프로덕션 제거 주의·Vite dev 전용 인라인 플러그인 예시·`onerror` 확장형 선택 안내·HTTPS/CSP 대안·루프백 신뢰 모델, 보조 경로(`npx` 래퍼·T-10)·Extension 레거시 섹션 | Step 2·Step 5(명령·문구 확정) | `node scripts/verify-docs.mjs && pnpm lint` | `git checkout -- README.md` |
 | **Step 7 (P2, 선택)** | **보조 `csspicker()` Vite 플러그인 (T-10, FR-16)**<br>- `packages/vite-plugin/src/index.ts:34-68`에 `csspicker()` 추가, `packages/cli/src/vite-dev.ts:92-108`·`daemon.ts:81-127,221`·`proxy.ts:38,112,288`·`html-inject.ts:1-4` 재사용(복제 금지), 자기완결 dist(`packages/cli/scripts/build.mjs` 패턴), 런타임 `workspace:` 의존 제거<br>- 주 경로(Step 1~6) 완료·사용자 지시 후 착수, 미착수 시 `[-]` 취소 사유 기록 | Step 6 + 사용자 지시 | `pnpm --filter @csspicker/vite-plugin test && pnpm --filter csspicker test && pnpm build` | `git checkout -- packages/vite-plugin packages/cli` |
 | **Step 8** | **타 프로젝트 원커맨드 온보딩 (T-11, FR-17, D-08)**<br>- 루트 `package.json`에 `"csspicker": "node packages/cli/dist/bin.js"` 스크립트 추가(npm 미배포 로컬 실행)<br>- `packages/cli/src/args.ts:62,155` positional `<project-dir>` 파싱(+기존 dev 옵션 전달), `packages/cli/src/cli.ts:104,180` 실행 경로: ① 대상 `vite.config.*` 자동 패치 — 기존 `runInit`·`patchViteConfigSource`(`init.ts:51,209`) 재사용·멱등(`csspicker:init` 마커)·`index.html` 미수정 ② `ensureDaemon`(`daemon.ts:221`) 자동 기동/재사용 ③ 대상 디렉터리 기준 `startViteDev`(`vite-dev.ts:81`, 또는 `--` dev 명령) ④ `openBrowser`(`open-browser.ts:9`)로 대상 dev URL 열기(`--no-open` 시 생략)<br>- `packages/cli/src/*.test.ts`: 신규 인자·멱등 패치·`index.html` 무변경·미존재/부재 Exit 코드·데몬 재사용·`openBrowser` URL·토큰 비노출·기존 `init`/`dev` 회귀 테스트 | Step 6 | `pnpm --filter csspicker test && pnpm --filter csspicker typecheck && pnpm build && pnpm lint` | `git checkout -- package.json packages/cli` |
 
@@ -34,7 +34,7 @@
 - `T-06` [P1] 브라우저 실측 — teraplan `vite.config.ts` dev 전용 인라인 플러그인 추가·build 잔존 0·유지 → **Step 5** (`FR-15`, `AC-2`, `AC-6`, `AC-9`)
 - `T-07` [P1] 수동 script 주 경로(무페어링·데몬 1명령 안내·실패 무해화) → **Step 2·Step 3** (`FR-10`, `FR-11`, `FR-13`, `AC-2`, `AC-3`, `AC-4`, `AC-6`)
 - `T-08` [P1] 데몬 Host `localhost`/`[::1]` 허용 → **Step 1** (`FR-12`, `AC-5`)
-- `T-09` [P2] README "데몬 1명령 + script 한 줄" → **Step 6** (`FR-14`, `AC-8`)
+- `T-09` [P2] README "원커맨드 우선 + 수동(데몬 1명령 + script 한 줄)" → **Step 6** (`FR-14`, `AC-8`)
 - `T-10` [P2] 보조 `csspicker()` Vite 플러그인 → **Step 7(선택)** (`FR-16`, `AC-10`)
 - `T-11` [P1] 타 프로젝트 원커맨드 온보딩 `pnpm csspicker <project-dir>` → **Step 8** (`FR-17`, `AC-11`)
 - 체크박스 전환은 각 Step 검증 근거(`zAgent-code-tester` 원시 출력) 확보 시에만 수행한다.
@@ -73,7 +73,7 @@ flowchart TD
   S3["Step 3: T-07 embed 무페어링·자동 재발급·무해화"]
   S4["Step 4: T-05 통합·보안 회귀 (lint/typecheck/test/build)"]
   S5["Step 5: T-06 teraplan vite.config.ts dev 전용 플러그인 실측 → build 잔존 0 → 유지(커밋 금지)"]
-  S6["Step 6: T-09 README 데몬 1명령 + script 한 줄"]
+  S6["Step 6: T-09 README 원커맨드 우선 + 수동(데몬 1명령 + script 한 줄)"]
   S8["Step 8: T-11 타 프로젝트 원커맨드 온보딩 (vite.config 자동 패치·데몬·dev·브라우저 자동 표시)"]
   R1["zAgent-conformance-reviewer 2-pass (필수 하드)"]
   S7["Step 7 (P2·선택): T-10 csspicker() Vite 플러그인"]

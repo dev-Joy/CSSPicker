@@ -1,6 +1,6 @@
 # Spec: <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포
 - Intent: [INT-20261215-140847](intent.md) | Status: active | 작성일: 2026-12-16
-- Intent updated_at: 2026-12-16T16:56:22+09:00
+- Intent updated_at: 2026-12-16T17:30:08+09:00
 
 ## 1. 개요
 - **원 요구 및 출처**:
@@ -17,7 +17,7 @@
 - **목표**:
   1. (D-04, 주 진입 경로) 수동 `<script src="http://127.0.0.1:49152/inspector.js"></script>`(localhost 표기 허용) 한 줄로 무페어링 동작을 보장하고, 데몬 1명령 기동 + 스니펫 안내 출력 + 데몬 미기동 시 무해화를 완성한다(T-07).
   2. (D-05) 데몬 Host 검증에 루프백 `localhost:<port>`·`[::1]:<port>`를 허용한다(T-08).
-  3. (D-06) README를 "데몬 1명령 + script 한 줄" 기준으로 재작성한다(T-09).
+  3. (D-06, D-08에서 구체화) README를 원커맨드 `pnpm csspicker <project-dir>` 우선 + 수동/독립 흐름(데몬 1명령 + script 한 줄 또는 dev 전용 인라인 플러그인) 병기 기준으로 재작성한다(T-09).
   4. teraplan `vite.config.ts` dev 전용 인라인 플러그인(script `<head>` 주입, build 잔존 0)으로 브라우저 실측을 통과시키고 유지한다(T-06, D-07).
   5. (보조, T-10 [P2]) `@csspicker/vite-plugin` `csspicker()` 자동 주입은 주 경로 완료 후 편의 경로로 진행한다.
   6. (기존 유지) Shadow DOM IIFE·데몬 정적 서빙·루프백 Origin/CORS·부트스트랩 토큰·`packages/cli`·Chrome Extension은 회귀시키지 않는다.
@@ -34,7 +34,7 @@
   - **기동 안내 출력**: 기동 시 붙여넣을 `<script src="http://127.0.0.1:<실제포트>/inspector.js"></script>` 스니펫을 출력(토큰 미포함). TTY 페어링 코드 자동 발급은 Extension 호환을 위해 유지하되 스니펫 뒤 보조 위치에 출력(D-07 ③).
   - **실패 무해화**: 데몬 미기동 시 script 로드 실패가 페이지 렌더·앱 JS에 영향 0. 가능하면 콘솔 기동 안내 1줄(스니펫의 `onerror` 속성 또는 로드 후 데몬 연결 실패 시 인스펙터 자체 안내).
 - **데몬 Host 루프백 허용 (T-08, D-05)**: `packages/daemon/src/security.ts:51-52` `isAllowedHost`가 `127.0.0.1:<port>`·`localhost:<port>`·`[::1]:<port>`를 허용, 그 외 `403`. 바인딩 `127.0.0.1` 불변.
-- **README (T-09, D-06)**: 시작 절차를 "① 1회 빌드 ② 데몬 1명령 ③ HTML에 script 한 줄"로 재작성, npm 미배포·로컬 실행법 명시, `npx csspicker`·vite-plugin은 보조 경로로 소개, Extension·페어링은 고급/레거시 섹션으로 이동(삭제 금지).
+- **README (T-09, D-06·D-08)**: 시작 절차를 원커맨드 우선("① `pnpm install && pnpm build`(1회) ② 프로젝트 적용·실행 `pnpm csspicker <project-dir>`")으로 안내하고 수동/독립 흐름("① 1회 빌드 ② 데몬 1명령 ③ HTML에 script 한 줄" 또는 Vite dev 전용 인라인 플러그인)을 함께 병기, npm 미배포·로컬 실행법 명시, `npx csspicker`·vite-plugin은 보조 경로로 소개, Extension·페어링은 고급/레거시 섹션으로 이동(삭제 금지).
 - **teraplan 실측·유지 (T-06, D-07 ①)**: `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts`에 dev 전용(`apply: 'serve'`) 인라인 플러그인(`transformIndexHtml`로 `<script src="http://127.0.0.1:49152/inspector.js"></script>`를 `<head>`에 주입) 추가(`index.html` 수정 금지) → `pnpm daemon` + `npm run dev`(`[::1]:5173`) 실측 → `vite build` 산출물 script 잔존 0 확인 → 유지(원복 금지), teraplan 커밋 금지, 변경 사실 보고.
 - **기존 기반 회귀 (T-01~T-05)**: 포트·정적 서빙·부트스트랩·IIFE·CLI·Extension 테스트 회귀 0건.
 - **보조 편의 경로 (T-10 [P2])**: `@csspicker/vite-plugin` `csspicker()` — dev 서버 기동 시 데몬 자동 기동/재사용, `transformIndexHtml` `/__csspicker/inspector.js` 주입, `/__csspicker/*` same-origin 프록시(서버 측 토큰), build no-op. CLI `packages/cli/src/vite-dev.ts:92-108` 로직 재사용. 주 경로 수용 기준과 독립이며 T-07~T-09 완료 후 진행(intent 완료 전 취소 가능).
@@ -59,7 +59,7 @@
 | **공유 상수** | `packages/shared/src/constants.ts:2-11` (`DAEMON_HOST = '127.0.0.1'`, `DEFAULT_PORT = 49152`, `PORT_RANGE_END = 49161`, `EMBED_SCRIPT_PATH = '/inspector.js'`, `AUTH_BOOTSTRAP_PATH = '/auth/bootstrap'`, `BOOTSTRAP_TOKEN_TTL_MS = 15 * 60 * 1000`), `packages/shared/src/normalize/loopback.ts:30` (`isLoopbackWebOrigin` — `http(s)://localhost|127.0.0.1|[::1][:port]`) | **변경 없음**(import만) |
 | **루트 스크립트** | `package.json`, `scripts/daemon.mjs`(신규) (`"build"`: `shared → extension → daemon → mcp-server → vite-plugin → csspicker` 순, `"lint"`: `oxlint && pnpm lint:invariants && node scripts/verify-docs.mjs`) | 루트 `"daemon": "node scripts/daemon.mjs"` 추가(D-07 ②), T-11 `"csspicker": "node packages/cli/dist/bin.js"` 추가(D-08), README 변경은 `verify-docs.mjs` 통과 필요 |
 | **원커맨드 온보딩 (T-11)** | `packages/cli/src/args.ts:62,155` (`parseDev`·`parseCliArgs` — positional `<project-dir>` 없음), `packages/cli/src/cli.ts:104,180` (`runDev`·`runCli`), `packages/cli/src/init.ts:51,209` (`patchViteConfigSource`·`runInit` 재사용), `packages/cli/src/daemon.ts:221` (`ensureDaemon`), `packages/cli/src/vite-dev.ts:81` (`startViteDev`), `packages/cli/src/open-browser.ts:9` (`openBrowser`), `packages/cli/src/*.test.ts` | positional `<project-dir>` 파싱·대상 `vite.config.*` 멱등 패치(`index.html` 미수정)·데몬 자동 기동/재사용·대상 dev 기동·브라우저 열기·테스트 |
-| **문서** | `README.md:65-73` (`npx csspicker`·2.1 스크립트 모드 안내) | "데몬 1명령 + script 한 줄" 기준 재작성 |
+| **문서** | `README.md:65-73` (`npx csspicker`·2.1 스크립트 모드 안내) | 원커맨드 `pnpm csspicker <project-dir>` 우선 + 수동/독립 흐름(데몬 1명령 + script 한 줄 또는 dev 전용 인라인 플러그인) 병기 기준 재작성 |
 | **외부 검증 대상** | `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts:6-14` (`defineConfig`, 7행 `plugins: [react()]`, `resolve.preserveSymlinks: true`), `/Users/dev-juhee/dev-Joy/teraplan/index.html:3-9` (`<head>` … `</head>`, 수정 금지), `/Users/dev-juhee/dev-Joy/teraplan/package.json` (`"dev": "vite"`, `"vite": "^8.3.5"`, `"react": "^19.2.7"`), `package-lock.json`(npm) | `vite.config.ts` `plugins`에 dev 전용 인라인 플러그인 추가·유지, 커밋 금지 |
 | **보조 경로 (T-10)** | `packages/vite-plugin/src/index.ts:34-68` (`csspickerDataSourcePlugin`), `packages/vite-plugin/package.json` (`dependencies` `"@csspicker/shared": "workspace:*"`, peer `"vite": ">=5.0.0"`), `packages/cli/src/vite-dev.ts:92-108` (`csspicker:embed` 플러그인), `packages/cli/src/daemon.ts:81-127,221` (`resolveDaemonBundlePath`·`resolveInspectorBundlePath`·`ensureDaemon`), `packages/cli/src/proxy.ts:38,112,288`, `packages/cli/src/html-inject.ts:1-4`, `packages/cli/scripts/build.mjs` (SSR `noExternal` 번들 선례) | `csspicker()` 추가(P2) |
 | **CLI 메타** | `packages/cli/package.json:2-5` (`"name": "csspicker"`, `bin` `./dist/bin.js`), `packages/cli/src/init.ts:13,29-46` | 동작 불변(미배포 사실 근거) |
@@ -86,7 +86,7 @@
   - 데몬 미기동으로 `inspector.js` 요청이 실패해도 대상 페이지 렌더·앱 스크립트 실행·콘솔 오류 외 부작용 0(브라우저 기본 네트워크 오류 1건은 허용).
   - 가능하면 콘솔에 기동 안내 1줄: 기본 스니펫은 `onerror` 없이 유지하고, README에 `onerror` 속성(예: `onerror="console.info('[CSSPicker] daemon is not running — start it with: pnpm daemon')"`) 확장형을 **선택 안내**로만 제공한다(D-07 ⑤). 로드 후 데몬 연결 실패 시 인스펙터가 `console.info` 1줄로 안내(반복 출력 금지).
   - 인스펙터가 로드된 뒤 데몬이 종료되어도 예외 전파·페이지 오류 없이 패널만 연결 끊김 상태로 둔다.
-- **FR-14 (README, D-06)**: 시작 섹션 첫 절차를 "① `pnpm install && pnpm build`(1회) ② 데몬 1명령 ③ HTML `<head>`에 script 한 줄"로 재작성. npm 미배포·`npx csspicker` 레지스트리 실행 불가 명시, 로컬 실행법(`node packages/cli/dist/bin.js`) 정정, vite-plugin(T-10)·`npx` 래퍼는 보조 경로, Extension·페어링은 고급/레거시 섹션. 정적 HTML 직접 삽입 시 프로덕션 배포 전 제거 주의 1줄 + Vite 사용자는 dev 전용 인라인 플러그인 예시(`apply: 'serve'` + `transformIndexHtml`)로 build 잔존 0 안내(§7 E-9), `onerror` 확장형 선택 안내(D-07 ⑤).
+- **FR-14 (README, D-06·D-08)**: 시작 섹션의 첫 절차를 "① `pnpm install && pnpm build`(1회) ② 프로젝트 적용·실행 원커맨드 `pnpm csspicker <project-dir>`"(대상 `vite.config.*` 자동 패치·데몬 자동 기동/재사용·대상 dev 서버 실행·브라우저 인스펙터 자동 표시, D-08/T-11)로 안내하고, 수동/독립 실행 흐름("② `pnpm daemon` ③ HTML `<head>`에 script 한 줄" 또는 `vite.config.*` dev 전용 인라인 플러그인)도 함께 안내한다. npm 미배포·`npx csspicker` 레지스트리 실행 불가 명시, 로컬 실행법(`node packages/cli/dist/bin.js`) 정정, vite-plugin(T-10)·`npx` 래퍼는 보조 경로, Extension·페어링은 고급/레거시 섹션. 정적 HTML 직접 삽입 시 프로덕션 배포 전 제거 주의 1줄 + Vite 사용자는 dev 전용 인라인 플러그인 예시(`apply: 'serve'` + `transformIndexHtml`)로 build 잔존 0 안내(§7 E-9), `onerror` 확장형 선택 안내(D-07 ⑤).
 - **FR-15 (teraplan 실측·유지, D-07 ①)**: `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts` `plugins`에 dev 전용 인라인 플러그인 `{ name: 'csspicker-inspector', apply: 'serve', transformIndexHtml: () => [{ tag: 'script', attrs: { src: 'http://127.0.0.1:49152/inspector.js' }, injectTo: 'head' }] }`(동등 형태 허용)을 추가한다. `index.html`·기타 teraplan 파일 수정 0, 패키지 설치 0. `npm run dev`에서 `<head>`에 script 1회 주입, `vite build` 산출물(`dist/`)에 `inspector.js` 문자열 0건. 실측 후 원복하지 않으며 teraplan 커밋 0건, 변경 파일(`vite.config.ts` 1개) 보고.
 - **FR-16 (보조: `csspicker()` Vite 플러그인, T-10 [P2])**: `import { csspicker } from '@csspicker/vite-plugin'` + `plugins: [csspicker()]` — `apply: 'serve'`, `configureServer`에서 `ensureDaemon` 재사용 데몬 자동 기동/재사용, `transformIndexHtml`로 `/__csspicker/inspector.js` 1회 주입(이미 `/inspector.js` 포함 시 미주입), `/__csspicker/api/*`·`/__csspicker/ws` 프록시 서버 측 토큰 첨부(`isLoopbackProxyRequestAllowed` 유지), build no-op, 데몬 실패 시 dev 서버 비차단. `file:` 참조용 자기완결 dist(`index.js`·`daemon.js`·`inspector.iife.js`, 런타임 `workspace:` 의존 0). CLI 로직 복제 금지.
 - **FR-17 (타 프로젝트 원커맨드 온보딩 `pnpm csspicker <project-dir>`, T-11 [P1], D-08)**:
@@ -197,7 +197,7 @@ pnpm csspicker ../teraplan --no-open  # 브라우저 자동 열기 생략
 - **AC-5 (데몬 Host 허용)**: Host `127.0.0.1:<port>`·`localhost:<port>`·`LOCALHOST:<port>`·`[::1]:<port>` 허용(`GET http://localhost:49152/inspector.js` → `200`), `evil.example:<port>`·`127.0.0.2:<port>`·`localhost:<다른포트>`·포트 생략 `403`(단위 테스트). 리슨 `127.0.0.1` 유지.
 - **AC-6 (미기동 무해화)**: 데몬 정지 상태에서 script 포함 페이지 로드 시 앱 정상 렌더·앱 콘솔 오류 0(네트워크 오류 1건 제외), 확장형 스니펫이면 `console.info` 안내 1줄. 로드 후 데몬 종료 시 uncaught 예외 0.
 - **AC-7 (보안)**: 비루프백 Origin(`https://evil.example`)의 `/inspector.js`·`/auth/bootstrap`·API·WS `403`, 마스터 토큰이 브라우저 응답·DOM·콘솔·`window`·스토리지·배너에 0건.
-- **AC-8 (README)**: 첫 시작 절차가 "1회 빌드 → 데몬 1명령 → script 한 줄"이며 npm 미배포·로컬 실행법·프로덕션 제거 주의·HTTPS/CSP 대안이 기재되고 실행 불가한 `npx csspicker` 단독 안내 0건, `node scripts/verify-docs.mjs` Exit 0.
+- **AC-8 (README)**: 첫 시작 절차가 원커맨드 우선("1회 빌드 → `pnpm csspicker <project-dir>`")으로 안내되고 수동 3단계("1회 빌드 → `pnpm daemon` → script 한 줄" 또는 Vite dev 전용 인라인 플러그인)가 함께 병기되며 npm 미배포·로컬 실행법·프로덕션 제거 주의·HTTPS/CSP 대안이 기재되고 실행 불가한 `npx csspicker` 단독 안내 0건, `node scripts/verify-docs.mjs` Exit 0.
 - **AC-9 (teraplan 실측·유지)**: teraplan `vite.config.ts`에 dev 전용 인라인 플러그인 추가(`index.html` 무변경), `pnpm daemon` + `npm run dev`(`[::1]:5173`)에서 패널 표시·요소 선택·스타일 편집·큐 전달·앱 콘솔 에러 0건을 브라우저(`ego-browser → Aside MCP → Playwright`)로 확인. `npm run build` 산출물 `dist/`에 `inspector.js` 문자열 0건. 검증 후 플러그인 유지(`git -C /Users/dev-juhee/dev-Joy/teraplan status`에 `vite.config.ts`만 변경 잔존), teraplan 커밋 0건, 변경 사실 사용자 보고.
 - **AC-10 (보조 T-10, 착수 시에만 적용)**: `csspicker()` 1줄로 `/__csspicker/inspector.js` 1회 주입·데몬 자동 기동/재사용·프록시 토큰 비노출·`vite build` 산출물 `__csspicker` 0건·`file:` 설치 Exit 0. 미착수 시 intent 완료 판정에서 제외(`[-]` 취소 사유 기록).
 - **AC-11 (원커맨드 온보딩, T-11)**: 루트 `package.json` `csspicker` 스크립트와 CLI positional `<project-dir>`로 ① 대상 `vite.config.ts`가 `__csspickerDevInject` dev 전용 플러그인으로 1회 패치되고 `index.html`은 무변경 ② 재실행 시 `vite.config.ts` diff 0(멱등) ③ 데몬 자동 기동 및 이미 실행 중이면 재사용 ④ 대상 dev 서버 기동 후 `/__csspicker/inspector.js` 주입 경로와 `openBrowser` 호출 URL이 대상 URL임을 단위/통합 테스트로 확인(가능 시 브라우저 실측으로 패널 자동 표시 확인) ⑤ 대상 프로젝트 `package.json`·의존성 변경 0건 ⑥ 인자 미지정 Exit 2·대상 부재/`vite.config.*` 미존재 Exit 1·`index.html` 미수정 ⑦ 기존 `csspicker init`·`dev` 회귀 0·마스터 토큰 stdout/로그 0건.
@@ -209,7 +209,7 @@ pnpm csspicker ../teraplan --no-open  # 브라우저 자동 열기 생략
 - **확정 답변 3건(2026-12-15)**: 루프백 Origin·정적 서빙 기본 활성화, `<script src>`/`npx` 주 배포 전환, 포트 `49152`.
 - **D-04 (2026-12-16 보정)**: 주 진입 = 프레임워크 무관 script 한 줄(무페어링·데몬 1명령 + 스니펫 안내·미기동 무해화·루프백 임의 포트), vite-plugin 자동 주입은 보조 T-10 [P2].
 - **D-05**: 데몬 Host 루프백 `localhost`·`[::1]` 허용, 비루프백 차단·`127.0.0.1` 바인딩 불변.
-- **D-06 (보정)**: README "데몬 1명령 + script 한 줄" 기준.
+- **D-06 (보정, D-08에서 구체화)**: README 원커맨드 `pnpm csspicker <project-dir>` 우선 + 수동/독립 흐름(데몬 1명령 + script 한 줄 또는 dev 전용 인라인 플러그인) 병기 기준.
 - **D-07 (2026-12-16 사용자 결정)**: ① teraplan = `vite.config.ts` dev 전용 인라인 플러그인(`transformIndexHtml` script `<head>` 주입), build 잔존 0·유지·커밋 금지 ② 데몬 1명령 = 루트 `pnpm daemon`(`scripts/daemon.mjs`) ③ TTY 페어링 코드 자동 발급 유지·스니펫 뒤 보조 출력 ④ 기본 스니펫 `defer` 없음 ⑤ `onerror` 확장형은 README 선택 안내.
 - **D-08 (2026-12-16 사용자 결정)**: 타 프로젝트 원커맨드 온보딩 `pnpm csspicker <project-dir>` — 대상 Vite 프로젝트 `vite.config.*` 자동 패치(기존 `init` 로직 재사용·멱등, `index.html` 미수정) + 데몬 자동 기동/재사용 + 대상 dev 서버 실행 + 브라우저 인스펙터 자동 표시, 루트 `package.json` `csspicker` 스크립트·npm 미배포 로컬 실행·대상 프로젝트 별도 패키지 설치 0건.
 - **가정**: 사용자는 CSSPicker 체크아웃(`/Users/dev-juhee/dev-Joy/CSSPicker`)에서 1회 빌드 후 데몬을 실행한다(npm 배포 없음).

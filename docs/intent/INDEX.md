@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 1 | 3 | 63 | 2 | **77** |
+| 건수 | 9 | 1 | 3 | 63 | 2 | **78** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,18 +18,19 @@
 | [INT-20261216-151405](planned/INT-20261216-151405-dom-move-history-count-resync/intent.md) | 사이드패널 재오픈 시 dom_move Undo/Redo 카운트 재동기화 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151406](planned/INT-20261216-151406-dom-move-history-overflow-pending/intent.md) | 소스 해석 대기(≤300ms) 중 이동 이력 50건 초과 시 큐 누락 보정 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151407](planned/INT-20261216-151407-agent-run-cancel-409-state/intent.md) | 에이전트 실행 취소 시 409 run-not-active 응답의 run 상태 보정 | P2 | 0/1 | 2026-12-16 |
+| [INT-20261216-174850](planned/INT-20261216-174850-inspector-npm-onestep-release/intent.md) | Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포 | P2 | 0/8 | 2026-12-16 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 0/11 | 2026-12-16 |
+| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 10/11 | 2026-12-16 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261208-125714](hold/INT-20261208-125714-isolation-resolvedfile-flaky/intent.md) | isolation.spec.ts 교차 루트 claim 후 resolvedFile 미설정 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`isolation.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `isolation.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
-| [INT-20261208-125715](hold/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`symlink.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `symlink.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
-| [INT-20261208-125716](hold/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`daemon-429-notices.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용 | 차기 E2E 회차에서 `daemon-429-notices.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개 | 2026-12-08 |
+| [INT-20261208-125714](hold/INT-20261208-125714-isolation-resolvedfile-flaky/intent.md) | isolation.spec.ts 교차 루트 claim 후 resolvedFile 미설정 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`isolation.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용. | 차기 E2E 회차에서 `isolation.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개. | 2026-12-08 |
+| [INT-20261208-125715](hold/INT-20261208-125715-symlink-confidence-flaky/intent.md) | symlink.spec.ts 로컬 Button confidence ambiguous 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`symlink.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용. | 차기 E2E 회차에서 `symlink.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개. | 2026-12-08 |
+| [INT-20261208-125716](hold/INT-20261208-125716-daemon-429-hover-pick-flaky/intent.md) | daemon-429-notices.spec.ts hoverPickTarget hover 대기 타임아웃 간헐 실패 원인 규명 | 공유 관측 캠페인(C-20261208-154737)에서 유효 B 5회 연속 통과·`daemon-429-notices.spec.ts` 재발 0건 → 원인 미분류, 수정·quarantine 미적용. | 차기 E2E 회차에서 `daemon-429-notices.spec.ts` 실패가 재발하면 로그·error·artifact 보존 후 원인 분류 재개. | 2026-12-08 |
 
 ## Done (완료)
 | ID | 제목 | 완료일 | 결과 요약 |
