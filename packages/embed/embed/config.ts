@@ -1,9 +1,4 @@
-import {
-  EMBED_PROXY_PREFIX,
-  EMBED_SCRIPT_PATH,
-  WS_PATH,
-  isLoopbackHost,
-} from '@csspicker/shared';
+import { EMBED_PROXY_PREFIX, EMBED_SCRIPT_PATH, WS_PATH, isLoopbackHost } from '@csspicker/shared';
 
 // INT-20261215-140847 §6.3 — script src 경로로 embed 인증 모드·API/WS 베이스를 자동 결정한다.
 

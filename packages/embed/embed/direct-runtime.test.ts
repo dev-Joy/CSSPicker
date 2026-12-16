@@ -66,7 +66,9 @@ describe('createEmbedRuntime', () => {
     const unsubscribeFirst = runtime.subscribe(throwing);
     const unsubscribeSecond = runtime.subscribe((message) => received.push(message));
 
-    expect(() => runtime.emitToPanel({ type: 'PICK_STATE', payload: { enabled: true } })).not.toThrow();
+    expect(() =>
+      runtime.emitToPanel({ type: 'PICK_STATE', payload: { enabled: true } }),
+    ).not.toThrow();
     expect(throwing).toHaveBeenCalledTimes(1);
     expect(received).toEqual([{ type: 'PICK_STATE', payload: { enabled: true } }]);
 

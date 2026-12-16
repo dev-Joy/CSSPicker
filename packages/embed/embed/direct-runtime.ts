@@ -25,10 +25,7 @@ export const createEmbedRuntime = (options: CreateEmbedRuntimeOptions): EmbedRun
 
   return {
     sendMessage(message) {
-      if (
-        isRecord(message) &&
-        message['type'] === RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST
-      ) {
+      if (isRecord(message) && message['type'] === RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST) {
         return options.client.handleDaemonRequest(message);
       }
       try {

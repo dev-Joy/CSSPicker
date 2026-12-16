@@ -56,8 +56,7 @@ export const checkDevEnvironment = (input: DevEnvironmentInput): DevEnvironmentR
   } else {
     const patch = patchViteConfigSource(input.viteSource);
     const markerServe =
-      input.viteSource.includes('csspicker:init') &&
-      MARKER_SERVE_PATTERN.test(input.viteSource);
+      input.viteSource.includes('csspicker:init') && MARKER_SERVE_PATTERN.test(input.viteSource);
     if (patch.unsupported && !markerServe) {
       vitePassed = false;
       viteDetail =

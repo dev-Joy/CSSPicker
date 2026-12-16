@@ -106,9 +106,7 @@ const main = async () => {
   }
   console.log(`[build-embed] inspector.iife.js: ${bytes} bytes (css: ${cssBytes})`);
   if (bytes >= SIZE_LIMIT_BYTES) {
-    console.error(
-      `[build-embed] bundle exceeds size limit: ${bytes} >= ${SIZE_LIMIT_BYTES} bytes`,
-    );
+    console.error(`[build-embed] bundle exceeds size limit: ${bytes} >= ${SIZE_LIMIT_BYTES} bytes`);
     process.exit(1);
   }
 };

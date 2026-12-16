@@ -3,11 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  PAIRING_TOKEN_FILE_NAME,
-  RUNTIME_DIR_NAME,
-  RUNTIME_FILE_NAME,
-} from '@csspicker/shared';
+import { PAIRING_TOKEN_FILE_NAME, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME } from '@csspicker/shared';
 import { runCli, type RunCliDeps } from './cli.js';
 import { createCapture, type Capture } from './testing/helpers.js';
 
@@ -352,9 +348,7 @@ describe('runCli one-step <project-dir>', () => {
     expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
     expect(await readFile(indexPath, 'utf8')).toBe(INDEX_HTML_SOURCE);
     expect(deps.stdout.text()).toContain(`CSSPicker ready: http://localhost:5173/`);
-    expect(deps.stdout.text()).toContain(
-      'CSSPicker script: http://127.0.0.1:49152/inspector.js',
-    );
+    expect(deps.stdout.text()).toContain('CSSPicker script: http://127.0.0.1:49152/inspector.js');
     expect(deps.stdout.text()).not.toContain('onboarding-secret-token');
     expect(deps.stderr.text()).not.toContain('onboarding-secret-token');
   });
@@ -373,10 +367,10 @@ describe('runCli one-step <project-dir>', () => {
 
   it('runs one-step from cwd when invoked with no project directory', async () => {
     const { dir, configPath } = await makeViteProject();
-    const { deps, startViteDevFn, openBrowserFn } = onboardingDeps(
-      ['--yes', '--no-open'],
-      { cwd: dir, env: { npm_lifecycle_event: 'csspicker' } },
-    );
+    const { deps, startViteDevFn, openBrowserFn } = onboardingDeps(['--yes', '--no-open'], {
+      cwd: dir,
+      env: { npm_lifecycle_event: 'csspicker' },
+    });
     expect(await runCli(deps)).toBe(0);
     expect(startViteDevFn).toHaveBeenCalledWith(expect.objectContaining({ cwd: dir }));
     expect(openBrowserFn).not.toHaveBeenCalled();

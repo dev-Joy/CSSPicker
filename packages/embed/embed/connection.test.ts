@@ -38,21 +38,21 @@ const pendingChange = (status: 'pending' | 'applied') => ({
     hasUnlayeredConflict: false,
     recommendedEdit: 'plain-css-file',
   },
-  changes: [
-    { property: 'color', before: null, beforeComputed: 'rgb(0, 0, 0)', after: 'red' },
-  ],
+  changes: [{ property: 'color', before: null, beforeComputed: 'rgb(0, 0, 0)', after: 'red' }],
 });
 
 const flush = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-const setup = (options: {
-  readonly localIds?: readonly string[];
-  readonly pending?: unknown;
-  readonly changes?: unknown;
-  readonly pendingResult?: Awaited<ReturnType<EmbedDaemonClient['requestJson']>>;
-} = {}) => {
+const setup = (
+  options: {
+    readonly localIds?: readonly string[];
+    readonly pending?: unknown;
+    readonly changes?: unknown;
+    readonly pendingResult?: Awaited<ReturnType<EmbedDaemonClient['requestJson']>>;
+  } = {},
+) => {
   const sockets: FakeWs[] = [];
   const timers: Timer[] = [];
   const requestJson = vi.fn(async (path: string) => {

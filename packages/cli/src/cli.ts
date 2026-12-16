@@ -16,11 +16,7 @@ import {
   resolveMcpBundlePath,
 } from './daemon.js';
 import type { CliEnv, CliStream, DevServerHandle } from './dev-types.js';
-import {
-  checkDevEnvironment,
-  formatEnvironmentFailure,
-  isLoopbackDevHost,
-} from './environment.js';
+import { checkDevEnvironment, formatEnvironmentFailure, isLoopbackDevHost } from './environment.js';
 import { detectGenericDevCommand, startGenericDev } from './generic-dev.js';
 import {
   directScriptUrl,

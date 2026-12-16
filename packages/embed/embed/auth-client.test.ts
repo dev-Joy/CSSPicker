@@ -56,7 +56,11 @@ const replyOf = (reply: FakeReply) => ({
 });
 
 const setupFetch = (
-  handler: (url: string, init: FetchCall['init'], callIndex: number) => FakeReply | Promise<FakeReply>,
+  handler: (
+    url: string,
+    init: FetchCall['init'],
+    callIndex: number,
+  ) => FakeReply | Promise<FakeReply>,
 ) => {
   const calls: FetchCall[] = [];
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -205,9 +209,7 @@ describe('createEmbedDaemonClient (bootstrap mode)', () => {
 
     await expect(client.requestJson('/changes')).resolves.toEqual({ kind: 'pairing-required' });
     expect(issued).toBe(2);
-    expect(
-      calls.filter((call) => !call.url.endsWith(AUTH_BOOTSTRAP_PATH)),
-    ).toHaveLength(2);
+    expect(calls.filter((call) => !call.url.endsWith(AUTH_BOOTSTRAP_PATH))).toHaveLength(2);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 

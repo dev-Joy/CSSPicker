@@ -52,9 +52,7 @@ export function PreviewEmulationToggle({
     <div
       className="space-y-1"
       data-preview-emulation=""
-      {...(unsupported
-        ? { 'data-cdp-unsupported': 'true', title: CDP_UNSUPPORTED_TITLE }
-        : {})}
+      {...(unsupported ? { 'data-cdp-unsupported': 'true', title: CDP_UNSUPPORTED_TITLE } : {})}
     >
       <div className="flex items-center gap-2">
         <div role="group" aria-label="미리보기 배경" className="flex items-center gap-1">

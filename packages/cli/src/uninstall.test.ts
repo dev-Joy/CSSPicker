@@ -31,7 +31,7 @@ describe('removeViteInitSource', () => {
       "import { defineConfig } from 'vite';\nexport default defineConfig({\n  plugins: [react()],\n});\n",
       "import { defineConfig } from 'vite';\nexport default defineConfig({\n  root: 'src',\n});\n",
       "import { defineConfig } from 'vite';\r\nexport default defineConfig({\r\n  plugins: [react()],\r\n});\r\n",
-      "export default { plugins: [vue()] };\n",
+      'export default { plugins: [vue()] };\n',
     ];
     for (const original of sources) {
       const patched = patchViteConfigSource(original);

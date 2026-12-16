@@ -93,9 +93,7 @@ describe('attachWsHub', () => {
     expect(await errorStatus(openWs(port, protocols, { Origin: 'https://evil.example' }))).toBe(
       403,
     );
-    expect(await errorStatus(openWs(port, protocols, { Host: `evil.example:${port}` }))).toBe(
-      403,
-    );
+    expect(await errorStatus(openWs(port, protocols, { Host: `evil.example:${port}` }))).toBe(403);
   });
 
   it('accepts Host localhost:<port> with a loopback Origin and a bootstrap token (T-08)', async () => {

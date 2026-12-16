@@ -8,7 +8,11 @@ import {
 } from '@csspicker/shared';
 import { computeBackoffDelay } from '../lib/daemon-client/backoff';
 import type { TimersLike, WsLike } from '../lib/daemon-client/connection';
-import { computeSyncResolved, missingFromPending, type SyncResolved } from '../lib/daemon-client/resync';
+import {
+  computeSyncResolved,
+  missingFromPending,
+  type SyncResolved,
+} from '../lib/daemon-client/resync';
 import type { EmbedDaemonClient } from './auth-client';
 
 // INT-20261215-140847 FR-2·E-4 — embed 장수명 WS 연결 호스트.

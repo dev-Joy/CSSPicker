@@ -147,10 +147,7 @@ export const resolveMcpBundlePath = async (
       : options.execUrl.startsWith('file:')
         ? new URL(options.execUrl)
         : pathToFileURL(options.execUrl);
-  const found = await resolveFirstExisting(baseUrl, [
-    './mcp.js',
-    '../../mcp-server/dist/index.js',
-  ]);
+  const found = await resolveFirstExisting(baseUrl, ['./mcp.js', '../../mcp-server/dist/index.js']);
   if (found === null) {
     throw new Error(
       'CSSPicker MCP server bundle was not found. Build the workspace with "pnpm --filter csspicker build".',

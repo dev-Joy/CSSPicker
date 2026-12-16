@@ -44,8 +44,7 @@ const isMethod = (value: unknown): value is Method =>
   typeof value === 'string' && (METHODS as readonly string[]).includes(value);
 
 /** 경로 순회(`..`)·외부 URL·authority 주입을 차단한다(기존 isSafeDaemonPath 규칙에 `..` 금지 추가). */
-const isSafeEmbedPath = (path: string): boolean =>
-  isSafeDaemonPath(path) && !path.includes('..');
+const isSafeEmbedPath = (path: string): boolean => isSafeDaemonPath(path) && !path.includes('..');
 
 type FetchResponseLike = {
   readonly ok: boolean;
@@ -159,11 +158,7 @@ export const createEmbedDaemonClient = (
         return null;
       }
     }
-    if (
-      bootstrapToken !== null &&
-      tokenExpiresAtMs !== null &&
-      now() < tokenExpiresAtMs - skewMs
-    ) {
+    if (bootstrapToken !== null && tokenExpiresAtMs !== null && now() < tokenExpiresAtMs - skewMs) {
       return bootstrapToken;
     }
     const ok = await refreshBootstrapToken();
@@ -174,7 +169,10 @@ export const createEmbedDaemonClient = (
     path: string,
     init: RequestInitOptions,
     token: string | null,
-  ): Promise<{ readonly kind: 'response'; readonly response: FetchResponseLike } | { readonly kind: 'network' }> => {
+  ): Promise<
+    | { readonly kind: 'response'; readonly response: FetchResponseLike }
+    | { readonly kind: 'network' }
+  > => {
     const headers: Record<string, string> = {};
     if (token !== null) {
       headers[TOKEN_HEADER] = token;
@@ -289,9 +287,7 @@ export const createEmbedDaemonClient = (
       return {
         url: config.wsUrl,
         protocols:
-          token === null
-            ? [WS_PROTOCOL]
-            : [WS_PROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${token}`],
+          token === null ? [WS_PROTOCOL] : [WS_PROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${token}`],
       };
     },
     refreshBootstrapToken,

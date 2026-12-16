@@ -123,9 +123,9 @@ describe('runInit', () => {
     await writeFile(viteConfig, original, 'utf8');
 
     const dryStdout = createCapture();
-    expect(
-      await runInit(initOptions(dir, { dryRun: true, yes: false, stdout: dryStdout })),
-    ).toBe(0);
+    expect(await runInit(initOptions(dir, { dryRun: true, yes: false, stdout: dryStdout }))).toBe(
+      0,
+    );
     expect(await readFile(viteConfig, 'utf8')).toBe(original);
     expect(dryStdout.text()).toContain('dry-run');
     expect(dryStdout.text()).toContain('vite.config.ts (patch)');
@@ -152,7 +152,7 @@ describe('runInit', () => {
   it('refuses non-interactive writes without --yes and cancels on TTY "n"', async () => {
     const dir = await makeTemp();
     const viteConfig = join(dir, 'vite.config.ts');
-    const original = "export default { plugins: [] };\n";
+    const original = 'export default { plugins: [] };\n';
     await writeFile(viteConfig, original, 'utf8');
 
     const refused = initOptions(dir, { yes: false, isTTY: false });

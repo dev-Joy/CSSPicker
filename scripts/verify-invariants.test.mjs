@@ -183,10 +183,11 @@ describe('verify-invariants 규칙: no-inner-html', () => {
 
   it('일반 경로의 innerHTML 대입은 no-inner-html 위반으로 차단한다 (F-5)', () => {
     const line = 'el.innerHTML = html;';
-    assertViolation(
-      findInnerHtmlViolations('packages/embed/lib/overlay/other.ts', lines(line)),
-      { rule: 'no-inner-html', file: 'packages/embed/lib/overlay/other.ts', line: 1 },
-    );
+    assertViolation(findInnerHtmlViolations('packages/embed/lib/overlay/other.ts', lines(line)), {
+      rule: 'no-inner-html',
+      file: 'packages/embed/lib/overlay/other.ts',
+      line: 1,
+    });
   });
 
   it('extension/embed와 cli 소스의 innerHTML도 차단한다 (INT-20261215-140847)', () => {

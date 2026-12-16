@@ -100,7 +100,11 @@ describe('resolveEmbedConfig', () => {
     expect(
       resolveEmbedConfig({
         scriptSrc: 'http://127.0.0.1:49152/inspector.js',
-        location: { origin: 'https://app.example.com', host: 'app.example.com', protocol: 'https:' },
+        location: {
+          origin: 'https://app.example.com',
+          host: 'app.example.com',
+          protocol: 'https:',
+        },
       }),
     ).toBeNull();
   });

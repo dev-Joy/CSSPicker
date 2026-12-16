@@ -166,7 +166,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     agentPreviewsRef.current = agentPreviews;
   }, [agentPreviews]);
 
-
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
     setHoverPin(next);
@@ -231,10 +230,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   }, [client]);
 
   useEffect(() => {
-    const requestEditContext = async (
-      target: Selection,
-      layerIndex?: number,
-    ): Promise<boolean> => {
+    const requestEditContext = async (target: Selection, layerIndex?: number): Promise<boolean> => {
       try {
         await runtime.sendMessage({
           type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
@@ -795,9 +791,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             onSelectVariant={(previewId, variantId) =>
               void agentPreviews.selectVariant(previewId, variantId)
             }
-            onApprove={(previewId, variantId) =>
-              void agentPreviews.approve(previewId, variantId)
-            }
+            onApprove={(previewId, variantId) => void agentPreviews.approve(previewId, variantId)}
             onReject={(previewId) => void agentPreviews.reject(previewId)}
             onRevise={(previewId, feedback) => void agentPreviews.revise(previewId, feedback)}
             onClear={(previewId) => void agentPreviews.clearPreview(previewId)}
@@ -838,7 +832,9 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   item={selectedDraft}
                   {...(activeLayer === undefined ? {} : { selectionLabel: activeLayer.name })}
                   onChange={(patch) => store.updateDraft(selectedDraft.changeId, patch)}
-                  onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
+                  onPreviewToggle={(enabled) =>
+                    store.togglePreview(selectedDraft.changeId, enabled)
+                  }
                   onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
                   onSend={() => void handleSend()}
                   sendDisabled={selectMoveEditLocked(store.state)}

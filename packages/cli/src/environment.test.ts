@@ -7,7 +7,7 @@ import {
   isLoopbackDevHost,
 } from './environment.js';
 
-const VITE_SOURCE = "export default { plugins: [] };\n";
+const VITE_SOURCE = 'export default { plugins: [] };\n';
 
 describe('isLoopbackDevHost', () => {
   it('accepts only localhost, 127.0.0.1 and [::1] (case-insensitive)', () => {
@@ -47,11 +47,7 @@ describe('checkDevEnvironment', () => {
 
   it('passes for every loopback host and an already applied serve plugin', () => {
     const patched = patchViteConfigSource(VITE_SOURCE).source;
-    for (const url of [
-      'http://localhost:5173/',
-      'http://127.0.0.1:3000/',
-      'http://[::1]:5173/',
-    ]) {
+    for (const url of ['http://localhost:5173/', 'http://127.0.0.1:3000/', 'http://[::1]:5173/']) {
       const result = checkDevEnvironment({
         env: {},
         targetDir: '/tmp/app',
@@ -116,7 +112,12 @@ describe('checkDevEnvironment', () => {
   it('formats only failed conditions for stderr', () => {
     const text = formatEnvironmentFailure([
       { id: 'dev-host', label: 'Dev URL host', passed: true, detail: 'ok' },
-      { id: 'node-env', label: 'NODE_ENV', passed: false, detail: 'NODE_ENV must not be production' },
+      {
+        id: 'node-env',
+        label: 'NODE_ENV',
+        passed: false,
+        detail: 'NODE_ENV must not be production',
+      },
     ]);
     expect(text).toBe(
       '[csspicker] Environment check failed:\n- node-env: NODE_ENV must not be production\n',
