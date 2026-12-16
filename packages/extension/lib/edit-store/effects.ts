@@ -268,7 +268,12 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
     },
 
     async sendPending(tabId) {
-      const items = selectSendable(deps.getState(), tabId);
+      const current = deps.getState();
+      // FR-1 — 전송 in-flight 중 재진입 차단(boolean 잠금 조기 해제 방지).
+      if (selectMoveEditLocked(current)) {
+        return { kind: 'ok', pairs: [] };
+      }
+      const items = selectSendable(current, tabId);
       // FR-09.2 — 전송 in-flight 동안 dom_move Undo·Redo·개별 삭제·Reset 을 잠근다.
       deps.dispatch({ type: 'send/start' });
       try {

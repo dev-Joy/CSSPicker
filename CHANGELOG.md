@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.185] - 2026-12-16
+
+### Fixed
+
+- 사이드패널·embed에서 전송 중 Send를 다시 누르면 첫 전송 종료 시 전송 잠금(sending)이 조기 해제되던 문제 수정 (`sendPending` 재진입 가드)
+- 전송 중 BatchQueue·EditPanel Send 버튼 비활성화 (INT-20261216-151400)
+
 ## [0.1.184] - 2026-12-16
 
 ### Added

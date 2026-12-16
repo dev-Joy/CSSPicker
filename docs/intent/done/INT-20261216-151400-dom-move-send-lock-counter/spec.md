@@ -1,5 +1,5 @@
 # Spec: dom_move 전송 잠금(sending) boolean 조기 해제 보정
-- Intent: [INT-20261216-151400](intent.md) | Status: planned | 작성일: 2026-12-16
+- Intent: [INT-20261216-151400](intent.md) | Status: active | 작성일: 2026-12-16
 - Intent updated_at: 2026-12-16T15:19:37+09:00
 
 ## 1. 개요

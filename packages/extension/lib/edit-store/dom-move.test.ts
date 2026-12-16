@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildDraft } from '../diff/draft';
 import { FEATURE_MESSAGE_TYPES } from '../messages/types';
 import { createEditItem, UUID_A } from '../testing/edit-item';
+import type { PostOutcome } from './batch';
 import { createEditEffects } from './effects';
 import { editReducer } from './reducer';
 import { domMoveEditItemOf, domMoveShortcutOf } from './dom-move';
@@ -371,6 +372,42 @@ describe('dom_move interaction boundaries (FR-09)', () => {
 
     await expect(effects.sendPending(101)).rejects.toThrow('network');
     expect(observed).toEqual([true]);
+    expect(types).toEqual(['send/start', 'send/end']);
+    expect(state.sending).toBe(false);
+  });
+
+  it('ignores re-entrant sendPending while a send is in flight (AC-1)', async () => {
+    const item = createDomMoveItem();
+    let state: EditState = { ...INITIAL_EDIT_STATE, activeTabId: 101, items: [item] };
+    const types: string[] = [];
+    let release: (outcome: PostOutcome) => void = () => undefined;
+    const postChanges = vi.fn(
+      () =>
+        new Promise<PostOutcome>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const effects = createEditEffects({
+      getState: () => state,
+      dispatch: (action) => {
+        types.push(action.type);
+        state = editReducer(state, action);
+      },
+      sendFeature: vi.fn(),
+      batch: { postChanges, deleteChange: vi.fn(), releaseChanges: vi.fn() },
+    });
+
+    const first = effects.sendPending(101);
+    expect(state.sending).toBe(true);
+
+    const second = await effects.sendPending(101);
+    expect(second).toEqual({ kind: 'ok', pairs: [] });
+    expect(types).toEqual(['send/start']);
+    expect(postChanges).toHaveBeenCalledTimes(1);
+    expect(state.sending).toBe(true);
+
+    release({ kind: 'network' });
+    await first;
     expect(types).toEqual(['send/start', 'send/end']);
     expect(state.sending).toBe(false);
   });

@@ -19,7 +19,7 @@ export type BatchQueueProps = {
   readonly onRemove: (item: EditItem) => void;
   readonly onForceRelease: (item: EditItem) => void;
   readonly onResendUnknown: (item: EditItem) => void;
-  /** FR-09.2 — 전송 in-flight. Reset 과 dom_move 항목 Undo·삭제를 잠근다. */
+  /** FR-09.2 — 전송 in-flight. Reset·전송 버튼과 dom_move 항목 Undo·삭제를 잠근다. */
   readonly sending?: boolean;
   /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 'Pending 일괄 전송'. */
   readonly sendLabel?: string;
@@ -100,7 +100,7 @@ export function BatchQueue({
           <Button
             variant="primary"
             size="xs"
-            disabled={!canSend || sendDisabled}
+            disabled={!canSend || sendDisabled || sending}
             onClick={onSend}
             className="font-medium"
           >

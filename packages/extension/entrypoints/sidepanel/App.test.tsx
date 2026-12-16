@@ -1,6 +1,7 @@
 import { act } from 'react';
 import type { ReactTarget, StyleContext } from '@csspicker/shared';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { UUID_A } from '../../lib/testing/edit-item';
 import { cleanupDom, render, type RenderResult } from '../../lib/testing/render';
 import { App } from './App';
 
@@ -789,5 +790,99 @@ describe('App — preview emulation toggle (INT-20261210-222227)', () => {
     expect(previewButton(result.container, 'Dark').getAttribute('aria-pressed')).toBe('false');
     expect(previewButton(result.container, 'Desktop').getAttribute('aria-pressed')).toBe('true');
     expect(previewStatus(result.container)).toBeNull();
+  });
+});
+
+describe('App — EditPanel send lock while sending (INT-20261216-151400 AC-3)', () => {
+  // POST /changes 응답을 영원히 보류해 전송 in-flight(state.sending) 상태를 유지한다.
+  const hangChanges = (posted: unknown[]) => (message: unknown) => {
+    const record = message as Record<string, unknown>;
+    if (
+      record['type'] === 'csspicker:daemon-request' &&
+      record['path'] === '/changes' &&
+      record['method'] === 'POST'
+    ) {
+      posted.push(message);
+      return new Promise(() => undefined);
+    }
+    return undefined;
+  };
+
+  const editPanelSend = (container: HTMLElement): HTMLButtonElement => {
+    const button = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('section[aria-label="편집 패널"] button'),
+    ).find((candidate) => candidate.textContent === 'Pending 일괄 전송');
+    if (button === undefined) {
+      throw new Error('edit panel send button not found');
+    }
+    return button;
+  };
+
+  const clickSend = async (container: HTMLElement): Promise<void> => {
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  it('disables the dom_move EditPanel send button while a send is in flight', async () => {
+    const posted: unknown[] = [];
+    const { fake, result } = await renderApp(undefined, hangChanges(posted));
+    await dispatch(fake, {
+      type: 'DOM_MOVE_COMMITTED',
+      tabId: 7,
+      frameId: 0,
+      payload: {
+        moveId: UUID_A,
+        mutation: {
+          kind: 'dom_move',
+          action: 'reorder',
+          movedElementSource: null,
+          referenceElementSource: null,
+          newPosition: 'after',
+          parentSelector: '#list',
+          movedSelector: '#a',
+          referenceSelector: '#b',
+          fromIndex: 0,
+          toIndex: 1,
+        },
+        pageUrl: 'http://localhost:5173/',
+        title: 'App',
+        historyCounts: { undoCount: 1, redoCount: 0 },
+      },
+    });
+    expect(editPanelSend(result.container).disabled).toBe(false);
+
+    await clickSend(result.container);
+
+    expect(posted).toHaveLength(1);
+    expect(editPanelSend(result.container).disabled).toBe(true);
+  });
+
+  it('disables the style EditPanel send button while a send is in flight', async () => {
+    const posted: unknown[] = [];
+    const { fake, result } = await renderApp(undefined, hangChanges(posted));
+    await dispatch(fake, pickMessage([]));
+    await dispatch(fake, {
+      type: 'EDIT_CONTEXT_RESULT',
+      tabId: 7,
+      frameId: 0,
+      payload: editContext('pick-1'),
+    });
+    const textarea = result.container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(textarea, '배경색 토마토로');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(editPanelSend(result.container).disabled).toBe(false);
+
+    await clickSend(result.container);
+
+    expect(posted).toHaveLength(1);
+    expect(editPanelSend(result.container).disabled).toBe(true);
   });
 });

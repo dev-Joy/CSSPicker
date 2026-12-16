@@ -117,6 +117,38 @@ describe('BatchQueue', () => {
     expect(resetOf(container).disabled).toBe(true);
   });
 
+  it('disables the send button while sending (AC-2)', () => {
+    const onSend = vi.fn();
+    const sendOf = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Pending 일괄 전송'),
+      ) as HTMLButtonElement;
+    const { container, rerender } = render(
+      <BatchQueue
+        {...baseProps}
+        items={items}
+        activeTabId={101}
+        showAllTabs={false}
+        onSend={onSend}
+      />,
+    );
+    expect(sendOf(container).disabled).toBe(false);
+
+    rerender(
+      <BatchQueue
+        {...baseProps}
+        items={items}
+        activeTabId={101}
+        showAllTabs={false}
+        onSend={onSend}
+        sending
+      />,
+    );
+    expect(sendOf(container).disabled).toBe(true);
+    act(() => sendOf(container).click());
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it('labels the send button 적용 and allows pending-only apply in headless mode (INT-20261215-140846)', () => {
     const pendingOnly = [
       createEditItem({ changeId: 'p', tabId: 101, status: 'pending', serverId: 's1' }),

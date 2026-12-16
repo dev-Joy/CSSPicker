@@ -1211,7 +1211,7 @@ function SidePanel() {
           onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
           onSend={() => void handleSend()}
           {...(sendLabel === undefined ? {} : { sendLabel })}
-          sendDisabled={runActive}
+          sendDisabled={runActive || selectMoveEditLocked(store.state)}
         />
       ) : selection === null ? (
         <p className="text-xs text-slate-400">Pick을 시작해 페이지에서 수정할 요소를 선택하세요.</p>
@@ -1248,7 +1248,7 @@ function SidePanel() {
               onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
               onSend={() => void handleSend()}
               {...(sendLabel === undefined ? {} : { sendLabel })}
-              sendDisabled={runActive}
+              sendDisabled={runActive || selectMoveEditLocked(store.state)}
               hoverPinActive={hoverPin.active}
               hoverPinMode={hoverPin.mode}
               {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) === undefined

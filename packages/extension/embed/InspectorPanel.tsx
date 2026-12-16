@@ -596,6 +596,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   onPreviewToggle={(enabled) => store.togglePreview(selectedDraft.changeId, enabled)}
                   onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
                   onSend={() => void handleSend()}
+                  sendDisabled={selectMoveEditLocked(store.state)}
                   hoverPinActive={hoverPin.active}
                   hoverPinMode="stylesheet-clone"
                   {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) ===

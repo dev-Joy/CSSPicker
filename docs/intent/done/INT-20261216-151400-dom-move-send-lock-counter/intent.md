@@ -1,7 +1,7 @@
 ---
 id: INT-20261216-151400
 title: dom_move 전송 잠금(sending) boolean 조기 해제 보정
-status: planned
+status: done
 priority: P2
 created: 2026-12-16
 updated: 2026-12-16
@@ -48,4 +48,14 @@ updated_at: 2026-12-16T15:19:37+09:00
 - [x] 해결 방식 — sending 카운터화 vs 전송 중 Send 버튼 비활성(또는 둘 다) 중 무엇을 적용할 것인가? → 답변: 전송 중 Send 버튼 비활성 + sendPending 진입 시 sending이면 즉시 return 가드(이중 전송 자체 차단, sending은 boolean 유지·카운터화 안 함) (2026-12-16)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] `dom-move.test.ts` 이중 전송 회귀 테스트(AC-1)·`BatchQueue.test.tsx` sending 시 Send 비활성 테스트(AC-2) 선행 추가 및 실패 확인 (depends: 없음) (2026-12-16)
+- [x] T-02 [P2] `effects.ts` `sendPending` 진입부 최신 state `sending` 가드(즉시 전송 0건 반환, FR-1) (depends: T-01) (2026-12-16)
+- [x] T-03 [P2] `BatchQueue.tsx` Send 버튼 `disabled`에 `sending` 포함(FR-2) (depends: T-01) (2026-12-16)
+- [x] T-04 [P2] sidepanel `App.tsx`·embed `InspectorPanel.tsx` EditPanel `sendDisabled`에 전송 중 상태 OR 결합 및 EditPanel 비활성 테스트(FR-2, AC-3) (depends: T-01) (2026-12-16)
+- [x] T-05 [P2] 기존 잠금 의미 무변경 확인(`reducer.ts:343-347`·`selectors.ts:86`·`BatchQueue.tsx:97,126`, FR-3) (depends: T-02, T-03, T-04) (2026-12-16)
+- [x] T-06 [P2] 전체 검증(extension test·typecheck·`pnpm lint`·`pnpm format:check`, AC-4·AC-5) (depends: T-05) (2026-12-16)
+
+## 결과
+- 완료일: 2026-12-16 — `sendPending` 진입부 최신 state 기준 `selectMoveEditLocked` 가드(전송 0건 반환)와 `BatchQueue`·sidepanel·embed Send 버튼 전송 중 비활성을 구현했다.
+- extension test exit 0 ×5(126 files/919 tests)·typecheck·`pnpm lint` exit 0·`packages/shared` diff 0, 게이트 `조건부-실행` 1-pass FAIL → 수정 1/3 → 재판정 PASS_WITH_NOTES.
+- 상세: [result.md](result.md)
