@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=018b602fc91b714c9eb394947ad6f8a494905b35 last-date=2026-12-16 -->
+<!-- version-history: last-sha=c8595e905bf0ad1b5e1506a35d7657546bd23d19 last-date=2026-12-16 -->
+
+## v0.1.189 (2026-12-16)
+- Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포
 
 ## v0.1.185 (2026-12-16)
 - 변경 내용을 보내는 중에 전송 버튼을 여러 번 눌러도 중복 전송되지 않고, 전송이 끝날 때까지 초기화·되돌리기 잠금이 유지됩니다.
