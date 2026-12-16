@@ -469,6 +469,103 @@ describe('createEditEffects', () => {
     expect(harness.sent.filter((message) => message.type === 'PREVIEW_REKEY')).toHaveLength(1);
   });
 
+  it('keeps unsent dom_move drafts (including hiddenByUndo) when a sent move clears history (AC-1·R-2)', () => {
+    const sentMove = createEditItem({
+      changeId: 'move-a',
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+    });
+    const unsentMove = createEditItem({
+      changeId: 'move-b',
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+    });
+    const hiddenMove = createEditItem({
+      changeId: 'move-c',
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+      hiddenByUndo: true,
+    });
+    const otherTabMove = createEditItem({
+      changeId: 'move-d',
+      tabId: 102,
+      kind: 'dom_move',
+      changes: [],
+    });
+    const styleItem = createEditItem({ changeId: 'style-e', tabId: 101 });
+    const harness = createHarness([sentMove, unsentMove, hiddenMove, otherTabMove, styleItem]);
+
+    harness.dispatch({
+      type: 'send/success',
+      pairs: [{ fromId: 'move-a', toId: 'server-a', serverId: 'server-a' }],
+    });
+
+    expect(harness.sent.filter((message) => message.type === 'DOM_MOVE_CLEAR_HISTORY')).toEqual([
+      {
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 101, keepMoveIds: ['move-b', 'move-c'] },
+      },
+    ]);
+  });
+
+  it('excludes every sent pair fromId and dedupes keep ids on CLEAR_HISTORY (AC-1·R-2)', () => {
+    const items = [
+      createEditItem({ changeId: 'move-a', tabId: 101, kind: 'dom_move', changes: [] }),
+      createEditItem({ changeId: 'move-b', tabId: 101, kind: 'dom_move', changes: [] }),
+      createEditItem({ changeId: 'move-c', tabId: 101, kind: 'dom_move', changes: [] }),
+      createEditItem({ changeId: 'move-c', tabId: 101, kind: 'dom_move', changes: [] }),
+    ];
+    const harness = createHarness(items);
+
+    harness.dispatch({
+      type: 'send/success',
+      pairs: [
+        { fromId: 'move-a', toId: 'server-a', serverId: 'server-a' },
+        { fromId: 'move-b', toId: 'server-b', serverId: 'server-b' },
+      ],
+    });
+
+    expect(harness.sent.filter((message) => message.type === 'DOM_MOVE_CLEAR_HISTORY')).toEqual([
+      {
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 101, keepMoveIds: ['move-c'] },
+      },
+    ]);
+  });
+
+  it('caps keepMoveIds at the DOM move history limit of 50 (E-4)', () => {
+    const sentMove = createEditItem({
+      changeId: 'move-sent',
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+    });
+    const unsentMoves = Array.from({ length: 51 }, (_, index) =>
+      createEditItem({
+        changeId: `move-unsent-${index}`,
+        tabId: 101,
+        kind: 'dom_move',
+        changes: [],
+      }),
+    );
+    const harness = createHarness([sentMove, ...unsentMoves]);
+
+    harness.dispatch({
+      type: 'send/success',
+      pairs: [{ fromId: 'move-sent', toId: 'server-sent', serverId: 'server-sent' }],
+    });
+
+    const cleared = harness.sent.filter((message) => message.type === 'DOM_MOVE_CLEAR_HISTORY');
+    expect(cleared).toHaveLength(1);
+    const payload = cleared[0]?.payload as { readonly keepMoveIds?: readonly string[] };
+    expect(payload.keepMoveIds).toHaveLength(50);
+    expect(payload.keepMoveIds?.[0]).toBe('move-unsent-0');
+    expect(payload.keepMoveIds?.[49]).toBe('move-unsent-49');
+  });
+
   it('locks claimed items after a 409 DELETE without removing the preview', async () => {
     const item = createEditItem({
       changeId: 'server-1',

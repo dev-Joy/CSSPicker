@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.197] - 2026-12-17
+
+### Fixed
+
+- 전송 성공(rekey) 시 전송 대상이 아닌 dom_move 이동(Undo로 숨긴 항목 포함)이 이력에서 삭제되지 않도록 `DOM_MOVE_CLEAR_HISTORY`에 보존 목록(`keepMoveIds`, 최대 50건)을 전달
+- 전송 성공 직후 content 이력 카운트(`HISTORY_UPDATED`)가 store의 `ZERO_COUNTS`로 덮어써지지 않도록 `send/success` 리듀서의 탭 이력 카운트 초기화 제거
+
 ## [0.1.196] - 2026-12-17
 
 ### Changed

@@ -754,10 +754,20 @@ export const parseDomMoveClearHistory = (
   ) {
     return fail();
   }
+  const keepMoveIds = value['keepMoveIds'];
+  if (
+    keepMoveIds !== undefined &&
+    (!Array.isArray(keepMoveIds) ||
+      keepMoveIds.length > MAX_PENDING_QUEUE_SIZE ||
+      !keepMoveIds.every(isNonEmptyString))
+  ) {
+    return fail();
+  }
   return ok({
     tabId: value['tabId'],
     ...(typeof revert === 'boolean' ? { revert } : {}),
     ...(Array.isArray(expectedMoveIds) ? { expectedMoveIds: [...expectedMoveIds] } : {}),
+    ...(Array.isArray(keepMoveIds) ? { keepMoveIds: [...keepMoveIds] } : {}),
   });
 };
 

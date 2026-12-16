@@ -320,6 +320,7 @@ export type DomMoveClearHistoryPayload = {
   readonly tabId: number;
   readonly revert?: boolean;
   readonly expectedMoveIds?: readonly string[];
+  readonly keepMoveIds?: readonly string[];
 };
 
 /** INT-20261215-140844 — content → SW → SidePanel 드롭 커밋 보고. */

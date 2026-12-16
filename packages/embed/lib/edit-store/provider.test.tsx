@@ -463,6 +463,70 @@ describe('EditStoreProvider', () => {
     expect(sent.some((message) => message.type === 'csspicker:daemon-request')).toBe(true);
   });
 
+  it('keeps the content history counts when CLEAR_HISTORY updates history in nested dispatch (AC-5)', () => {
+    const sent: SentMessage[] = [];
+    const runtime: RuntimeSend = {
+      sendMessage: vi.fn(async (message) => {
+        const record = message as { readonly type?: unknown; readonly payload?: unknown };
+        if (typeof record.type === 'string') {
+          sent.push({ type: record.type, payload: record.payload });
+        }
+        if (record.type === 'DOM_MOVE_CLEAR_HISTORY') {
+          // InspectorPanel 과 동일하게 content HISTORY_UPDATED 를 동기 중첩 dispatch 로 반영한다.
+          store?.dispatch({
+            type: 'domMove/historyUpdated',
+            tabId: 101,
+            undoCount: 1,
+            redoCount: 0,
+          });
+        }
+        return undefined;
+      }),
+    };
+    render(
+      <EditStoreProvider runtime={runtime} batch={createBatch()}>
+        <Probe />
+      </EditStoreProvider>,
+    );
+
+    const sentMove = createEditItem({
+      changeId: 'move-a',
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+    });
+    const unsentMove = createEditItem({
+      changeId: 'move-b',
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+    });
+    act(() => store?.dispatch({ type: 'draft/add', item: sentMove }));
+    act(() => store?.dispatch({ type: 'draft/add', item: unsentMove }));
+    act(() =>
+      store?.dispatch({
+        type: 'domMove/historyUpdated',
+        tabId: 101,
+        undoCount: 2,
+        redoCount: 0,
+      }),
+    );
+    expect(store?.state.moveHistoryByTab[101]).toEqual({ undoCount: 2, redoCount: 0 });
+
+    act(() =>
+      store?.dispatch({
+        type: 'send/success',
+        pairs: [{ fromId: 'move-a', toId: 'server-a', serverId: 'server-a' }],
+      }),
+    );
+
+    expect(store?.state.moveHistoryByTab[101]).toEqual({ undoCount: 1, redoCount: 0 });
+    expect(sent).toContainEqual({
+      type: 'DOM_MOVE_CLEAR_HISTORY',
+      payload: { tabId: 101, keepMoveIds: ['move-b'] },
+    });
+  });
+
   it('does not fall back to the global browser when runtime is not injected (B1)', () => {
     const spy = vi.fn(async () => undefined);
     const record = globalThis as { browser?: unknown };

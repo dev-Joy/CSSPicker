@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=c8595e905bf0ad1b5e1506a35d7657546bd23d19 last-date=2026-12-16 -->
+<!-- version-history: last-sha=383691b4af2cc60ff21b08bd0791bd21dc669aa1 last-date=2026-12-17 -->
+
+## v0.1.197 (2026-12-17)
+- 전송 중 추가로 드래그한 이동이 전송 성공 후에도 편집 이력에 남아 Undo와 항목 삭제(원복)가 정상 동작합니다. 전송 완료 후 이력 건수 표시도 실제 보존된 이력과 일치합니다.
 
 ## v0.1.189 (2026-12-16)
 - Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포

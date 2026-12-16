@@ -1,3 +1,4 @@
+import { MAX_DOM_MOVE_HISTORY } from '@csspicker/shared';
 import type { EditAction, EditItem, EditState, SendPair } from './types';
 import { forceRelease, sendDrafts, undoItem, type BatchDeps, type SendDraftsResult } from './batch';
 import {
@@ -97,8 +98,29 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
     tabId: number | undefined,
   ): readonly EditItem[] => state.items.filter((item) => matches(item, id, tabId));
 
+  const collectKeepMoveIds = (
+    state: EditState,
+    tabId: number,
+    sentFromIds: ReadonlySet<string>,
+  ): string[] => {
+    const keep: string[] = [];
+    const seen = new Set<string>();
+    for (const item of state.items) {
+      if (item.tabId !== tabId || item.kind !== 'dom_move' || item.status !== 'draft') {
+        continue;
+      }
+      if (sentFromIds.has(item.changeId) || seen.has(item.changeId)) {
+        continue;
+      }
+      seen.add(item.changeId);
+      keep.push(item.changeId);
+    }
+    return keep.slice(0, MAX_DOM_MOVE_HISTORY);
+  };
+
   const sendRekeys = (state: EditState, pairs: readonly SendPair[]): void => {
     const domMoveClearedTabs = new Set<number>();
+    const sentFromIds = new Set(pairs.map((pair) => pair.fromId));
     for (const pair of pairs) {
       const item = state.items.find((entry) => entry.changeId === pair.fromId);
       if (item === undefined) {
@@ -107,8 +129,10 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       if (item.kind === 'dom_move') {
         if (!domMoveClearedTabs.has(item.tabId)) {
           domMoveClearedTabs.add(item.tabId);
+          const keepMoveIds = collectKeepMoveIds(state, item.tabId, sentFromIds);
           deps.sendFeature(FEATURE_MESSAGE_TYPES.DOM_MOVE_CLEAR_HISTORY, {
             tabId: item.tabId,
+            ...(keepMoveIds.length > 0 ? { keepMoveIds } : {}),
           });
         }
         continue;

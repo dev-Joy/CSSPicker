@@ -5,13 +5,12 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 0 | 3 | 65 | 7 | **79** |
+| 건수 | 3 | 0 | 3 | 66 | 7 | **79** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261211-214414](planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) | Windows·WSL 실환경 Playwright E2E 크로스 검증 | P2 | 0/1 | 2026-12-11 |
-| [INT-20261216-151403](planned/INT-20261216-151403-dom-move-preserve-unsent-history/intent.md) | 전송 중 커밋된 dom_move 이동의 이력 보존(전송 성공 후 Undo 불가 보정) | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151404](planned/INT-20261216-151404-dom-move-hidden-draft-cleanup/intent.md) | Undo로 숨긴 dom_move 초안의 Redo 불가 후 메모리 정리 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151406](planned/INT-20261216-151406-dom-move-history-overflow-pending/intent.md) | 소스 해석 대기(≤300ms) 중 이동 이력 50건 초과 시 큐 누락 보정 | P2 | 0/1 | 2026-12-16 |
 
@@ -94,6 +93,7 @@
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 | [INT-20261208-135602](done/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | 2026-12-08 | stale 산출물 줄을 `- <경로> — built at <시각> (local)`로 1줄 변경(경로·시각·stale 판정·`newer source`/`build`/shared note 보존, `packages/`·의존성·스크립트 변경 0건), `pnpm typecheck:e2e` exit 0·`pnpm test:e2e:core` 21 passed(2회)·`grep -rn "(built " e2e/` 0건·`npx oxfmt --check` 통과, Playwright 1.65.2 프레임 정규식 실측 산출물 줄 NO MATCH(개선)·`newer source` 줄 MATCH(범위 밖), AC-3는 Node 22 타입 스트리핑 문자열 단언+실출력 관찰로 대체(사유 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
+| [INT-20261216-151403](done/INT-20261216-151403-dom-move-preserve-unsent-history/intent.md) | 전송 중 커밋된 dom_move 이동의 이력 보존(전송 성공 후 Undo 불가 보정) | 2026-12-17 | `keepMoveIds` 페이로드·파서(`types.ts`·`schemas.ts`)·content `keepMoveIds ∪ pendingMoveResolves` `clear(keep)`(`install-content.ts`)·effects `collectKeepMoveIds` 50 상한·`sendRekeys` 첨부(`effects.ts`)·send/success `ZERO_COUNTS` 덮어쓰기 제거(Q-1 (A)) 구현 및 AC-1·2·4·5 회귀 테스트 추가(embed test 123 files/893 tests·typecheck·format:check Exit 0·`packages/shared` diff 0건, 게이트 `조건부-실행` 1-pass(재판정 1회) PASS_WITH_NOTES — `pnpm lint` 기존 파일 사유 비차단) |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |

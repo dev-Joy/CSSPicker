@@ -332,7 +332,7 @@ describe('dom_move interaction boundaries (FR-09)', () => {
     expect(navigated.moveHistoryByTab).toEqual({ 202: { undoCount: 2, redoCount: 0 } });
   });
 
-  it('zeroes only the sent tab counts on send/success', () => {
+  it('keeps move counts on send/success without overwriting content history (AC-5)', () => {
     const item = createDomMoveItem();
     const state: EditState = {
       ...INITIAL_EDIT_STATE,
@@ -347,8 +347,20 @@ describe('dom_move interaction boundaries (FR-09)', () => {
       type: 'send/success',
       pairs: [{ fromId: item.changeId, toId: 'srv-1', serverId: 'srv-1' }],
     });
-    expect(selectMoveHistory(next, 101)).toEqual({ undoCount: 0, redoCount: 0 });
+    expect(selectMoveHistory(next, 101)).toEqual({ undoCount: 1, redoCount: 0 });
     expect(selectMoveHistory(next, 202)).toEqual({ undoCount: 2, redoCount: 1 });
+
+    const updated = editReducer(state, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 0,
+    });
+    const afterNested = editReducer(updated, {
+      type: 'send/success',
+      pairs: [{ fromId: item.changeId, toId: 'srv-1', serverId: 'srv-1' }],
+    });
+    expect(selectMoveHistory(afterNested, 101)).toEqual({ undoCount: 1, redoCount: 0 });
   });
 
   it('wraps sendPending with send/start and send/end, also on failure (FR-09.2)', async () => {

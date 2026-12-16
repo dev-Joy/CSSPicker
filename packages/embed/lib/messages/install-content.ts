@@ -424,7 +424,11 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       // 전송 직전 드롭돼 소스 해석 대기 중(≤300ms)인 이동은 아직 큐에 없으므로 기록을 보존한다.
-      domMoveHistory.clear(new Set(pendingMoveResolves.keys()));
+      const keep = new Set<string>(pendingMoveResolves.keys());
+      for (const id of parsed.value.keepMoveIds ?? []) {
+        keep.add(id);
+      }
+      domMoveHistory.clear(keep);
       sendDomMoveHistoryUpdated(deps, domMoveHistory.counts());
     }),
   );

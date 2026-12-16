@@ -903,11 +903,11 @@ describe('installContentFeatures dom_move boundaries (FR-09)', () => {
     });
     features.handleMessage({ type: 'DOM_MOVE_MODE_SET', payload: { tabId: 1, enabled: true } });
 
-    const drag = (): void => {
+    const drag = (startY = 20, endY = 110): void => {
       for (const [type, y] of [
-        ['pointerdown', 20],
-        ['pointermove', 110],
-        ['pointerup', 110],
+        ['pointerdown', startY],
+        ['pointermove', endY],
+        ['pointerup', endY],
       ] as const) {
         document.dispatchEvent(
           new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: y }),
@@ -1014,6 +1014,66 @@ describe('installContentFeatures dom_move boundaries (FR-09)', () => {
       ctx.features.handleMessage({ type: 'DOM_MOVE_CLEAR_HISTORY', payload: { tabId: 1 } });
       expect(ctx.order()).toEqual(['fr09-b', 'fr09-c', 'fr09-a']);
       expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([{ undoCount: 0, redoCount: 0 }]);
+    } finally {
+      ctx.cleanup();
+    }
+  });
+
+  it('preserves keepMoveIds on plain CLEAR_HISTORY and allows revisiting them (AC-2·E-5)', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      await vi.advanceTimersByTimeAsync(300);
+      const moveId = ctx.sentOf('DOM_MOVE_COMMITTED')[0]?.['moveId'];
+      expect(typeof moveId).toBe('string');
+      ctx.sendRuntime.mockClear();
+
+      ctx.features.handleMessage({
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 1, keepMoveIds: [moveId] },
+      });
+
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([{ undoCount: 1, redoCount: 0 }]);
+      expect(ctx.order()).toEqual(['fr09-b', 'fr09-c', 'fr09-a']);
+
+      ctx.sendRuntime.mockClear();
+      ctx.features.handleMessage({
+        type: 'DOM_MOVE_REVERT_ITEM',
+        payload: { tabId: 1, moveId },
+      });
+
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([
+        { undoCount: 0, redoCount: 0, revertedMoveId: moveId },
+      ]);
+      expect(ctx.order()).toEqual(['fr09-a', 'fr09-b', 'fr09-c']);
+    } finally {
+      ctx.cleanup();
+    }
+  });
+
+  it('keeps the union of pending resolve moves and keepMoveIds on CLEAR_HISTORY (E-5)', async () => {
+    const ctx = setupDomMove();
+    try {
+      ctx.drag();
+      await vi.advanceTimersByTimeAsync(300);
+      const firstMoveId = ctx.sentOf('DOM_MOVE_COMMITTED')[0]?.['moveId'];
+      expect(typeof firstMoveId).toBe('string');
+      ctx.sendRuntime.mockClear();
+
+      // 두 번째 이동은 소스 해석 대기 중(커밋 전)이라 pendingMoveResolves 키로 보존돼야 한다.
+      ctx.drag(60, 110);
+      expect(ctx.sentOf('DOM_MOVE_COMMITTED')).toHaveLength(0);
+
+      ctx.features.handleMessage({
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 1, keepMoveIds: [firstMoveId] },
+      });
+
+      expect(ctx.sentOf('DOM_MOVE_HISTORY_UPDATED')).toEqual([{ undoCount: 2, redoCount: 0 }]);
+
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ctx.sentOf('DOM_MOVE_COMMITTED')).toHaveLength(1);
+      expect(ctx.order()).toEqual(['fr09-c', 'fr09-b', 'fr09-a']);
     } finally {
       ctx.cleanup();
     }

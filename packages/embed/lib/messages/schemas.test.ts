@@ -467,6 +467,10 @@ describe('dom_move FR-09 payload guards', () => {
     expect(parseDomMoveClearHistory({ tabId: 1, revert: false, expectedMoveIds: [] }).ok).toBe(
       true,
     );
+    expect(parseDomMoveClearHistory({ tabId: 1, keepMoveIds: ['m1', 'm2'] })).toEqual({
+      ok: true,
+      value: { tabId: 1, keepMoveIds: ['m1', 'm2'] },
+    });
   });
 
   it('rejects malformed DOM_MOVE_CLEAR_HISTORY payloads', () => {
@@ -479,6 +483,15 @@ describe('dom_move FR-09 payload guards', () => {
       parseDomMoveClearHistory({
         tabId: 1,
         expectedMoveIds: Array.from({ length: 1_001 }, (_, i) => `m${i}`),
+      }).ok,
+    ).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, keepMoveIds: 'm1' }).ok).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, keepMoveIds: [''] }).ok).toBe(false);
+    expect(parseDomMoveClearHistory({ tabId: 1, keepMoveIds: [1] }).ok).toBe(false);
+    expect(
+      parseDomMoveClearHistory({
+        tabId: 1,
+        keepMoveIds: Array.from({ length: 1_001 }, (_, i) => `m${i}`),
       }).ok,
     ).toBe(false);
   });

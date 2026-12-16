@@ -1,10 +1,10 @@
 ---
 id: INT-20261216-151403
 title: 전송 중 커밋된 dom_move 이동의 이력 보존(전송 성공 후 Undo 불가 보정)
-status: planned
+status: done
 priority: P2
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 updated_at: 2026-12-16T22:33:53+09:00
 ---
 
@@ -48,4 +48,14 @@ updated_at: 2026-12-16T22:33:53+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 보존 회귀 테스트 선행(실패 확인) — `effects.test.ts`(AC-1)·`install-content.test.ts:1001` 인접(AC-2)·파서 상한(AC-4)·provider 경유 send/success 최종 카운트(AC-5, `dom-move.test.ts:335` 인접) 추가 (plan Step 1, FR-6) (2026-12-17)
+- [x] T-02 [P2] `keepMoveIds` 페이로드·파서 추가 — `types.ts:319-323` 선택 필드(FR-1)·`schemas.ts:738` 검증·상한(FR-2) (plan Step 2) (2026-12-17)
+- [x] T-03 [P2] content keep 보존 — `install-content.ts:426-428`에서 `keepMoveIds` ∪ `pendingMoveResolves` 키로 `clear(keep)` 호출·428 통지 유지 (plan Step 3, FR-4) (2026-12-17)
+- [x] T-04 [P2] effects keep 목록 계산·전달 — `effects.ts:100-122`(sendRekeys, `:212-213` 경유)에서 공용 함수로 탭별 비전송 moveId(`pair.fromId` 제외·hiddenByUndo 포함·이전 state `:126` 기준) 계산·전달 (plan Step 4, FR-3, R-2) (2026-12-17)
+- [x] T-05 [P2] 최종 카운트 정합 — Q-1 (A) 결정에 따라 `reducer.ts:217-227` send/success에서 dom_move 탭 카운트를 `ZERO_COUNTS`로 덮지 않고 content HISTORY_UPDATED를 카운트 SSOT로 사용 (plan Step 5, FR-5) (2026-12-17)
+- [x] T-06 [P2] 전체 검증 — `pnpm --filter @csspicker/embed test`·`pnpm --filter @csspicker/embed typecheck`·`pnpm lint`·`pnpm format:check` Exit 0, `packages/shared` diff 0건 (plan Step 6, AC-6) (2026-12-17)
+
+## 결과
+- 완료일: 2026-12-17 — `keepMoveIds` 페이로드·파서·content 합집합 clear·effects keep 계산·send/success 카운트 SSOT(Q-1 (A))를 구현하고 회귀 테스트를 추가했다.
+- embed test 123 files/893 tests·typecheck·format:check Exit 0, `packages/shared` diff 0건, 게이트 `조건부-실행` 1-pass(재판정 1회) PASS_WITH_NOTES(`pnpm lint` 기존 파일 사유 비차단).
+- 상세: [result.md](result.md)

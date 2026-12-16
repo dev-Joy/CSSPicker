@@ -27,9 +27,14 @@
 ## 3. Intent 태스크 매핑
 | intent 태스크 | spec 항목 | plan Step |
 | :--- | :--- | :--- |
-| `- [ ] T-01 [P2] (착수 시 분해 예정)` | FR-1~FR-6, AC-1~AC-6 | Step 0~6 |
+| `- [ ] T-01 [P2] 보존 회귀 테스트 선행(실패 확인)` | FR-6, AC-1·AC-2·AC-4·AC-5 | Step 1 |
+| `- [ ] T-02 [P2] keepMoveIds 페이로드·파서 추가` | FR-1·FR-2, AC-4 | Step 2 |
+| `- [ ] T-03 [P2] content keep 보존` | FR-4, AC-2·AC-3 | Step 3 |
+| `- [ ] T-04 [P2] effects keep 목록 계산·전달` | FR-3, AC-1, R-2 | Step 4 |
+| `- [ ] T-05 [P2] 최종 카운트 정합` | FR-5, AC-5 (Q-1 (A) 확정) | Step 5 |
+| `- [ ] T-06 [P2] 전체 검증` | AC-6, NFR-5 | Step 6 |
 - 인계 지시(intent) 매핑: "전송 중 커밋 이동의 이력 보존 회귀 테스트(`effects.test.ts`·`install-content.test.ts`) 추가 후 구현" → Step 1 선행 후 Step 2~5.
-- T-01은 착수 시 Step 단위로 분해한다.
+- Step 0 선행 조건(Q-1 확정)은 spec §10 Q-1 `[x]` (A) `reducer.ts:217-227` 답변으로 충족되어 태스크에서 제외한다.
 
 ## 4. 검증 계획 (DoD)
 - **명령**

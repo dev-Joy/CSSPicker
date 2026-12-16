@@ -214,17 +214,9 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
         : dropped;
     }
 
-    case 'send/success': {
-      let next = applySendPairs(state, action.pairs);
-      // 전송된 dom_move 가 있는 탭만 content 히스토리를 비우므로 해당 탭 카운트만 0 으로 맞춘다.
-      for (const pair of action.pairs) {
-        const entry = state.items.find((item) => item.changeId === pair.fromId);
-        if (entry?.kind === 'dom_move') {
-          next = setTabMoveCounts(next, entry.tabId, ZERO_COUNTS);
-        }
-      }
-      return next;
-    }
+    case 'send/success':
+      // dom_move 탭 이력 카운트는 content 의 DOM_MOVE_HISTORY_UPDATED(HISTORY_UPDATED) 가 SSOT 다.
+      return applySendPairs(state, action.pairs);
 
     case 'ws/event': {
       const event = action.event;
