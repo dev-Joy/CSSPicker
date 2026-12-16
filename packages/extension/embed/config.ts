@@ -53,6 +53,14 @@ const globalLocation = (): EmbedLocationLike | undefined => {
   return { origin: location.origin, host: location.host, protocol: location.protocol };
 };
 
+export const isLoopbackPage = (location: EmbedLocationLike): boolean => {
+  try {
+    return isLoopbackHost(new URL(location.origin).hostname);
+  } catch {
+    return false;
+  }
+};
+
 const scanDocumentScripts = (): string | null => {
   if (typeof globalThis.document === 'undefined') {
     return null;
@@ -116,6 +124,10 @@ export const resolveEmbedConfig = (input: EmbedConfigInput = {}): InspectorEmbed
   }
 
   if (url.pathname === EMBED_SCRIPT_PATH && isLoopbackHost(url.hostname)) {
+    // 배포본에 남은 script 가드: 페이지가 루프백이 아니면 bootstrap 이 403 이므로 마운트하지 않는다.
+    if (location !== undefined && !isLoopbackPage(location)) {
+      return null;
+    }
     const scheme = url.protocol === 'https:' ? 'wss:' : 'ws:';
     return {
       authMode: EmbedAuthMode.BOOTSTRAP,

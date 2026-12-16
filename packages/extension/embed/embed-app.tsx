@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { OVERLAY_Z_INDEX } from '../lib/overlay/host';
 import { EditStoreProvider } from '../lib/edit-store/provider';
 import { createEmbedDaemonClient } from './auth-client';
-import { resolveEmbedConfig, type InspectorEmbedConfig } from './config';
+import { isLoopbackPage, resolveEmbedConfig, type InspectorEmbedConfig } from './config';
 import { EMBED_MOUNTED_GUARD, EMBED_PANEL_HOST_ID } from './constants';
 import { InspectorPanel } from './InspectorPanel';
 import { createEmbedSession } from './session';
@@ -66,7 +66,11 @@ export function mountInspectorEmbed(
 
   const config = options.config !== undefined ? options.config : resolveEmbedConfig();
   if (config === null) {
-    console.warn('[CSSPicker] Inspector script source is not supported; embed skipped.');
+    // 비루프백 페이지(배포본에 남은 script)에서는 콘솔 소음 없이 조용히 건너뛴다.
+    const location = win.location;
+    if (location !== undefined && location !== null && isLoopbackPage(location)) {
+      console.warn('[CSSPicker] Inspector script source is not supported; embed skipped.');
+    }
     return null;
   }
 

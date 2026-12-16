@@ -5,6 +5,7 @@ import {
   checkHostOnly,
   isAllowedOrigin,
   isBootstrapRequestAllowed,
+  isAllowedHost,
   isExtensionOrigin,
   isLoopbackReferer,
   isLoopbackWebOrigin,
@@ -16,11 +17,47 @@ const token = 'x'.repeat(43);
 const ext = `chrome-extension://${'b'.repeat(32)}`;
 const options = { port, token, extensionIds: null };
 
+describe('isAllowedHost (T-08 loopback Host)', () => {
+  it('accepts 127.0.0.1, localhost (case-insensitive) and [::1] with the daemon port', () => {
+    for (const host of [
+      `127.0.0.1:${port}`,
+      `localhost:${port}`,
+      `LOCALHOST:${port}`,
+      `[::1]:${port}`,
+    ]) {
+      expect(isAllowedHost(host, port)).toBe(true);
+    }
+  });
+
+  it('rejects non-loopback, look-alike, port-less or other-port Hosts', () => {
+    for (const host of [
+      undefined,
+      `localhost.:${port}`,
+      `127.0.0.2:${port}`,
+      `0.0.0.0:${port}`,
+      `evil.example:${port}`,
+      `localhost:${port + 1}`,
+      'localhost',
+      '127.0.0.1',
+      `::1:${port}`,
+      `localhost:${port}.evil.example`,
+    ]) {
+      expect(isAllowedHost(host, port)).toBe(false);
+    }
+  });
+});
+
 describe('authorizeCredentials', () => {
+  it('accepts Host localhost:<port> with the master token', () => {
+    expect(
+      authorizeCredentials({ host: `localhost:${port}`, origin: undefined, token }, options),
+    ).toEqual({ ok: true, client: 'mcp' });
+  });
+
   it('rejects a mismatching Host with 403 before checking anything else', () => {
     for (const host of [
       undefined,
-      `localhost:${port}`,
+      `localhost.:${port}`,
       `127.0.0.1:${port + 1}`,
       'evil.example',
       `127.0.0.1`,
@@ -229,6 +266,8 @@ describe('authorizeRequest / checkHostOnly', () => {
     const headers = { host: `127.0.0.1:${port}`, 'x-csspicker-token': token };
     expect(authorizeRequest({ headers }, options)).toEqual({ ok: true, client: 'mcp' });
     expect(checkHostOnly({ headers }, port)).toBe(true);
-    expect(checkHostOnly({ headers: { host: `localhost:${port}` } }, port)).toBe(false);
+    expect(checkHostOnly({ headers: { host: `localhost:${port}` } }, port)).toBe(true);
+    expect(checkHostOnly({ headers: { host: `[::1]:${port}` } }, port)).toBe(true);
+    expect(checkHostOnly({ headers: { host: `evil.example:${port}` } }, port)).toBe(false);
   });
 });

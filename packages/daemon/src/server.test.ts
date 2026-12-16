@@ -292,13 +292,41 @@ describe('daemon security (AC-04)', () => {
   it('rejects a foreign or missing Host with 403 (DNS rebinding)', async () => {
     const daemon = await start();
     const { port } = daemon.handle;
-    for (const host of [`localhost:${port}`, `evil.example:${port}`, `127.0.0.1:${port + 1}`]) {
+    for (const host of [`localhost.:${port}`, `evil.example:${port}`, `127.0.0.1:${port + 1}`]) {
       const res = await daemon.request({ path: '/health', host });
       expect(res.status).toBe(403);
       expect(res.json()).toEqual({ error: 'forbidden' });
     }
-    const pair = await daemon.request({ path: '/pair', host: `localhost:${port}` });
+    const pair = await daemon.request({ path: '/pair', host: `evil.example:${port}` });
     expect(pair.status).toBe(403);
+  });
+
+  it('accepts loopback Host aliases localhost / [::1] (T-08)', async () => {
+    const daemon = await start();
+    const { port } = daemon.handle;
+    const inspector = await rawRequest({
+      port,
+      path: '/inspector.js',
+      host: `localhost:${port}`,
+      headers: { referer: 'http://localhost:5173/' },
+    });
+    expect(inspector.status).not.toBe(403);
+    const preflight = await rawRequest({
+      port,
+      method: 'OPTIONS',
+      path: '/changes',
+      host: `localhost:${port}`,
+      headers: { origin: 'http://[::1]:5173', 'access-control-request-method': 'POST' },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('http://[::1]:5173');
+    const health = await rawRequest({
+      port,
+      path: '/health',
+      host: `[::1]:${port}`,
+      headers: { 'x-csspicker-token': daemon.handle.token },
+    });
+    expect(health.status).toBe(200);
   });
 
   it('rejects foreign Origins with 403 and accepts loopback web Origins with CORS headers only', async () => {

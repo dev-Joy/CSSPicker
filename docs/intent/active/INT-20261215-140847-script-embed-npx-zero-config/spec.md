@@ -1,233 +1,245 @@
 # Spec: <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포
-- Intent: [INT-20261215-140847](intent.md) | Status: active | 작성일: 2026-12-15
-- Intent updated_at: 2026-12-15T14:23:11+09:00
+- Intent: [INT-20261215-140847](intent.md) | Status: active | 작성일: 2026-12-16
+- Intent updated_at: 2026-12-16T16:56:22+09:00
 
 ## 1. 개요
-- **원 요구 및 출처**: 브라우저에서 개발 중인 F-E DOM 선택·스타일 편집·드래그 이동 변경사항을 로컬 브릿지 경유로 코딩 에이전트에 전달하고, `data-source` 빌드 플러그인·Headless CLI 실행·`<script src>`/`npx` 원커맨드 배포까지 확장하려는 제안 중 미구현 4개 영역(그룹 1~4)을 분해한 **그룹 4/4**이다(출처: 대화 요청, 공통 — `INT-20261215-140844`). 현행 Chrome Extension 수동 로드·데몬 수동 실행·페어링·수동 MCP 호출 등 다단계 온보딩 마찰을 해소하고, 설치·설정·적용 과정을 최소화한 Zero-Config 사용성을 최우선 목표로 한다.
+- **원 요구 및 출처**:
+  - (최초, 2026-12-15) 미구현 4개 영역(그룹 1~4) 중 **그룹 4/4** — `<script src>` 인스펙터 번들·데몬 정적 서빙·`npx` 원커맨드 래퍼. 다단계 온보딩 마찰을 없애는 Zero-Config 사용성이 최우선 목표다(출처: 대화 요청, 공통 — `INT-20261215-140844`).
+  - (재정의·보정, 2026-12-16, 사용자 승인) 현행 진입 절차(빌드·데몬 별도 실행·Extension 로드·60초 페어링·재페어링)는 "아무도 안 쓴다". "script 넣어서 누구나 사용하기 쉽게" — **데몬 1명령 + 프레임워크 무관 `<script src>` 한 줄**로 페어링·Extension·토큰 입력 없이 인스펙터 패널이 떠야 한다. 첫 검증 대상은 `/Users/dev-juhee/dev-Joy/teraplan`이며, 사용자 결정(D-07)에 따라 `vite.config.ts`에 dev 전용(`apply: 'serve'`) 인라인 플러그인(`transformIndexHtml`로 `<script src="http://127.0.0.1:49152/inspector.js"></script>`를 `<head>`에 주입)을 추가해 `vite build` 산출물 잔존 0으로 적용하고 검증 후 **원복하지 않고 유지**한다(커밋 금지).
+- **현재 상태(배경 사실)**:
+  - T-01~T-05 범위 코드(포트 `49152`, 데몬 `/inspector.js`·`/auth/bootstrap`, `inspector.iife.js`, `packages/cli`)는 커밋 `66d6200`으로 반영되었으나 intent 체크박스는 실측 근거 미확인으로 `[ ]` 유지 중이다.
+  - `npx csspicker`는 npm 미배포(레지스트리 404)·전역 bin 없음 → `README.md:65-73` 안내대로 실행 불가(`packages/cli/package.json:2-5`).
+  - `packages/vite-plugin/src/index.ts:34-68`은 `data-source` 변환만 하고 스크립트 주입이 없다. 주입은 CLI `init`의 `__csspickerDevInject`(`packages/cli/src/init.ts:13,29-46`) 또는 CLI 래퍼(`packages/cli/src/vite-dev.ts`, `proxy.ts`, `daemon.ts`)만 담당한다.
+  - 데몬 Host 검증이 `127.0.0.1:<port>`만 허용해 `http://localhost:49152/inspector.js` → `403`(`packages/daemon/src/security.ts:51-52`). embed 측 config는 localhost를 루프백으로 허용해 불일치한다.
+  - 데몬 기동 배너(`packages/daemon/src/startup-banner.ts:19-41`)는 `Script mode: <base>/inspector.js` URL만 안내하고 붙여넣기용 `<script>` 태그가 없으며 TTY에서 페어링 코드를 발급·안내한다(`packages/daemon/src/bin.ts:83-114`).
+  - embed는 script src가 루프백 호스트 `/inspector.js`면 `authMode: 'bootstrap'`을 자동 선택하고(`packages/extension/embed/config.ts:118-121`), 부트스트랩 토큰을 클로저에 보관·만료 검사·재발급한다(`packages/extension/embed/auth-client.ts:98-151`).
+  - 실측(2026-12-16): 데몬 `/inspector.js`·`/auth/bootstrap` GET/POST `200`, IIFE 번들 `chrome.*` 의존 0건, 포트 `49152` 정상. T-05/T-06 브라우저 실측 미수행.
 - **목표**:
-  1. `@csspicker/extension`의 순수 코어(`lib/overlay`, `lib/pick`, `lib/fiber`, `lib/preview`, `lib/diff`, `lib/plain-controls`, `lib/edit-store`, `components/*`)를 페이지 내 Shadow DOM 플로팅/도킹 패널 단일 IIFE 번들(`inspector.iife.js`)로 빌드한다.
-  2. `@csspicker/daemon`에 신규 기본 포트 `49152`(`49152~49161`), 루프백 웹 Origin(`http://localhost:*`, `http://127.0.0.1:*`, `http://[::1]:*`) 기본 허용, `GET /inspector.js` 정적 서빙, 루프백 단기 부트스트랩 토큰 발급을 도입한다.
-  3. 단일 `npx` CLI 패키지(`packages/cli`, `tsup`/`esbuild` 번들, 목표 500KB 미만)를 신설해 Dev Server 래핑(`createServer` + `transformIndexHtml` 자동 주입)·`/__csspicker/*` same-origin 프록시(서버 측 토큰 자동 첨부)·`init` 설정 자동 패치·단일 고정 포트 + `window.location.origin` 기반 멀티 프로젝트 라우팅을 제공한다.
-  4. `<script src>`/`npx` 모드를 **주 배포 경로로 완전 전환**하고 기존 Chrome Extension(`@csspicker/extension` WXT 엔트리포인트)은 유지보수 최소화/단계적 축소 상태로 공존·관리한다.
-- **인계 지시 요약**: `<script src>` 단독 수동 삽입 경로와 `npx` Dev 래퍼 자동 주입 경로를 모두 수용하는 단일 번들/포트 계약을 정의하고, 기존 Chrome Extension과의 공존·공유 코드 분리 전략을 명확히 한다.
+  1. (D-04, 주 진입 경로) 수동 `<script src="http://127.0.0.1:49152/inspector.js"></script>`(localhost 표기 허용) 한 줄로 무페어링 동작을 보장하고, 데몬 1명령 기동 + 스니펫 안내 출력 + 데몬 미기동 시 무해화를 완성한다(T-07).
+  2. (D-05) 데몬 Host 검증에 루프백 `localhost:<port>`·`[::1]:<port>`를 허용한다(T-08).
+  3. (D-06) README를 "데몬 1명령 + script 한 줄" 기준으로 재작성한다(T-09).
+  4. teraplan `vite.config.ts` dev 전용 인라인 플러그인(script `<head>` 주입, build 잔존 0)으로 브라우저 실측을 통과시키고 유지한다(T-06, D-07).
+  5. (보조, T-10 [P2]) `@csspicker/vite-plugin` `csspicker()` 자동 주입은 주 경로 완료 후 편의 경로로 진행한다.
+  6. (기존 유지) Shadow DOM IIFE·데몬 정적 서빙·루프백 Origin/CORS·부트스트랩 토큰·`packages/cli`·Chrome Extension은 회귀시키지 않는다.
+  7. (D-08, T-11) 루트 `pnpm csspicker <project-dir>` 하나로 대상 Vite 프로젝트 `vite.config.*` 자동 패치(멱등·`index.html` 미수정)·데몬 자동 기동/재사용·대상 dev 서버 실행·브라우저 인스펙터 자동 표시를 묶는다(대상 프로젝트 별도 패키지 설치 0).
+- **인계 지시 요약**: T-07·T-08 구현 → T-05 통합·보안 회귀 → T-06 teraplan 실측(script 유지, teraplan 커밋 금지, 변경 사실 보고) → T-09 README → T-11 루트 원커맨드 온보딩 → (선택) T-10.
 
 ## 2. 범위 (In-scope / Out-of-scope)
 
 ### In-scope
-- **공유 계약 및 포트 정책 갱신 (`@csspicker/shared`, `INT-20261204-014556` §6)**:
-  - `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 공유 계약 선행 갱신(`AGENTS.md §4.2`).
-  - 기본 포트 `DEFAULT_PORT = 49152`, 포트 범위 `PORT_RANGE_END = 49161` 도입(전환기 호환용 `LEGACY_DEFAULT_PORT = 19520`, `LEGACY_PORT_RANGE_END = 19529` 상수 유지).
-  - 단기 부트스트랩 토큰 응답 스키마(`BootstrapTokenResponse`) 및 정적 서빙/프록시 경로 상수 정의.
-- **Shadow DOM 인스펙터 IIFE 번들 (`@csspicker/extension`)**:
-  - 기존 순수 코어와 `components/*`를 재사용하는 `embed/` 엔트리포인트, 인메모리 메시징 어댑터, 플로팅/도킹 Shadow DOM 패널 셸 구현.
-  - `chrome.debugger` 기반 CDP 에뮬레이션(Light/Dark·Mobile 390) 기능의 스크립트 모드 비활성화/숨김 처리 및 `:hover` 고정 `stylesheet-clone` 폴백 전용 연결.
-  - Tailwind v4(`tailwindcss ^4.3.5`) 스타일을 `no-inner-html` 불변식을 준수해 Shadow DOM에 주입하는 단일 `inspector.iife.js` 빌드 파이프라인 구축.
-  - 기존 WXT 엔트리포인트(`entrypoints/*`)는 공유 코어를 그대로 참조하되 신규 기능 추가를 중단하는 유지보수 최소화 모드 유지.
-- **데몬 정적 서빙 · 루프백 CORS · 단기 부트스트랩 토큰 (`@csspicker/daemon`)**:
-  - 루프백 웹 Origin(`http://localhost:*`, `http://127.0.0.1:*`, `http://[::1]:*`) + 기존 `chrome-extension://<32자>` Origin 기본 허용(비루프백 외부 Origin 차단 유지).
-  - `GET /inspector.js` 정적 서빙 라우트(기본 활성화, 비동기 로드/기동 시 메모리 캐시, `Referer`/`Sec-Fetch-Site` 루프백 검증).
-  - `POST /auth/bootstrap` 단기·Origin 귀속 부트스트랩 토큰 발급 및 `authorizeCredentials`/`ws-hub` 검증 연동(`tokensEqual` 상수 시간 비교).
-  - `127.0.0.1:49152` 단일 고정 포트 + `window.location.origin` (`normalizeOriginKey`) 기반 멀티 프로젝트 라우팅 검증.
-- **단일 `npx` Zero-Config CLI 패키지 (`packages/cli`)**:
-  - `npx csspicker`(Dev 래퍼 실행) 및 `npx csspicker init`(설정 자동 패치) 서브커맨드 구현.
-  - Vite Dev Server 래핑(`createServer` + `transformIndexHtml` 스크립트 자동 주입) 및 범용 Dev Server HTTP/WS 리버스 프록시 래핑(`text/html` 응답 자동 주입).
-  - `/__csspicker/inspector.js` · `/__csspicker/api/*` · `/__csspicker/ws` same-origin 프록시 마운트 및 서버 측 페어링 토큰 자동 첨부.
-  - `tsup`/`esbuild` 기반 단일 CLI 번들 빌드(목표 500KB 미만) 및 루트/워크스페이스 배포 메타 정비.
+- **수동 script 주 경로 완성 (T-07, D-04)**:
+  - **무페어링 보장**: 마스터 페어링 토큰·페어링 코드·Extension 없이 `/auth/bootstrap` 단기·Origin 귀속 토큰만으로 HTTP·WS가 동작. 만료·데몬 재시작(`401`) 시 자동 재발급 후 재시도/재연결(기존 `refreshBootstrapToken` 경로 검증·보완).
+  - **루프백 임의 포트 Origin**: 대상 앱 Origin `http(s)://localhost|127.0.0.1|[::1]:<임의 포트>`에서 `/inspector.js` 로드·`/auth/bootstrap`·API·WS가 모두 통과.
+  - **데몬 1명령 기동**: CSSPicker 체크아웃 루트에서 `pnpm daemon`(루트 `package.json` 스크립트 → 신규 `scripts/daemon.mjs`, D-07 ②) 제공. 인스펙터 번들 경로는 기본값으로 자동 해석.
+  - **기동 안내 출력**: 기동 시 붙여넣을 `<script src="http://127.0.0.1:<실제포트>/inspector.js"></script>` 스니펫을 출력(토큰 미포함). TTY 페어링 코드 자동 발급은 Extension 호환을 위해 유지하되 스니펫 뒤 보조 위치에 출력(D-07 ③).
+  - **실패 무해화**: 데몬 미기동 시 script 로드 실패가 페이지 렌더·앱 JS에 영향 0. 가능하면 콘솔 기동 안내 1줄(스니펫의 `onerror` 속성 또는 로드 후 데몬 연결 실패 시 인스펙터 자체 안내).
+- **데몬 Host 루프백 허용 (T-08, D-05)**: `packages/daemon/src/security.ts:51-52` `isAllowedHost`가 `127.0.0.1:<port>`·`localhost:<port>`·`[::1]:<port>`를 허용, 그 외 `403`. 바인딩 `127.0.0.1` 불변.
+- **README (T-09, D-06)**: 시작 절차를 "① 1회 빌드 ② 데몬 1명령 ③ HTML에 script 한 줄"로 재작성, npm 미배포·로컬 실행법 명시, `npx csspicker`·vite-plugin은 보조 경로로 소개, Extension·페어링은 고급/레거시 섹션으로 이동(삭제 금지).
+- **teraplan 실측·유지 (T-06, D-07 ①)**: `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts`에 dev 전용(`apply: 'serve'`) 인라인 플러그인(`transformIndexHtml`로 `<script src="http://127.0.0.1:49152/inspector.js"></script>`를 `<head>`에 주입) 추가(`index.html` 수정 금지) → `pnpm daemon` + `npm run dev`(`[::1]:5173`) 실측 → `vite build` 산출물 script 잔존 0 확인 → 유지(원복 금지), teraplan 커밋 금지, 변경 사실 보고.
+- **기존 기반 회귀 (T-01~T-05)**: 포트·정적 서빙·부트스트랩·IIFE·CLI·Extension 테스트 회귀 0건.
+- **보조 편의 경로 (T-10 [P2])**: `@csspicker/vite-plugin` `csspicker()` — dev 서버 기동 시 데몬 자동 기동/재사용, `transformIndexHtml` `/__csspicker/inspector.js` 주입, `/__csspicker/*` same-origin 프록시(서버 측 토큰), build no-op. CLI `packages/cli/src/vite-dev.ts:92-108` 로직 재사용. 주 경로 수용 기준과 독립이며 T-07~T-09 완료 후 진행(intent 완료 전 취소 가능).
+- **타 프로젝트 원커맨드 온보딩 (T-11 [P1], D-08)**: 루트 `pnpm csspicker <project-dir>` — 대상 Vite 프로젝트 `vite.config.*` 자동 패치(기존 `init` 로직 재사용·멱등, `index.html` 미수정) + `ensureDaemon` 자동 기동/재사용 + 대상 프로젝트 dev 서버 실행 + 브라우저에서 인스펙터 자동 표시, 루트 `package.json` `csspicker` 스크립트 제공·npm 미배포 로컬 실행, 대상 프로젝트 별도 패키지 설치 0건·`package.json`/의존성 변경 0건.
 
 ### Out-of-scope
-- DOM 드래그 이동 기능(그룹 1: `INT-20261215-140844`).
-- `data-source` 빌드 플러그인 자체 구현(그룹 2: `INT-20261215-140845`, `packages/vite-plugin` — 향후 선택적 결합 가능).
-- Headless CLI 실행 모드(그룹 3: `INT-20261215-140846`).
-- 기존 완료 기반 재구현(Chrome Extension MV3 기반, React 16~19 Fiber + Source Map 역매핑, Local Bridge Daemon `127.0.0.1` 기본 아키텍처, MCP stdio 서버 도구 5종, 스타일 편집 UI 자체 — D-01).
-- npm 레지스트리 실제 퍼블리시 실행 및 CI 배포 파이프라인 구축(로컬 `npm pack`/`npx` 실행 검증까지 포함).
-- Chrome Extension 코드 즉시 삭제(유지보수 최소화/단계적 축소 정책에 따라 기존 테스트·빌드 회귀 방지 유지).
+- npm 레지스트리 퍼블리시·CI 배포(로컬 체크아웃 실행까지).
+- 데몬의 OS 서비스 등록·로그인 시 자동 기동(1명령 수동 기동까지).
+- HTTPS 대상 앱의 Mixed Content 우회(해당 환경은 `npx csspicker` same-origin 프록시 또는 T-10 안내).
+- DOM 드래그(그룹 1: `INT-20261215-140844`), `data-source` 변환 로직 변경(그룹 2: `INT-20261215-140845`), Headless CLI(그룹 3: `INT-20261215-140846`), 완료 기반 재구현(D-01), Extension 코드 삭제.
+- teraplan 커밋·script 1줄 외 teraplan 수정.
+- `packages/shared` 공유 계약 변경(설계상 불필요 — §6.6).
 
 ## 3. 영향 시스템 · 모듈 · 데이터
 
-| 구분 | 실존 경로:라인 (±0행 검증) | 역할 및 변경 내용 |
+| 구분 | 실존 경로:라인 (±0행 검증, 2026-12-16) | 역할 및 변경 내용 |
 | :--- | :--- | :--- |
-| **루트 모노레포** | `package.json:1-9` (`"name": "csspicker"`, `"version": "0.1.182"`, `"private": true`, `"type": "module"`, `"packageManager": "pnpm@10.26.1"`, `"engines": { "node": ">=22.12" }`), `pnpm-workspace.yaml:1-3`, `tsconfig.base.json:1-13` | 신규 `packages/cli` 추가(패키지명 `csspicker` 확보 시 루트 `"name"`을 `"csspicker-monorepo"`로 정비), 루트 빌드/테스트 스크립트 연동 |
-| **공유 계약 SSOT** | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 | `AGENTS.md §4.2`에 따라 포트(`49152~49161`)·정적 서빙·부트스트랩 토큰 스키마를 코드 수정 전 선행 갱신 |
-| **공유 상수/스키마** | `packages/shared/src/constants.ts:2-11` (`DAEMON_HOST = '127.0.0.1'`, `DEFAULT_PORT = 49152`, `PORT_RANGE_END = 49161`, `LEGACY_DEFAULT_PORT = 19520`, `LEGACY_PORT_RANGE_END = 19529`, `EMBED_PROXY_PREFIX = '/__csspicker'`, `EMBED_SCRIPT_PATH = '/inspector.js'`, `AUTH_BOOTSTRAP_PATH = '/auth/bootstrap'`, `BOOTSTRAP_TOKEN_TTL_MS = 15 * 60 * 1000`), `packages/shared/src/normalize/origin-key.ts:16-32` (`normalizeOriginKey`) | `DEFAULT_PORT = 49152`, `PORT_RANGE_END = 49161`, 레거시 포트 상수 및 부트스트랩 토큰/프록시 경로 상수·Zod 스키마 추가 |
-| **데몬 보안/인증** | `packages/daemon/src/security.ts:45,67-120` (intent 인용 `36,46-70` 사전 기준선 보정; `45` `EXTENSION_ORIGIN_PATTERN`, `67-68` `isAllowedOrigin`, `71-88` `isStaticInspectorRequestAllowed`, `91-98` `isBootstrapRequestAllowed`, `100-120` `authorizeCredentials`), `packages/daemon/src/bootstrap-tokens.ts:35-93` (`createBootstrapTokenStore`) | 루프백 웹 Origin(`localhost`/`127.0.0.1`/`[::1]`) 기본 허용, `Referer`/`Sec-Fetch-Site` 검증 헬퍼, 단기 부트스트랩 토큰 저장·만료·`tokensEqual` 검증 추가 |
-| **데몬 라우터/WS/포트** | `packages/daemon/src/server.ts:326-337` (`createRouter`, `createStaticInspectorRoutes`·`createAuthBootstrapRoutes` 등록), `packages/daemon/src/routes/static-inspector.ts:46-73` (`createStaticInspectorRoutes`), `packages/daemon/src/routes/auth-bootstrap.ts:8-30` (`createAuthBootstrapRoutes`), `packages/daemon/src/port-allocator.ts:33-58`, `packages/daemon/src/config.ts:72-106` (`resolveDaemonConfig`), `packages/daemon/src/runtime-file.ts:10-116`, `packages/daemon/src/ws-hub.ts:52-178` | `createStaticInspectorRoutes`(`GET /inspector.js`) 및 `createAuthBootstrapRoutes`(`POST /auth/bootstrap`) 등록, `ws-hub` 부트스트랩 토큰·루프백 Origin 검증 연동, `DEFAULT_PORT = 49152` 반영 |
-| **MCP 서버** | `packages/mcp-server/src/runtime-discovery.ts:73-114`, `packages/mcp-server/src/daemon-client.ts:119-402` | `runtime.json` 동적 포트 읽기 유지(하드코딩 없음), 신규 포트 `49152` 호환 회귀 확인 |
-| **인스펙터 코어 & Extension** | `packages/extension/entrypoints/background.ts:24-95` (intent 인용 `23-92` 보정), `packages/extension/entrypoints/sidepanel/App.tsx:95-148,420-440`, `packages/extension/lib/overlay/host.ts:4-36`, `packages/extension/lib/debugger/preview-emulation.ts:9-202` (intent 인용 `9-80` 보정), `packages/extension/components/EditPanel.tsx:46-47,210-219` (intent 인용 `41` 보정), `packages/extension/components/PreviewEmulationToggle.tsx:15-16,39-122`, `packages/extension/lib/daemon-client/probe.ts:28-39` | `embed/` IIFE 엔트리·인메모리 메시징 어댑터·Shadow DOM 플로팅/도킹 패널·`authMode`(`proxy`/`bootstrap`) 클라이언트 추가; `EditPanel`/`PreviewEmulationToggle`의 CDP 미지원 분기 연결; `probe.ts` 신규 포트 `49152~49161` 우선 탐색 |
-| **신규 CLI 패키지** | `packages/cli/` (신규) | `csspicker` CLI 진입점(`dev` 래퍼·`init` 자동 패치·데몬 자동 기동·`/__csspicker/*` same-origin HTTP/WS 프록시·Vite `createServer`/`transformIndexHtml` 주입·`tsup`/`esbuild` 번들) |
-| **정적 불변식 스크립트** | `scripts/verify-invariants.mjs:10-90` | `packages/cli` CLI 진입점 `process.cwd()` allowlist 등록 및 신규 패키지 대상 5대 불변식 검증 유지 |
-| **공통 자산/라이선스** | `docs/code-asset-index/COMPONENTS.md`, `THIRD_PARTY_NOTICES.md` | 신규 외부 의존성(`tsup`/`esbuild` 등) 도입 시 `THIRD_PARTY_NOTICES.md` 고지 갱신 |
+| **데몬 Host 검증** | `packages/daemon/src/security.ts:51-52` (`isAllowedHost` — `host === \`${DAEMON_HOST}:${port}\``), `:104` (`authorizeCredentials` 1차 Host 검증), `:135-136` (`checkHostOnly` — `GET /pair`), `:67-68` (`isAllowedOrigin`) | Host 허용 집합 확장, Origin 정책 불변 |
+| **데몬 기동·배너** | `packages/daemon/src/bin.ts:83-114` (`resolveDaemonConfig` → `startDaemon` → TTY 시 `issuePairCode` → `formatStartupBanner`), `packages/daemon/src/startup-banner.ts:19-41` (`Script mode: ${base}/inspector.js`, 페어링 안내), `packages/daemon/package.json` (`"start": "node dist/bin.js"`), `packages/daemon/src/config.ts:104` (`CSSPICKER_INSPECTOR_BUNDLE`), `packages/daemon/src/server.ts:115` (`inspectorBundlePath` 미지정 시 모노레포 기본 경로) | 배너에 붙여넣기 `<script>` 스니펫 추가·페어링 안내 격하, 1명령 진입 정리 |
+| **데몬 기존 라우트** | `packages/daemon/src/routes/static-inspector.ts:46` (`createStaticInspectorRoutes`), `packages/daemon/src/routes/auth-bootstrap.ts:8` (`createAuthBootstrapRoutes`), `packages/daemon/src/server.ts:326` (`createRouter`), `packages/daemon/src/bootstrap-tokens.ts:35` (`createBootstrapTokenStore`) | 계약 유지, 루프백 임의 포트·`[::1]` Origin 회귀 테스트 |
+| **embed (bootstrap 모드)** | `packages/extension/embed/config.ts:118-121` (루프백 호스트 `/inspector.js` → `authMode: 'bootstrap'`), `packages/extension/embed/auth-client.ts:98-151` (`refreshBootstrapToken`), `packages/extension/embed/connection.ts`, `packages/extension/embed/main.ts` | 만료·`401`·데몬 재시작 시 자동 재발급/재연결 검증·보완, 데몬 연결 실패 시 콘솔 안내 1줄·페이지 무해 |
+| **공유 상수** | `packages/shared/src/constants.ts:2-11` (`DAEMON_HOST = '127.0.0.1'`, `DEFAULT_PORT = 49152`, `PORT_RANGE_END = 49161`, `EMBED_SCRIPT_PATH = '/inspector.js'`, `AUTH_BOOTSTRAP_PATH = '/auth/bootstrap'`, `BOOTSTRAP_TOKEN_TTL_MS = 15 * 60 * 1000`), `packages/shared/src/normalize/loopback.ts:30` (`isLoopbackWebOrigin` — `http(s)://localhost|127.0.0.1|[::1][:port]`) | **변경 없음**(import만) |
+| **루트 스크립트** | `package.json`, `scripts/daemon.mjs`(신규) (`"build"`: `shared → extension → daemon → mcp-server → vite-plugin → csspicker` 순, `"lint"`: `oxlint && pnpm lint:invariants && node scripts/verify-docs.mjs`) | 루트 `"daemon": "node scripts/daemon.mjs"` 추가(D-07 ②), T-11 `"csspicker": "node packages/cli/dist/bin.js"` 추가(D-08), README 변경은 `verify-docs.mjs` 통과 필요 |
+| **원커맨드 온보딩 (T-11)** | `packages/cli/src/args.ts:62,155` (`parseDev`·`parseCliArgs` — positional `<project-dir>` 없음), `packages/cli/src/cli.ts:104,180` (`runDev`·`runCli`), `packages/cli/src/init.ts:51,209` (`patchViteConfigSource`·`runInit` 재사용), `packages/cli/src/daemon.ts:221` (`ensureDaemon`), `packages/cli/src/vite-dev.ts:81` (`startViteDev`), `packages/cli/src/open-browser.ts:9` (`openBrowser`), `packages/cli/src/*.test.ts` | positional `<project-dir>` 파싱·대상 `vite.config.*` 멱등 패치(`index.html` 미수정)·데몬 자동 기동/재사용·대상 dev 기동·브라우저 열기·테스트 |
+| **문서** | `README.md:65-73` (`npx csspicker`·2.1 스크립트 모드 안내) | "데몬 1명령 + script 한 줄" 기준 재작성 |
+| **외부 검증 대상** | `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts:6-14` (`defineConfig`, 7행 `plugins: [react()]`, `resolve.preserveSymlinks: true`), `/Users/dev-juhee/dev-Joy/teraplan/index.html:3-9` (`<head>` … `</head>`, 수정 금지), `/Users/dev-juhee/dev-Joy/teraplan/package.json` (`"dev": "vite"`, `"vite": "^8.3.5"`, `"react": "^19.2.7"`), `package-lock.json`(npm) | `vite.config.ts` `plugins`에 dev 전용 인라인 플러그인 추가·유지, 커밋 금지 |
+| **보조 경로 (T-10)** | `packages/vite-plugin/src/index.ts:34-68` (`csspickerDataSourcePlugin`), `packages/vite-plugin/package.json` (`dependencies` `"@csspicker/shared": "workspace:*"`, peer `"vite": ">=5.0.0"`), `packages/cli/src/vite-dev.ts:92-108` (`csspicker:embed` 플러그인), `packages/cli/src/daemon.ts:81-127,221` (`resolveDaemonBundlePath`·`resolveInspectorBundlePath`·`ensureDaemon`), `packages/cli/src/proxy.ts:38,112,288`, `packages/cli/src/html-inject.ts:1-4`, `packages/cli/scripts/build.mjs` (SSR `noExternal` 번들 선례) | `csspicker()` 추가(P2) |
+| **CLI 메타** | `packages/cli/package.json:2-5` (`"name": "csspicker"`, `bin` `./dist/bin.js`), `packages/cli/src/init.ts:13,29-46` | 동작 불변(미배포 사실 근거) |
+| **불변식/고지** | `scripts/verify-invariants.mjs`, `THIRD_PARTY_NOTICES.md` | 5대 불변식 준수, 신규 외부 의존 시 고지 |
 
 ## 4. 기능 요구사항 (FR-n)
 
-- **FR-1 (공유 계약 및 포트 `49152` 전환)**:
-  - `INT-20261204-014556` §6과 `@csspicker/shared`의 기본 데몬 포트를 `49152` (`PORT_RANGE_END = 49161`)로 전환한다.
-  - `packages/daemon`의 포트 할당(`port-allocator.ts`)과 `packages/extension/lib/daemon-client/probe.ts`는 `49152~49161`을 우선 사용하고, `packages/mcp-server`는 `~/.csspicker/runtime.json`을 통해 동적 포트를 자동 발견한다.
-- **FR-2 (Shadow DOM 인스펙터 단일 IIFE 번들 `inspector.iife.js`)**:
-  - `@csspicker/extension`의 순수 코어(`lib/overlay`, `lib/pick`, `lib/fiber`, `lib/main-world`, `lib/preview`, `lib/diff`, `lib/plain-controls`, `lib/edit-store`, `lib/daemon-client`, `lib/document-target`, `lib/fingerprint`, `lib/selector`, `lib/style`, `lib/hover-pin/stylesheet-clone.ts`, `components/*`)를 재사용해 단일 IIFE 번들 `inspector.iife.js`를 빌드한다.
-  - 페이지 DOM과 완전히 격리된 Shadow DOM(`attachShadow({ mode: 'open' })`, `OVERLAY_Z_INDEX = 2_147_483_647`)에 토글 버튼(FAB)과 플로팅/도킹 전환 가능 패널을 마운트하며, 패널 호스트 요소는 요소 피킹 대상에서 제외한다.
-  - `chrome.runtime`/`chrome.tabs`/`chrome.sidePanel`/`chrome.storage.session` 의존을 대체하는 인메모리 메시징 어댑터를 구현해 Chrome·Safari·Firefox 등 표준 브라우저에서 동일하게 동작하도록 한다.
-- **FR-3 (CDP 미지원 기능 분기 및 `:hover` 폴백)**:
-  - 스크립트 주입 모드에서는 `chrome.debugger` 기반 에뮬레이션(`preview-emulation.ts`, `PreviewEmulationToggle.tsx`의 Light/Dark·Mobile 390)을 숨김 또는 비활성화(미지원 안내 툴팁) 처리한다.
-  - `:hover` 고정은 기존 `packages/extension/lib/hover-pin/stylesheet-clone.ts` 폴백만 사용한다.
-- **FR-4 (데몬 루프백 Origin 허용 및 정적 번들 서빙 — 기본 활성화)**:
-  - `packages/daemon/src/security.ts`의 `isAllowedOrigin`은 기존 `chrome-extension://<32자>` 외에 루프백 웹 Origin(`http://localhost[:port]`, `http://127.0.0.1[:port]`, `http://[::1][:port]`, 개발용 `https://localhost[:port]`, `https://127.0.0.1[:port]`)을 기본 허용한다. 비루프백 외부 Origin은 기존과 동일하게 거부(`403`)한다.
-  - `packages/daemon/src/server.ts`에 `GET /inspector.js` 정적 서빙 라우트를 기본 활성화로 추가한다. 요청 헤더(`Referer`, `Sec-Fetch-Site`, `Origin`)가 비루프백 외부 출처이면 `403`으로 차단하고, 정상 요청에는 `application/javascript; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`로 `inspector.iife.js`를 반환한다.
-- **FR-5 (수동 `<script src>` 단기 부트스트랩 토큰 인증)**:
-  - 데몬에 `POST /auth/bootstrap` 라우트를 추가한다. 요청 `Origin`이 루프백 웹 Origin이고 `Sec-Fetch-Site`가 외부 `cross-site`가 아닌 경우에만 단기(기본 TTL 15분)·Origin 귀속(`originKey`) 부트스트랩 토큰을 메모리에 발급한다(마스터 `~/.csspicker/pairing-token`은 절대 노출하지 않음).
-  - `authorizeCredentials`와 `ws-hub`는 마스터 페어링 토큰 외에 유효한(미만료 + 요청 `Origin`의 `originKey` 일치) 부트스트랩 토큰을 `tokensEqual`로 검증해 허용한다.
-  - `inspector.iife.js`가 수동 `<script src="http://127.0.0.1:49152/inspector.js">` 경로(`authMode: 'bootstrap'`)로 로드되면 클로저 메모리에만 부트스트랩 토큰을 보관하고 만료 전 자동 갱신한다(`localStorage`/`sessionStorage`/`window` 전역 노출 금지).
-- **FR-6 (`npx` Dev 래퍼 · same-origin 프록시 · 자동 주입)**:
-  - `packages/cli`는 `npx csspicker` 실행 시 로컬 데몬(`127.0.0.1:49152`)을 자동 감지·기동하고 `~/.csspicker/runtime.json`과 `~/.csspicker/pairing-token`을 읽어 서버 측 메모리에 보관한다.
-  - 프로젝트가 Vite 기반이면 Vite `createServer` + `transformIndexHtml` 훅으로 `<script src="/__csspicker/inspector.js" defer></script>`를 자동 주입하고, 기타 Dev Server(`-- <cmd>` 또는 자동 감지)는 로컬 리버스 프록시에서 `text/html` 응답의 `</head>`(없으면 `</body>`) 직전에 동일 `<script>` 태그를 자동 주입한다.
-  - Dev Server/프록시에 `/__csspicker/inspector.js`, `/__csspicker/api/*`, `/__csspicker/ws` same-origin 프록시를 마운트하고, `/__csspicker/api/*` 요청과 `/__csspicker/ws` 업그레이드 시 **서버 측에서 마스터 페어링 토큰을 자동 첨부**해 데몬으로 전달한다(브라우저에 토큰 미노출).
-- **FR-7 (`npx csspicker init` 설정 자동 패치)**:
-  - `npx csspicker init` 실행 시 대상 프로젝트의 프레임워크·빌드 설정(`vite.config.{ts,js,mts,mjs}` 또는 정적 `index.html`)을 감지해 개발 전용 `<script src>` 또는 dev 미들웨어 스니펫을 멱등(중복 삽입 방지) 패치한다.
-  - `--dry-run` 플래그로 실제 파일 쓰기 전 변경 예정 내역을 확인할 수 있으며, 대상 설정을 자동 판별할 수 없는 경우 1줄 `<script src="http://127.0.0.1:49152/inspector.js" defer></script>` 수동 안내를 출력한다.
-- **FR-8 (단일 고정 포트 + 멀티 프로젝트 Origin 라우팅)**:
-  - 서로 다른 로컬 포트(예: `http://localhost:3000`, `http://localhost:5173`)에서 실행 중인 복수 프로젝트가 단일 데몬(`127.0.0.1:49152`)에 동시 연결되어도 `window.location.origin` → `normalizeOriginKey` 기반으로 변경 큐(`ChangeStore`)와 `ProjectRootResolver`·`WorkspaceIsolationFilter`가 충돌 없이 격리 동작한다.
-- **FR-9 (Extension 공존 및 공유 코드 분리 전략)**:
-  - `@csspicker/extension`의 순수 코어(`lib/*`, `components/*`)를 단일 소스로 유지하고, 브라우저 확장 전용 코드(`entrypoints/*`)와 스크립트 주입 전용 코드(`embed/*`)를 어댑터 계층으로 명확히 분리한다.
-  - 주 배포 경로를 `<script src>`/`npx`로 전환하되, 기존 Extension 빌드(`pnpm --filter @csspicker/extension build`)와 기존 테스트는 깨지지 않도록 회귀 무결성을 유지한다.
+- **FR-1~FR-9 (기존 기반 유지)**: 포트 `49152`(`49152~49161`), Shadow DOM 단일 IIFE `inspector.iife.js`, CDP 미지원 분기·`:hover` `stylesheet-clone` 폴백, 루프백 Origin 허용·`GET /inspector.js`, `POST /auth/bootstrap` 단기 토큰, `npx csspicker` Dev 래퍼·same-origin 프록시, `init` 멱등 패치, 단일 포트 + `originKey` 멀티 프로젝트 격리, Extension 공존은 커밋 `66d6200` 계약을 유지하며 회귀시키지 않는다(§6.2·§6.4).
+- **FR-10 (script 한 줄 무페어링 동작, D-04)**:
+  - 대상 페이지 HTML에 `<script src="http://127.0.0.1:49152/inspector.js"></script>` 또는 `<script src="http://localhost:49152/inspector.js"></script>` 한 줄만 있으면(`defer`/`async` 유무 무관) Shadow DOM 인스펙터 패널(FAB)이 표시된다.
+  - 인증은 `authMode: 'bootstrap'` — `POST /auth/bootstrap`으로 받은 단기 토큰만 클로저 메모리에 보관하며, 사용자 입력(페어링 코드·토큰)·Extension·`localStorage` 의존 0건.
+  - 토큰 만료 임박·`401`·데몬 재시작 시 자동 재발급 후 실패 요청 1회 재시도·WS 재연결(무한 루프 방지: 연속 실패 시 백오프 후 패널에 "데몬 연결 끊김" 상태 표시).
+  - 대상 앱 Origin이 `localhost`/`127.0.0.1`/`[::1]`의 임의 포트이면 프레임워크(Vite·CRA·Next·정적 HTML 서버 등)와 무관하게 동작한다.
+  - script src가 `localhost` 표기여도 데몬 요청 기준 URL은 script src의 origin을 따르며, 이 경우 데몬 Host 검증은 FR-12로 통과한다.
+- **FR-11 (데몬 1명령 기동·스니펫 안내, D-04)**:
+  - CSSPicker 체크아웃 루트에서 단일 명령으로 데몬이 기동한다(1회 빌드 후). 명령은 루트 `pnpm daemon`(→ `scripts/daemon.mjs`가 `packages/daemon/dist/bin.js`를 실행, 미빌드 시 빌드 안내 1줄)이며 README·배너 표기와 일치한다(D-07 ②).
+  - 기동 성공 시 stdout(비TTY는 stderr)에 다음을 출력: 리슨 주소, **붙여넣기용** `<script src="http://127.0.0.1:<실제포트>/inspector.js"></script>` 1줄, "HTML `<head>`에 붙여넣으세요" 안내 1줄. 포트 폴백 시 실제 포트 반영.
+  - 출력·로그에 마스터 토큰·부트스트랩 토큰 0건. TTY 페어링 코드 자동 발급은 Extension 호환을 위해 유지하되 출력 위치는 스니펫 블록 뒤 보조 위치로 한다(D-07 ③, 기존 TTY 1회 출력 허용 범위 — `AGENTS.md §4-6`).
+  - 이미 실행 중이면 기존 `DaemonAlreadyRunningError` 메시지와 함께 동일 스니펫(실행 중 포트 기준)을 안내한다.
+- **FR-12 (데몬 Host 루프백 허용, D-05)**:
+  - `isAllowedHost(host, port)`는 `127.0.0.1:<port>`, `localhost:<port>`(호스트명 대소문자 무시), `[::1]:<port>`만 `true`. 포트 불일치·생략·기타 호스트(`evil.example:49152`, `127.0.0.2:49152`, `0.0.0.0:49152`)는 `false`.
+  - `authorizeCredentials`·`checkHostOnly`·정적/부트스트랩 라우트 Host 검증 전부에 적용. Origin·토큰 규칙 불변. 리슨 주소 `127.0.0.1` 고정.
+- **FR-13 (데몬 미기동 무해화, D-04)**:
+  - 데몬 미기동으로 `inspector.js` 요청이 실패해도 대상 페이지 렌더·앱 스크립트 실행·콘솔 오류 외 부작용 0(브라우저 기본 네트워크 오류 1건은 허용).
+  - 가능하면 콘솔에 기동 안내 1줄: 기본 스니펫은 `onerror` 없이 유지하고, README에 `onerror` 속성(예: `onerror="console.info('[CSSPicker] daemon is not running — start it with: pnpm daemon')"`) 확장형을 **선택 안내**로만 제공한다(D-07 ⑤). 로드 후 데몬 연결 실패 시 인스펙터가 `console.info` 1줄로 안내(반복 출력 금지).
+  - 인스펙터가 로드된 뒤 데몬이 종료되어도 예외 전파·페이지 오류 없이 패널만 연결 끊김 상태로 둔다.
+- **FR-14 (README, D-06)**: 시작 섹션 첫 절차를 "① `pnpm install && pnpm build`(1회) ② 데몬 1명령 ③ HTML `<head>`에 script 한 줄"로 재작성. npm 미배포·`npx csspicker` 레지스트리 실행 불가 명시, 로컬 실행법(`node packages/cli/dist/bin.js`) 정정, vite-plugin(T-10)·`npx` 래퍼는 보조 경로, Extension·페어링은 고급/레거시 섹션. 정적 HTML 직접 삽입 시 프로덕션 배포 전 제거 주의 1줄 + Vite 사용자는 dev 전용 인라인 플러그인 예시(`apply: 'serve'` + `transformIndexHtml`)로 build 잔존 0 안내(§7 E-9), `onerror` 확장형 선택 안내(D-07 ⑤).
+- **FR-15 (teraplan 실측·유지, D-07 ①)**: `/Users/dev-juhee/dev-Joy/teraplan/vite.config.ts` `plugins`에 dev 전용 인라인 플러그인 `{ name: 'csspicker-inspector', apply: 'serve', transformIndexHtml: () => [{ tag: 'script', attrs: { src: 'http://127.0.0.1:49152/inspector.js' }, injectTo: 'head' }] }`(동등 형태 허용)을 추가한다. `index.html`·기타 teraplan 파일 수정 0, 패키지 설치 0. `npm run dev`에서 `<head>`에 script 1회 주입, `vite build` 산출물(`dist/`)에 `inspector.js` 문자열 0건. 실측 후 원복하지 않으며 teraplan 커밋 0건, 변경 파일(`vite.config.ts` 1개) 보고.
+- **FR-16 (보조: `csspicker()` Vite 플러그인, T-10 [P2])**: `import { csspicker } from '@csspicker/vite-plugin'` + `plugins: [csspicker()]` — `apply: 'serve'`, `configureServer`에서 `ensureDaemon` 재사용 데몬 자동 기동/재사용, `transformIndexHtml`로 `/__csspicker/inspector.js` 1회 주입(이미 `/inspector.js` 포함 시 미주입), `/__csspicker/api/*`·`/__csspicker/ws` 프록시 서버 측 토큰 첨부(`isLoopbackProxyRequestAllowed` 유지), build no-op, 데몬 실패 시 dev 서버 비차단. `file:` 참조용 자기완결 dist(`index.js`·`daemon.js`·`inspector.iife.js`, 런타임 `workspace:` 의존 0). CLI 로직 복제 금지.
+- **FR-17 (타 프로젝트 원커맨드 온보딩 `pnpm csspicker <project-dir>`, T-11 [P1], D-08)**:
+  - 루트 `package.json`에 `"csspicker": "node packages/cli/dist/bin.js"` 스크립트를 추가해 npm 레지스트리 미배포·전역 설치 상태에서도 체크아웃 루트에서 로컬 실행할 수 있다(1회 `pnpm install && pnpm build` 전제).
+  - 루트에서 `pnpm csspicker <project-dir>` 하나로 실행한다. `<project-dir>`는 cwd 기준 또는 절대 경로이며 필수 인자다(미지정 시 usage 오류·Exit 2, 디렉터리 부재 시 오류 메시지 1줄·Exit 1). 기존 dev 옵션(`--port`·`--daemon-port`·`--no-open`·`-- <dev-command>`)은 함께 전달할 수 있다.
+  - 실행 순서: ① 대상 프로젝트 `vite.config.*`(`vite.config.ts`·`.js`·`.mts`·`.mjs`) 자동 패치 — 기존 `runInit`·`patchViteConfigSource`(`packages/cli/src/init.ts`) 로직을 재사용해 `apply: 'serve'` dev 전용 인라인 플러그인(`__csspickerDevInject`, `csspicker:init` 마커)을 멱등하게 1회 삽입한다. 이미 적용된 경우 파일을 변경하지 않고 기존 안내(`already initialized`) 후 다음 단계로 진행한다. `index.html`은 수정하지 않는다. ② 데몬 자동 기동/재사용 — 기존 `ensureDaemon`으로 미기동 시 기동하고 이미 실행 중이면 재사용한다(마스터 토큰은 stdout·로그·오류 메시지에 0건). ③ 대상 프로젝트 dev 서버 실행 — 대상 디렉터리를 기준으로 기존 `startViteDev` 래퍼(또는 전달된 `--` dev 명령)를 실행하고 `/__csspicker/*` same-origin 프록시·인스펙터 주입을 사용한다. ④ 준비되면 OS 기본 브라우저로 대상 dev URL을 열어(`openBrowser`, `--no-open` 시 생략) 브라우저에서 인스펙터 패널이 자동 표시되게 한다.
+  - 대상 프로젝트에 `vite.config.*`가 없으면 `index.html` 자동 패치로 대체하지 않고 기존 안내 1줄 출력 후 비파괴 종료(Exit 1)한다. 대상 프로젝트 `package.json`·의존성은 변경하지 않으며 별도 패키지 설치가 필요 없다.
+  - 기존 `csspicker init`·`csspicker dev`(및 인자 없는 `csspicker`)의 동작·출력 계약은 불변이다. 내부 로직은 기존 함수를 재사용하며 복제 구현을 만들지 않는다.
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-1 (번들 크기)**: `inspector.iife.js` 및 `packages/cli` 단일 배포 번들(tsup/esbuild)은 **500KB 미만**(minified 기준)을 목표로 하며 빌드 단계에서 번들 크기를 측정·보고한다.
-- **NFR-2 (보안 불변식)**:
-  - 데몬은 반드시 `127.0.0.1`에만 바인딩한다(`AGENTS.md §4.6`).
-  - `~/.csspicker/runtime.json` 및 `~/.csspicker/pairing-token`은 권한 `0600`을 유지하며, 마스터 페어링 토큰은 로그·stdout·브라우저 JS·DOM·응답 바디·커밋에 절대 노출하지 않는다.
-  - 비루프백 외부 Origin의 HTTP/WS/정적 서빙/부트스트랩 요청은 모두 `403 Forbidden`으로 차단한다.
-  - 데몬·MCP 서버의 모든 토큰 비교는 `tokensEqual`(상수 시간 비교)을 사용한다(`scripts/verify-invariants.mjs` 규칙 5).
-- **NFR-3 (정적 불변식 5종 준수 — `scripts/verify-invariants.mjs:10-90`)**:
-  1. `process.cwd()` 호출 금지(`packages/cli` bin 진입점만 allowlist 예외 등록).
-  2. `@csspicker/shared` 스키마 중복 선언 금지.
-  3. `packages/daemon/src` 요청 경로 `*Sync` fs 호출 금지(`inspector.iife.js`는 기동 시 비동기 로드 또는 `fs/promises` 캐시 사용).
-  4. 프로덕션 코드에서 `innerHTML`·`outerHTML`·`dangerouslySetInnerHTML`·`insertAdjacentHTML` 사용 금지(Shadow DOM CSS 주입은 `adoptedStyleSheets` 또는 `document.createElement('style')` + `textContent` 사용).
-  5. 토큰 직접 동등 비교(`===`/`!==`) 금지.
-- **NFR-4 (브라우저 호환성 및 환경)**:
-  - 인스펙터 IIFE 번들은 Chrome·Safari·Firefox 최신 표준 브라우저(Shadow DOM v1, ES2023)에서 `chrome.*`/`browser.*` API 없이 동작해야 한다.
-  - Node.js `>=22.12`, `pnpm@10.26.1`, `NodeNext` ESM(`.js` 확장자), `strict: true`, `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true`(`enum`/`namespace` 금지, `as const` 유니언 사용)를 준수한다.
-- **NFR-5 (인코딩 및 제3자 고지)**:
-  - 모든 텍스트 파일은 UTF-8 (No BOM)·순수 LF·파일 끝 개행·2-space 들여쓰기를 준수한다(`AGENTS.md §2`).
-  - `tsup`/`esbuild` 등 신규 외부 의존성 추가 시 `THIRD_PARTY_NOTICES.md`에 라이선스를 고지한다(`AGENTS.md §3`).
+- **NFR-1 (보안 불변식)**: 데몬 `127.0.0.1` 바인딩(`AGENTS.md §4-6`), Host 허용은 루프백 이름 3종 + 정확한 포트, 마스터 페어링 토큰은 브라우저(HTML·JS·응답 바디·콘솔·`window`·스토리지)·기동 배너·로그·stdout에 0건, 부트스트랩 토큰도 클로저 외 노출 0건, 비루프백 Origin/Referer의 `/inspector.js`·`/auth/bootstrap`·API·WS는 `403`, 토큰 비교 `tokensEqual`.
+- **NFR-2 (누구나 쉽게)**: 사용자 조작은 1회 빌드·데몬 1명령·script 1줄뿐. 페어링 코드·Extension·토큰·환경변수·대상 프로젝트 패키지 설치 0건.
+- **NFR-3 (대상 페이지 무간섭)**: 데몬 유무와 무관하게 대상 앱 동작·레이아웃·전역 변수 오염 0(Shadow DOM 격리, 싱글톤 가드 외 전역 추가 금지). 데몬 연결 실패 안내는 세션당 1회.
+- **NFR-4 (정적 불변식·코드 규약)**: `scripts/verify-invariants.mjs` 5종 준수, `as const` 유니언·`import type`·NodeNext `.js`·named export(`AGENTS.md §4-3·§4-4`).
+- **NFR-5 (호환·환경)**: Node `>=22.12`, Chrome·Safari·Firefox 최신(Shadow DOM v1), macOS(darwin) 실측, teraplan Vite 8(`^8.3.5`)·React 19(`^19.2.7`).
+- **NFR-6 (인코딩·고지)**: UTF-8 (No BOM)·순수 LF·파일 끝 개행·2-space(`AGENTS.md §2`), 신규 외부 의존 시 `THIRD_PARTY_NOTICES.md`(`AGENTS.md §3`).
 
 ## 6. 인터페이스 · 데이터 스키마
 
-### 6.1 공유 상수 및 스키마 (`@csspicker/shared` — 확정)
-```ts
-// packages/shared/src/constants.ts
-export const DAEMON_HOST = '127.0.0.1';
-export const DEFAULT_PORT = 49152;
-export const PORT_RANGE_END = 49161;
-export const LEGACY_DEFAULT_PORT = 19520;
-export const LEGACY_PORT_RANGE_END = 19529;
-
-export const EMBED_PROXY_PREFIX = '/__csspicker' as const;
-export const EMBED_SCRIPT_PATH = '/inspector.js' as const;
-export const AUTH_BOOTSTRAP_PATH = '/auth/bootstrap' as const;
-export const BOOTSTRAP_TOKEN_TTL_MS = 15 * 60 * 1000;
+### 6.1 사용자 계약 — script 한 줄 (확정)
+```html
+<!-- 기본 -->
+<script src="http://127.0.0.1:49152/inspector.js"></script>
+<!-- localhost 표기 허용 -->
+<script src="http://localhost:49152/inspector.js"></script>
 ```
+- 기본 스니펫은 `defer`/`onerror` 없음(D-07 ④). 선택 확장형(README 선택 안내 전용, FR-13·D-07 ⑤): `<script src="http://127.0.0.1:49152/inspector.js" onerror="console.info('[CSSPicker] daemon is not running — start it with: pnpm daemon')"></script>`.
+- Vite 프로젝트 build 잔존 0 형태(teraplan 적용 방식, D-07 ①): `vite.config.ts` `plugins`에 `{ name: 'csspicker-inspector', apply: 'serve', transformIndexHtml: () => [{ tag: 'script', attrs: { src: 'http://127.0.0.1:49152/inspector.js' }, injectTo: 'head' }] }`.
 
-```ts
-// packages/shared/src/schemas/auth-bootstrap.ts (확정)
-export const BootstrapTokenResponseSchema = z.object({
-  token: z.string().min(16),
-  originKey: z.string().min(1),
-  expiresAt: z.string().datetime(),
-});
-export type BootstrapTokenResponse = z.infer<typeof BootstrapTokenResponseSchema>;
-```
-
-### 6.2 데몬 HTTP / WS 계약 (확정)
-| 경로 | 메서드 / 프로토콜 | 인증 | 보안 검증 | 응답 |
+### 6.2 데몬 HTTP / WS 계약 (기존 유지 + Host 확장 — 확정)
+| 경로 | 메서드 | 인증 | 보안 검증 | 응답 |
 | :--- | :--- | :--- | :--- | :--- |
-| `/inspector.js` | `GET` | 불필요 | 비루프백 `Origin`/`Referer` 및 외부 `Sec-Fetch-Site: cross-site` 차단(`403`) | `200` `application/javascript; charset=utf-8` (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`) |
-| `/auth/bootstrap` | `POST` | 불필요 | 루프백 `Origin` 필수 + 외부 `cross-site` 차단(`403`) | `200` `BootstrapTokenResponse` JSON (`Access-Control-Allow-Origin: <req.origin>`) |
-| `/changes`, `/project-roots`, `/screenshot`, `/health` | 기존 라우트 | 마스터 토큰 또는 Origin 일치 부트스트랩 토큰 | 루프백 Origin 또는 `chrome-extension://` 허용 | 기존 계약 유지 + 루프백 CORS 헤더 |
-| `/ws` | `WebSocket` | `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>` (마스터 또는 부트스트랩) | 루프백 Origin 또는 `chrome-extension://` 허용 | 기존 WS 프로토콜 유지 |
+| `/inspector.js` | `GET` | 불필요 | Host(§6.3) + 비루프백 `Origin`/`Referer`·외부 `cross-site` 차단 | `200` JS / 번들 부재 `503` |
+| `/auth/bootstrap` | `POST` | 불필요 | Host + 루프백 `Origin` 필수 | `200` `BootstrapTokenResponse`(`token`·`originKey`·`expiresAt`) |
+| `/changes` 등 기존 API, `/ws` | 기존 | 마스터 또는 Origin 일치 부트스트랩 토큰 | Host + 루프백/Extension Origin | 기존 계약 |
 
-### 6.3 인스펙터 IIFE 런타임 설정 인터페이스 (초안 → 구현 시 확정)
-```ts
-export const EmbedAuthMode = {
-  PROXY: 'proxy',
-  BOOTSTRAP: 'bootstrap',
-} as const;
-export type EmbedAuthMode = (typeof EmbedAuthMode)[keyof typeof EmbedAuthMode];
+### 6.3 데몬 Host 허용 (확정)
+| Host 헤더 | 결과 |
+| :--- | :--- |
+| `127.0.0.1:<port>` | 허용(기존) |
+| `localhost:<port>` (대소문자 무시) | 허용(신규) |
+| `[::1]:<port>` | 허용(신규) |
+| 포트 불일치·포트 생략·기타 호스트 | `403` |
 
-export interface InspectorEmbedConfig {
-  readonly authMode: EmbedAuthMode;
-  readonly apiBase: string; // proxy: '/__csspicker/api', bootstrap: 'http://127.0.0.1:49152'
-  readonly wsUrl: string;   // proxy: 'ws(s)://<location.host>/__csspicker/ws', bootstrap: 'ws://127.0.0.1:49152/ws'
-  readonly defaultDock?: 'floating' | 'right' | 'bottom';
-}
+### 6.4 데몬 기동 출력 (확정 형식, 문구 세부는 구현 시 확정)
+```text
+CSSPicker daemon listening on http://127.0.0.1:<port>
+Paste this into your page's <head>:
+  <script src="http://127.0.0.1:<port>/inspector.js"></script>
+(Chrome Extension) Pair once (the code expires in 60 seconds):   # TTY만, 보조 위치
+  http://127.0.0.1:<port>/pair?code=<one-time-code>
 ```
-- **자동 감지 규칙**: `<script>` 태그의 `document.currentScript.src` 경로가 `/__csspicker/inspector.js`이면 `authMode: 'proxy'`(same-origin), `http://127.0.0.1:<port>/inspector.js`이면 `authMode: 'bootstrap'`(direct loopback)으로 자동 초기화한다.
+- **예외(D-07 ③)**: Extension 호환을 위해 TTY 페어링 코드 자동 발급·1회 출력은 유지하되 반드시 스니펫 블록 **뒤** 보조 위치에 둔다(비TTY는 `csspicker-daemon pair` 안내만, 코드 0건). 토큰 원문은 어떤 경우에도 0건. 기존 CLI(`packages/cli`) 출력 계약은 불변.
 
-### 6.4 CLI 인터페이스 (`packages/cli` — 확정)
-- `npx csspicker` / `npx csspicker dev [--port <n>] [--daemon-port <49152>] [--no-open] [-- <dev-command...>]`
-  - 데몬 기동/재사용 + same-origin 프록시(`/__csspicker/*`) + `<script>` 자동 주입 실행.
-- `npx csspicker init [--dry-run] [--mode <vite|html>]`
-  - 프로젝트 설정 감지 후 개발 모드 주입 스니펫 멱등 패치.
+### 6.5 데몬 1명령 (확정, D-07 ②)
+- 전제: CSSPicker 루트에서 `pnpm install && pnpm build` 1회.
+- 기동: 루트 `pnpm daemon` — 루트 `package.json` `"daemon": "node scripts/daemon.mjs"`, 신규 `scripts/daemon.mjs`는 `packages/daemon/dist/bin.js`를 실행(stdio 상속, 종료 코드 전달, 미빌드 시 `pnpm build` 안내 1줄·exit 1). 인스펙터 번들은 `server.ts:115` 기본 모노레포 경로로 자동 해석(환경변수 불필요). README·배너 표기 동일. `scripts/daemon.mjs`도 `scripts/verify-invariants.mjs` 대상(`process.cwd()` 대신 `import.meta.url` 기준 경로).
 
-### 6.5 용어 · 기각 접근 정리
-- **주 배포 경로**: `<script src>` / `npx` 모드(Chrome Extension은 유지보수 최소화/단계적 축소).
-- **기각 접근 (D-01~D-03)**: ① 기존 완료 기능 포함 초대형 단일 intent(기각) ② `<script src>`와 `npx` 래퍼 별도 intent 분리(기각 — 내부 의존) ③ same-origin 프록시 단독(수동 `<script src>` 미지원으로 기각) ④ 데몬 직접 서빙 단독(HTTPS·엄격 CSP 차단으로 기각).
+### 6.6 공유 계약 영향 (확정)
+- `packages/shared` 스키마·상수 변경 **없음**(import만). Host 허용 목록은 데몬 내부 구현 상수.
+- 불가피한 변경 시 `AGENTS.md §4-2`에 따라 `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6 선행 갱신 + 범위 밖 공용 계약 변경으로 사용자 승인 선행.
+
+### 6.7 보조 경로 `csspicker()` (T-10, 초안 → 착수 시 확정)
+```ts
+export interface CsspickerPluginOptions {
+  readonly dataSource?: boolean | CsspickerDataSourceOptions; // 기본 true
+  readonly daemonPort?: number; // 기본 DEFAULT_PORT = 49152
+  readonly enabled?: boolean; // 기본 true
+}
+export function csspicker(options?: CsspickerPluginOptions): Plugin[];
+```
+- same-origin 경로: `/__csspicker/inspector.js`·`/__csspicker/api/*`·`/__csspicker/ws`(기존 CLI 계약), 인스펙터는 `authMode: 'proxy'` 자동 선택.
+- 참조 방식(teraplan 등): `npm install -D ../CSSPicker/packages/vite-plugin` → `"@csspicker/vite-plugin": "file:../CSSPicker/packages/vite-plugin"`(형제 디렉터리 상대 경로, 재빌드 시 링크로 즉시 반영). teraplan의 주 검증·유지 방식은 §FR-15 script 1줄이며 T-10 적용은 별도 사용자 지시 시에만.
+
+### 6.8 용어 · 기각 접근
+- **주 진입 경로**: 데몬 1명령 + `<script src>` 한 줄. 타 프로젝트는 루트 원커맨드 `pnpm csspicker <project-dir>`(T-11, D-08). 보조: `csspicker()` Vite 플러그인(T-10), `npx csspicker`(로컬 빌드), Chrome Extension(레거시).
+- **기각/격하**: vite-plugin 1줄 주 경로(1차 확정안 — Vite 한정·패키지 참조 필요로 보조 격하), CLI 래퍼만 유지(npm 미배포), 클라이언트 `127.0.0.1` 강제(Host 불일치 재발), README 유지 후 배포 대기, D-01~D-03 기각안.
+
+### 6.9 루트 원커맨드 온보딩 (T-11, D-08 — 착수 시 확정)
+```sh
+pnpm csspicker ../teraplan            # 루트 package.json "csspicker": "node packages/cli/dist/bin.js"
+pnpm csspicker ../teraplan --no-open  # 브라우저 자동 열기 생략
+```
+- CLI 문법: `csspicker <project-dir> [dev 옵션...]` — `--port <n>`·`--daemon-port <n>`·`--no-open`·`-- <dev-command...>` 전달 허용.
+- 실행 계약: ① 대상 `vite.config.*` 멱등 패치(기존 `patchViteConfigSource`·`csspicker:init` 마커, `index.html` 미수정) → ② `ensureDaemon` 자동 기동/재사용 → ③ 대상 디렉터리 기준 `startViteDev`(또는 `--` dev 명령) → ④ `openBrowser(handle.url)`.
+- 대상 프로젝트 `package.json`·의존성 변경 0건·별도 패키지 설치 0건·`packages/shared` 변경 0건. 기존 `csspicker init`·`csspicker dev` 계약 불변.
 
 ## 7. 예외 · 엣지 케이스
-- **E-1 (포트 `49152` 점유 충돌)**: `49152`가 타 프로세스에 점유된 경우 데몬은 `49153~49161` 범위로 순차 폴백하고 `~/.csspicker/runtime.json`에 실제 포트를 기록한다. `npx` 래퍼는 `runtime.json`에서 실제 포트를 읽어 프록시 대상을 자동 연결하며, 수동 `<script src>` 사용자를 위해 기동 로그에 실제 URL(`http://127.0.0.1:<actualPort>/inspector.js`)을 안내한다.
-- **E-2 (비루프백 외부 사이트의 `<script src>` 로드 시도)**: 외부 도메인(예: `https://evil.example`)이 `http://127.0.0.1:49152/inspector.js` 또는 `POST /auth/bootstrap`을 호출하면 데몬이 `Origin`/`Referer`/`Sec-Fetch-Site` 검증에서 즉시 `403 Forbidden`을 반환하고 부트스트랩 토큰을 발급하지 않는다.
-- **E-3 (엄격한 CSP / HTTPS 로컬 앱)**: `script-src 'self'`·`connect-src 'self'` 또는 HTTPS 로컬 개발 서버에서는 수동 `http://127.0.0.1:49152` 직접 호출이 Mixed Content/CSP에 차단될 수 있다. 이 경우 `npx csspicker`의 `/__csspicker/*` same-origin 프록시 경로를 사용하면 동일 출처로 서빙되어 차단이 발생하지 않는다.
-- **E-4 (부트스트랩 토큰 만료 / 데몬 재시작)**: 수동 `<script src>` 세션 중 15분 TTL 만료 또는 데몬 재시작으로 `401`이 반환되면 인스펙터 클라이언트는 1회에 한해 `POST /auth/bootstrap`을 재호출해 토큰을 갱신하고 실패한 요청/WS를 재연결한다(무한 루프 방지).
-- **E-5 (중복 `<script>` 삽입)**: 동일 페이지에 `inspector.iife.js`가 2회 로드되어도 `document.getElementById(OVERLAY_HOST_ID)` 또는 전역 싱글톤 가드(`__csspicker_inspector_mounted__`)로 중복 마운트를 차단하고 기존 인스턴스를 재사용한다.
-- **E-6 (Shadow DOM 내 호스트 페이지 CSS 오염 및 피킹 자가 선택)**: 호스트 페이지의 전역 CSS reset이 패널을 깨뜨리지 않도록 Shadow DOM 내부에 격리된 스타일시트를 주입하고, 요소 피커는 Shadow Host(`__csspicker_overlay_host__`, 패널 호스트) 내부 클릭/호버를 무시한다.
-- **E-7 (CDP 에뮬레이션 호출 시도)**: 스크립트 모드에서 Light/Dark·Mobile 390 에뮬레이션 API가 호출되어도 `chrome.debugger`에 접근하지 않고 안전하게 no-op + 미지원 상태를 유지한다.
-- **E-8 (데몬 번들 파일 미빌드 상태에서 `/inspector.js` 요청)**: `inspector.iife.js` 자산이 디스크에 없으면 `503 Service Unavailable` + 명확한 JSON 에러(`INSPECTOR_BUNDLE_NOT_FOUND`)를 반환하며, 동기 `fs.*Sync` 호출을 사용하지 않는다.
-- **E-9 (`npx csspicker init` 미지원 설정 파일)**: 복잡한 커스텀 번들러 설정이거나 이미 CSSPicker 스니펫이 존재하면 파일을 손상시키지 않고 멱등 종료(이미 적용됨 안내 또는 수동 `<script>` 1줄 안내)한다.
+- **E-1 (데몬 미기동)**: script 로드 실패 → 페이지 정상, 브라우저 네트워크 오류 1건 + (확장형 스니펫 시) `console.info` 안내 1줄(FR-13).
+- **E-2 (로드 후 데몬 종료·재시작)**: API/WS 실패 → 백오프 재연결, 재시작 후 `401`이면 부트스트랩 재발급 1회 → 성공 시 정상 복귀, 패널만 상태 표시(예외 전파 0).
+- **E-3 (토큰 만료 TTL 15분)**: 만료 전/후 자동 재발급, 연속 실패 시 무한 루프 금지.
+- **E-4 (포트 폴백 `49153~49161`)**: 고정 스니펫(`49152`)은 실패 → 배너가 실제 포트 스니펫을 출력하고 경고 1줄(“기본 포트 점유: 스니펫 포트를 바꾸세요”).
+- **E-5 (IPv6 dev 서버 `[::1]:5173`)**: Origin `http://[::1]:5173` → `isLoopbackWebOrigin` 통과, 부트스트랩 `originKey` 귀속 정상.
+- **E-6 (LAN 노출·비루프백 Origin)**: `http://192.168.0.10:5173` 등에서 로드 시 `/inspector.js`·`/auth/bootstrap` `403` → 패널 미표시, 페이지 무해.
+- **E-7 (HTTPS 대상 앱)**: `https://localhost:*`에서 `http://127.0.0.1` script는 Mixed Content로 차단될 수 있음 → 범위 밖, README에 `npx csspicker`/T-10 대안 1줄.
+- **E-8 (엄격 CSP `script-src 'self'`)**: 외부 script 차단 → README에 CSP 예외(`http://127.0.0.1:49152`) 또는 same-origin 대안 안내.
+- **E-9 (script가 프로덕션 빌드에 포함)**: 정적 `index.html`에 직접 넣은 script는 `vite build` 산출물에도 남는다(배포 페이지에서는 데몬 `403`(E-6)·연결 불가로 기능 0이나 방문자 브라우저에 실패 요청 1건). → **teraplan은 D-07 ①(dev 전용 `apply: 'serve'` 인라인 플러그인)으로 해소**해 산출물 잔존 0을 AC-9로 검증한다. 일반 사용자에게는 README에 "정적 HTML 직접 삽입은 개발 전용 — 배포 전 제거, Vite는 dev 전용 인라인 플러그인 또는 T-10" 안내.
+- **E-10 (중복 로드)**: script 2회·CLI `init` 스니펫·T-10 주입 공존 시 싱글톤 가드로 1회만 마운트.
+- **E-11 (Host 확장과 `/pair`)**: `checkHostOnly`도 `localhost`/`[::1]` 허용되지만 `/pair`의 기존 코드·Origin 검증 불변, DNS rebinding 시 Host는 공격자 도메인이라 `403` 유지.
+- **E-12 (데몬 이미 실행 중에서 1명령 재실행)**: `DaemonAlreadyRunningError` 안내 + 실행 중 포트 스니펫 재출력, 종료 코드 규칙은 기존 유지.
+- **E-13 (원커맨드 대상 예외, T-11)**: `<project-dir>` 미지정 → usage·Exit 2 / 대상 디렉터리 부재·`vite.config.*` 미존재 → 파일 수정 0·안내 1줄·Exit 1(`index.html` 자동 패치 대체 금지) / 이미 `csspicker:init` 패치됨 → 재패치 0(diff 0) 후 dev 기동 계속 / 데몬 이미 실행 중 → `ensureDaemon` 재사용 / 대상 프로젝트에 `vite` 미설치 → `startViteDev` 오류 메시지 1줄·Exit 1.
 
 ## 8. 수용 기준 (AC-n)
-- **AC-1 (신규 포트 `49152` 및 계약 정합)**: `INT-20261204-014556` §6과 `packages/shared/src/constants.ts`가 `DEFAULT_PORT = 49152`, `PORT_RANGE_END = 49161`로 일치하고, 데몬 기본 기동 시 `127.0.0.1:49152`에 바인딩되며 `mcp-server`가 `runtime.json`을 통해 정상 통신한다.
-- **AC-2 (수동 `<script src>` 단독 실행 및 비-Chromium 호환)**: 테스트 HTML 페이지에 `<script src="http://127.0.0.1:49152/inspector.js" defer></script>` 1줄만 추가해 열었을 때 Shadow DOM 플로팅/도킹 패널이 렌더링되고, 요소 선택 → 스타일 편집 → 데몬 변경 큐(`list_pending_changes`) 전달이 `chrome.*` API 없이 동작한다(콘솔 에러 0건).
-- **AC-3 (루프백 Origin 허용 및 외부 Origin 차단 보안)**:
-  - `Origin: http://localhost:5173`의 `GET /inspector.js`, `POST /auth/bootstrap`, `GET /changes`, `WS /ws`는 정상 동작한다.
-  - `Origin: https://evil.example` 또는 비루프백 `Referer` 요청은 모두 `403 Forbidden`으로 차단되며 토큰이 발급되지 않는다.
-  - 마스터 페어링 토큰 문자열이 브라우저 네트워크 응답·DOM·콘솔·`window`·스토리지에 0건 노출된다.
-- **AC-4 (`npx` Dev 래퍼 same-origin 프록시 자동 주입)**: `npx csspicker`로 샘플 Vite(및 일반 HTTP) 앱을 기동하면 수동 코드 수정 없이 `/__csspicker/inspector.js`가 HTML에 자동 주입되고, `/__csspicker/api/*`·`/__csspicker/ws`를 통해 서버 측 토큰 자동 첨부로 편집·전달이 동작한다(엄격 CSP `default-src 'self'` 환경 포함).
-- **AC-5 (`npx csspicker init` 멱등 패치)**: 샘플 Vite 프로젝트에서 `npx csspicker init` 실행 시 설정이 정상 패치되고, 재실행 시 중복 삽입 없이 멱등 종료하며 `--dry-run` 시 파일 변경이 0건이다.
-- **AC-6 (멀티 프로젝트 Origin 격리)**: `localhost:3001`과 `localhost:3002` 두 페이지가 단일 데몬(`127.0.0.1:49152`)에 동시 연결해 각각 스타일을 편집했을 때 `originKey`별로 변경 큐가 상호 오염 없이 격리 조회된다.
-- **AC-7 (CDP 기능 분기 및 `:hover` 폴백)**: 스크립트 모드 패널에서 Light/Dark·Mobile 390 CDP 에뮬레이션 버튼이 숨김 또는 미지원 비활성 상태이며, `:hover` 고정 토글은 `stylesheet-clone` 폴백으로 정상 동작한다.
-- **AC-8 (번들 크기 · 불변식 · 전체 검증 통과)**: `inspector.iife.js` 및 CLI 번들이 500KB 미만이며, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `scripts/verify-invariants.mjs`, 기존 Extension 빌드 및 E2E(`pnpm test:e2e:core`, `pnpm typecheck:e2e`)가 모두 Exit Code 0으로 통과한다.
+- **AC-1 (기존 기반 회귀 0)**: `pnpm lint`·`pnpm typecheck`·`pnpm test`·`pnpm build`가 Exit 0, CLI·데몬·embed·Extension 기존 테스트 무변경 통과(`packages/shared` 무변경 확인).
+- **AC-2 (script 한 줄 무페어링)**: 정적 HTML 테스트 페이지(임의 루프백 포트)에 `<script src="http://127.0.0.1:49152/inspector.js"></script>` 1줄 → 패널 표시, 요소 선택 → 스타일 편집 → 데몬 변경 큐(`list_pending_changes`) 전달 성공. 페어링 코드 입력·Extension 0건. `localhost:49152` 표기도 동일 결과.
+- **AC-3 (자동 재발급)**: 단위/통합 테스트로 토큰 만료·`401`·데몬 재시작 시 `/auth/bootstrap` 재호출 후 요청 재시도·WS 재연결 성공, 연속 실패 시 재시도 횟수 상한 준수.
+- **AC-4 (데몬 1명령·스니펫 안내)**: README의 1명령 실행 시 출력에 붙여넣기 `<script src="http://127.0.0.1:<port>/inspector.js"></script>`(기본형: `defer`·`onerror` 없음)가 페어링 안내보다 **먼저** 출력되고 토큰 원문 0건, TTY 페어링 코드는 스니펫 뒤 보조 위치에만·비TTY 0건(D-07 ③, 배너 단위 테스트 + 출력 순서·문자열 검사). README의 1명령은 `pnpm daemon`.
+- **AC-5 (데몬 Host 허용)**: Host `127.0.0.1:<port>`·`localhost:<port>`·`LOCALHOST:<port>`·`[::1]:<port>` 허용(`GET http://localhost:49152/inspector.js` → `200`), `evil.example:<port>`·`127.0.0.2:<port>`·`localhost:<다른포트>`·포트 생략 `403`(단위 테스트). 리슨 `127.0.0.1` 유지.
+- **AC-6 (미기동 무해화)**: 데몬 정지 상태에서 script 포함 페이지 로드 시 앱 정상 렌더·앱 콘솔 오류 0(네트워크 오류 1건 제외), 확장형 스니펫이면 `console.info` 안내 1줄. 로드 후 데몬 종료 시 uncaught 예외 0.
+- **AC-7 (보안)**: 비루프백 Origin(`https://evil.example`)의 `/inspector.js`·`/auth/bootstrap`·API·WS `403`, 마스터 토큰이 브라우저 응답·DOM·콘솔·`window`·스토리지·배너에 0건.
+- **AC-8 (README)**: 첫 시작 절차가 "1회 빌드 → 데몬 1명령 → script 한 줄"이며 npm 미배포·로컬 실행법·프로덕션 제거 주의·HTTPS/CSP 대안이 기재되고 실행 불가한 `npx csspicker` 단독 안내 0건, `node scripts/verify-docs.mjs` Exit 0.
+- **AC-9 (teraplan 실측·유지)**: teraplan `vite.config.ts`에 dev 전용 인라인 플러그인 추가(`index.html` 무변경), `pnpm daemon` + `npm run dev`(`[::1]:5173`)에서 패널 표시·요소 선택·스타일 편집·큐 전달·앱 콘솔 에러 0건을 브라우저(`ego-browser → Aside MCP → Playwright`)로 확인. `npm run build` 산출물 `dist/`에 `inspector.js` 문자열 0건. 검증 후 플러그인 유지(`git -C /Users/dev-juhee/dev-Joy/teraplan status`에 `vite.config.ts`만 변경 잔존), teraplan 커밋 0건, 변경 사실 사용자 보고.
+- **AC-10 (보조 T-10, 착수 시에만 적용)**: `csspicker()` 1줄로 `/__csspicker/inspector.js` 1회 주입·데몬 자동 기동/재사용·프록시 토큰 비노출·`vite build` 산출물 `__csspicker` 0건·`file:` 설치 Exit 0. 미착수 시 intent 완료 판정에서 제외(`[-]` 취소 사유 기록).
+- **AC-11 (원커맨드 온보딩, T-11)**: 루트 `package.json` `csspicker` 스크립트와 CLI positional `<project-dir>`로 ① 대상 `vite.config.ts`가 `__csspickerDevInject` dev 전용 플러그인으로 1회 패치되고 `index.html`은 무변경 ② 재실행 시 `vite.config.ts` diff 0(멱등) ③ 데몬 자동 기동 및 이미 실행 중이면 재사용 ④ 대상 dev 서버 기동 후 `/__csspicker/inspector.js` 주입 경로와 `openBrowser` 호출 URL이 대상 URL임을 단위/통합 테스트로 확인(가능 시 브라우저 실측으로 패널 자동 표시 확인) ⑤ 대상 프로젝트 `package.json`·의존성 변경 0건 ⑥ 인자 미지정 Exit 2·대상 부재/`vite.config.*` 미존재 Exit 1·`index.html` 미수정 ⑦ 기존 `csspicker init`·`dev` 회귀 0·마스터 토큰 stdout/로그 0건.
 
 ## 9. 가정과 리스크
 
-### 가정 및 확정 결정 (D-01~D-03 + 미해결 질문 확정)
-- **D-01 (기반 재구현 제외)**: 기존 Chrome Extension MV3, React 16~19 Fiber + Source Map 역매핑, Local Bridge Daemon `127.0.0.1` 아키텍처, MCP stdio 서버 도구 5종, 스타일 편집 UI는 완료된 기반이므로 재구현하지 않는다.
-- **D-02 (분해 단위)**: 그룹 4/4(`<script src>` 인스펙터 번들·데몬 정적 서빙·`npx` 원커맨드 래퍼)를 단일 intent로 묶어 내부 의존을 일괄 해결한다.
-- **D-03 (이중 서빙·토큰 경로)**: `npx` Dev 래퍼는 `/__csspicker/*` same-origin 프록시 + 서버 측 토큰 자동 첨부를 기본으로 하고, 수동 `<script src>`는 루프백 검증 + 단기 부트스트랩 토큰을 병행 지원한다.
-- **확정 1 (기본 활성화)**: 루프백 Origin(`localhost`/`127.0.0.1`) 허용 및 `<script src>` 정적 서빙은 기본 활성화하며 비루프백 외부 Origin은 차단 유지한다.
-- **확정 2 (주 배포 경로 전환)**: `<script src>`/`npx` 모드로 주 배포 경로를 완전 전환하고 기존 Chrome Extension은 유지보수 최소화/단계적 축소로 관리한다.
-- **확정 3 (신규 포트 `49152`)**: `<script src>` 고정 URL용 데몬 기본 포트로 `49152`(`49152~49161`)를 도입한다.
+### 가정 및 확정 결정
+- **D-01~D-03 (기존)**: 완료 기반 재구현 제외, 그룹 4/4 단일 intent, 프록시 + 수동 `<script src>` 부트스트랩 이중 경로.
+- **확정 답변 3건(2026-12-15)**: 루프백 Origin·정적 서빙 기본 활성화, `<script src>`/`npx` 주 배포 전환, 포트 `49152`.
+- **D-04 (2026-12-16 보정)**: 주 진입 = 프레임워크 무관 script 한 줄(무페어링·데몬 1명령 + 스니펫 안내·미기동 무해화·루프백 임의 포트), vite-plugin 자동 주입은 보조 T-10 [P2].
+- **D-05**: 데몬 Host 루프백 `localhost`·`[::1]` 허용, 비루프백 차단·`127.0.0.1` 바인딩 불변.
+- **D-06 (보정)**: README "데몬 1명령 + script 한 줄" 기준.
+- **D-07 (2026-12-16 사용자 결정)**: ① teraplan = `vite.config.ts` dev 전용 인라인 플러그인(`transformIndexHtml` script `<head>` 주입), build 잔존 0·유지·커밋 금지 ② 데몬 1명령 = 루트 `pnpm daemon`(`scripts/daemon.mjs`) ③ TTY 페어링 코드 자동 발급 유지·스니펫 뒤 보조 출력 ④ 기본 스니펫 `defer` 없음 ⑤ `onerror` 확장형은 README 선택 안내.
+- **D-08 (2026-12-16 사용자 결정)**: 타 프로젝트 원커맨드 온보딩 `pnpm csspicker <project-dir>` — 대상 Vite 프로젝트 `vite.config.*` 자동 패치(기존 `init` 로직 재사용·멱등, `index.html` 미수정) + 데몬 자동 기동/재사용 + 대상 dev 서버 실행 + 브라우저 인스펙터 자동 표시, 루트 `package.json` `csspicker` 스크립트·npm 미배포 로컬 실행·대상 프로젝트 별도 패키지 설치 0건.
+- **가정**: 사용자는 CSSPicker 체크아웃(`/Users/dev-juhee/dev-Joy/CSSPicker`)에서 1회 빌드 후 데몬을 실행한다(npm 배포 없음).
 
 ### 리스크 및 대응
-- **R-1 (번들 크기 초과 — React 19 + Tailwind v4)**: `inspector.iife.js`에 React 19·Tailwind v4 전체가 포함되면 500KB를 초과할 수 있다. → **대응**: tree-shaking + `NODE_ENV=production` minification + 패널에서 실제 사용하는 Tailwind 유틸리티만 추출해 Shadow DOM 스타일 문자열로 인라인한다.
-- **R-2 (루트 `package.json` `"name": "csspicker"` 충돌)**: `packages/cli`가 `npx csspicker`용 패키지명 `"csspicker"`를 사용할 때 루트 `package.json:2`의 `"name": "csspicker"`와 pnpm workspace 이름 충돌이 발생한다. → **대응**: 루트(`private: true`)의 `"name"`을 `"csspicker-monorepo"`로 변경하고 `packages/cli/package.json`을 `"name": "csspicker"`로 설정한다.
-- **R-3 (`packages/daemon`의 `inspector.iife.js` 빌드 순서 의존)**: 데몬이 정적 서빙할 `inspector.iife.js`가 `@csspicker/extension` 빌드 산출물에 의존한다. → **대응**: 모노레포 빌드 순서를 `shared → extension(embed IIFE 포함) → daemon → mcp-server → cli`로 정렬하고, 데몬은 환경변수/상대경로에서 번들을 비동기 로드하되 미존재 시 `503` 안내를 반환한다.
-- **R-4 (포트 `19520` → `49152` 전환 시 기존 테스트·Extension 회귀)**: 하드코딩된 `19520`이 기존 단위/E2E 테스트에 잔존할 수 있다. → **대응**: `packages/shared` 상수 참조로 통일하고 전환기 호환 상수(`LEGACY_DEFAULT_PORT = 19520`) 및 전수 검색으로 테스트 기대값을 일괄 동기화한다.
+- **R-1 (Host 확장 — 보안)**: Host 검증은 DNS rebinding 방어선 → 루프백 이름 3종 + 정확 포트 한정, Origin·토큰 불변, 비루프백 Host `403` 단위 테스트 고정.
+- **R-2 (부트스트랩 토큰 발급의 남용)**: 루프백 Origin이면 누구나 단기 토큰을 받을 수 있음(로컬 다른 dev 앱 포함) → 기존 Origin 귀속(`originKey`)·TTL 15분·비루프백 차단 유지, 로컬 루프백 신뢰 모델을 README 보안 절에 명시.
+- **R-3 (프로덕션 포함 — E-9)**: 정적 HTML 직접 삽입 시 배포물 포함 → teraplan은 D-07 ① dev 전용 인라인 플러그인으로 해소(AC-9 검증), 일반 사용자는 README 안내·T-10(build no-op).
+- **R-4 (포트 폴백 시 고정 스니펫 실패)**: 배너 실제 포트 안내·경고(E-4).
+- **R-5 (HTTPS/CSP 환경)**: 범위 밖, 대안 안내(E-7·E-8).
+- **R-6 (기존 체크박스 미갱신)**: T-01~T-05는 T-05/T-06 검증 결과로만 체크 전환(근거 없는 일괄 체크 금지).
+- **R-7 (원커맨드 대상 설정 자동 패치, T-11)**: 대상 프로젝트 `vite.config.*` 직접 수정·`index.html` 오염 위험 → 기존 `patchViteConfigSource` 멱등 마커(`csspicker:init`)·`vite.config.*`만 패치·`index.html` 무수정·`unsupported`/미존재 시 무수정 안내·Exit 1, 대상 `package.json`·의존성 변경 0건.
 
 ### 인계 충실성 대조표 (11범주 × intent / spec / plan)
 
 | 범주 | intent.md 기록 위치 | spec.md 반영 | plan.md 반영 | 판정 |
 | :--- | :--- | :--- | :--- | :--- |
-| ① 원 요구·출처 | `## 배경 · 결정 · 참조` `- 원 요구:` (공통 — `INT-20261215-140844`) | §1 개요 | §2 실행 순서 | 통과 |
-| ② 문제·영향 | `## 문제 (Problem)` | §1 개요, §2 범위 | §5 리스크 · 파급 | 통과 |
-| ③ 제안 결과 | `## 제안 결과 (Proposed outcome)` | §4 FR-1~FR-9, §8 AC-1~AC-8 | §3 Intent 태스크 매핑 | 통과 |
-| ④ 영향 시스템·`경로:라인` | `## 영향 사용자 및 시스템` + `- 참조:` 9건 | §3 영향 시스템 · 모듈 · 데이터 (±0행 실존 보정 포함) | §2 Step 1~6 대상 파일 | 통과 |
-| ⑤ 제약·금지·불변 계약 | `## 제약 (Constraints)` | §5 NFR-2~NFR-5, §7 E-2~E-8 | §4 검증 계획, §5 리스크 · 파급 | 통과 |
-| ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:` ~ `- D-03:` | §6.5, §9 가정 및 확정 결정 | §5 리스크 · 파급 | 통과 |
-| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` (형제 `INT-20261215-140844`~`140846`) | §2 Out-of-scope | §5 리스크 · 파급 | 통과 |
-| ⑧ 용어·표기·선호·기각 접근 | `- D-01:` ~ `- D-03:` 폐기 대안 및 확정 답변 3건 | §6.5 용어 · 기각 접근, §7 | §5 리스크 · 파급 | 통과 |
-| ⑨ 환경·재현 | `- 환경·재현:` (pnpm 모노레포, NodeNext ESM, `127.0.0.1`) | §3, §5 NFR-4~NFR-5, §9 | §2, §4 검증 계획 | 통과 |
-| ⑩ 미확정·가정 | `## 미해결 질문` (3건 확정 완료) · `## 제약` | §9 가정과 리스크, §10 미해결 질문 | §5 리스크 · 파급 | 통과 |
-| ⑪ 다음 단계·인계 지시 | `- 인계 지시:` (수동 `<script src>` + `npx` 래퍼 수용, Extension 공존/분리) | §1, §4 FR-2·FR-5·FR-6·FR-9, §9 모의 독해 | §3 태스크 매핑, §6 실행 흐름 | 통과 |
+| ① 원 요구·출처 | `- 원 요구:`(공통) + `- 원 요구(2026-12-16 추가·보정):` | §1 원 요구 2건 | §2 Step 개요 | 통과 |
+| ② 문제·영향 | `## 문제` (2026-12-16 재정의) | §1 현재 상태, §2 | §5 | 통과 |
+| ③ 제안 결과 | `## 제안 결과` (D-04 script 한 줄 + D-08 원커맨드 온보딩) | §1 목표, §4 FR-10~FR-17, §8 AC-1~AC-11 | §3 | 통과 |
+| ④ 영향 시스템·`경로:라인` | `- 참조:` (`README.md:65-73`, `packages/cli/package.json:2-5`, `packages/vite-plugin/src/index.ts:34-68`, `packages/cli/src/init.ts:13,29-46,51,209`, `packages/cli/src/cli.ts:104,180`, `packages/cli/src/args.ts:155`, `packages/cli/src/vite-dev.ts:92-108`, `packages/cli/src/daemon.ts:81-127,221`, `packages/cli/src/proxy.ts:38,112,288`, `packages/daemon/src/security.ts:51-52`, `packages/daemon/src/bin.ts:83-114`, `packages/daemon/src/startup-banner.ts:19-41`, `packages/extension/embed/config.ts:118-121`, `packages/extension/embed/auth-client.ts:98-151` 등) | §3 (±0행 재확인) | §2 Step 대상 파일 | 통과 |
+| ⑤ 제약·금지·불변 계약 | `## 제약` (토큰 비노출, 무페어링, 미기동 무해, Host 한정, shared 무변경 지향, teraplan dev 전용 플러그인·build 잔존 0·커밋·원복 금지, `index.html` 미수정·대상 패키지 설치 0) | §5 NFR-1~NFR-6, §6.6, §7 | §4, §5 | 통과 |
+| ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:`~`- D-08:` (D-04 보정, D-07 사용자 결정 5건, D-08 사용자 선택 A) | §6.8, §9 | §5 | 통과 |
+| ⑦ 범위 밖·전제 | `- 범위 밖·전제:` + 제약(teraplan) | §2 Out-of-scope | §5 | 통과 |
+| ⑧ 용어·표기·기각 접근 | D-04~D-06 폐기/격하 대안, 확정 답변 3건 | §6.8 | §5 | 통과 |
+| ⑨ 환경·재현 | `- 환경·재현:` (teraplan Vite 8·React 19·npm·`[::1]:5173`; 모노레포) | §3, §5 NFR-5, §7 E-5 | §2 Step 5, §4 | 통과 |
+| ⑩ 미확정·가정 | `## 미해결 질문`(3건 확정), 참조 실측(T-05/T-06 미수행) | §9, §10 | §5 | 통과 |
+| ⑪ 다음 단계·인계 지시 | `- 인계 지시(2026-12-16 보정):` + 기존 인계 지시 + `T-11 [P1]` | §1 인계 지시 요약 | §2·§3·§6 | 통과 |
 
-- **새 세션 모의 독해 판정**: 통과 — `spec.md`와 `plan.md`만으로 공유 계약 갱신(`49152`), Shadow DOM IIFE 번들, 데몬 정적 서빙·루프백 부트스트랩 토큰, `packages/cli` same-origin 프록시·`init` 패치, 검증·불변식 기준을 추가 질의 없이 즉시 구현·검증할 수 있다.
+- **새 세션 모의 독해 판정**: 통과 — spec/plan만으로 script 한 줄 무페어링 보장·데몬 1명령/스니펫 배너·미기동 무해화·Host 허용·README·teraplan 실측/유지 절차와 검증 기준, T-11 원커맨드 온보딩(`pnpm csspicker <project-dir>` 대상 `vite.config.*` 멱등 패치·`index.html` 미수정·데몬 재사용·dev 기동·브라우저 열기)을 추가 질의 없이 착수할 수 있다(1명령 `pnpm daemon`·배너 순서·스니펫 기본형·teraplan 적용 형태·원커맨드 인자/예외 Exit 코드 확정, 배너 문구 세부만 구현 시 확정).
 
 ## 10. 미해결 질문 (Open questions)
 - 없음

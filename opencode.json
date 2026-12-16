@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "csspicker": {
+      "type": "local",
+      "command": [
+        "node",
+        "/Users/dev-juhee/dev-Joy/CSSPicker/packages/mcp-server/dist/index.js"
+      ]
+    }
+  }
+}

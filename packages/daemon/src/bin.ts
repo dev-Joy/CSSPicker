@@ -1,12 +1,14 @@
 #!/usr/bin/env node
+import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DaemonConfigError, resolveDaemonConfig } from './config.js';
 import { createLogger, type Logger } from './logger.js';
 import { runPairCli } from './pair-cli.js';
 import { PortRangeExhaustedError } from './port-allocator.js';
+import { defaultInspectorBundlePath } from './routes/static-inspector.js';
 import { DaemonAlreadyRunningError, startDaemon, type DaemonHandle } from './server.js';
-import { formatStartupBanner } from './startup-banner.js';
+import { formatAlreadyRunningNotice, formatStartupBanner } from './startup-banner.js';
 
 // 데몬 실행 진입점: csspicker-daemon [--rotate-token] | csspicker-daemon pair
 export type CliCommand =
@@ -35,6 +37,16 @@ export type MainDeps = {
   readonly setExitCode?: (code: number) => void;
   readonly registerSignal?: (signal: 'SIGINT' | 'SIGTERM', handler: () => void) => void;
   readonly exit?: (code: number) => void;
+  readonly bundleExists?: (filePath: string) => Promise<boolean>;
+};
+
+const defaultBundleExists = async (filePath: string): Promise<boolean> => {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const runMain = async (deps: MainDeps = {}): Promise<void> => {
@@ -63,6 +75,8 @@ export const runMain = async (deps: MainDeps = {}): Promise<void> => {
       process.exit(code);
     });
 
+  const bundleExists = deps.bundleExists ?? defaultBundleExists;
+
   const command = parseCliArgs(argv);
   if (command.kind === 'pair') {
     setExitCode(
@@ -81,9 +95,11 @@ export const runMain = async (deps: MainDeps = {}): Promise<void> => {
   }
 
   let handle: DaemonHandle;
+  let bundlePath: string;
   try {
     const config = resolveDaemonConfig(env, homeDir);
     const { inspectorBundlePath, ...restConfig } = config;
+    bundlePath = inspectorBundlePath ?? defaultInspectorBundlePath();
     handle = await start({
       ...restConfig,
       ...(inspectorBundlePath === null ? {} : { inspectorBundlePath }),
@@ -95,7 +111,10 @@ export const runMain = async (deps: MainDeps = {}): Promise<void> => {
       logger.error(
         `all ports ${error.start}-${error.end} on 127.0.0.1 are in use; stop the process using them or set CSSPICKER_PORT`,
       );
-    } else if (error instanceof DaemonAlreadyRunningError || error instanceof DaemonConfigError) {
+    } else if (error instanceof DaemonAlreadyRunningError) {
+      logger.error(error.message);
+      stderr.write(formatAlreadyRunningNotice(error.port));
+    } else if (error instanceof DaemonConfigError) {
       logger.error(error.message);
     } else {
       logger.error('failed to start daemon', { error });
@@ -106,10 +125,12 @@ export const runMain = async (deps: MainDeps = {}): Promise<void> => {
 
   // 코드는 대화형 TTY 에서만 발급·출력한다(비TTY 는 `csspicker-daemon pair` 안내만).
   const pairCode = isTTY ? handle.issuePairCode().code : undefined;
+  const inspectorBundleMissing = !(await bundleExists(bundlePath).catch(() => true));
   const banner = formatStartupBanner({
     isTTY,
     port: handle.port,
     ...(pairCode === undefined ? {} : { pairCode }),
+    ...(inspectorBundleMissing ? { inspectorBundleMissing } : {}),
   });
   (banner.stream === 'stdout' ? stdout : stderr).write(banner.text);
 

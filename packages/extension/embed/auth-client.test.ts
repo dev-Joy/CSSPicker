@@ -211,6 +211,36 @@ describe('createEmbedDaemonClient (bootstrap mode)', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
+  it('recovers after a daemon restart with one re-bootstrap and one retry (T-07)', async () => {
+    let restarted = false;
+    let issued = 0;
+    const { fetchFn, calls } = setupFetch((url, init) => {
+      if (url.endsWith(AUTH_BOOTSTRAP_PATH)) {
+        issued += 1;
+        return { status: 200, body: bootstrapBody(issued === 1 ? TOKEN_1 : TOKEN_2, NOW) };
+      }
+      // 재시작된 데몬은 이전 토큰(TOKEN_1)을 모른다.
+      if (restarted && init.headers[TOKEN_HEADER] === TOKEN_1) {
+        return { status: 401, body: { error: 'unauthorized' } };
+      }
+      return { status: 200, body: { ok: true } };
+    });
+    const client = createClient(fetchFn);
+    await expect(client.requestJson('/health')).resolves.toMatchObject({ kind: 'ok' });
+
+    restarted = true;
+    const before = calls.length;
+    await expect(client.requestJson('/health')).resolves.toEqual({
+      kind: 'ok',
+      status: 200,
+      data: { ok: true },
+    });
+    const restartCalls = calls.slice(before);
+    expect(restartCalls).toHaveLength(3);
+    expect(restartCalls[1]?.url.endsWith(AUTH_BOOTSTRAP_PATH)).toBe(true);
+    expect(restartCalls[2]?.init.headers[TOKEN_HEADER]).toBe(TOKEN_2);
+  });
+
   it('maps network failures to error status 0', async () => {
     const { fetchFn } = setupFetch((url) => {
       if (url.endsWith(AUTH_BOOTSTRAP_PATH)) {

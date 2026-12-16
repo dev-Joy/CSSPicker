@@ -226,4 +226,24 @@ describe('mountInspectorEmbed', () => {
     expect(warn.mock.calls[0]?.[0]).not.toContain('token');
     warn.mockRestore();
   });
+
+  it('skips silently on a non-loopback page when config cannot be resolved', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fakeWin = {
+      location: { origin: 'https://app.example.com', href: 'https://app.example.com/' },
+    } as Record<string, unknown>;
+    fakeWin.top = fakeWin;
+    fakeWin.self = fakeWin;
+    await act(async () => {
+      handle = mountInspectorEmbed({
+        win: fakeWin as unknown as Window,
+        doc: document,
+        config: null,
+      });
+    });
+    expect(handle).toBeNull();
+    expect(document.querySelectorAll(`#${EMBED_PANEL_HOST_ID}`)).toHaveLength(0);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 });

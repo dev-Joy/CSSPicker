@@ -85,6 +85,26 @@ describe('resolveEmbedConfig', () => {
     expect(resolveEmbedConfig({ scriptSrc: 'not a url' })).toBeNull();
   });
 
+  it('resolves bootstrap for a localhost script on an [::1] page and skips non-loopback pages', () => {
+    expect(
+      resolveEmbedConfig({
+        scriptSrc: 'http://localhost:49152/inspector.js',
+        location: { origin: 'http://[::1]:5173', host: '[::1]:5173', protocol: 'http:' },
+      }),
+    ).toEqual({
+      authMode: EmbedAuthMode.BOOTSTRAP,
+      apiBase: 'http://localhost:49152',
+      wsUrl: 'ws://localhost:49152/ws',
+      defaultDock: 'floating',
+    });
+    expect(
+      resolveEmbedConfig({
+        scriptSrc: 'http://127.0.0.1:49152/inspector.js',
+        location: { origin: 'https://app.example.com', host: 'app.example.com', protocol: 'https:' },
+      }),
+    ).toBeNull();
+  });
+
   it('falls back to scanning document scripts in reverse for /inspector.js', () => {
     vi.spyOn(document, 'currentScript', 'get').mockReturnValue(null);
     vi.spyOn(document, 'scripts', 'get').mockReturnValue([

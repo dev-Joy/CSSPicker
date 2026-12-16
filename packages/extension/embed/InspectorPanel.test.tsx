@@ -8,6 +8,7 @@ import { cleanupDom, render, type RenderResult } from '../lib/testing/render';
 import type { EmbedDaemonClient } from './auth-client';
 import { EmbedAuthMode, type InspectorEmbedConfig } from './config';
 import { createEmbedRuntime, type EmbedRuntime } from './direct-runtime';
+import { EMBED_DAEMON_UNREACHABLE_LOG } from './constants';
 import { InspectorPanel } from './InspectorPanel';
 
 // INT-20261216-151400 AC-3 — 전송 in-flight 동안 embed EditPanel 의 Send 버튼이 비활성인지(호스트 배선) 확인한다.
@@ -133,5 +134,38 @@ describe('InspectorPanel — EditPanel send lock while sending (INT-20261216-151
 
     expect(posted).toHaveLength(1);
     expect(editPanelSend(container).disabled).toBe(true);
+  });
+});
+
+describe('InspectorPanel — daemon unreachable notice (T-07)', () => {
+  it('shows the unreachable banner and logs the console hint exactly once', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const client: EmbedDaemonClient = {
+      handleDaemonRequest: vi.fn(async () => ({ kind: 'ok' as const, status: 200, data: {} })),
+      requestJson: vi.fn(() => new Promise<never>(() => undefined)),
+      wsConnectInfo: vi.fn(async () => {
+        throw new Error('connect failed');
+      }),
+      refreshBootstrapToken: vi.fn(async () => true),
+    };
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    await act(async () => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const banner = mounted?.container.querySelector('[data-daemon-unreachable]');
+    expect(banner?.textContent).toContain('pnpm daemon');
+    const hints = info.mock.calls.filter((call) => call[0] === EMBED_DAEMON_UNREACHABLE_LOG);
+    expect(hints).toHaveLength(1);
+    info.mockRestore();
   });
 });

@@ -87,6 +87,7 @@ const setup = (options: {
   const onEvent = vi.fn();
   const onSyncResolved = vi.fn();
   const onStateChange = vi.fn();
+  const onReachabilityChange = vi.fn();
   const connection = createEmbedConnection({
     client,
     wsFactory: (url, protocols) => {
@@ -120,6 +121,7 @@ const setup = (options: {
     onEvent,
     onSyncResolved,
     onStateChange,
+    onReachabilityChange,
   });
   const fire = (ws: FakeWs | undefined, handler: 'onopen' | 'onclose', event: unknown = {}) =>
     (ws?.[handler] as ((value: unknown) => void) | null)?.(event);
@@ -134,12 +136,37 @@ const setup = (options: {
     onEvent,
     onSyncResolved,
     onStateChange,
+    onReachabilityChange,
     fire,
     message,
   };
 };
 
 describe('createEmbedConnection', () => {
+  it('notifies reachability false once while unreachable and true after open', async () => {
+    const t = setup();
+    await t.connection.start();
+    await flush();
+    t.fire(t.sockets[0], 'onclose');
+    await flush();
+    expect(t.onReachabilityChange).toHaveBeenCalledTimes(1);
+    expect(t.onReachabilityChange).toHaveBeenLastCalledWith(false);
+
+    t.timers.at(-1)?.callback();
+    await flush();
+    t.fire(t.sockets[1], 'onclose');
+    await flush();
+    expect(t.onReachabilityChange).toHaveBeenCalledTimes(1);
+
+    t.timers.at(-1)?.callback();
+    await flush();
+    t.fire(t.sockets[2], 'onopen');
+    await flush();
+    expect(t.onReachabilityChange).toHaveBeenCalledTimes(2);
+    expect(t.onReachabilityChange).toHaveBeenLastCalledWith(true);
+    t.connection.stop();
+  });
+
   it('connects with wsConnectInfo and resyncs pending changes on open', async () => {
     const t = setup();
     await t.connection.start();

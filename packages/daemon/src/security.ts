@@ -47,9 +47,16 @@ const EXTENSION_ORIGIN_PATTERN = /^chrome-extension:\/\/([a-p]{32})$/;
 export const headerValue = (value: string | readonly string[] | undefined): string | undefined =>
   typeof value === 'string' ? value : undefined;
 
-/** Host 가 정확히 `127.0.0.1:<port>` 인지(DNS rebinding 차단). */
-export const isAllowedHost = (host: string | undefined, port: number): boolean =>
-  host === `${DAEMON_HOST}:${port}`;
+const LOOPBACK_HOST_NAMES = [DAEMON_HOST, 'localhost', '[::1]'] as const;
+
+/** Host 가 정확히 `127.0.0.1|localhost|[::1]:<port>` 인지(대소문자 무시, DNS rebinding 차단). */
+export const isAllowedHost = (host: string | undefined, port: number): boolean => {
+  if (host === undefined) {
+    return false;
+  }
+  const lower = host.toLowerCase();
+  return LOOPBACK_HOST_NAMES.some((name) => lower === `${name}:${port}`);
+};
 
 /** chrome-extension Origin 허용 여부. extensionIds 가 있으면 목록 일치만 허용. */
 export const isExtensionOrigin = (

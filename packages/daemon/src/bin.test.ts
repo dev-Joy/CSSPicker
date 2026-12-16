@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseCliArgs, runMain } from './bin.js';
+import { DaemonAlreadyRunningError } from './server.js';
 import { createLogger } from './logger.js';
 import type { DaemonHandle } from './server.js';
 
@@ -79,5 +80,55 @@ describe('bin argv parsing (AC-04)', () => {
     expect(signals).toEqual(['SIGINT', 'SIGTERM']);
     expect(exitCode).toBeUndefined();
     expect(writes.join('')).not.toContain('secret-token');
+  });
+
+  it('prints the script snippet banner on start and warns when the bundle is missing', async () => {
+    const handle: DaemonHandle = {
+      port: 49152,
+      token: 'secret-token',
+      issuePairCode: () => ({ code: 'pair-code', expiresAt: new Date(0).toISOString() }),
+      close: async () => {},
+    };
+    const out: string[] = [];
+    await runMain({
+      argv: [],
+      homeDir: '/tmp/csspicker-home',
+      isTTY: true,
+      env: {},
+      stdout: { write: (text: string) => out.push(text) },
+      stderr: nullStream,
+      logger: quietLogger(),
+      startDaemonFn: (async () => handle) as never,
+      bundleExists: async () => false,
+      setExitCode: () => {},
+      registerSignal: () => {},
+    });
+    const text = out.join('');
+    expect(text).toContain('<script src="http://127.0.0.1:49152/inspector.js"></script>');
+    expect(text).toContain('Warning: inspector bundle not found');
+    expect(text).not.toContain('secret-token');
+  });
+
+  it('re-prints the snippet for the running daemon and exits 1 when already running', async () => {
+    const err: string[] = [];
+    let exitCode: number | undefined;
+    await runMain({
+      argv: [],
+      homeDir: '/tmp/csspicker-home',
+      isTTY: true,
+      env: {},
+      stdout: nullStream,
+      stderr: { write: (text: string) => err.push(text) },
+      logger: quietLogger(),
+      startDaemonFn: (async () => {
+        throw new DaemonAlreadyRunningError(1, 49153);
+      }) as never,
+      bundleExists: async () => true,
+      setExitCode: (code) => {
+        exitCode = code;
+      },
+    });
+    expect(err.join('')).toContain('<script src="http://127.0.0.1:49153/inspector.js"></script>');
+    expect(exitCode).toBe(1);
   });
 });

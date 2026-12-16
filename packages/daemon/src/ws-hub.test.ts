@@ -93,7 +93,22 @@ describe('attachWsHub', () => {
     expect(await errorStatus(openWs(port, protocols, { Origin: 'https://evil.example' }))).toBe(
       403,
     );
-    expect(await errorStatus(openWs(port, protocols, { Host: `localhost:${port}` }))).toBe(403);
+    expect(await errorStatus(openWs(port, protocols, { Host: `evil.example:${port}` }))).toBe(
+      403,
+    );
+  });
+
+  it('accepts Host localhost:<port> with a loopback Origin and a bootstrap token (T-08)', async () => {
+    await hub.close();
+    const bootstrapTokens = createBootstrapTokenStore();
+    hub = attach({ bootstrapTokens });
+    const issued = bootstrapTokens.issue('http://localhost:5173');
+    const accepted = await openWs(port, ['csspicker', `csspicker.token.${issued.token}`], {
+      Host: `localhost:${port}`,
+      Origin: 'http://localhost:5173',
+    });
+    expect(accepted.socket.protocol).toBe('csspicker');
+    accepted.close();
   });
 
   it('accepts an Origin-bound bootstrap token and rejects other Origins', async () => {

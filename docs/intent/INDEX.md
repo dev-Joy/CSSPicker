@@ -22,7 +22,7 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 0/6 | 2026-12-16 |
+| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 0/11 | 2026-12-16 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

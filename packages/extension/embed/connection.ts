@@ -29,6 +29,8 @@ export type CreateEmbedConnectionOptions = {
   readonly onEvent: (event: WsServerEvent) => void;
   readonly onSyncResolved: (resolved: SyncResolved) => void;
   readonly onStateChange: (state: EmbedConnectionSnapshot) => void;
+  /** 데몬 도달 가능 여부 변화(open → true, open 전 실패 → false). 동일값은 중복 통지하지 않는다. */
+  readonly onReachabilityChange?: (reachable: boolean) => void;
 };
 
 export type EmbedConnection = {
@@ -46,6 +48,7 @@ export const createEmbedConnection = (options: CreateEmbedConnectionOptions): Em
   let attempt = 0;
   let timer: unknown = null;
   let generation = 0;
+  let reachable: boolean | null = null;
 
   const snapshot = (): EmbedConnectionSnapshot => ({ ws: wsState, pairing: pairingState });
 
@@ -60,6 +63,18 @@ export const createEmbedConnection = (options: CreateEmbedConnectionOptions): Em
     if (pairingState !== next) {
       pairingState = next;
       options.onStateChange(snapshot());
+    }
+  };
+
+  const setReachable = (next: boolean): void => {
+    if (reachable === next) {
+      return;
+    }
+    reachable = next;
+    try {
+      options.onReachabilityChange?.(next);
+    } catch {
+      // 통지 콜백 예외는 연결 루프로 전파하지 않는다.
     }
   };
 
@@ -152,6 +167,7 @@ export const createEmbedConnection = (options: CreateEmbedConnectionOptions): Em
       info = await options.client.wsConnectInfo();
     } catch {
       if (gen === generation) {
+        setReachable(false);
         scheduleReconnect(gen);
       }
       return;
@@ -164,6 +180,7 @@ export const createEmbedConnection = (options: CreateEmbedConnectionOptions): Em
       ws = options.wsFactory(info.url, info.protocols);
     } catch {
       if (gen === generation) {
+        setReachable(false);
         scheduleReconnect(gen);
       }
       return;
@@ -176,6 +193,7 @@ export const createEmbedConnection = (options: CreateEmbedConnectionOptions): Em
       }
       opened = true;
       attempt = 0;
+      setReachable(true);
       setPairing('ok');
       setWs('open');
       void resync(gen).catch(() => undefined);
@@ -207,6 +225,7 @@ export const createEmbedConnection = (options: CreateEmbedConnectionOptions): Em
       }
       if (!opened) {
         setPairing('ok');
+        setReachable(false);
       }
       // bootstrap 모드 토큰 1회 갱신(proxy 모드는 no-op true). 실패해도 백오프 재연결은 계속한다.
       void Promise.resolve(options.client.refreshBootstrapToken()).catch(() => false);

@@ -27,7 +27,7 @@ import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-c
 import type { EmbedDaemonClient } from './auth-client';
 import { createEmbedConnection, type EmbedConnectionSnapshot } from './connection';
 import { EMBED_DOCK_DEFAULT, type EmbedDock, type InspectorEmbedConfig } from './config';
-import { EMBED_FRAME_ID, EMBED_TAB_ID } from './constants';
+import { EMBED_DAEMON_UNREACHABLE_LOG, EMBED_FRAME_ID, EMBED_TAB_ID } from './constants';
 import type { EmbedRuntime } from './direct-runtime';
 import { isRecord } from '../lib/is-record';
 
@@ -100,6 +100,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const [open, setOpen] = useState(true);
   const [dock, setDock] = useState<EmbedDock>(config.defaultDock ?? EMBED_DOCK_DEFAULT);
   const [daemon, setDaemon] = useState<EmbedConnectionSnapshot>({ ws: 'closed', pairing: 'ok' });
+  const [unreachable, setUnreachable] = useState(false);
+  const unreachableLoggedRef = useRef(false);
   const [pickActive, setPickActive] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [scope, setScope] = useState<ChangeScope>('instance');
@@ -163,6 +165,17 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       onEvent: (event) => storeRef.current.onDaemonEvent(event),
       onSyncResolved: (resolved) => storeRef.current.onSyncResolved(resolved),
       onStateChange: setDaemon,
+      onReachabilityChange: (reachable) => {
+        setUnreachable(!reachable);
+        if (!reachable && !unreachableLoggedRef.current) {
+          unreachableLoggedRef.current = true;
+          try {
+            console.info(EMBED_DAEMON_UNREACHABLE_LOG);
+          } catch {
+            // 콘솔 안내 실패는 무시한다.
+          }
+        }
+      },
     });
     connectionRef.current = connection;
     void connection.start().catch(() => undefined);
@@ -553,6 +566,12 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           {daemon.pairing === 'required' ? (
             <Banner as="p" tone="warning" bordered={false} role="status">
               데몬 인증에 실패했습니다. 데몬 실행 상태를 확인한 뒤 페이지를 새로고침하세요.
+            </Banner>
+          ) : null}
+          {unreachable && daemon.pairing !== 'required' ? (
+            <Banner as="p" tone="warning" bordered={false} data-daemon-unreachable="" role="status">
+              데몬에 연결되지 않았습니다. CSSPicker 폴더에서 `pnpm daemon`을 실행하면 자동으로 다시
+              연결됩니다.
             </Banner>
           ) : null}
 

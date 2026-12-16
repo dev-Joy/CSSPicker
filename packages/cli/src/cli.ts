@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { isAbsolute, resolve } from 'node:path';
 import { CliUsageError, parseCliArgs, type CliCommand } from './args.js';
 import { ensureDaemon, resolveDaemonBundlePath, resolveInspectorBundlePath } from './daemon.js';
 import type { CliEnv, CliStream, DevServerHandle } from './dev-types.js';
 import { detectGenericDevCommand, startGenericDev } from './generic-dev.js';
-import { runInit } from './init.js';
+import { directScriptUrl, findViteConfig, patchViteConfigSource, runInit } from './init.js';
 import { openBrowser } from './open-browser.js';
 import { detectViteProject, startViteDev } from './vite-dev.js';
 
@@ -41,11 +43,13 @@ const readCliVersion = (): string => {
 export const formatHelp = (): string =>
   [
     'Usage: csspicker [dev] [options] [-- <dev-command...>]',
+    '       csspicker <project-dir> [options] [-- <dev-command...>]',
     '       csspicker init [--dry-run] [--mode <vite|html>]',
     '',
     'Commands:',
-    '  dev    Start the local dev wrapper with /__csspicker/* proxy and script injection',
-    '  init   Patch a Vite config or index.html with the CSSPicker dev snippet',
+    '  dev           Start the local dev wrapper with /__csspicker/* proxy and script injection',
+    '  <project-dir> Patch the Vite config, start the daemon/dev wrapper and open the browser',
+    '  init          Patch a Vite config or index.html with the CSSPicker dev snippet',
     '',
     'Options (dev):',
     '  --port <n>         Front dev server port',
@@ -101,6 +105,20 @@ const waitForDevClose = async (
   });
 };
 
+const resolveProjectDir = async (projectDir: string, baseCwd: string): Promise<string> => {
+  const resolved = isAbsolute(projectDir) ? resolve(projectDir) : resolve(baseCwd, projectDir);
+  let stats;
+  try {
+    stats = await stat(resolved);
+  } catch {
+    throw new Error(`Project directory not found: ${resolved}`);
+  }
+  if (!stats.isDirectory()) {
+    throw new Error(`Project path is not a directory: ${resolved}`);
+  }
+  return resolved;
+};
+
 const runDev = async (
   command: Extract<CliCommand, { kind: 'dev' }>,
   deps: RunCliDeps,
@@ -114,6 +132,42 @@ const runDev = async (
   const detectGenericFn = deps.detectGenericDevCommandFn ?? detectGenericDevCommand;
   const openBrowserFn = deps.openBrowserFn ?? openBrowser;
   const registerSignal = deps.registerSignal ?? registerProcessSignal;
+
+  let devCwd = deps.cwd;
+  if (command.projectDir !== undefined) {
+    try {
+      devCwd = await resolveProjectDir(command.projectDir, deps.cwd);
+      const viteConfigPath = await findViteConfig(devCwd);
+      if (viteConfigPath === null) {
+        deps.stderr.write(
+          `[csspicker] No vite.config.* found in ${devCwd}. No files were changed.\n`,
+        );
+        return 1;
+      }
+      const source = await readFile(viteConfigPath, 'utf8');
+      const patch = patchViteConfigSource(source, directScriptUrl());
+      if (patch.unsupported) {
+        deps.stderr.write(
+          `[csspicker] Could not safely patch ${viteConfigPath}. No files were changed.\n`,
+        );
+        return 1;
+      }
+      const initCode = await runInit({
+        cwd: devCwd,
+        dryRun: false,
+        mode: 'vite',
+        stdout: deps.stdout,
+      });
+      if (initCode !== 0) {
+        return initCode;
+      }
+    } catch (error) {
+      deps.stderr.write(
+        `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
+      );
+      return 1;
+    }
+  }
 
   let handle: DevServerHandle;
   let daemonPort: number;
@@ -133,7 +187,7 @@ const runDev = async (
     const proxyTarget = { daemonPort: endpoint.port, token: endpoint.token };
     if (command.devCommand.length > 0) {
       handle = await startGenericFn({
-        cwd: deps.cwd,
+        cwd: devCwd,
         env: deps.env,
         proxyTarget,
         command: command.devCommand,
@@ -142,16 +196,16 @@ const runDev = async (
         stdout: deps.stdout,
         stderr: deps.stderr,
       });
-    } else if (await detectViteFn(deps.cwd)) {
+    } else if (await detectViteFn(devCwd)) {
       handle = await startViteFn({
-        cwd: deps.cwd,
+        cwd: devCwd,
         proxyTarget,
         ...(command.port === undefined ? {} : { port: command.port }),
       });
     } else {
-      const devCommand = await detectGenericFn(deps.cwd);
+      const devCommand = await detectGenericFn(devCwd);
       handle = await startGenericFn({
-        cwd: deps.cwd,
+        cwd: devCwd,
         env: deps.env,
         proxyTarget,
         command: devCommand,
@@ -180,7 +234,9 @@ const runDev = async (
 export const runCli = async (deps: RunCliDeps): Promise<number> => {
   let command: CliCommand;
   try {
-    command = parseCliArgs(deps.argv);
+    command = parseCliArgs(deps.argv, {
+      onboardingScript: deps.env.npm_lifecycle_event === 'csspicker',
+    });
   } catch (error) {
     if (error instanceof CliUsageError) {
       deps.stderr.write(`[csspicker] ${error.message}\nRun "csspicker --help" for usage.\n`);

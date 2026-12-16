@@ -2,11 +2,16 @@ import { DEFAULT_PORT } from '@csspicker/shared';
 
 export type DevCommand = {
   readonly kind: 'dev';
+  readonly projectDir?: string;
   readonly port?: number;
   readonly targetPort?: number;
   readonly daemonPort: number;
   readonly noOpen: boolean;
   readonly devCommand: string[];
+};
+
+export type ParseCliArgsOptions = {
+  readonly onboardingScript?: boolean;
 };
 
 export type InitCommand = {
@@ -59,7 +64,11 @@ const takeValue = (args: readonly string[], index: number, flag: string): [strin
 
 const isFlag = (raw: string, flag: string): boolean => raw === flag || raw.startsWith(`${flag}=`);
 
-const parseDev = (args: readonly string[]): CliCommand => {
+const parseDev = (
+  args: readonly string[],
+  options: { readonly allowProjectDir?: boolean; readonly requireProjectDir?: boolean } = {},
+): CliCommand => {
+  let projectDir: string | undefined;
   let port: number | undefined;
   let targetPort: number | undefined;
   let daemonPort: number = DEFAULT_PORT;
@@ -105,13 +114,29 @@ const parseDev = (args: readonly string[]): CliCommand => {
       i = next;
       continue;
     }
-    throw new CliUsageError(
-      arg.startsWith('-') ? `unknown option: ${arg}` : `unknown command: ${arg}`,
-    );
+    if (arg.startsWith('-')) {
+      throw new CliUsageError(`unknown option: ${arg}`);
+    }
+    if (options.allowProjectDir !== true) {
+      throw new CliUsageError(`unknown command: ${arg}`);
+    }
+    if (projectDir !== undefined) {
+      throw new CliUsageError(`unknown argument: ${arg}`);
+    }
+    if (arg === '') {
+      throw new CliUsageError('<project-dir> must not be empty');
+    }
+    projectDir = arg;
+    i += 1;
+  }
+
+  if (options.requireProjectDir === true && projectDir === undefined) {
+    throw new CliUsageError('<project-dir> is required. Usage: csspicker <project-dir> [options]');
   }
 
   return {
     kind: 'dev',
+    ...(projectDir === undefined ? {} : { projectDir }),
     ...(port === undefined ? {} : { port }),
     ...(targetPort === undefined ? {} : { targetPort }),
     daemonPort,
@@ -152,9 +177,17 @@ const parseInit = (args: readonly string[]): CliCommand => {
   return { kind: 'init', dryRun, ...(mode === undefined ? {} : { mode }) };
 };
 
-export const parseCliArgs = (argv: readonly string[]): CliCommand => {
+export const parseCliArgs = (
+  argv: readonly string[],
+  options: ParseCliArgsOptions = {},
+): CliCommand => {
   const first = argv[0];
   if (first === undefined) {
+    if (options.onboardingScript === true) {
+      throw new CliUsageError(
+        '<project-dir> is required. Usage: csspicker <project-dir> [options]',
+      );
+    }
     return { kind: 'dev', daemonPort: DEFAULT_PORT, noOpen: false, devCommand: [] };
   }
   if (first === 'dev') {
@@ -169,8 +202,11 @@ export const parseCliArgs = (argv: readonly string[]): CliCommand => {
   if (first === '--version' || first === '-v') {
     return { kind: 'version' };
   }
+  if (options.onboardingScript === true) {
+    return parseDev(argv, { allowProjectDir: true, requireProjectDir: true });
+  }
   if (first.startsWith('-')) {
     return parseDev(argv);
   }
-  throw new CliUsageError(`unknown command: ${first}`);
+  return parseDev(argv, { allowProjectDir: true });
 };

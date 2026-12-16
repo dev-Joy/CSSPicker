@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 @source '../components';
 @source not '../components/**/*.test.{ts,tsx}';
 @source not '../components/AgentPreviewPanel.tsx';

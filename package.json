@@ -8,6 +8,8 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "daemon": "node scripts/daemon.mjs",
+    "csspicker": "node packages/cli/dist/bin.js",
     "lint": "oxlint && pnpm lint:invariants && node scripts/verify-docs.mjs",
     "lint:invariants": "node --test scripts/verify-invariants.test.mjs && node scripts/verify-invariants.mjs",
     "lint:docs": "node scripts/verify-docs.mjs",
