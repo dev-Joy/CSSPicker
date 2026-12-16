@@ -42,11 +42,12 @@ test('UI 프리뷰가 claim 중 유지되고 applied WS 후 제거된다', async
   await expect
     .poll(
       () =>
-        sidePanel.evaluate(() =>
-          Array.from(document.querySelectorAll('[data-change-id]')).some((row) =>
+        sidePanel.evaluate((hostId) => {
+          const root = document.getElementById(hostId)?.shadowRoot;
+          return Array.from(root?.querySelectorAll('[data-change-id]') ?? []).some((row) =>
             (row.textContent ?? '').includes('대기'),
-          ),
-        ),
+          );
+        }, '__csspicker_inspector_host__'),
       { timeout: 15_000 },
     )
     .toBe(true);

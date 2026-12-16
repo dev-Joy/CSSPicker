@@ -19,10 +19,10 @@ import { createRealDraft } from '../../support/driver-flow';
 
 const changesUrl = (port: number): string => `http://127.0.0.1:${port}/changes`;
 
-const extensionHeaders = (token: string, extensionId: string): Record<string, string> => ({
+const webHeaders = (token: string, origin: string): Record<string, string> => ({
   'content-type': 'application/json',
   [TOKEN_HEADER]: token,
-  origin: `chrome-extension://${extensionId}`,
+  origin,
 });
 
 const makeDomMoveDraft = (params: {
@@ -80,7 +80,7 @@ test('스타일 변경과 dom_move 변경을 혼재 전송하면 list_pending_ch
 
   const postRes = await fetch(changesUrl(stack.daemon.port), {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({ items: [styleDraft, domMoveDraft] }),
   });
   expect(postRes.status).toBe(200);
@@ -144,7 +144,7 @@ test('무효한 dom_move 페이로드(fromIndex === toIndex, action: reparent, o
   // 1) fromIndex === toIndex
   const sameIndexRes = await fetch(changesUrl(stack.daemon.port), {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({
       items: [
         {
@@ -160,7 +160,7 @@ test('무효한 dom_move 페이로드(fromIndex === toIndex, action: reparent, o
   // 2) action: 'reparent'
   const reparentRes = await fetch(changesUrl(stack.daemon.port), {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({
       items: [
         {
@@ -176,7 +176,7 @@ test('무효한 dom_move 페이로드(fromIndex === toIndex, action: reparent, o
   // 3) outerHTML 혼입
   const outerHtmlRes = await fetch(changesUrl(stack.daemon.port), {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({
       items: [
         {
@@ -224,7 +224,7 @@ test('movedElementSource 또는 referenceElementSource가 워크스페이스 외
 
     const postRes = await fetch(changesUrl(stack.daemon.port), {
       method: 'POST',
-      headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+      headers: webHeaders(stack.daemon.token, stack.webOrigin),
       body: JSON.stringify({ items: [outsideMovedDraft, outsideRefDraft] }),
     });
     expect(postRes.status).toBe(200);

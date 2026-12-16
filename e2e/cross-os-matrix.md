@@ -23,4 +23,4 @@
 - `pnpm test:e2e` 전체 2회차: **48 passed**, Exit 0(flaky·skip 0).
 - 코어에는 `fixture-smoke`(shadcn·next 2모드·mui), `path-normalization`(4 tests), `domirror-gaps`(16 tests), E-5 ambiguous 1건이 포함된다.
 - `windows`/`wsl-hybrid`는 실제 장비가 없어 AC-07(3 OS × 4 Fixture)을 통과로 주장하지 않는다.
-- UI는 실제 Chrome side panel을 주소 지정할 수 없어 `sidepanel.html` 탭 + SW 중계 하네스를 사용한다(`e2e/README.md`).
+- UI 하네스는 fixture 문서에 `inspector.js`를 주입해 같은 페이지 Shadow DOM 패널을 조작한다(`e2e/README.md`).

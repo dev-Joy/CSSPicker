@@ -1,6 +1,12 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { DEFAULT_PORT } from '@csspicker/shared';
+import {
+  requestApproval,
+  type ApprovalPrompt,
+  type ChangeSummary,
+  type PlannedChange,
+} from './approval.js';
 import type { CliStream } from './dev-types.js';
 
 export const INIT_MARKER = 'csspicker:init' as const;
@@ -129,6 +135,87 @@ export const patchHtmlIndexSource = (
   };
 };
 
+export type SourceRemovalResult = {
+  readonly changed: boolean;
+  readonly source: string;
+  readonly unsupported: boolean;
+};
+
+/** Vite 설정 소스에서 csspicker:init 마커 블록과 플러그인 사용부만 제거한다. */
+export const removeViteInitSource = (source: string): SourceRemovalResult => {
+  if (!source.includes(INIT_MARKER)) {
+    return { changed: false, source, unsupported: false };
+  }
+  const eol = detectEol(source);
+  const commentMarker = `/* ${INIT_MARKER} */`;
+  const markerIndex = source.indexOf(commentMarker);
+  if (markerIndex === -1) {
+    return { changed: false, source, unsupported: true };
+  }
+  const markerEnd = markerIndex + commentMarker.length;
+  const afterMarker = source.startsWith(eol, markerEnd) ? markerEnd + eol.length : markerEnd;
+  const constPrefix = `const ${PLUGIN_FN} = () => ({`;
+  if (!source.startsWith(constPrefix, afterMarker)) {
+    return { changed: false, source, unsupported: true };
+  }
+  const blockEndMarker = `${eol}});`;
+  const blockEndIndex = source.indexOf(blockEndMarker, afterMarker + constPrefix.length);
+  if (blockEndIndex === -1) {
+    return { changed: false, source, unsupported: true };
+  }
+  let removeEnd = blockEndIndex + blockEndMarker.length;
+  if (source.startsWith(eol, removeEnd)) {
+    removeEnd += eol.length;
+  }
+  if (source.startsWith(eol, removeEnd)) {
+    removeEnd += eol.length;
+  }
+  let next = `${source.slice(0, markerIndex)}${source.slice(removeEnd)}`;
+
+  const standaloneInsert = ` plugins: [${PLUGIN_FN}()],`;
+  if (next.includes(standaloneInsert)) {
+    next = next.replace(standaloneInsert, '');
+  } else if (next.includes(`${PLUGIN_FN}(), `)) {
+    next = next.replace(`${PLUGIN_FN}(), `, '');
+  } else if (next.includes(`plugins: [${PLUGIN_FN}()]`)) {
+    next = next.replace(`plugins: [${PLUGIN_FN}()]`, '');
+  }
+
+  if (next.includes(PLUGIN_FN) || next.includes(INIT_MARKER)) {
+    return { changed: false, source, unsupported: true };
+  }
+  return { changed: true, source: next, unsupported: false };
+};
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** index.html 소스에서 csspicker:init 마커와 주입된 inspector 스크립트 2줄만 제거한다. */
+export const removeHtmlInitSource = (source: string): SourceRemovalResult => {
+  const marker = `<!-- ${INIT_MARKER} -->`;
+  if (!source.includes(marker)) {
+    return { changed: false, source, unsupported: false };
+  }
+  const eol = detectEol(source);
+  const eolPattern = eol === '\r\n' ? '\\r\\n' : '\\n';
+  const blockPattern = new RegExp(
+    `${escapeRegExp(marker)}${eolPattern}<script src="[^"]*\\/inspector\\.js" defer><\\/script>${eolPattern}`,
+  );
+  let next = source;
+  let changed = false;
+  for (;;) {
+    const match = blockPattern.exec(next);
+    if (match === null) {
+      break;
+    }
+    next = `${next.slice(0, match.index)}${next.slice(match.index + match[0].length)}`;
+    changed = true;
+  }
+  if (!changed || next.includes(marker)) {
+    return { changed: false, source, unsupported: true };
+  }
+  return { changed: true, source: next, unsupported: false };
+};
+
 const exists = async (path: string): Promise<boolean> => {
   try {
     await access(path);
@@ -152,7 +239,11 @@ export type RunInitOptions = {
   readonly cwd: string;
   readonly dryRun: boolean;
   readonly mode?: 'vite' | 'html';
+  readonly yes: boolean;
+  readonly isTTY: boolean;
   readonly stdout: CliStream;
+  readonly stderr: CliStream;
+  readonly prompt?: ApprovalPrompt;
 };
 
 const writeManualGuidance = (stdout: CliStream): void => {
@@ -161,53 +252,77 @@ const writeManualGuidance = (stdout: CliStream): void => {
   );
 };
 
-const runViteInit = async (
-  configPath: string,
-  dryRun: boolean,
-  stdout: CliStream,
-): Promise<number> => {
+const approveInitChange = (
+  options: RunInitOptions,
+  filePath: string,
+  mode: 'vite' | 'html',
+  alreadyApplied = false,
+): Promise<{ proceed: boolean; exitCode: number }> => {
+  const changes: readonly PlannedChange[] = alreadyApplied
+    ? [
+        {
+          file: relative(options.cwd, filePath),
+          action: 'none',
+          detail: 'already initialized',
+        },
+      ]
+    : [{ file: relative(options.cwd, filePath), action: 'patch' }];
+  const summary: ChangeSummary = {
+    targetDir: options.cwd,
+    changes,
+    environment: [{ label: 'mode', value: mode }],
+    conditions: [],
+  };
+  return requestApproval({
+    summary,
+    yes: options.yes,
+    dryRun: options.dryRun,
+    isTTY: options.isTTY,
+    stdout: options.stdout,
+    stderr: options.stderr,
+    ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
+  });
+};
+
+const runViteInit = async (configPath: string, options: RunInitOptions): Promise<number> => {
   const source = await readFile(configPath, 'utf8');
   const result = patchViteConfigSource(source, directScriptUrl());
   if (result.alreadyApplied) {
-    stdout.write(`[csspicker] already initialized: ${configPath}\n`);
+    await approveInitChange(options, configPath, 'vite', true);
     return 0;
   }
   if (result.unsupported) {
-    stdout.write(`[csspicker] Could not safely patch ${configPath}.\n`);
-    writeManualGuidance(stdout);
+    options.stdout.write(`[csspicker] Could not safely patch ${configPath}.\n`);
+    writeManualGuidance(options.stdout);
     return 0;
   }
-  if (dryRun) {
-    stdout.write(`[csspicker] dry-run: would patch ${configPath}\n`);
-    return 0;
+  const approval = await approveInitChange(options, configPath, 'vite');
+  if (!approval.proceed) {
+    return approval.exitCode;
   }
   await writeFile(configPath, result.source, 'utf8');
-  stdout.write(`[csspicker] patched ${configPath}\n`);
+  options.stdout.write(`[csspicker] patched ${configPath}\n`);
   return 0;
 };
 
-const runHtmlInit = async (
-  htmlPath: string,
-  dryRun: boolean,
-  stdout: CliStream,
-): Promise<number> => {
+const runHtmlInit = async (htmlPath: string, options: RunInitOptions): Promise<number> => {
   const source = await readFile(htmlPath, 'utf8');
   const result = patchHtmlIndexSource(source, directScriptUrl());
   if (result.alreadyApplied) {
-    stdout.write(`[csspicker] already initialized: ${htmlPath}\n`);
+    await approveInitChange(options, htmlPath, 'html', true);
     return 0;
   }
-  if (dryRun) {
-    stdout.write(`[csspicker] dry-run: would patch ${htmlPath}\n`);
-    return 0;
+  const approval = await approveInitChange(options, htmlPath, 'html');
+  if (!approval.proceed) {
+    return approval.exitCode;
   }
   await writeFile(htmlPath, result.source, 'utf8');
-  stdout.write(`[csspicker] patched ${htmlPath}\n`);
+  options.stdout.write(`[csspicker] patched ${htmlPath}\n`);
   return 0;
 };
 
 export const runInit = async (options: RunInitOptions): Promise<number> => {
-  const { cwd, dryRun, stdout } = options;
+  const { cwd } = options;
   let mode = options.mode;
   if (mode === undefined) {
     const viteConfig = await findViteConfig(cwd);
@@ -216,22 +331,129 @@ export const runInit = async (options: RunInitOptions): Promise<number> => {
     } else if (await exists(join(cwd, 'index.html'))) {
       mode = 'html';
     } else {
-      writeManualGuidance(stdout);
+      writeManualGuidance(options.stdout);
       return 0;
     }
   }
   if (mode === 'vite') {
     const viteConfig = await findViteConfig(cwd);
     if (viteConfig === null) {
-      writeManualGuidance(stdout);
+      writeManualGuidance(options.stdout);
       return 0;
     }
-    return runViteInit(viteConfig, dryRun, stdout);
+    return runViteInit(viteConfig, options);
   }
   const htmlPath = join(cwd, 'index.html');
   if (!(await exists(htmlPath))) {
-    writeManualGuidance(stdout);
+    writeManualGuidance(options.stdout);
     return 0;
   }
-  return runHtmlInit(htmlPath, dryRun, stdout);
+  return runHtmlInit(htmlPath, options);
+};
+
+export type UninstallPlanFile = {
+  readonly file: string;
+  readonly kind: 'vite' | 'html';
+  readonly source: string;
+  readonly nextSource: string;
+  readonly changed: boolean;
+  readonly unsupported: boolean;
+};
+
+export type UninstallPlan = {
+  readonly targetDir: string;
+  readonly files: readonly UninstallPlanFile[];
+};
+
+export const planUninstall = async (cwd: string): Promise<UninstallPlan> => {
+  const files: UninstallPlanFile[] = [];
+  for (const name of VITE_CONFIG_NAMES) {
+    const file = join(cwd, name);
+    if (!(await exists(file))) {
+      continue;
+    }
+    const source = await readFile(file, 'utf8');
+    const result = removeViteInitSource(source);
+    if (!result.changed && !result.unsupported) {
+      continue;
+    }
+    files.push({
+      file,
+      kind: 'vite',
+      source,
+      nextSource: result.source,
+      changed: result.changed,
+      unsupported: result.unsupported,
+    });
+  }
+  const htmlPath = join(cwd, 'index.html');
+  if (await exists(htmlPath)) {
+    const source = await readFile(htmlPath, 'utf8');
+    const result = removeHtmlInitSource(source);
+    if (result.changed || result.unsupported) {
+      files.push({
+        file: htmlPath,
+        kind: 'html',
+        source,
+        nextSource: result.source,
+        changed: result.changed,
+        unsupported: result.unsupported,
+      });
+    }
+  }
+  return { targetDir: cwd, files };
+};
+
+export const runUninstall = async (options: {
+  readonly cwd: string;
+  readonly dryRun: boolean;
+  readonly yes: boolean;
+  readonly isTTY: boolean;
+  readonly stdout: CliStream;
+  readonly stderr?: CliStream;
+  readonly prompt?: ApprovalPrompt;
+}): Promise<number> => {
+  const stderr = options.stderr ?? options.stdout;
+  const plan = await planUninstall(options.cwd);
+  const unsupported = plan.files.find((entry) => entry.unsupported);
+  if (unsupported !== undefined) {
+    stderr.write(
+      `[csspicker] Could not safely remove csspicker:init from ${unsupported.file}. No files were changed.\n`,
+    );
+    return 1;
+  }
+  const changedFiles = plan.files.filter((entry) => entry.changed);
+  if (changedFiles.length === 0) {
+    options.stdout.write(
+      `[csspicker] Nothing to remove: no csspicker:init marker found in ${options.cwd}.\n`,
+    );
+    return 0;
+  }
+  const changes: readonly PlannedChange[] = changedFiles.map((entry) => ({
+    file: relative(options.cwd, entry.file),
+    action: 'remove',
+  }));
+  const summary: ChangeSummary = {
+    targetDir: options.cwd,
+    changes,
+    environment: [{ label: 'markers', value: changedFiles.map((entry) => entry.kind).join(', ') }],
+    conditions: [],
+  };
+  const approval = await requestApproval({
+    summary,
+    yes: options.yes,
+    dryRun: options.dryRun,
+    isTTY: options.isTTY,
+    stdout: options.stdout,
+    stderr,
+    ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
+  });
+  if (!approval.proceed) {
+    return approval.exitCode;
+  }
+  for (const entry of changedFiles) {
+    await writeFile(entry.file, entry.nextSource, 'utf8');
+    options.stdout.write(`[csspicker] removed csspicker:init from ${entry.file}\n`);
+  }
+  return 0;
 };

@@ -5,6 +5,7 @@ import {
   domClickButton,
   openAdvancedOptions,
   openSidePanel,
+  panelText,
   pickFromSidePanel,
   sendPending,
   setTextValue,
@@ -71,7 +72,7 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
 
   await sendPending(sidePanel);
   await expect
-    .poll(() => sidePanel.evaluate(() => document.body.textContent ?? ''), {
+    .poll(() => panelText(sidePanel), {
       timeout: 15_000,
     })
     .toContain('2건을 전송했습니다.');

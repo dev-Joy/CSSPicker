@@ -1,8 +1,0 @@
-{
-  "extends": ["../../tsconfig.base.json", "./.wxt/tsconfig.json"],
-  "compilerOptions": {
-    "customConditions": ["@csspicker/source"],
-    "jsx": "react-jsx",
-    "noEmit": true
-  }
-}

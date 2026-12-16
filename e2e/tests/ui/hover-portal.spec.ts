@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures/stack';
 import {
+  domClickSelector,
   openAdvancedOptions,
   openSidePanel,
   pickFromSidePanel,
@@ -28,12 +29,7 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
   });
   await openAdvancedOptions(sidePanel);
   await sidePanel.locator('button[aria-label="hover 고정 토글"]').waitFor();
-  await sidePanel.evaluate(() => {
-    const button = document.querySelector('button[aria-label="hover 고정 토글"]');
-    if (button instanceof HTMLButtonElement) {
-      button.click();
-    }
-  });
+  await domClickSelector(sidePanel, 'button[aria-label="hover 고정 토글"]');
 
   await stack.page.locator('[data-cp-force-hover="true"]').waitFor({ timeout: 10_000 });
   await expect

@@ -6,7 +6,6 @@ import {
   domClickButton,
   domClickSelector,
   openSidePanel,
-  waitForRelayed,
 } from '../../support/ui';
 
 // INT-20261215-140844 — 드래그 기반 DOM 이동(reorder) UI E2E(Shadow DOM Drop Indicator + 즉시 재배치 + Undo/Redo + 콘솔 에러 0건).
@@ -37,11 +36,11 @@ test('이동 모드 활성화 → 형제 드래그 시 Shadow DOM Drop Indicator
   const sidePanelConsoleErrors: string[] = [];
   sidePanel.on('console', (message) => {
     if (message.type() === 'error') {
-      sidePanelConsoleErrors.push(`sidepanel console: ${message.text()}`);
+      sidePanelConsoleErrors.push(`panel console: ${message.text()}`);
     }
   });
   sidePanel.on('pageerror', (error) => {
-    sidePanelConsoleErrors.push(`sidepanel pageerror: ${error.message}`);
+    sidePanelConsoleErrors.push(`panel pageerror: ${error.message}`);
   });
 
   await activateFixtureTab(stack);
@@ -50,10 +49,9 @@ test('이동 모드 활성화 → 형제 드래그 시 Shadow DOM Drop Indicator
   expect(initialOrder).toHaveLength(3);
   const reorderedExpected = [initialOrder[1], initialOrder[2], initialOrder[0]];
 
-  // 1) SidePanel에서 DOM 이동 모드 활성화
+  // 1) embed 패널에서 DOM 이동 모드 활성화
   await domClickButton(sidePanel, 'DOM 이동');
   await expect(sidePanel.getByRole('button', { name: '이동 끄기' })).toBeVisible();
-  await waitForRelayed(stack, 'DOM_MOVE_MODE_SET');
 
   // 2) 같은 부모(main > header) 내 첫 번째 형제를 세 번째 형제 아래로 Pointer Events 드래그
   const firstChild = stack.page.locator('main > header > *').nth(0);

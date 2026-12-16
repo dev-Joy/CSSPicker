@@ -16,19 +16,20 @@ Next dev는 `webpack` 설정의 `config.devtool` 변경을 강제 원복하므�
 ## ② Tailwind v4 `@layer` hover clone (수정 완료)
 
 - shadcn Fixture의 `:hover` 유틸리티는 Tailwind v4 `@layer utilities` 안에 있다.
-  `packages/extension/lib/hover-pin/stylesheet-clone.ts`가 `@layer` 블록도 그룹 규칙으로 재귀 복제하고
+  `packages/embed/lib/hover-pin/stylesheet-clone.ts`가 `@layer` 블록도 그룹 규칙으로 재귀 복제하고
   레이어 헤더(`@layer utilities { … }`)를 보존하도록 수정했다(단, `@layer a, b;` 선언은 무시).
 - `e2e/tests/ui/hover-portal.spec.ts`는 강제 selector, 프리뷰 CSS의 `@layer utilities` 헤더,
   토글 전후 대상 `background-color` 계산값 변화를 hard assertion으로 검증한다.
 - 레이어 헤더/`@layer a, b;` statement 무시 동작은 `stylesheet-clone.test.ts` 단위 테스트가 담당한다.
 
-## UI 하네스 제약 — sidepanel.html 을 일반 탭으로 연다
+## UI 하네스 — shadow DOM embedded 패널
 
-실제 Chrome side panel은 Playwright가 주소 지정할 수 없어 `chrome-extension://<id>/sidepanel.html`을
-일반 탭으로 연다. 이 경우 브라우저가 `sender.tab`을 붙여 ② SW 라우터가 SidePanel→content 메시지를
-content→SidePanel 방향으로 오판한다(실 side panel은 `sender.tab`이 없음). 하네스는 sidepanel 탭이 보낸
-② 명령(OVERLAY/PREVIEW/EDIT_CONTEXT/SET_HOVER_PIN 등)만 fixture content로 1회 중계해 실제 역할을
-복원한다(`e2e/support/ui.ts` `installSidePanelRelay`). 제품 코드 변경·테스트 훅 추가는 없다.
+실행 중인 fixture 문서 응답의 `<head>` 끝에 데몬 `http://127.0.0.1:<daemonPort>/inspector.js` script 태그를
+주입한다(`e2e/fixtures/stack.ts`, `e2e/support/inspector.ts`). script 는 같은 페이지의 open shadow root
+(`#__csspicker_inspector_host__`)에 패널을 마운트하고, 루프백 bootstrap(`POST /auth/bootstrap`)으로
+데몬과 자동 연결한다. UI 테스트의 `sidePanel` 은 별도 탭이 아니라 fixture 페이지 자체이며, 패널 내부
+버튼·입력 조작은 shadow root 범위에서 DOM 레벨로 수행한다(`e2e/support/ui.ts`). 제품 코드 변경·테스트 훅
+추가는 없다.
 
 ## 초기 설정 (fresh clone)
 
@@ -36,7 +37,7 @@ content→SidePanel 방향으로 오판한다(실 side panel은 `sender.tab`이 
 pnpm install          # 루트 워크스페이스
 pnpm e2e:setup        # examples/ 5종 독립 설치 (--ignore-workspace 4종 + monorepo)
 pnpm e2e:install      # Playwright Chromium
-pnpm build            # shared/daemon/mcp-server/extension 산출물
+pnpm build            # shared/embed/daemon/mcp-server/vite-plugin/cli 산출물
 # 이후: pnpm test:e2e:core / pnpm test:e2e
 ```
 
@@ -46,7 +47,7 @@ Fixture dev 서버와 Chromium persistent context 는 임시 HOME(`HOME`/`USERPR
 
 ## 빌드 최신성 preflight
 
-`e2e/global-setup.ts`(`e2e/support/build-freshness.ts`)가 존재 검사 다음에 4개 그룹의 산출물 최신성을 검사한다.
+`e2e/global-setup.ts`(`e2e/support/build-freshness.ts`)가 존재 검사 다음에 5개 그룹의 산출물 최신성을 검사한다.
 `playwright.core.config.ts`도 같은 globalSetup을 쓰므로 `pnpm test:e2e:core`에도 적용된다.
 
 | 그룹 | 산출물 | 입력(재귀) | 제외 |
@@ -54,14 +55,13 @@ Fixture dev 서버와 Chromium persistent context 는 임시 HOME(`HOME`/`USERPR
 | shared | `packages/shared/dist/index.js` | `src/**` + `tsconfig.json`·`tsconfig.build.json`·`package.json` | `*.test.ts`·`src/testing/**` |
 | daemon | `packages/daemon/dist/bin.js` | 동일 | 동일 |
 | mcp-server | `packages/mcp-server/dist/index.js` | 동일 | 동일 |
-| extension | `<extensionPath>/manifest.json`·`background.js` | `entrypoints/**`·`lib/**`·`components/**` + `wxt.config.ts`·`package.json`·`tsconfig.json` + `packages/shared/dist/index.js` | `*.test.ts`·`*.test.tsx` |
+| embed | `packages/embed/dist/inspector.iife.js` | `embed/**`·`components/**`·`lib/**` + `scripts/build-embed.mjs`·`package.json`·`tsconfig.json` + `packages/shared/dist/index.js` | `*.test.ts`·`*.test.tsx` |
+| cli | `packages/cli/dist/bin.js`·`daemon.js`·`inspector.iife.js` | `packages/cli/src/**` + `scripts/build.mjs`·`package.json`·`tsconfig.json` + `packages/daemon/src/**` + `packages/embed/dist/inspector.iife.js` + `packages/shared/dist/index.js` | `*.test.ts` |
 
 - 비교 기준: `fs.stat().mtimeMs`. 가장 오래된 산출물 mtime < 가장 최신 입력 mtime이면 stale, 같으면 fresh.
-  이름이 `.`으로 시작하는 파일·디렉터리(`.DS_Store` 등)와 `node_modules`·`dist`·`output`·`.wxt` 하위는 순회하지 않는다.
-- 실패 시 명령: shared/daemon/mcp-server는 `pnpm build`, extension은 `pnpm --filter @csspicker/extension build`.
-  shared가 stale이면 extension도 다시 빌드되도록 `pnpm build`를 실행한다. E2E는 자동 빌드·자동 재시도를 하지 않는다.
-- `CSSPICKER_E2E_EXTENSION_PATH`를 지정하면 입력 소스를 알 수 없으므로 extension 최신성 검사만 건너뛰고 경고 1줄을 출력한다
-  (존재 검사와 shared/daemon/mcp-server 최신성 검사는 유지). 별도 우회 env는 없다.
+  이름이 `.`으로 시작하는 파일·디렉터리(`.DS_Store` 등)와 `node_modules`·`dist`·`output` 하위는 순회하지 않는다.
+- 실패 시 명령: 모든 그룹은 `pnpm build`로 일괄 재빌드할 수 있다(embed 단독은 `pnpm --filter @csspicker/embed build`,
+  cli 단독은 `pnpm --filter csspicker build`). E2E는 자동 빌드·자동 재시도를 하지 않는다. 별도 우회 env는 없다.
 - 주의:
   - `git checkout`·브랜치 전환·worktree 생성 직후에는 내용이 같아도 소스 mtime이 갱신되어 stale로 판정될 수 있다(보수적 오탐, 재빌드로 해소).
   - 시계 오차·미래 시각 mtime, mtime을 보존하는 복사(`cp -p`·압축 해제 등)는 오판할 수 있다(단순 대소 비교).
@@ -69,8 +69,8 @@ Fixture dev 서버와 Chromium persistent context 는 임시 HOME(`HOME`/`USERPR
 
 ## 측정 절차 (baseline 재측정 포함)
 
-1. 신규 빌드: `pnpm build`(필요 시 `pnpm --filter @csspicker/extension build`)가 exit 0으로 끝났는지 확인한다.
-2. 산출물 mtime 기록: 4종 산출물(`shared`/`daemon`/`mcp-server` dist, extension `manifest.json`·`background.js`)의 mtime을 `stat`으로 남긴다.
+1. 신규 빌드: `pnpm build`가 exit 0으로 끝났는지 확인한다.
+2. 산출물 mtime 기록: 산출물(`shared`/`daemon`/`mcp-server` dist, `packages/embed/dist/inspector.iife.js`, `packages/cli/dist/bin.js`·`daemon.js`·`inspector.iife.js`)의 mtime을 `stat`으로 남긴다.
 3. 실행: 대상 project를 `--project`로 지정해 실행하고 pass/fail·소요를 기록한다.
 
 baseline 비교는 작업 트리를 오염시키지 않도록 저장소 밖 분리 worktree(`git worktree add --detach`)에서 측정한다.
@@ -83,10 +83,10 @@ pnpm install --frozen-lockfile
 pnpm e2e:setup
 pnpm e2e:install
 pnpm build                                        # exit 0 확인
-pnpm --filter @csspicker/extension build          # exit 0 확인
 stat -f '%Sm %N' -t '%FT%T' \
   packages/shared/dist/index.js packages/daemon/dist/bin.js packages/mcp-server/dist/index.js \
-  packages/extension/output/chrome-mv3/manifest.json packages/extension/output/chrome-mv3/background.js
+  packages/embed/dist/inspector.iife.js \
+  packages/cli/dist/bin.js packages/cli/dist/daemon.js packages/cli/dist/inspector.iife.js
 pnpm exec playwright test --config=e2e/playwright.config.ts --project <name> --reporter=list
 cd - && git worktree remove ../csspicker-baseline
 ```
@@ -100,16 +100,17 @@ cd - && git worktree remove ../csspicker-baseline
 `isProtectedAreaForOs`를 제공한다. `tests/core/path-normalization.spec.ts`가 드라이브·UNC·`/mnt/<drive>`·
 `\\wsl$`↔`\\wsl.localhost` 왕복과 라벨/플랫폼 분리를 스택 없이 검증한다(실제 Windows/WSL 실행은 장비 미가용으로 Not run).
 
-## 페어링 모드 (NFR-05)
+## script 주입·인증 (NFR-05)
 
-`startStack({ pairing })` 세 가지:
-- `inject` — 코어 프로젝트. tracing 전에 임시 홈 페어링을 SW storage 에 직접 주입.
-- `code` — `ui-shadcn`. Node `POST /pair/code` → `/pair?code=` 페이지 → content script 저장 대기/health 검증. storage 직접 쓰기 없음.
-- `none` — `pairing.spec.ts`. 하네스가 주입하지 않고 테스트가 운영 흐름을 직접 수행한다.
+`startStack` 은 script 모드로 동작한다.
+- fixture 문서 응답에 `http://127.0.0.1:<daemonPort>/inspector.js` 를 주입하면 embed 클라이언트가
+  루프백 페이지 Origin 으로 `POST /auth/bootstrap` 단기 토큰을 발급받아 데몬과 연결·동기화한다.
+- `pairing.spec.ts` 가 주입 script 태그·`/inspector.js` 응답·비루프백 bootstrap 403·패널 connected 상태를 검증한다.
+- 페어링 토큰·bootstrap 토큰은 로그·리포트에 남기지 않는다.
 
 ## 실행 메모
 
-- MV3 Extension은 headed Chromium에서만 로드된다(macOS 로컬). 실패 시 `pnpm e2e:install` 필요.
+- Chromium 은 headless persistent context 로 실행된다(`e2e/fixtures/browser.ts`). 실패 시 `pnpm e2e:install` 필요.
 - `pnpm test:e2e:core`/`test:e2e`는 Next 프로젝트를 순차 실행한다(`workers:1`). Next dev 서버를 병렬로
   띄우면 `.next` 캐시 경합으로 준비 타임아웃이 날 수 있다.
 - 산출물은 `e2e/.artifacts/`(gitignored)에만 쓰며 trace는 off다. 페어링 토큰은 로그·리포트에 남기지 않는다.
@@ -124,7 +125,7 @@ cd - && git worktree remove ../csspicker-baseline
 ## token-batch flaky 재발 관측 (INT-20261207-213140)
 
 - 원칙: retry 도입·`--retries`·timeout/`expect.timeout`/`expect.poll` timeout 상향으로 실패를 숨기지 않으며, 관측 없이 원인을 추정하지 않는다.
-- 대상: `e2e/tests/ui/token-batch.spec.ts:17` `토큰 힌트와 2건 배치 전송이 동작한다`(project `ui-shadcn`). 기존 설정(`workers: 1`, `fullyParallel: false`, headed) 그대로 실행한다.
+- 대상: `e2e/tests/ui/token-batch.spec.ts:17` `토큰 힌트와 2건 배치 전송이 동작한다`(project `ui-shadcn`). 기존 설정(`workers: 1`, `fullyParallel: false`, headless Chromium) 그대로 실행한다.
 
 ### 수집 항목 (회차마다)
 
@@ -133,10 +134,10 @@ cd - && git worktree remove ../csspicker-baseline
 3. 실패 시 실패 지점 `token-batch.spec.ts:<line>:<col>`, `Error:` 줄, `Received string:` 원문(있을 때), `locator resolved to` 원문(있을 때)
 4. 아티팩트 디렉터리 `e2e/.artifacts/ui-token-batch-토큰-힌트와-2건-배치-전송이-동작한다-ui-shadcn/`(`test-failed-*.png`, `error-context.md`) 사본
 5. 코드·빌드 상태: `git rev-parse --short HEAD`, `git status --porcelain` 변경 파일 수(경로 요약), 산출물 mtime
-   (`packages/extension/output/chrome-mv3/manifest.json`·`background.js`, `packages/shared/dist/index.js`,
-   `packages/daemon/dist/bin.js`, `packages/mcp-server/dist/index.js`) — 위 「빌드 최신성 preflight」 통과 여부로 갈음 가능
+   (`packages/embed/dist/inspector.iife.js`, `packages/cli/dist/bin.js`·`daemon.js`·`inspector.iife.js`,
+   `packages/shared/dist/index.js`, `packages/daemon/dist/bin.js`, `packages/mcp-server/dist/index.js`) — 위 「빌드 최신성 preflight」 통과 여부로 갈음 가능
 6. 실행 맥락: 전체 스위트/단독 구분, 직전에 실행된 테스트(list 출력상 이전 번호 행), 동반 실패 목록, 실행 일시
-7. 환경: OS(`uname -sr`), Playwright 버전(`pnpm exec playwright --version`), headed Chromium(`e2e/fixtures/browser.ts`)
+7. 환경: OS(`uname -sr`), Playwright 버전(`pnpm exec playwright --version`), Chromium(`e2e/fixtures/browser.ts`)
 
 ### 재발 즉시 보존 (다음 Playwright 실행 전)
 

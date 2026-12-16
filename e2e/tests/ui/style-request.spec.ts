@@ -5,7 +5,13 @@ import {
   type McpListPendingResult,
 } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
-import { openSidePanel, pickFromSidePanel, sendPending, setTextValue } from '../../support/ui';
+import {
+  openSidePanel,
+  panelText,
+  pickFromSidePanel,
+  sendPending,
+  setTextValue,
+} from '../../support/ui';
 
 const STYLE_REQUEST = '배경색을 토마토색으로 바꿔줘';
 
@@ -29,7 +35,7 @@ test('스타일 변경 요청 단독 항목이 전송되어 pending에 changes �
 
   await sendPending(sidePanel);
   await expect
-    .poll(() => sidePanel.evaluate(() => document.body.textContent ?? ''), {
+    .poll(() => panelText(sidePanel), {
       timeout: 15_000,
     })
     .toContain('1건을 전송했습니다.');

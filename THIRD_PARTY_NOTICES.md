@@ -10,8 +10,8 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@jridgewell/trace-mapping` | `^0.3.31` | 0.3.31 | MIT | https://github.com/jridgewell/sourcemaps | `@csspicker/daemon` |
 | `ws` | `^8.23.1` | 8.23.1 | MIT | https://github.com/websockets/ws | `@csspicker/daemon` (런타임), `@csspicker/mcp-server` (dev), `csspicker` (dev, 번들 포함) |
 | `@modelcontextprotocol/sdk` | `^1.32.2` | 1.32.2 | MIT | https://github.com/modelcontextprotocol/typescript-sdk | `@csspicker/mcp-server` |
-| `react` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/extension` |
-| `react-dom` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/extension` |
+| `react` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/embed` |
+| `react-dom` | `^19.3.1` | 19.3.1 | MIT | https://github.com/react/react | `@csspicker/embed` |
 | `@babel/parser` | `^7.29.17` | 7.29.17 | MIT | https://github.com/babel/babel | `@csspicker/vite-plugin` |
 | `@babel/traverse` | `^7.29.0` | 7.29.18 | MIT | https://github.com/babel/babel | `@csspicker/vite-plugin` |
 | `magic-string` | `^1.4.5` | 1.4.5 | MIT | https://github.com/Rich-Harris/magic-string | `@csspicker/vite-plugin` |
@@ -28,17 +28,15 @@ CSSPicker 모노레포가 직접 의존하는 외부 오픈소스 목록입니�
 | `@types/node` | `^22.20.7` | 22.20.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 루트, `csspicker` |
 | `@jridgewell/gen-mapping` | `^0.3.13` | 0.3.13 | MIT | https://github.com/jridgewell/sourcemaps | `@csspicker/daemon` |
 | `@types/ws` | `^8.18.2` | 8.18.2 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/daemon`, `@csspicker/mcp-server`, `csspicker` |
-| `wxt` | `^0.21.5` | 0.21.5 | MIT | https://github.com/wxt-dev/wxt | `@csspicker/extension` |
-| `@wxt-dev/module-react` | `^1.2.2` | 1.2.2 | MIT | https://github.com/wxt-dev/wxt | `@csspicker/extension` |
-| `tailwindcss` | `^4.3.5` | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss | `@csspicker/extension` |
-| `@tailwindcss/vite` | `^4.3.5` | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss | `@csspicker/extension` |
-| `@types/react` | `^19.3.3` | 19.3.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
-| `@types/react-dom` | `^19.3.0` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/extension` |
-| `happy-dom` | `^21.0.4` | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | `@csspicker/extension` |
+| `tailwindcss` | `^4.3.5` | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss | `@csspicker/embed` |
+| `@tailwindcss/vite` | `^4.3.5` | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss | `@csspicker/embed` |
+| `@types/react` | `^19.3.3` | 19.3.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/embed` |
+| `@types/react-dom` | `^19.3.0` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/embed` |
+| `happy-dom` | `^21.0.4` | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | `@csspicker/embed` |
 | `fast-check` | `^4.11.0` | 4.11.0 | MIT | https://github.com/dubzzz/fast-check | 루트 (Property-based 퍼징 테스트) |
 | `@types/babel__traverse` | `^7.28.0` | 7.28.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | `@csspicker/vite-plugin` |
-| `vite` | `^8.4.1` | 8.4.1 | MIT | https://github.com/vitejs/vite | `@csspicker/extension`, `@csspicker/vite-plugin` (peer/dev), `csspicker` (dev, 빌드·프로젝트 런타임 동적 로드) |
-| `@vitejs/plugin-react` | `^6.3.1` | 6.3.1 | MIT | https://github.com/vitejs/vite-plugin-react | `@csspicker/extension` (dev, embed IIFE 빌드) |
+| `vite` | `^8.4.1` | 8.4.1 | MIT | https://github.com/vitejs/vite | `@csspicker/embed`, `@csspicker/vite-plugin` (peer/dev), `csspicker` (dev, 빌드·프로젝트 런타임 동적 로드) |
+| `@vitejs/plugin-react` | `^6.3.1` | 6.3.1 | MIT | https://github.com/vitejs/vite-plugin-react | `@csspicker/embed` (dev, embed IIFE 빌드) |
 
 ## E2E Fixture 의존성 (examples/)
 

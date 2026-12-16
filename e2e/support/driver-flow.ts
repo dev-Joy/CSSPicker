@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test';
 import type { StylePendingChangeDraftInput } from '@csspicker/shared';
 import type { Stack } from '../fixtures/stack';
 import { buildDriverDraft, type DriverPick } from './draft';
-import type { EditContextResult } from './extension';
+import { captureInspectorPick, type EditContextResult } from './inspector';
 
 export type RealDriverDraft = {
   readonly pick: DriverPick;
@@ -18,15 +18,14 @@ export type CreateRealDraftOptions = {
   readonly after?: string;
 };
 
-/** 실제 클릭 Pick → EDIT_CONTEXT_RESULT → SidePanel 상당 드래프트(B-03 경로). */
+/** 실제 클릭 Pick → EDIT_CONTEXT_RESULT → script embed 패널 드래프트(B-03 경로). */
 export const createRealDraft = async (
   stack: Stack,
   locator: Locator,
   options: CreateRealDraftOptions = {},
 ): Promise<RealDriverDraft> => {
   await stack.activateTab();
-  const pick = await stack.pickByRealClick(locator);
-  const editContext = await stack.requestEditContext(pick.requestId);
+  const { pick, editContext, pickId } = await captureInspectorPick(stack.page, locator);
   const draft = buildDriverDraft({
     pick,
     editContext,
@@ -37,5 +36,5 @@ export const createRealDraft = async (
     ...(options.property === undefined ? {} : { property: options.property }),
     ...(options.after === undefined ? {} : { after: options.after }),
   });
-  return { pick, editContext, pickId: pick.requestId, draft };
+  return { pick, editContext, pickId, draft };
 };

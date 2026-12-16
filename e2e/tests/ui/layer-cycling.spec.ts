@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
 import { test, expect, type Stack } from '../../fixtures/stack';
-import { activateFixtureTab, domClickButton, openSidePanel } from '../../support/ui';
+import { activateFixtureTab, domClickButton, domClickSelector, openSidePanel } from '../../support/ui';
 
 const startPickMode = async (stack: Stack, sidePanel: Page): Promise<void> => {
   await activateFixtureTab(stack);
   await domClickButton(sidePanel, 'Pick 시작');
   await expect(sidePanel.getByRole('button', { name: 'Pick 끄기' })).toBeVisible();
-  // OVERLAY_PICK_MODE 가 content script 에 반영될 수 있도록 짧은 정착 대기.
+  // script embed content 기능이 Overlay host 를 생성할 때까지 대기한다.
   await stack.page.locator('#__csspicker_overlay_host__').waitFor({ state: 'attached' });
 };
 
@@ -56,7 +56,7 @@ test('6단 중첩 요소에서 키보드 순환으로 3회 이내 상위 층을 
   const ancestorLabel = await readHighlightLabel(stack.page);
   expect(ancestorLabel).toContain('div');
 
-  // 클릭 확정 → SidePanel 편집 패널 오픈.
+  // 클릭 확정 → 편집 패널 오픈.
   await stack.page.mouse.click(cx, cy);
   await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
   await expect(sidePanel.getByRole('button', { name: 'Pick 시작' })).toBeVisible();
@@ -66,12 +66,10 @@ test('6단 중첩 요소에서 키보드 순환으로 3회 이내 상위 층을 
     .locator('nav[aria-label*="컴포넌트"] button, [data-breadcrumb] button')
     .first();
   if ((await breadcrumbButton.count()) > 0) {
-    await sidePanel.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>(
-        'nav[aria-label*="컴포넌트"] button, [data-breadcrumb] button',
-      );
-      btn?.click();
-    });
+    await domClickSelector(
+      sidePanel,
+      'nav[aria-label*="컴포넌트"] button, [data-breadcrumb] button',
+    );
     await expect.poll(() => readHighlightVisible(stack.page), { timeout: 10_000 }).toBe(true);
   }
 });

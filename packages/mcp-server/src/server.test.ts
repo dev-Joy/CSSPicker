@@ -31,4 +31,13 @@ describe('createCssPickerMcpServer', () => {
     const { tools } = await mcp.client.listTools();
     expect(tools).toHaveLength(TOOL_NAMES.length);
   });
+
+  it('uses an explicit version override when provided', async () => {
+    home = createTempHome();
+    mcp = await connectClient(createCssPickerMcpServer({ homeDir: home, version: '9.9.9' }));
+    expect(mcp.client.getServerVersion()).toEqual({
+      name: MCP_SERVER_NAME,
+      version: '9.9.9',
+    });
+  });
 });

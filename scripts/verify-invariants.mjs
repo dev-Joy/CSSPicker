@@ -13,18 +13,18 @@ const CWD_SCAN_DIRS = [
   'packages/mcp-server/src',
   'packages/vite-plugin/src',
   'packages/cli/src',
-  'packages/extension/entrypoints',
-  'packages/extension/lib',
-  'packages/extension/embed',
+  'packages/embed/embed',
+  'packages/embed/lib',
+  'packages/embed/components',
 ];
 const DUP_SCAN_DIRS = [
   'packages/daemon/src',
   'packages/mcp-server/src',
   'packages/vite-plugin/src',
   'packages/cli/src',
-  'packages/extension/entrypoints',
-  'packages/extension/lib',
-  'packages/extension/embed',
+  'packages/embed/embed',
+  'packages/embed/lib',
+  'packages/embed/components',
 ];
 const SHARED_INDEX = 'packages/shared/src/index.ts';
 
@@ -71,17 +71,16 @@ const SYNC_FS_ALLOWLIST = new Map([
 
 /** no-inner-html: 프로덕션 소스 innerHTML/outerHTML 금지(예외 allowlist 현재 없음). */
 const INNER_HTML_SCAN_DIRS = [
-  'packages/extension/components',
-  'packages/extension/entrypoints',
-  'packages/extension/lib',
-  'packages/extension/embed',
+  'packages/embed/components',
+  'packages/embed/lib',
+  'packages/embed/embed',
   'packages/shared/src',
   'packages/daemon/src',
   'packages/mcp-server/src',
   'packages/vite-plugin/src',
   'packages/cli/src',
 ];
-const INNER_HTML_EXCLUDED_DIR = 'packages/extension/lib/testing/';
+const INNER_HTML_EXCLUDED_DIR = 'packages/embed/lib/testing/';
 const INNER_HTML_RE =
   /\.\s*(?:innerHTML|outerHTML)\b|\bdangerouslySetInnerHTML\b|\binsertAdjacentHTML\s*\(|\[\s*['"](?:innerHTML|outerHTML)['"]\s*\]/;
 // D-04 — innerHTML 계열 예외 허용 경로(현재 없음).

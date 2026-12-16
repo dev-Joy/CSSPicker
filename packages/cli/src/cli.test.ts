@@ -1,7 +1,13 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  PAIRING_TOKEN_FILE_NAME,
+  RUNTIME_DIR_NAME,
+  RUNTIME_FILE_NAME,
+} from '@csspicker/shared';
 import { runCli, type RunCliDeps } from './cli.js';
 import { createCapture, type Capture } from './testing/helpers.js';
 
@@ -42,41 +48,103 @@ const fakeDevHandle = (url = 'http://localhost:5173/', pending = false) => {
   return { port: 5173, url, closed, close, resolveClosed };
 };
 
+const createFakeChild = () => {
+  const child = new EventEmitter() as EventEmitter & {
+    once: EventEmitter['once'];
+  };
+  return child;
+};
+
 describe('runCli', () => {
   it('prints help and version with exit code 0', async () => {
     const help = baseDeps({ argv: ['--help'] });
     expect(await runCli(help)).toBe(0);
-    expect(help.stdout.text()).toContain('Usage: csspicker');
-    expect(help.stdout.text()).toContain('csspicker <project-dir>');
-    expect(help.stdout.text()).toContain('csspicker init');
+    const text = help.stdout.text();
+    expect(text).toContain('Usage: csspicker');
+    expect(text).toContain('csspicker <project-dir>');
+    expect(text).toContain('csspicker init');
+    expect(text).toContain('csspicker uninstall');
+    expect(text).toContain('csspicker mcp');
+    expect(text).toContain('csspicker daemon');
+    expect(text).toContain('--yes');
+    expect(text).toContain('--dry-run');
+    expect(text).toContain('--no-open');
+    expect(text).toContain('--mode');
+    expect(text).toContain('--port');
+    expect(text).toContain('--daemon-port');
+    expect(text).toContain('--target-port');
+    expect(text).toContain('-- <dev-command...>');
+    expect(text).toContain('-h, --help');
+    expect(text).toContain('-v, --version');
 
     const version = baseDeps({ argv: ['--version'] });
     expect(await runCli(version)).toBe(0);
     expect(version.stdout.text()).toMatch(/^\d+\.\d+\.\d+\n$/);
   });
 
-  it('returns exit code 2 for usage errors', async () => {
+  it('returns exit code 2 for usage errors and rejects --force', async () => {
     const deps = baseDeps({ argv: ['--bad-flag'] });
     expect(await runCli(deps)).toBe(2);
     expect(deps.stderr.text()).toContain('unknown option: --bad-flag');
+
+    const force = baseDeps({ argv: ['--force'] });
+    expect(await runCli(force)).toBe(2);
+    expect(force.stderr.text()).toContain('unknown option: --force');
+
+    const mcpExtra = baseDeps({ argv: ['mcp', 'extra'] });
+    expect(await runCli(mcpExtra)).toBe(2);
   });
 
-  it('dispatches init and respects --dry-run without writing files', async () => {
+  it('dispatches init with approval, --yes, --dry-run and prompt refusal', async () => {
     const dir = await makeTemp();
     const configPath = join(dir, 'vite.config.ts');
     const source = "import { defineConfig } from 'vite';\nexport default defineConfig({});\n";
     await writeFile(configPath, source, 'utf8');
+
     const dry = baseDeps({ argv: ['init', '--dry-run'], cwd: dir });
     expect(await runCli(dry)).toBe(0);
     expect(dry.stdout.text()).toContain('dry-run');
     expect(await readFile(configPath, 'utf8')).toBe(source);
 
-    const run = baseDeps({ argv: ['init'], cwd: dir });
+    const refused = baseDeps({ argv: ['init'], cwd: dir });
+    expect(await runCli(refused)).toBe(1);
+    expect(refused.stderr.text()).toContain('Refusing to modify files without approval');
+    expect(await readFile(configPath, 'utf8')).toBe(source);
+
+    const cancelled = baseDeps({
+      argv: ['init'],
+      cwd: dir,
+      isTTY: true,
+      prompt: async () => 'n',
+    });
+    expect(await runCli(cancelled)).toBe(1);
+    expect(cancelled.stderr.text()).toContain('Cancelled. No files were changed.');
+    expect(await readFile(configPath, 'utf8')).toBe(source);
+
+    const run = baseDeps({ argv: ['init', '--yes'], cwd: dir });
     expect(await runCli(run)).toBe(0);
+    expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
+
+    const again = baseDeps({ argv: ['init', '--yes'], cwd: dir });
+    expect(await runCli(again)).toBe(0);
+    expect(again.stdout.text()).toContain(`target: ${dir}`);
+    expect(again.stdout.text()).toContain('changes: vite.config.ts (none) - already initialized');
+    expect(again.stdout.text()).toContain('environment: mode=vite');
+    expect(again.stdout.text()).toContain('conditions: n/a (not a dev path)');
+  });
+
+  it('dispatches init to a positional project directory', async () => {
+    const dir = await makeTemp();
+    const configPath = join(dir, 'vite.config.ts');
+    await writeFile(configPath, 'export default { plugins: [] };\n', 'utf8');
+    const parent = await makeTemp();
+    const rel = relative(parent, dir);
+    const deps = baseDeps({ argv: ['init', rel, '--yes'], cwd: parent });
+    expect(await runCli(deps)).toBe(0);
     expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
   });
 
-  it('starts the Vite path with the default daemon port and never prints the token', async () => {
+  it('starts the Vite wrapper path with the default daemon port and never prints the token', async () => {
     const handle = fakeDevHandle();
     const token = 'secret-master-token-value';
     const ensureDaemonFn = vi.fn(async () => ({ port: 49200, token, reused: false }));
@@ -87,7 +155,7 @@ describe('runCli', () => {
     const startGenericDevFn = vi.fn();
     const openBrowserFn = vi.fn();
     const deps = baseDeps({
-      argv: [],
+      argv: ['dev'],
       ensureDaemonFn: ensureDaemonFn as unknown as RunCliDeps['ensureDaemonFn'],
       resolveDaemonBundlePathFn:
         resolveDaemonBundlePathFn as unknown as RunCliDeps['resolveDaemonBundlePathFn'],
@@ -173,7 +241,7 @@ describe('runCli', () => {
       return () => handlers.delete(signal);
     };
     const deps = baseDeps({
-      argv: ['--no-open'],
+      argv: ['dev', '--no-open'],
       registerSignal,
       resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
       resolveInspectorBundlePathFn: vi.fn(async () => '/fake/inspector.iife.js') as never,
@@ -195,7 +263,7 @@ describe('runCli', () => {
 
   it('reports startup errors without leaking a token', async () => {
     const deps = baseDeps({
-      argv: [],
+      argv: ['dev'],
       resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
       resolveInspectorBundlePathFn: vi.fn(async () => '/fake/inspector.iife.js') as never,
       ensureDaemonFn: vi.fn(async () => {
@@ -204,12 +272,6 @@ describe('runCli', () => {
     });
     expect(await runCli(deps)).toBe(1);
     expect(deps.stderr.text()).toContain('daemon failed to start');
-  });
-
-  it('returns exit code 2 when the onboarding script is invoked without a project directory', async () => {
-    const deps = baseDeps({ argv: [], env: { npm_lifecycle_event: 'csspicker' } });
-    expect(await runCli(deps)).toBe(2);
-    expect(deps.stderr.text()).toContain('<project-dir> is required');
   });
 });
 
@@ -269,13 +331,13 @@ const onboardingDeps = (
   };
 };
 
-describe('runCli onboarding <project-dir>', () => {
+describe('runCli one-step <project-dir>', () => {
   it('patches vite.config, starts dev from the target dir and honors --no-open (relative path)', async () => {
     const { dir, configPath, indexPath } = await makeViteProject();
     const parent = await makeTemp();
     const rel = relative(parent, dir);
     const { deps, detectViteProjectFn, startViteDevFn, openBrowserFn } = onboardingDeps(
-      [rel, '--no-open'],
+      [rel, '--yes', '--no-open'],
       { cwd: parent },
     );
     expect(await runCli(deps)).toBe(0);
@@ -289,13 +351,17 @@ describe('runCli onboarding <project-dir>', () => {
     );
     expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
     expect(await readFile(indexPath, 'utf8')).toBe(INDEX_HTML_SOURCE);
+    expect(deps.stdout.text()).toContain(`CSSPicker ready: http://localhost:5173/`);
+    expect(deps.stdout.text()).toContain(
+      'CSSPicker script: http://127.0.0.1:49152/inspector.js',
+    );
     expect(deps.stdout.text()).not.toContain('onboarding-secret-token');
     expect(deps.stderr.text()).not.toContain('onboarding-secret-token');
   });
 
   it('accepts an absolute project directory and opens the browser URL', async () => {
     const { dir, configPath, indexPath } = await makeViteProject();
-    const { deps, startViteDevFn, openBrowserFn } = onboardingDeps([dir]);
+    const { deps, startViteDevFn, openBrowserFn } = onboardingDeps([dir, '--yes']);
     expect(await runCli(deps)).toBe(0);
     expect(startViteDevFn).toHaveBeenCalledWith(expect.objectContaining({ cwd: dir }));
     expect(openBrowserFn).toHaveBeenCalledWith('http://localhost:5173/');
@@ -305,23 +371,132 @@ describe('runCli onboarding <project-dir>', () => {
     expect(deps.stderr.text()).not.toContain('onboarding-secret-token');
   });
 
+  it('runs one-step from cwd when invoked with no project directory', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const { deps, startViteDevFn, openBrowserFn } = onboardingDeps(
+      ['--yes', '--no-open'],
+      { cwd: dir, env: { npm_lifecycle_event: 'csspicker' } },
+    );
+    expect(await runCli(deps)).toBe(0);
+    expect(startViteDevFn).toHaveBeenCalledWith(expect.objectContaining({ cwd: dir }));
+    expect(openBrowserFn).not.toHaveBeenCalled();
+    expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
+  });
+
   it('is idempotent on repeated runs (vite.config diff 0)', async () => {
     const { dir, configPath } = await makeViteProject();
-    const first = onboardingDeps([dir, '--no-open']);
+    const first = onboardingDeps([dir, '--yes', '--no-open']);
     expect(await runCli(first.deps)).toBe(0);
     const afterFirst = await readFile(configPath, 'utf8');
     expect(afterFirst).toContain('csspicker:init');
 
-    const second = onboardingDeps([dir, '--no-open']);
+    const second = onboardingDeps([dir, '--yes', '--no-open']);
     expect(await runCli(second.deps)).toBe(0);
     expect(await readFile(configPath, 'utf8')).toBe(afterFirst);
     expect(second.deps.stdout.text()).toContain('already initialized');
+  });
+
+  it('refuses non-interactive patching without --yes and leaves files untouched', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const { deps, ensureDaemonFn, startViteDevFn, openBrowserFn } = onboardingDeps([
+      dir,
+      '--no-open',
+    ]);
+    expect(await runCli(deps)).toBe(1);
+    expect(deps.stdout.text()).toContain(`target: ${dir}`);
+    expect(deps.stdout.text()).toContain('changes: vite.config.ts (patch)');
+    expect(deps.stdout.text()).toContain('environment:');
+    expect(deps.stdout.text()).toContain('conditions: dev-host: pass');
+    expect(deps.stderr.text()).toContain(
+      'Refusing to modify files without approval in non-interactive mode. Re-run with --yes or --dry-run.',
+    );
+    expect(await readFile(configPath, 'utf8')).toBe(VITE_CONFIG_SOURCE);
+    expect(ensureDaemonFn).not.toHaveBeenCalled();
+    expect(startViteDevFn).not.toHaveBeenCalled();
+    expect(openBrowserFn).not.toHaveBeenCalled();
+  });
+
+  it('supports --dry-run without writing files or starting servers', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const { deps, ensureDaemonFn, startViteDevFn, openBrowserFn } = onboardingDeps([
+      dir,
+      '--dry-run',
+      '--no-open',
+    ]);
+    expect(await runCli(deps)).toBe(0);
+    expect(deps.stdout.text()).toContain('changes: vite.config.ts (patch)');
+    expect(deps.stdout.text()).toContain('[csspicker] dry-run: no files changed.');
+    expect(await readFile(configPath, 'utf8')).toBe(VITE_CONFIG_SOURCE);
+    expect(ensureDaemonFn).not.toHaveBeenCalled();
+    expect(startViteDevFn).not.toHaveBeenCalled();
+    expect(openBrowserFn).not.toHaveBeenCalled();
+  });
+
+  it('uses TTY y/N approval', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const cancelled = onboardingDeps([dir, '--no-open'], {
+      isTTY: true,
+      prompt: async () => 'n',
+    });
+    expect(await runCli(cancelled.deps)).toBe(1);
+    expect(cancelled.deps.stderr.text()).toContain('Cancelled. No files were changed.');
+    expect(await readFile(configPath, 'utf8')).toBe(VITE_CONFIG_SOURCE);
+    expect(cancelled.ensureDaemonFn).not.toHaveBeenCalled();
+
+    const accepted = onboardingDeps([dir, '--no-open'], {
+      isTTY: true,
+      prompt: async () => 'y',
+    });
+    expect(await runCli(accepted.deps)).toBe(0);
+    expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
+    expect(accepted.ensureDaemonFn).toHaveBeenCalled();
+  });
+
+  it('fails the dev environment check for NODE_ENV=production before changing files', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const { deps, ensureDaemonFn, startViteDevFn } = onboardingDeps([dir, '--yes', '--no-open'], {
+      env: { NODE_ENV: 'production' },
+    });
+    expect(await runCli(deps)).toBe(1);
+    expect(deps.stderr.text()).toContain('[csspicker] Environment check failed:');
+    expect(deps.stderr.text()).toContain('- node-env:');
+    expect(await readFile(configPath, 'utf8')).toBe(VITE_CONFIG_SOURCE);
+    expect(ensureDaemonFn).not.toHaveBeenCalled();
+    expect(startViteDevFn).not.toHaveBeenCalled();
+  });
+
+  it('fails when the started dev server URL host is not loopback and closes it', async () => {
+    const { dir } = await makeViteProject();
+    const handle = fakeDevHandle('http://0.0.0.0:5173/');
+    const ensureDaemonFn = vi.fn(async () => ({
+      port: 49152,
+      token: 'token-value',
+      reused: false,
+    }));
+    const openBrowserFn = vi.fn();
+    const deps = baseDeps({
+      argv: [dir, '--yes', '--no-open'],
+      resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
+      resolveInspectorBundlePathFn: vi.fn(async () => '/fake/inspector.iife.js') as never,
+      ensureDaemonFn: ensureDaemonFn as never,
+      detectViteProjectFn: vi.fn(async () => true) as never,
+      startViteDevFn: vi.fn(async () => handle) as never,
+      startGenericDevFn: vi.fn() as never,
+      openBrowserFn: openBrowserFn as never,
+    });
+    expect(await runCli(deps)).toBe(1);
+    expect(handle.close).toHaveBeenCalled();
+    expect(deps.stderr.text()).toContain('[csspicker] Environment check failed:');
+    expect(deps.stderr.text()).toContain('- dev-host:');
+    expect(deps.stdout.text()).not.toContain('CSSPicker ready');
+    expect(openBrowserFn).not.toHaveBeenCalled();
   });
 
   it('routes an explicit -- dev command to the generic wrapper from the target dir', async () => {
     const { dir, configPath } = await makeViteProject();
     const { deps, startGenericDevFn, startViteDevFn, detectViteProjectFn } = onboardingDeps([
       dir,
+      '--yes',
       '--no-open',
       '--',
       'npm',
@@ -339,7 +514,9 @@ describe('runCli onboarding <project-dir>', () => {
 
   it('fails with exit code 1 when the project directory does not exist', async () => {
     const parent = await makeTemp();
-    const { deps, ensureDaemonFn } = onboardingDeps(['missing-project'], { cwd: parent });
+    const { deps, ensureDaemonFn } = onboardingDeps(['missing-project', '--yes'], {
+      cwd: parent,
+    });
     expect(await runCli(deps)).toBe(1);
     expect(deps.stderr.text()).toContain('Project directory not found:');
     expect(ensureDaemonFn).not.toHaveBeenCalled();
@@ -349,7 +526,7 @@ describe('runCli onboarding <project-dir>', () => {
     const dir = await makeTemp();
     const indexPath = join(dir, 'index.html');
     await writeFile(indexPath, INDEX_HTML_SOURCE, 'utf8');
-    const { deps, ensureDaemonFn, startViteDevFn } = onboardingDeps([dir, '--no-open']);
+    const { deps, ensureDaemonFn, startViteDevFn } = onboardingDeps([dir, '--yes', '--no-open']);
     expect(await runCli(deps)).toBe(1);
     expect(deps.stderr.text()).toContain('No vite.config.* found');
     expect(deps.stderr.text()).toContain('No files were changed.');
@@ -361,7 +538,7 @@ describe('runCli onboarding <project-dir>', () => {
   it('fails with exit code 1 when the vite config cannot be safely patched', async () => {
     const original = 'export default createCustomConfig();\n';
     const { dir, configPath } = await makeViteProject(original);
-    const { deps, ensureDaemonFn } = onboardingDeps([dir, '--no-open']);
+    const { deps, ensureDaemonFn } = onboardingDeps([dir, '--yes', '--no-open']);
     expect(await runCli(deps)).toBe(1);
     expect(deps.stderr.text()).toContain('Could not safely patch');
     expect(deps.stderr.text()).toContain('No files were changed.');
@@ -376,7 +553,7 @@ describe('runCli onboarding <project-dir>', () => {
       throw new Error('daemon failed to start with secret-master-token-value');
     });
     const deps = baseDeps({
-      argv: [dir, '--no-open'],
+      argv: [dir, '--yes', '--no-open'],
       resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
       resolveInspectorBundlePathFn: vi.fn(async () => '/fake/inspector.iife.js') as never,
       ensureDaemonFn: ensureDaemonFn as unknown as RunCliDeps['ensureDaemonFn'],
@@ -387,5 +564,138 @@ describe('runCli onboarding <project-dir>', () => {
     });
     expect(await runCli(deps)).toBe(1);
     expect(deps.stderr.text()).toContain('daemon failed to start');
+  });
+});
+
+describe('runCli uninstall', () => {
+  it('reverses init output without touching runtime files in homeDir', async () => {
+    const { dir, configPath, indexPath } = await makeViteProject();
+    const viteOriginal = await readFile(configPath, 'utf8');
+    const home = await makeTemp();
+    await mkdir(join(home, RUNTIME_DIR_NAME), { recursive: true });
+    const runtimePath = join(home, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME);
+    const tokenPath = join(home, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME);
+    await writeFile(runtimePath, '{"pid":1,"port":49152,"version":"0.1.185"}\n', 'utf8');
+    await writeFile(tokenPath, 'runtime-secret-token\n', 'utf8');
+
+    const init = baseDeps({ argv: ['init', '--yes'], cwd: dir, homeDir: home });
+    expect(await runCli(init)).toBe(0);
+    expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
+    const initHtml = baseDeps({
+      argv: ['init', '--mode', 'html', '--yes'],
+      cwd: dir,
+      homeDir: home,
+    });
+    expect(await runCli(initHtml)).toBe(0);
+    expect(await readFile(indexPath, 'utf8')).toContain('csspicker:init');
+
+    const dry = baseDeps({ argv: ['uninstall', '--dry-run'], cwd: dir, homeDir: home });
+    expect(await runCli(dry)).toBe(0);
+    expect(dry.stdout.text()).toContain('vite.config.ts (remove)');
+    expect(dry.stdout.text()).toContain('[csspicker] dry-run: no files changed.');
+    expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
+
+    const refused = baseDeps({ argv: ['uninstall'], cwd: dir, homeDir: home });
+    expect(await runCli(refused)).toBe(1);
+    expect(refused.stderr.text()).toContain('Refusing to modify files without approval');
+
+    const run = baseDeps({ argv: ['uninstall', '--yes'], cwd: dir, homeDir: home });
+    expect(await runCli(run)).toBe(0);
+    expect(await readFile(configPath, 'utf8')).toBe(viteOriginal);
+    expect(await readFile(indexPath, 'utf8')).toBe(INDEX_HTML_SOURCE);
+    expect(await readFile(runtimePath, 'utf8')).toBe(
+      '{"pid":1,"port":49152,"version":"0.1.185"}\n',
+    );
+    expect(await readFile(tokenPath, 'utf8')).toBe('runtime-secret-token\n');
+    expect(run.stdout.text()).not.toContain('runtime-secret-token');
+    expect(run.stderr.text()).not.toContain('runtime-secret-token');
+  });
+
+  it('reports nothing to remove on a clean project', async () => {
+    const { dir } = await makeViteProject();
+    const deps = baseDeps({ argv: ['uninstall'], cwd: dir });
+    expect(await runCli(deps)).toBe(0);
+    expect(deps.stdout.text()).toContain('Nothing to remove');
+  });
+});
+
+describe('runCli mcp and daemon dispatch', () => {
+  const spawnWithExit = (
+    code: number | null,
+    signal: NodeJS.Signals | null = null,
+    onSpawn?: (args: readonly string[], options: unknown) => void,
+  ): ReturnType<typeof vi.fn> =>
+    vi.fn((_command: string, args: readonly string[], options: unknown) => {
+      onSpawn?.(args, options);
+      const child = createFakeChild();
+      process.nextTick(() => {
+        child.emit('exit', code, signal);
+      });
+      return child;
+    });
+
+  it('spawns the MCP bundle with inherited stdio, propagates exit code and keeps stdout clean', async () => {
+    const spawnFn = spawnWithExit(7);
+    const resolveMcpBundlePathFn = vi.fn(async () => '/fake/mcp.js');
+    const deps = baseDeps({
+      argv: ['mcp'],
+      spawnFn: spawnFn as unknown as RunCliDeps['spawnFn'],
+      resolveMcpBundlePathFn:
+        resolveMcpBundlePathFn as unknown as RunCliDeps['resolveMcpBundlePathFn'],
+    });
+    expect(await runCli(deps)).toBe(7);
+    expect(resolveMcpBundlePathFn).toHaveBeenCalledWith({ env: {} });
+    expect(spawnFn).toHaveBeenCalledWith(process.execPath, ['/fake/mcp.js'], {
+      stdio: 'inherit',
+    });
+    expect(deps.stdout.text()).toBe('');
+  });
+
+  it('reports MCP bundle resolution failures on stderr only', async () => {
+    const deps = baseDeps({
+      argv: ['mcp'],
+      resolveMcpBundlePathFn: vi.fn(async () => {
+        throw new Error('mcp bundle missing');
+      }) as never,
+    });
+    expect(await runCli(deps)).toBe(1);
+    expect(deps.stdout.text()).toBe('');
+    expect(deps.stderr.text()).toContain('mcp bundle missing');
+  });
+
+  it('spawns the daemon bundle with forwarded arguments and exit code', async () => {
+    const spawnFn = spawnWithExit(0);
+    const resolveDaemonBundlePathFn = vi.fn(async () => '/fake/daemon.js');
+    const deps = baseDeps({
+      argv: ['daemon', 'pair', '--rotate-token'],
+      spawnFn: spawnFn as unknown as RunCliDeps['spawnFn'],
+      resolveDaemonBundlePathFn:
+        resolveDaemonBundlePathFn as unknown as RunCliDeps['resolveDaemonBundlePathFn'],
+    });
+    expect(await runCli(deps)).toBe(0);
+    expect(spawnFn).toHaveBeenCalledWith(
+      process.execPath,
+      ['/fake/daemon.js', 'pair', '--rotate-token'],
+      { stdio: 'inherit' },
+    );
+    expect(deps.stdout.text()).toBe('');
+  });
+
+  it('reports child spawn errors on stderr without stdout output', async () => {
+    const spawnFn = vi.fn(() => {
+      const child = createFakeChild();
+      process.nextTick(() => {
+        child.emit('error', new Error('spawn failed'));
+      });
+      return child;
+    });
+    const deps = baseDeps({
+      argv: ['daemon', 'pair'],
+      spawnFn: spawnFn as unknown as RunCliDeps['spawnFn'],
+      resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
+    });
+    expect(await runCli(deps)).toBe(1);
+    expect(deps.stdout.text()).toBe('');
+    expect(deps.stderr.text()).toContain('spawn failed');
   });
 });

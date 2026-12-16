@@ -52,11 +52,11 @@ export const formatStartupBanner = ({
     lines.push('');
     if (pairCode === undefined) {
       lines.push(
-        'Chrome Extension users (optional) — get a one-time pairing URL with: csspicker-daemon pair',
+        'Legacy pairing (optional) — get a one-time pairing URL with: csspicker-daemon pair',
       );
     } else {
       lines.push(
-        'Chrome Extension users (optional) — pair once within 60 seconds:',
+        'Legacy pairing (optional) — pair once within 60 seconds:',
         `  ${base}/pair?code=${pairCode}`,
       );
     }
@@ -74,7 +74,7 @@ export const formatStartupBanner = ({
   if (inspectorBundleMissing === true) {
     lines.push(BUNDLE_MISSING_WARNING);
   }
-  lines.push('Chrome Extension users (optional): pair with `csspicker-daemon pair`');
+  lines.push('Legacy pairing (optional): pair with `csspicker-daemon pair`');
   return {
     stream: 'stderr',
     text: `${lines.map((line) => `[csspicker-daemon] ${line}`).join('\n')}\n`,

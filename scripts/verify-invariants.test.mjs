@@ -147,10 +147,10 @@ describe('verify-invariants 규칙: no-inner-html', () => {
   it('프로덕션 소스의 innerHTML 계열 사용을 차단한다 (양성)', () => {
     assertViolation(
       findInnerHtmlViolations(
-        'packages/extension/components/Overlay.tsx',
+        'packages/embed/components/Overlay.tsx',
         lines('const el = document.createElement("div");', 'el.innerHTML = html;'),
       ),
-      { rule: 'no-inner-html', file: 'packages/extension/components/Overlay.tsx', line: 2 },
+      { rule: 'no-inner-html', file: 'packages/embed/components/Overlay.tsx', line: 2 },
     );
     assert.equal(
       findInnerHtmlViolations(
@@ -170,11 +170,11 @@ describe('verify-invariants 규칙: no-inner-html', () => {
 
   it('테스트·lib/testing·D-04 예외 경로·주석은 오탐 0건이다 (음성)', () => {
     const clean = [
-      ['packages/extension/components/Overlay.test.tsx', 'el.innerHTML = html;'],
-      ['packages/extension/lib/testing/render.tsx', 'container.innerHTML = "";'],
-      ['packages/extension/lib/testing/synthetic-fiber.ts', 'node.outerHTML = "";'],
-      ['packages/extension/components/Overlay.tsx', '// el.innerHTML = html;'],
-      ['packages/extension/components/Overlay.tsx', ' * .innerHTML 금지'],
+      ['packages/embed/components/Overlay.test.tsx', 'el.innerHTML = html;'],
+      ['packages/embed/lib/testing/render.tsx', 'container.innerHTML = "";'],
+      ['packages/embed/lib/testing/synthetic-fiber.ts', 'node.outerHTML = "";'],
+      ['packages/embed/components/Overlay.tsx', '// el.innerHTML = html;'],
+      ['packages/embed/components/Overlay.tsx', ' * .innerHTML 금지'],
     ];
     for (const [rel, line] of clean) {
       assert.equal(findInnerHtmlViolations(rel, lines(line)).length, 0, `${rel}: ${line}`);
@@ -184,16 +184,16 @@ describe('verify-invariants 규칙: no-inner-html', () => {
   it('일반 경로의 innerHTML 대입은 no-inner-html 위반으로 차단한다 (F-5)', () => {
     const line = 'el.innerHTML = html;';
     assertViolation(
-      findInnerHtmlViolations('packages/extension/lib/overlay/other.ts', lines(line)),
-      { rule: 'no-inner-html', file: 'packages/extension/lib/overlay/other.ts', line: 1 },
+      findInnerHtmlViolations('packages/embed/lib/overlay/other.ts', lines(line)),
+      { rule: 'no-inner-html', file: 'packages/embed/lib/overlay/other.ts', line: 1 },
     );
   });
 
   it('extension/embed와 cli 소스의 innerHTML도 차단한다 (INT-20261215-140847)', () => {
     const line = 'el.innerHTML = html;';
-    assertViolation(findInnerHtmlViolations('packages/extension/embed/main.ts', lines(line)), {
+    assertViolation(findInnerHtmlViolations('packages/embed/embed/main.ts', lines(line)), {
       rule: 'no-inner-html',
-      file: 'packages/extension/embed/main.ts',
+      file: 'packages/embed/embed/main.ts',
       line: 1,
     });
     assertViolation(findInnerHtmlViolations('packages/cli/src/proxy.ts', lines(line)), {
@@ -204,7 +204,7 @@ describe('verify-invariants 규칙: no-inner-html', () => {
   });
 
   it('문자열 내부 //·/* 는 주석이 아니고, 인라인 주석 뒤 코드는 미탐하지 않는다 (A-1)', () => {
-    const rel = 'packages/extension/components/Overlay.tsx';
+    const rel = 'packages/embed/components/Overlay.tsx';
     // 검증 예 5건 — 문자열/JSX 주석 오탐 0, 블록 주석 뒤 같은 줄 코드 1건.
     const cases = [
       ['const a = 1; // el.innerHTML = x', 0],
@@ -233,14 +233,14 @@ describe('verify-invariants 규칙: no-inner-html', () => {
   it('대괄호 표기 el[`innerHTML`] 도 차단한다 (A-2 양성)', () => {
     assertViolation(
       findInnerHtmlViolations(
-        'packages/extension/components/Overlay.tsx',
+        'packages/embed/components/Overlay.tsx',
         lines("el['innerHTML'] = html;"),
       ),
-      { rule: 'no-inner-html', file: 'packages/extension/components/Overlay.tsx', line: 1 },
+      { rule: 'no-inner-html', file: 'packages/embed/components/Overlay.tsx', line: 1 },
     );
     assert.equal(
       findInnerHtmlViolations(
-        'packages/extension/components/Overlay.tsx',
+        'packages/embed/components/Overlay.tsx',
         lines('el["outerHTML"] = html;'),
       ).length,
       1,

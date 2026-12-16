@@ -104,7 +104,7 @@ export const resolveDaemonBundlePath = async (
 };
 
 export const resolveInspectorBundlePath = async (
-  options: { readonly env?: CliEnv } = {},
+  options: { readonly execUrl?: string; readonly env?: CliEnv } = {},
 ): Promise<string> => {
   const override = options.env?.CSSPICKER_INSPECTOR_BUNDLE?.trim();
   if (override !== undefined && override.length > 0) {
@@ -113,14 +113,47 @@ export const resolveInspectorBundlePath = async (
     }
     throw new Error(`CSSPICKER_INSPECTOR_BUNDLE does not exist: ${override}`);
   }
-  const baseUrl = new URL(import.meta.url);
+  const baseUrl =
+    options.execUrl === undefined
+      ? new URL(import.meta.url)
+      : options.execUrl.startsWith('file:')
+        ? new URL(options.execUrl)
+        : pathToFileURL(options.execUrl);
   const found = await resolveFirstExisting(baseUrl, [
     './inspector.iife.js',
-    '../../extension/dist/inspector.iife.js',
+    '../../embed/dist/inspector.iife.js',
   ]);
   if (found === null) {
     throw new Error(
-      'CSSPicker inspector bundle was not found. Build the extension with "pnpm --filter @csspicker/extension build".',
+      'CSSPicker inspector bundle was not found. Build the workspace with "pnpm --filter csspicker build".',
+    );
+  }
+  return found;
+};
+
+export const resolveMcpBundlePath = async (
+  options: { readonly execUrl?: string; readonly env?: CliEnv } = {},
+): Promise<string> => {
+  const override = options.env?.CSSPICKER_MCP_BUNDLE?.trim();
+  if (override !== undefined && override.length > 0) {
+    if (await fileExists(override)) {
+      return override;
+    }
+    throw new Error(`CSSPICKER_MCP_BUNDLE does not exist: ${override}`);
+  }
+  const baseUrl =
+    options.execUrl === undefined
+      ? new URL(import.meta.url)
+      : options.execUrl.startsWith('file:')
+        ? new URL(options.execUrl)
+        : pathToFileURL(options.execUrl);
+  const found = await resolveFirstExisting(baseUrl, [
+    './mcp.js',
+    '../../mcp-server/dist/index.js',
+  ]);
+  if (found === null) {
+    throw new Error(
+      'CSSPicker MCP server bundle was not found. Build the workspace with "pnpm --filter csspicker build".',
     );
   }
   return found;

@@ -28,7 +28,7 @@ export const connectMcpClient = async (options: {
 }): Promise<McpClient> => {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [join(repoRoot, 'packages/mcp-server/dist/index.js')],
+    args: [join(repoRoot, 'packages/cli/dist/bin.js'), 'mcp'],
     env: { ...stringEnv(), HOME: options.home, USERPROFILE: options.home },
     stderr: 'pipe',
     cwd: repoRoot,

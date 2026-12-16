@@ -1,5 +1,5 @@
-// ③ FR-05 · FR-06 · FR-10 / AC-05 · AC-06 · AC-10 — SidePanel 429 안내 회귀 테스트.
-// queue-full(실데몬 큐 1000건 포화)과 concurrency-limit(SW fetch 429 치환) 두 분기가
+// ③ FR-05 · FR-06 · FR-10 / AC-05 · AC-06 · AC-10 — embed 패널 429 안내 회귀 테스트.
+// queue-full(실데몬 큐 1000건 포화)과 concurrency-limit(page fetch 429 치환) 두 분기가
 // 과부하/큐 초과 안내를 렌더하고 로컬 draft 를 유지하며 console error 0건임을 보존 검증한다.
 import { randomUUID } from 'node:crypto';
 import { TOKEN_HEADER, type PendingChangeDraftInput } from '@csspicker/shared';
@@ -84,14 +84,14 @@ test('사이드패널 429 과부하/큐 초과 안내가 렌더되고 draft 가 
     expect(queuedIds).toHaveLength(QUEUE_FILL_TOTAL);
 
     await sendPending(sidePanel);
-    await expect(sidePanel.locator('body')).toContainText(
+    await expect(sidePanel.locator('[data-cp-embed-panel]')).toContainText(
       '대기 큐가 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.',
     );
     // 429 이후에도 로컬 draft 를 유지한다(자동 재시도·폐기 없음 — FR-10).
     await expect(rows).toHaveCount(1);
 
-    // ② concurrency-limit: SW fetch 만 429 로 치환해 같은 UI 분기를 결정적으로 검증한다(FR-06).
-    await stack.sw.evaluate(() => {
+    // ② concurrency-limit: 패널 page fetch 만 429 로 치환해 같은 UI 분기를 결정적으로 검증한다(FR-06).
+    await stack.page.evaluate(() => {
       const target = self as unknown as { fetch: typeof fetch; __csspickerOrigFetch?: typeof fetch };
       const original = target.fetch;
       target.__csspickerOrigFetch = original;
@@ -115,13 +115,13 @@ test('사이드패널 429 과부하/큐 초과 안내가 렌더되고 draft 가 
     });
 
     await sendPending(sidePanel);
-    await expect(sidePanel.locator('body')).toContainText(
+    await expect(sidePanel.locator('[data-cp-embed-panel]')).toContainText(
       '데몬이 바쁩니다. 잠시 후 다시 시도하세요.',
     );
     await expect(rows).toHaveCount(1);
   } finally {
-    // SW fetch 원복(fixture 오염 방지) — 실패해도 반드시 실행한다.
-    await stack.sw.evaluate(() => {
+    // page fetch 원복(fixture 오염 방지) — 실패해도 반드시 실행한다.
+    await stack.page.evaluate(() => {
       const target = self as unknown as { fetch: typeof fetch; __csspickerOrigFetch?: typeof fetch };
       if (target.__csspickerOrigFetch !== undefined) {
         target.fetch = target.__csspickerOrigFetch;
@@ -140,6 +140,15 @@ test('사이드패널 429 과부하/큐 초과 안내가 렌더되고 draft 가 
     }
   }
 
-  expect(consoleErrors).toEqual([]);
-  expect(stack.consoleErrors).toEqual([]);
+  // 의도적으로 유발한 429 fetch 가 Chromium 에 기록하는 네트워크 resource 로그만 허용한다.
+  const unexpectedConsoleErrors = (entries: readonly string[]): readonly string[] =>
+    entries.filter(
+      (entry) =>
+        !(
+          entry.startsWith('console: Failed to load resource:') &&
+          entry.includes('status of 429')
+        ),
+    );
+  expect(unexpectedConsoleErrors(consoleErrors)).toEqual([]);
+  expect(unexpectedConsoleErrors(stack.consoleErrors)).toEqual([]);
 });

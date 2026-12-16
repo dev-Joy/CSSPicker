@@ -6,7 +6,7 @@ import {
   type StyleContext,
   type StylePendingChangeDraftInput,
 } from '@csspicker/shared';
-import type { AuthoredDeclaration, EditContextResult } from './extension';
+import type { AuthoredDeclaration, EditContextResult } from './inspector';
 
 export type DriverPick = {
   readonly reactTarget: ReactTarget;
@@ -65,7 +65,7 @@ const mergeStyleContext = (
   cssVariables: editContext.cssVariables.slice(0, 64),
 });
 
-/** 실제 Pick + 편집 컨텍스트로 SidePanel 이 보낼 드래프트를 조립한다(spec §9.2 B-03). */
+/** 실제 Pick + 편집 컨텍스트로 embed 패널이 보낼 드래프트를 조립한다(spec §9.2 B-03). */
 export const buildDriverDraft = (
   options: BuildDriverDraftOptions,
 ): StylePendingChangeDraftInput => {

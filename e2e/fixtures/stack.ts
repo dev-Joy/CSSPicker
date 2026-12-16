@@ -1,10 +1,10 @@
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { test as base, expect, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 import type { PendingChangeDraftInput, PostChangesResponse } from '@csspicker/shared';
-import { HealthResponseSchema, PairCodeResponseSchema, TOKEN_HEADER } from '@csspicker/shared';
-import { launchExtensionBrowser } from './browser';
+import { PostChangesResponseSchema, TOKEN_HEADER } from '@csspicker/shared';
+import { launchBrowser } from './browser';
 import { startDaemon, type TestDaemon } from './daemon';
 import { fixtureRoot, FIXTURES, type FixtureName, type NextMode } from './fixture-registry';
 import { startFixtureServer, type FixtureServer } from './fixture-server';
@@ -12,25 +12,17 @@ import { connectMcpClient, type McpClient } from './mcp-client';
 import { allocatePort } from './ports';
 import { createTempHome, type TempHome } from './temp-home';
 import { connectWsEvents, type WsEvents } from './ws-events';
-import { detectOS, type E2EOS } from '../support/paths';
 import {
-  activateTab,
-  deleteChangeViaSw,
-  installSwCapture,
-  pickByRealClick,
-  postDraftViaSw,
-  requestEditContext,
-  type CapturedPick,
-  type EditContextResult,
-} from '../support/extension';
-
-export type PairingMode = 'inject' | 'code' | 'none';
+  EMBED_TAB_ID,
+  injectInspectorScript,
+  installInspectorHarness,
+  waitForInspectorReady,
+} from '../support/inspector';
+import { detectOS, type E2EOS } from '../support/paths';
 
 export type StartStackOptions = {
   readonly fixtureName: FixtureName;
   readonly nextMode?: NextMode;
-  /** inject=코어 직접 주입, code=운영 `/pair?code=`, none=미주입(테스트가 직접 수행). */
-  readonly pairing?: PairingMode;
   readonly label?: string;
 };
 
@@ -43,21 +35,17 @@ export type Stack = {
   readonly fixture: FixtureServer;
   readonly context: BrowserContext;
   readonly page: Page;
-  readonly sw: Worker;
-  readonly extensionId: string;
+  /** script embed 패널이 사용하는 고정 탭 id(EMBED_TAB_ID) 와 동일 값. */
   readonly fixtureTabId: number;
   readonly mcp: McpClient;
   readonly ws: WsEvents;
   readonly workspaceRoot: string;
   readonly fixtureDir: string;
   readonly url: string;
+  readonly webOrigin: string;
   readonly os: E2EOS;
   readonly consoleErrors: string[];
   activateTab(): Promise<void>;
-  pickByRealClick(locator: Parameters<typeof pickByRealClick>[0]['locator']): Promise<
-    Extract<CapturedPick, { ok: true }>
-  >;
-  requestEditContext(pickId: string): Promise<EditContextResult>;
   postDraft(draft: PendingChangeDraftInput): Promise<PostChangesResponse>;
   deleteChange(id: string): Promise<{ status: number; text: string }>;
   stop(): Promise<void>;
@@ -65,85 +53,7 @@ export type Stack = {
 
 const HYDRATION_TIMEOUT_MS = 120_000;
 
-/** Extension `PAIRING_STORAGE_KEY`(packages/extension/lib/constants.ts)와 동일 값의 e2e 측 상수. */
-export const PAIRING_STORAGE_KEY = 'csspicker.pairing';
-
-export const storedPairingMatches = async (
-  sw: Worker,
-  port: number,
-  token: string,
-): Promise<boolean> => {
-  const stored = await sw.evaluate(
-    async (key) => chrome.storage.session.get(key),
-    PAIRING_STORAGE_KEY,
-  );
-  const pairing = stored[PAIRING_STORAGE_KEY] as { port?: unknown; token?: unknown } | undefined;
-  return pairing?.port === port && pairing?.token === token;
-};
-
-/** 운영 페어링: Node 코드 발급 → `/pair?code=` 페이지 → content script storage 저장 대기. */
-const pairWithCode = async (
-  browser: Awaited<ReturnType<typeof launchExtensionBrowser>>,
-  daemon: Awaited<ReturnType<typeof startDaemon>>,
-): Promise<void> => {
-  const issued = await fetch(`http://127.0.0.1:${daemon.port}/pair/code`, {
-    method: 'POST',
-    headers: { [TOKEN_HEADER]: daemon.token },
-  });
-  if (issued.status !== 200) {
-    throw new Error(`POST /pair/code failed (HTTP ${issued.status})`);
-  }
-  const code = PairCodeResponseSchema.parse(await issued.json()).code;
-  const pairPage = await browser.context.newPage();
-  try {
-    const response = await pairPage.goto(
-      `http://127.0.0.1:${daemon.port}/pair?code=${encodeURIComponent(code)}`,
-      { waitUntil: 'domcontentloaded' },
-    );
-    if (response?.status() !== 200) {
-      throw new Error(`GET /pair failed (HTTP ${response?.status() ?? 'unknown'})`);
-    }
-    const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline) {
-      if (await storedPairingMatches(browser.sw, daemon.port, daemon.token)) {
-        break;
-      }
-      await new Promise((resolve) => {
-        setTimeout(resolve, 50);
-      });
-    }
-    if (!(await storedPairingMatches(browser.sw, daemon.port, daemon.token))) {
-      throw new Error('pairing content script did not save chrome.storage.session pairing');
-    }
-    const health = await fetch(`http://127.0.0.1:${daemon.port}/health`, {
-      headers: { [TOKEN_HEADER]: daemon.token },
-    });
-    const body = HealthResponseSchema.parse(await health.json());
-    if (health.status !== 200 || body.service !== 'csspicker-daemon') {
-      throw new Error('token-authenticated /health failed after pairing');
-    }
-  } finally {
-    await pairPage.close().catch(() => undefined);
-  }
-};
-
-const waitForTabId = async (sw: Worker, url: string, timeoutMs = 20_000): Promise<number> => {  const origin = new URL(url).origin;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const tabId = await sw.evaluate(async (prefix) => {
-      const tabs = await chrome.tabs.query({});
-      const tab = tabs.find((candidate) => (candidate.url ?? '').startsWith(prefix));
-      return tab?.id ?? null;
-    }, `${origin}/`);
-    if (typeof tabId === 'number') {
-      return tabId;
-    }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
-  }
-  throw new Error(`could not locate the fixture tab for ${origin}`);
-};
+const daemonHttpUrl = (port: number): string => `http://127.0.0.1:${port}`;
 
 export const startStack = async (options: StartStackOptions): Promise<Stack> => {
   const nextMode = options.nextMode ?? 'turbopack';
@@ -167,34 +77,20 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
     }
     cleanups.push(() => home.remove());
 
-    // 2) Chromium persistent context + 3) Extension ID
-    const browser = await launchExtensionBrowser({ home: home.dir });
+    // 2) 일반 Chromium persistent context + 하네스 init script
+    const browser = await launchBrowser({ home: home.dir });
     cleanups.push(() => browser.close());
-    await installSwCapture(browser.sw);
+    await installInspectorHarness(browser.context);
 
-    // 4) 테스트 데몬
+    // 3) 테스트 데몬
     const daemonPort = await allocatePort();
     const daemon = await startDaemon({
       home: home.dir,
       port: daemonPort,
-      extensionId: browser.extensionId,
     });
     cleanups.push(() => daemon.stop());
 
-    // 5) 페어링 모드: core=직접 주입(tracing 전), ui=운영 코드, none=테스트 직접 수행.
-    const pairing = options.pairing ?? 'inject';
-    if (pairing === 'inject') {
-      await browser.sw.evaluate(
-        async ({ key, port, token }) => {
-          await chrome.storage.session.set({ [key]: { port, token } });
-        },
-        { key: PAIRING_STORAGE_KEY, port: daemon.port, token: daemon.token },
-      );
-    } else if (pairing === 'code') {
-      await pairWithCode(browser, daemon);
-    }
-
-    // 6) Fixture dev 서버
+    // 4) Fixture dev 서버
     const fixturePort = await allocatePort();
     const fixture = await startFixtureServer({
       name: options.fixtureName,
@@ -203,8 +99,15 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
       home: home.dir,
     });
     cleanups.push(() => fixture.stop());
+    const webOrigin = new URL(fixture.url).origin;
 
-    // 7) 페이지 + 수화(hydration) 대기 + 콘솔 오류 수집(AC-01)
+    // 5) script 모드: fixture 문서 응답에 데몬 /inspector.js 주입
+    await injectInspectorScript(browser.context, {
+      fixtureOrigin: webOrigin,
+      daemonPort: daemon.port,
+    });
+
+    // 6) 페이지 + 수화(hydration) 대기 + 콘솔 오류 수집(AC-01)
     const page = await browser.context.newPage();
     const consoleErrors: string[] = [];
     page.on('console', (message) => {
@@ -221,16 +124,20 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
       undefined,
       { timeout: HYDRATION_TIMEOUT_MS },
     );
-    const fixtureTabId = await waitForTabId(browser.sw, fixture.url);
+    await waitForInspectorReady(page);
 
-    // 8) MCP stdio, 9) WS
+    // 7) MCP stdio, 8) WS
     const mcp = await connectMcpClient({ home: home.dir });
     cleanups.push(() => mcp.close());
     const ws = await connectWsEvents({ port: daemon.port, token: daemon.token });
     cleanups.push(() => ws.close());
 
     const workspaceRoot = realpathSync(fixtureRoot(options.fixtureName));
-    const sw = browser.sw;
+    const headers = {
+      'content-type': 'application/json',
+      [TOKEN_HEADER]: daemon.token,
+      origin: webOrigin,
+    };
 
     const stack: Stack = {
       fixtureName: options.fixtureName,
@@ -241,23 +148,41 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
       fixture,
       context: browser.context,
       page,
-      sw,
-      extensionId: browser.extensionId,
-      fixtureTabId,
+      fixtureTabId: EMBED_TAB_ID,
       mcp,
       ws,
       workspaceRoot,
       fixtureDir: join(fixtureRoot(options.fixtureName)),
       url: fixture.url,
+      webOrigin,
       os: detectOS(),
       consoleErrors,
-      activateTab: () => activateTab(sw, page, fixtureTabId),
-      pickByRealClick: (locator) =>
-        pickByRealClick({ page, sw, tabId: fixtureTabId, locator }),
-      requestEditContext: (pickId) => requestEditContext(sw, fixtureTabId, pickId),
-      postDraft: (draft) =>
-        postDraftViaSw(sw, { port: daemon.port, token: daemon.token }, draft),
-      deleteChange: (id) => deleteChangeViaSw(sw, { port: daemon.port, token: daemon.token }, id),
+      activateTab: async () => {
+        await page.bringToFront();
+      },
+      postDraft: async (draft) => {
+        const response = await fetch(`${daemonHttpUrl(daemon.port)}/changes`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ items: [draft as unknown] }),
+        });
+        if (response.status !== 200) {
+          throw new Error(
+            `POST /changes failed (HTTP ${response.status}): ${(await response.text()).slice(0, 500)}`,
+          );
+        }
+        return PostChangesResponseSchema.parse(await response.json());
+      },
+      deleteChange: async (id) => {
+        const response = await fetch(
+          `${daemonHttpUrl(daemon.port)}/changes/${encodeURIComponent(id)}`,
+          {
+            method: 'DELETE',
+            headers: { [TOKEN_HEADER]: daemon.token, origin: webOrigin },
+          },
+        );
+        return { status: response.status, text: await response.text() };
+      },
       stop: runCleanups,
     };
     return stack;
@@ -270,17 +195,15 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
 type StackFixtures = {
   fixtureName: FixtureName;
   nextMode: NextMode;
-  pairingMode: PairingMode;
   stack: Stack;
 };
 
 export const test = base.extend<StackFixtures>({
   fixtureName: ['vite-react19-shadcn-tw4', { option: true }],
   nextMode: ['turbopack', { option: true }],
-  pairingMode: ['inject', { option: true }],
   // oxlint-disable-next-line react/rules-of-hooks -- Playwright fixture 의 use 콜백(React 훅 아님)
-  stack: async ({ fixtureName, nextMode, pairingMode }, provide) => {
-    const stack = await startStack({ fixtureName, nextMode, pairing: pairingMode });
+  stack: async ({ fixtureName, nextMode }, provide) => {
+    const stack = await startStack({ fixtureName, nextMode });
     try {
       await provide(stack);
     } finally {

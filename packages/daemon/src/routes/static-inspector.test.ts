@@ -12,6 +12,7 @@ import { rawRequest } from '../testing/raw-request.js';
 import {
   EMBED_INSPECTOR_BUNDLE_NOT_FOUND,
   createInspectorBundleLoader,
+  defaultInspectorBundlePath,
 } from './static-inspector.js';
 
 const BUNDLE = '/* inspector fixture */\nconsole.log("csspicker");\n';
@@ -136,6 +137,15 @@ describe('GET /inspector.js', () => {
     });
     expect(postWithToken.status).toBe(405);
     expect(postWithToken.headers.allow).toBe('GET');
+  });
+});
+
+describe('defaultInspectorBundlePath', () => {
+  it('points at the workspace embed dist bundle', () => {
+    const bundlePath = defaultInspectorBundlePath();
+    const expectedSuffix = join('packages', 'embed', 'dist', 'inspector.iife.js');
+    expect(bundlePath).toContain(expectedSuffix);
+    expect(bundlePath.endsWith(expectedSuffix)).toBe(true);
   });
 });
 

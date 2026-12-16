@@ -8,9 +8,7 @@
   "ignorePatterns": [
     "dist/**",
     "build/**",
-    ".wxt/**",
     ".output/**",
-    "packages/extension/output/**",
     "coverage/**",
     "node_modules/**",
     "examples/**",
@@ -43,7 +41,7 @@
           "error",
           {
             "paths": [
-              { "name": "@csspicker/extension", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/embed", "message": "역방향 의존 금지" },
               { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" }
             ],
             "patterns": [
@@ -60,7 +58,7 @@
           "error",
           {
             "paths": [
-              { "name": "@csspicker/extension", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/embed", "message": "역방향 의존 금지" },
               { "name": "@csspicker/daemon", "message": "역방향 의존 금지" }
             ],
             "patterns": [
@@ -72,9 +70,9 @@
     },
     {
       "files": [
-        "packages/extension/entrypoints/**/*.{ts,tsx}",
-        "packages/extension/lib/**/*.{ts,tsx}",
-        "packages/extension/embed/**/*.{ts,tsx}"
+        "packages/embed/embed/**/*.{ts,tsx}",
+        "packages/embed/lib/**/*.{ts,tsx}",
+        "packages/embed/components/**/*.{ts,tsx}"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -82,12 +80,13 @@
           {
             "paths": [
               { "name": "@csspicker/daemon", "message": "역방향 의존 금지" },
-              { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" }
+              { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/cli", "message": "역방향 의존 금지" }
             ],
             "patterns": [
               {
                 "regex": "^(node:)?(assert|buffer|child_process|cluster|constants|crypto|dgram|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.*)?$",
-                "message": "extension은 Node 내장 모듈 금지"
+                "message": "embed는 Node 내장 모듈 금지"
               },
               { "group": ["@csspicker/shared/*"], "message": "shared는 루트 import만" }
             ]
@@ -102,7 +101,7 @@
           "error",
           {
             "paths": [
-              { "name": "@csspicker/extension", "message": "역방향 의존 금지" },
+              { "name": "@csspicker/embed", "message": "역방향 의존 금지" },
               { "name": "@csspicker/daemon", "message": "dev/test 전용 의존" },
               { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" },
               { "name": "@csspicker/vite-plugin", "message": "역방향 의존 금지" }
@@ -123,7 +122,7 @@
             "paths": [
               { "name": "@csspicker/daemon", "message": "역방향 의존 금지" },
               { "name": "@csspicker/mcp-server", "message": "역방향 의존 금지" },
-              { "name": "@csspicker/extension", "message": "역방향 의존 금지" }
+              { "name": "@csspicker/embed", "message": "역방향 의존 금지" }
             ],
             "patterns": [
               { "group": ["@csspicker/shared/*"], "message": "shared는 루트 import만" }

@@ -30,7 +30,7 @@ const requestWithHost = (
 // ③ FR-08 보안 거부 — Origin/Host/토큰/1회용 코드 규칙(운영 경로와 동일 미들웨어).
 test('invalid Origin/Host/token/pair-code 요청이 401·403 으로 거부된다', async ({ stack }) => {
   const base = `http://127.0.0.1:${stack.daemon.port}`;
-  const extensionOrigin = `chrome-extension://${stack.extensionId}`;
+  const webOrigin = stack.webOrigin;
 
   const validNoOrigin = await fetch(`${base}/health`, {
     headers: { [TOKEN_HEADER]: stack.daemon.token },
@@ -38,10 +38,10 @@ test('invalid Origin/Host/token/pair-code 요청이 401·403 으로 거부된다
   assert.equal(validNoOrigin.status, 200);
   expect(((await validNoOrigin.json()) as { service?: unknown }).service).toBe('csspicker-daemon');
 
-  const validExtensionOrigin = await fetch(`${base}/health`, {
-    headers: { Origin: extensionOrigin, [TOKEN_HEADER]: stack.daemon.token },
+  const validWebOrigin = await fetch(`${base}/health`, {
+    headers: { Origin: webOrigin, [TOKEN_HEADER]: stack.daemon.token },
   });
-  assert.equal(validExtensionOrigin.status, 200);
+  assert.equal(validWebOrigin.status, 200);
 
   const invalidOriginHealth = await fetch(`${base}/health`, {
     headers: { Origin: 'https://evil.example', [TOKEN_HEADER]: stack.daemon.token },
@@ -73,11 +73,11 @@ test('invalid Origin/Host/token/pair-code 요청이 401·403 으로 거부된다
   );
   assert.equal(wrongHost.status, 403);
 
-  const extensionPairCode = await fetch(`${base}/pair/code`, {
+  const webOriginPairCode = await fetch(`${base}/pair/code`, {
     method: 'POST',
-    headers: { Origin: extensionOrigin, [TOKEN_HEADER]: stack.daemon.token },
+    headers: { Origin: webOrigin, [TOKEN_HEADER]: stack.daemon.token },
   });
-  assert.equal(extensionPairCode.status, 403);
+  assert.equal(webOriginPairCode.status, 403);
 
   const invalidCode = await fetch(`${base}/pair?code=not-a-real-code`);
   assert.equal(invalidCode.status, 401);

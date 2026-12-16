@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 1 | 3 | 63 | 2 | **78** |
+| 건수 | 8 | 1 | 3 | 64 | 2 | **78** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,12 +18,11 @@
 | [INT-20261216-151405](planned/INT-20261216-151405-dom-move-history-count-resync/intent.md) | 사이드패널 재오픈 시 dom_move Undo/Redo 카운트 재동기화 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151406](planned/INT-20261216-151406-dom-move-history-overflow-pending/intent.md) | 소스 해석 대기(≤300ms) 중 이동 이력 50건 초과 시 큐 누락 보정 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151407](planned/INT-20261216-151407-agent-run-cancel-409-state/intent.md) | 에이전트 실행 취소 시 409 run-not-active 응답의 run 상태 보정 | P2 | 0/1 | 2026-12-16 |
-| [INT-20261216-174850](planned/INT-20261216-174850-inspector-npm-onestep-release/intent.md) | Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포 | P2 | 0/8 | 2026-12-16 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | `<script src>` Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 10/11 | 2026-12-16 |
+| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 10/10 | 2026-12-16 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -94,6 +93,7 @@
 | [INT-20261215-140846](done/INT-20261215-140846-daemon-headless-cli-runner/intent.md) | 로컬 브릿지 데몬 Headless 코딩 에이전트 CLI 자동 탐지·실행 및 로그 스트리밍 | 2026-12-16 | `@csspicker/shared` runner 스키마·상수·WS `run:*` 5종(계약 SSOT §6.1.14 선행 갱신), `@csspicker/daemon` 4종 CLI 어댑터·Auto-Discovery·`agent-config.json`(`0600`)·프롬프트 빌더·`RunnerService`(`shell: false`·락·타임아웃·취소·배칭·토큰 마스킹)·HTTP 라우트 5종, `@csspicker/extension` `lib/agent-run/` 훅·`AgentRunStatus`·원클릭 `[적용]`·MCP 폴백 구현(`pnpm lint`·`typecheck`·`format:check`·`test` 211파일/1,758테스트·`build`(`verify-manifest` ok)·`test:e2e:core` 39 passed·Playwright 일회성 브라우저 검증 4 passed, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: INBOX `IDEA-20261216-113617`) |
 | [INT-20261215-143721](done/INT-20261215-143721-agent-live-preview-before-apply/intent.md) | 에이전트 주도 브라우저 라이브 프리뷰(소스 수정 전 DOM/CSS 임시 적용·확정 반영) | 2026-12-15 | 계약 SSOT(§6.4.4/§6.4.5/§6.5)·`verify-docs` 동기화, `@csspicker/shared` 프리뷰 스키마·상수·`css-safety.ts`, `@csspicker/daemon` `preview-store.ts`·`/previews*` 라우트·`AuthClient` 403 경계, `@csspicker/mcp-server` 도구 3종(`preview_styles`, `get_preview_status`, `clear_preview`), `@csspicker/extension` `AGENT_PREVIEW_KEY_PREFIX` 키 격리·안전 셀렉터 가드·`use-agent-previews.ts`·`AgentPreviewPanel.tsx` 다중 시안 UI 및 E2E 구현(`typecheck`·`typecheck:e2e`·`oxlint`·`lint:invariants` 16/16·`test:scripts` 22/22·`format:check` 456·`build`·`test` 192/1,584·`test:e2e:core` 36/36·`agent-preview-ui.spec.ts` 1/1 콘솔 에러 0건·게이트 `필수(하드)` 2-pass PASS; 후속 R-04 전역 `z_skill_csspicker/SKILL.md` 분리) |
 | [INT-20261216-151400](done/INT-20261216-151400-dom-move-send-lock-counter/intent.md) | dom_move 전송 잠금(sending) boolean 조기 해제 보정 | 2026-12-16 | `sendPending` 진입부 최신 state 기준 `selectMoveEditLocked` 가드(전송 0건 반환)·`BatchQueue`·sidepanel·embed Send 버튼 전송 중 비활성 구현(`packages/shared` diff 0), extension test exit 0 ×5(126 files/919 tests)·typecheck·`pnpm lint` exit 0, 게이트 `조건부-실행` 1-pass FAIL → 수정 1/3 → 재판정 PASS_WITH_NOTES |
+| [INT-20261216-174850](done/INT-20261216-174850-inspector-npm-onestep-release/intent.md) | Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포 | 2026-12-16 | `packages/extension` 삭제·`packages/embed` 신설(`inspector.iife.js` 실측 523,868 bytes·상한 500KiB→550KiB), `csspicker` 0.1.185 단일 npm 패키지(`dependencies` 0·dist 4번들 bin/daemon/mcp/inspector)·원스텝 `npx csspicker`·승인/환경 검사·`uninstall`/`mcp`/`daemon`·`pnpm release`·README/e2e README 갱신, `pnpm lint`/`typecheck`/`typecheck:e2e`/`test` 232파일 1,926/`test:scripts` 51/`build` exit 0·Playwright 59 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES(잔여: 실제 `npm publish` `ENEEDAUTH`·Windows 네이티브 미확인) |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

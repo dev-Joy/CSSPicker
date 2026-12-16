@@ -27,7 +27,7 @@ export type StaleEntry = {
 type Newest = { path: string; mtimeMs: number };
 
 // 빌드 산출물·의존성 디렉터리는 입력이 아니므로 순회하지 않는다(NFR-2).
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'output', '.wxt']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'output']);
 
 const pickNewer = (a: Newest | undefined, b: Newest | undefined): Newest | undefined => {
   if (a === undefined) {
@@ -141,7 +141,7 @@ export function formatStaleReport(entries: StaleEntry[], root: string): string {
     );
   }
   if (entries.some((entry) => entry.label === 'shared')) {
-    lines.push('', 'Note: shared is stale — run pnpm build (rebuilds shared, then extension).');
+    lines.push('', 'Note: shared is stale — run pnpm build (rebuilds shared, then embed/cli).');
   }
   return lines.join('\n');
 }

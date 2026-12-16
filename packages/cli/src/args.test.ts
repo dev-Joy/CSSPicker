@@ -2,19 +2,35 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PORT } from '@csspicker/shared';
 import { CliUsageError, parseCliArgs } from './args.js';
 
+const baseDev = {
+  kind: 'dev',
+  daemonPort: DEFAULT_PORT,
+  noOpen: false,
+  yes: false,
+  dryRun: false,
+  devCommand: [],
+};
+
 describe('parseCliArgs', () => {
-  it('defaults to dev with the shared default daemon port', () => {
+  it('defaults to a one-step dev run from cwd with the shared default daemon port', () => {
     expect(parseCliArgs([])).toEqual({
-      kind: 'dev',
-      daemonPort: DEFAULT_PORT,
-      noOpen: false,
-      devCommand: [],
+      ...baseDev,
+      patchConfig: true,
+    });
+    expect(parseCliArgs(['--yes'])).toEqual({
+      ...baseDev,
+      yes: true,
+      patchConfig: true,
+    });
+    expect(parseCliArgs(['--dry-run', '--no-open'])).toEqual({
+      ...baseDev,
+      dryRun: true,
+      noOpen: true,
+      patchConfig: true,
     });
     expect(parseCliArgs(['dev'])).toEqual({
-      kind: 'dev',
-      daemonPort: DEFAULT_PORT,
-      noOpen: false,
-      devCommand: [],
+      ...baseDev,
+      patchConfig: false,
     });
   });
 
@@ -28,6 +44,8 @@ describe('parseCliArgs', () => {
         '--target-port',
         '5000',
         '--no-open',
+        '--yes',
+        '--dry-run',
         '--',
         'npm',
         'run',
@@ -39,26 +57,64 @@ describe('parseCliArgs', () => {
       daemonPort: 49153,
       targetPort: 5000,
       noOpen: true,
+      yes: true,
+      dryRun: true,
+      patchConfig: false,
       devCommand: ['npm', 'run', 'dev'],
+    });
+    expect(parseCliArgs(['dev', '../app', '--yes'])).toEqual({
+      ...baseDev,
+      projectDir: '../app',
+      yes: true,
+      patchConfig: true,
     });
   });
 
-  it('parses init flags and help/version', () => {
-    expect(parseCliArgs(['init'])).toEqual({ kind: 'init', dryRun: false });
-    expect(parseCliArgs(['init', '--dry-run', '--mode', 'vite'])).toEqual({
-      kind: 'init',
-      dryRun: true,
-      mode: 'vite',
-    });
-    expect(parseCliArgs(['init', '--mode=html'])).toEqual({
+  it('parses init flags, project dir and help/version', () => {
+    expect(parseCliArgs(['init'])).toEqual({
       kind: 'init',
       dryRun: false,
+      yes: false,
+    });
+    expect(parseCliArgs(['init', '--yes', '--dry-run', '--mode', 'vite'])).toEqual({
+      kind: 'init',
+      dryRun: true,
+      yes: true,
+      mode: 'vite',
+    });
+    expect(parseCliArgs(['init', '--mode=html', '../site'])).toEqual({
+      kind: 'init',
+      projectDir: '../site',
+      dryRun: false,
+      yes: false,
       mode: 'html',
     });
     expect(parseCliArgs(['--help'])).toEqual({ kind: 'help' });
     expect(parseCliArgs(['-h'])).toEqual({ kind: 'help' });
     expect(parseCliArgs(['--version'])).toEqual({ kind: 'version' });
     expect(parseCliArgs(['-v'])).toEqual({ kind: 'version' });
+    expect(parseCliArgs(['dev', '--help'])).toEqual({ kind: 'help' });
+    expect(parseCliArgs(['init', '--version'])).toEqual({ kind: 'version' });
+  });
+
+  it('parses uninstall, mcp and daemon commands', () => {
+    expect(parseCliArgs(['uninstall'])).toEqual({
+      kind: 'uninstall',
+      dryRun: false,
+      yes: false,
+    });
+    expect(parseCliArgs(['uninstall', '../app', '--yes', '--dry-run'])).toEqual({
+      kind: 'uninstall',
+      projectDir: '../app',
+      dryRun: true,
+      yes: true,
+    });
+    expect(parseCliArgs(['mcp'])).toEqual({ kind: 'mcp' });
+    expect(parseCliArgs(['daemon'])).toEqual({ kind: 'daemon', daemonArgs: [] });
+    expect(parseCliArgs(['daemon', 'pair', '--rotate-token'])).toEqual({
+      kind: 'daemon',
+      daemonArgs: ['pair', '--rotate-token'],
+    });
   });
 
   it('rejects invalid ports, missing values, unknown options and unknown commands', () => {
@@ -70,10 +126,14 @@ describe('parseCliArgs', () => {
       ['--daemon-port', '-1'],
       ['--target-port', '0'],
       ['--unknown'],
+      ['--force'],
       ['--target-port'],
       ['init', '--mode', 'next'],
       ['init', '--unknown'],
-      ['dev', 'extra'],
+      ['uninstall', '--force'],
+      ['dev', '--force'],
+      ['mcp', '--help'],
+      ['mcp', 'extra'],
     ];
     for (const argv of cases) {
       expect(() => parseCliArgs(argv), argv.join(' ')).toThrow(CliUsageError);
@@ -82,18 +142,14 @@ describe('parseCliArgs', () => {
 
   it('parses a positional project directory with dev options and -- command', () => {
     expect(parseCliArgs(['../teraplan'])).toEqual({
-      kind: 'dev',
+      ...baseDev,
       projectDir: '../teraplan',
-      daemonPort: DEFAULT_PORT,
-      noOpen: false,
-      devCommand: [],
+      patchConfig: true,
     });
     expect(parseCliArgs(['build'])).toEqual({
-      kind: 'dev',
+      ...baseDev,
       projectDir: 'build',
-      daemonPort: DEFAULT_PORT,
-      noOpen: false,
-      devCommand: [],
+      patchConfig: true,
     });
     expect(
       parseCliArgs([
@@ -102,6 +158,7 @@ describe('parseCliArgs', () => {
         '4000',
         '--daemon-port=49153',
         '--no-open',
+        '--yes',
         '--',
         'npm',
         'run',
@@ -113,39 +170,28 @@ describe('parseCliArgs', () => {
       port: 4000,
       daemonPort: 49153,
       noOpen: true,
+      yes: true,
+      dryRun: false,
+      patchConfig: true,
       devCommand: ['npm', 'run', 'dev'],
     });
   });
 
-  it('keeps the no-argument dev default when onboardingScript is not set', () => {
-    expect(parseCliArgs([])).toEqual({
-      kind: 'dev',
-      daemonPort: DEFAULT_PORT,
-      noOpen: false,
-      devCommand: [],
+  it('ignores the removed onboardingScript option and keeps help/version priority', () => {
+    const parseWithLegacyOptions = parseCliArgs as unknown as (
+      argv: readonly string[],
+      options?: { onboardingScript?: boolean },
+    ) => ReturnType<typeof parseCliArgs>;
+    expect(parseWithLegacyOptions(['--help'], { onboardingScript: true })).toEqual({
+      kind: 'help',
     });
-    expect(parseCliArgs([], { onboardingScript: false })).toEqual({
-      kind: 'dev',
-      daemonPort: DEFAULT_PORT,
-      noOpen: false,
-      devCommand: [],
+    expect(parseWithLegacyOptions(['--version'], { onboardingScript: false })).toEqual({
+      kind: 'version',
     });
-  });
-
-  it('requires a project directory for onboardingScript and keeps help/version priority', () => {
-    expect(parseCliArgs(['../teraplan', '--no-open'], { onboardingScript: true })).toEqual({
-      kind: 'dev',
-      projectDir: '../teraplan',
-      daemonPort: DEFAULT_PORT,
-      noOpen: true,
-      devCommand: [],
+    expect(parseWithLegacyOptions([], { onboardingScript: true })).toEqual({
+      ...baseDev,
+      patchConfig: true,
     });
-    expect(() => parseCliArgs([], { onboardingScript: true })).toThrow('<project-dir> is required');
-    expect(() => parseCliArgs(['--no-open'], { onboardingScript: true })).toThrow(
-      '<project-dir> is required',
-    );
-    expect(parseCliArgs(['--help'], { onboardingScript: true })).toEqual({ kind: 'help' });
-    expect(parseCliArgs(['--version'], { onboardingScript: true })).toEqual({ kind: 'version' });
   });
 
   it('rejects duplicate positional project directories and empty values', () => {
@@ -153,8 +199,7 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(['a', 'b'])).toThrow('unknown argument: b');
     expect(() => parseCliArgs([''])).toThrow(CliUsageError);
     expect(() => parseCliArgs([''])).toThrow('<project-dir> must not be empty');
-    expect(() => parseCliArgs(['', '--no-open'], { onboardingScript: true })).toThrow(
-      '<project-dir> must not be empty',
-    );
+    expect(() => parseCliArgs(['init', 'a', 'b'])).toThrow('unknown argument: b');
+    expect(() => parseCliArgs(['uninstall', ''])).toThrow('<project-dir> must not be empty');
   });
 });

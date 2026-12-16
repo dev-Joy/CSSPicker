@@ -1,13 +1,14 @@
-// ③ FR-6 · AC-6 — SidePanel 루트 미확정 안내 배지 회귀 테스트.
+// ③ FR-6 · AC-6 — embed 패널 루트 미확정 안내 배지 회귀 테스트.
 // 데몬은 Origin 의 리스닝 프로세스 cwd 로 프로젝트 루트를 확정하므로(project-root-resolver),
 // 아무것도 리스닝하지 않는 루프백 포트를 Origin 으로 쓴 항목은 rootResolutionSource='unresolved'
-// 가 된다. SW 의 POST /changes 본문 첫 항목 Origin 만 그 포트로 치환해 실제 데몬 응답을 받고,
-// SidePanel 큐 행에 배지·안내문이 렌더되는지(확정 항목은 미노출) 브라우저 DOM 으로 검증한다.
+// 가 된다. 패널의 POST /changes 본문 첫 항목 Origin 만 그 포트로 치환해 실제 데몬 응답을 받고,
+// 패널 큐 행에 배지·안내문이 렌더되는지(확정 항목은 미노출) 브라우저 DOM 으로 검증한다.
 import { allocatePort } from '../../fixtures/ports';
 import { test, expect } from '../../fixtures/stack';
 import {
   openAdvancedOptions,
   openSidePanel,
+  panelText,
   pickFromSidePanel,
   sendPending,
   setTextValue,
@@ -43,7 +44,7 @@ test('루트 미확정 항목에 프로젝트 루트 안내 배지가 렌더된�
   await expect(rows).toHaveCount(2);
 
   const deadOrigin = `http://127.0.0.1:${await allocatePort()}`;
-  await stack.sw.evaluate((origin) => {
+  await stack.page.evaluate((origin) => {
     type FetchLike = typeof fetch;
     const target = self as unknown as { fetch: FetchLike; __csspickerOrigFetch?: FetchLike };
     if (target.__csspickerOrigFetch !== undefined) {
@@ -76,7 +77,7 @@ test('루트 미확정 항목에 프로젝트 루트 안내 배지가 렌더된�
   try {
     await sendPending(sidePanel);
     await expect
-      .poll(() => sidePanel.evaluate(() => document.body.textContent ?? ''), { timeout: 15_000 })
+      .poll(() => panelText(sidePanel), { timeout: 15_000 })
       .toContain('2건을 전송했습니다.');
 
     // 루트 미확정 항목: 배지 + 안내문(git init 문구)이 실제 DOM 에 렌더된다.
@@ -91,8 +92,8 @@ test('루트 미확정 항목에 프로젝트 루트 안내 배지가 렌더된�
     await expect(rows.nth(1).locator(BADGE)).toHaveCount(0);
     await expect(rows.nth(1).locator(WARNING)).toHaveCount(0);
   } finally {
-    // SW fetch 원복(fixture 오염 방지) — 실패해도 반드시 실행한다.
-    await stack.sw.evaluate(() => {
+    // page fetch 원복(fixture 오염 방지) — 실패해도 반드시 실행한다.
+    await stack.page.evaluate(() => {
       type FetchLike = typeof fetch;
       const target = self as unknown as { fetch: FetchLike; __csspickerOrigFetch?: FetchLike };
       if (target.__csspickerOrigFetch !== undefined) {

@@ -1,12 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 import type { FixtureName, NextMode } from './fixtures/fixture-registry';
-import type { PairingMode } from './fixtures/stack';
 
 export type E2ECustomOptions = {
   fixtureName?: FixtureName;
   nextMode?: NextMode;
-  pairingMode?: PairingMode;
 };
 
 // E2E 전체 스위트(spec §6.2). 코어 실행은 playwright.core.config.ts 가 이 설정을 상속한다.
@@ -75,13 +73,13 @@ export default defineConfig<E2ECustomOptions>({
     },
     {
       name: 'ui-shadcn',
-      use: { fixtureName: 'vite-react19-shadcn-tw4', pairingMode: 'code' },
+      use: { fixtureName: 'vite-react19-shadcn-tw4' },
       testMatch: ['**/ui/**/*.spec.ts'],
       timeout: 180_000,
     },
     {
       name: 'single-html',
-      use: { fixtureName: 'single-html-static', pairingMode: 'code' },
+      use: { fixtureName: 'single-html-static' },
       testMatch: ['**/single-html/**/*.spec.ts'],
       timeout: 180_000,
     },

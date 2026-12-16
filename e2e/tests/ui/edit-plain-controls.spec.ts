@@ -10,6 +10,7 @@ import {
   domClickButton,
   domClickSelector,
   openSidePanel,
+  panelText,
   pickFromSidePanel,
   sendPending,
   setTextValue,
@@ -101,7 +102,7 @@ test('쉬운말 컨트롤로 조정하고 생성 프롬프트를 복사·전송�
   await expect(prompt).toHaveValue(/■ 제약/);
 
   // FR-7·FR-8 — 복사(성공 또는 텍스트 선택 폴백) 안내가 표시된다.
-  // chrome-extension:// origin 은 grantPermissions 가 거부(Invalid URL)하므로 best-effort 로만 시도한다.
+  // 루프백 웹 Origin 에서 clipboard 권한을 best-effort 로 시도한다.
   await stack.context
     .grantPermissions(['clipboard-read', 'clipboard-write'], {
       origin: new URL(sidePanel.url()).origin,
@@ -113,7 +114,7 @@ test('쉬운말 컨트롤로 조정하고 생성 프롬프트를 복사·전송�
   // AC-9 — 전송 시 최종값 1건만 기록되고 clientChangeId 가 로컬 draft 와 짝지어진다.
   await sendPending(sidePanel);
   await expect
-    .poll(() => sidePanel.evaluate(() => document.body.textContent ?? ''))
+    .poll(() => panelText(sidePanel))
     .toMatch(/\d+건을 전송했습니다\./);
 
   const claimed = await stack.mcp.callTool<McpListPendingResult>('list_pending_changes', {

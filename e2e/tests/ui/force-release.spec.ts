@@ -24,11 +24,12 @@ test('강제 해제는 확인 1회 후 released 를 받고 재선점 가능해�
   await expect
     .poll(
       () =>
-        sidePanel.evaluate(() =>
-          Array.from(document.querySelectorAll('[data-change-id]')).some((row) =>
+        sidePanel.evaluate((hostId) => {
+          const root = document.getElementById(hostId)?.shadowRoot;
+          return Array.from(root?.querySelectorAll('[data-change-id]') ?? []).some((row) =>
             (row.textContent ?? '').includes('대기'),
-          ),
-        ),
+          );
+        }, '__csspicker_inspector_host__'),
       { timeout: 15_000 },
     )
     .toBe(true);

@@ -376,7 +376,7 @@ test('AC-4(011544): 보조 필드의 루트 밖 경로는 MCP 응답에서 strip
     );
     // 본 위치(reactTarget.location·verification)는 픽스처 루트 내부로 유지하고,
     // componentChain[].location(데몬이 보조 필드로 전달하는 경로성 필드)에만 루트 밖 경로를 섞는다.
-    // definitionLocation 은 데몬이 Extension 입력을 폐기(stripDefinitionLocation)하므로 E2E 에서는 사용할 수 없다.
+    // definitionLocation 은 데몬이 클라이언트 입력을 폐기(stripDefinitionLocation)하므로 E2E 에서는 사용할 수 없다.
     const draft = syntheticDraft({
       reactTarget: {
         ...pick.reactTarget,
@@ -413,7 +413,7 @@ test('AC-4(011544): 보조 필드의 루트 밖 경로는 MCP 응답에서 strip
     assert.ok(item !== undefined);
     assert.ok(item.verification?.resolvedFile !== undefined);
     expect(isInsideRoot(stack.workspaceRoot, item.verification.resolvedFile)).toBe(true);
-    // POST 응답(Extension 자신의 데이터)에는 원문 경로가 남아 있어야 아래 strip 단언이 의미를 갖는다.
+    // POST 응답(클라이언트 자신의 데이터)에는 원문 경로가 남아 있어야 아래 strip 단언이 의미를 갖는다.
     expect(JSON.stringify(item)).toContain(outsideFile);
 
     const all = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
@@ -638,7 +638,7 @@ test('#6: 위치가 다르면 property가 같아도 둘 다 apply', async ({ sta
     })
   ).draft;
   const second = (
-    await createRealDraft(stack, stack.page.getByRole('heading', { level: 1 }), {
+    await createRealDraft(stack, stack.page.locator('#root').getByRole('heading', { level: 1 }), {
       property: 'color',
     })
   ).draft;

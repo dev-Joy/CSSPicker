@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProtectedArea } from '@csspicker/shared';
 
@@ -8,17 +8,6 @@ const supportDir = dirname(fileURLToPath(import.meta.url));
 
 export const repoRoot = resolve(supportDir, '..', '..');
 export const e2eRoot = resolve(supportDir, '..');
-
-const defaultExtensionPath = resolve(repoRoot, 'packages/extension/output/chrome-mv3');
-
-const envExtensionPath = process.env.CSSPICKER_E2E_EXTENSION_PATH;
-
-export const extensionPath =
-  envExtensionPath === undefined || envExtensionPath.trim() === ''
-    ? defaultExtensionPath
-    : isAbsolute(envExtensionPath)
-      ? envExtensionPath
-      : resolve(repoRoot, envExtensionPath);
 
 export type E2EOS = 'macos' | 'windows' | 'wsl-hybrid';
 

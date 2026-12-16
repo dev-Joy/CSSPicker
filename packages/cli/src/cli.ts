@@ -1,11 +1,34 @@
+import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { CliUsageError, parseCliArgs, type CliCommand } from './args.js';
-import { ensureDaemon, resolveDaemonBundlePath, resolveInspectorBundlePath } from './daemon.js';
+import {
+  requestApproval,
+  type ApprovalPrompt,
+  type ChangeSummary,
+  type PlannedChange,
+} from './approval.js';
+import {
+  ensureDaemon,
+  resolveDaemonBundlePath,
+  resolveInspectorBundlePath,
+  resolveMcpBundlePath,
+} from './daemon.js';
 import type { CliEnv, CliStream, DevServerHandle } from './dev-types.js';
+import {
+  checkDevEnvironment,
+  formatEnvironmentFailure,
+  isLoopbackDevHost,
+} from './environment.js';
 import { detectGenericDevCommand, startGenericDev } from './generic-dev.js';
-import { directScriptUrl, findViteConfig, patchViteConfigSource, runInit } from './init.js';
+import {
+  directScriptUrl,
+  findViteConfig,
+  patchViteConfigSource,
+  runInit,
+  runUninstall,
+} from './init.js';
 import { openBrowser } from './open-browser.js';
 import { detectViteProject, startViteDev } from './vite-dev.js';
 
@@ -17,10 +40,13 @@ export type RunCliDeps = {
   readonly stdout: CliStream;
   readonly stderr: CliStream;
   readonly isTTY?: boolean;
+  readonly prompt?: ApprovalPrompt;
   readonly registerSignal?: (signal: 'SIGINT' | 'SIGTERM', handler: () => void) => () => void;
   readonly ensureDaemonFn?: typeof ensureDaemon;
   readonly resolveDaemonBundlePathFn?: typeof resolveDaemonBundlePath;
   readonly resolveInspectorBundlePathFn?: typeof resolveInspectorBundlePath;
+  readonly resolveMcpBundlePathFn?: typeof resolveMcpBundlePath;
+  readonly spawnFn?: typeof spawn;
   readonly detectViteProjectFn?: typeof detectViteProject;
   readonly startViteDevFn?: typeof startViteDev;
   readonly startGenericDevFn?: typeof startGenericDev;
@@ -42,29 +68,39 @@ const readCliVersion = (): string => {
 
 export const formatHelp = (): string =>
   [
-    'Usage: csspicker [dev] [options] [-- <dev-command...>]',
+    'Usage: csspicker [<project-dir>] [options] [-- <dev-command...>]',
+    '       csspicker dev [<project-dir>] [options] [-- <dev-command...>]',
     '       csspicker <project-dir> [options] [-- <dev-command...>]',
-    '       csspicker init [--dry-run] [--mode <vite|html>]',
+    '       csspicker init [<project-dir>] [--mode <vite|html>] [--yes] [--dry-run]',
+    '       csspicker uninstall [<project-dir>] [--yes] [--dry-run]',
+    '       csspicker mcp',
+    '       csspicker daemon [args...]',
     '',
     'Commands:',
-    '  dev           Start the local dev wrapper with /__csspicker/* proxy and script injection',
-    '  <project-dir> Patch the Vite config, start the daemon/dev wrapper and open the browser',
-    '  init          Patch a Vite config or index.html with the CSSPicker dev snippet',
+    '  dev                 Start the local dev wrapper with /__csspicker/* proxy and script injection',
+    '  <project-dir>       Patch the Vite config, start the daemon/dev wrapper and open the browser',
+    '  init                Patch a Vite config or index.html with the CSSPicker dev snippet',
+    '  uninstall           Remove the CSSPicker csspicker:init snippet from the project',
+    '  mcp                 Run the CSSPicker MCP server over stdio',
+    '  daemon              Run the bundled CSSPicker daemon (internal/debug)',
     '',
     'Options (dev):',
-    '  --port <n>         Front dev server port',
-    '  --daemon-port <n>  Daemon start port (default 49152)',
-    '  --target-port <n>  Upstream port for generic dev command',
-    '  --no-open          Do not open the browser',
-    '  -- <command...>    Custom dev command to wrap',
+    '  --port <n>          Front dev server port',
+    '  --daemon-port <n>   Daemon start port (default 49152)',
+    '  --target-port <n>   Upstream port for generic dev command',
+    '  --no-open           Do not open the browser',
+    '  --yes               Approve file changes in non-interactive mode',
+    '  --dry-run           Show planned changes without writing files or starting servers',
+    '  -- <command...>     Custom dev command to wrap',
     '',
-    'Options (init):',
-    '  --dry-run          Show what would change without writing files',
-    '  --mode <vite|html> Force config target mode',
+    'Options (init / uninstall):',
+    '  --yes               Approve file changes in non-interactive mode',
+    '  --dry-run           Show what would change without writing files',
+    '  --mode <vite|html>  Force config target mode (init only)',
     '',
     'Other:',
-    '  -h, --help         Show this help',
-    '  -v, --version      Show version',
+    '  -h, --help          Show this help',
+    '  -v, --version       Show version',
     '',
   ].join('\n');
 
@@ -133,18 +169,37 @@ const runDev = async (
   const openBrowserFn = deps.openBrowserFn ?? openBrowser;
   const registerSignal = deps.registerSignal ?? registerProcessSignal;
 
-  let devCwd = deps.cwd;
+  let targetDir = deps.cwd;
   if (command.projectDir !== undefined) {
     try {
-      devCwd = await resolveProjectDir(command.projectDir, deps.cwd);
-      const viteConfigPath = await findViteConfig(devCwd);
+      targetDir = await resolveProjectDir(command.projectDir, deps.cwd);
+    } catch (error) {
+      deps.stderr.write(
+        `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
+      );
+      return 1;
+    }
+  }
+
+  let pendingPatch: { readonly configPath: string; readonly nextSource: string } | null = null;
+  let viteConfigPath: string | null = null;
+  let hasViteConfig = false;
+  let viteSource: string | undefined;
+  const changes: PlannedChange[] = [];
+  let alreadyInitialized = false;
+
+  try {
+    viteConfigPath = await findViteConfig(targetDir);
+    if (command.patchConfig) {
       if (viteConfigPath === null) {
         deps.stderr.write(
-          `[csspicker] No vite.config.* found in ${devCwd}. No files were changed.\n`,
+          `[csspicker] No vite.config.* found in ${targetDir}. No files were changed.\n`,
         );
         return 1;
       }
       const source = await readFile(viteConfigPath, 'utf8');
+      hasViteConfig = true;
+      viteSource = source;
       const patch = patchViteConfigSource(source, directScriptUrl());
       if (patch.unsupported) {
         deps.stderr.write(
@@ -152,21 +207,67 @@ const runDev = async (
         );
         return 1;
       }
-      const initCode = await runInit({
-        cwd: devCwd,
-        dryRun: false,
-        mode: 'vite',
-        stdout: deps.stdout,
-      });
-      if (initCode !== 0) {
-        return initCode;
+      if (patch.changed) {
+        pendingPatch = { configPath: viteConfigPath, nextSource: patch.source };
+        changes.push({ file: relative(targetDir, viteConfigPath), action: 'patch' });
+      } else {
+        alreadyInitialized = true;
+        changes.push({
+          file: relative(targetDir, viteConfigPath),
+          action: 'none',
+          detail: 'already initialized',
+        });
       }
-    } catch (error) {
-      deps.stderr.write(
-        `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
-      );
-      return 1;
+    } else if (viteConfigPath !== null) {
+      hasViteConfig = true;
+      viteSource = await readFile(viteConfigPath, 'utf8');
     }
+  } catch (error) {
+    deps.stderr.write(
+      `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
+    );
+    return 1;
+  }
+
+  const plannedUrl = `http://localhost:${command.port ?? 5173}/`;
+  const envResult = checkDevEnvironment({
+    env: deps.env,
+    targetDir,
+    hasViteConfig,
+    ...(viteSource === undefined ? {} : { viteSource }),
+    plannedUrl,
+  });
+  if (!envResult.ok) {
+    deps.stderr.write(formatEnvironmentFailure(envResult.conditions));
+    return 1;
+  }
+
+  if (alreadyInitialized && viteConfigPath !== null) {
+    deps.stdout.write(`[csspicker] already initialized: ${viteConfigPath}\n`);
+  }
+
+  const summary: ChangeSummary = {
+    targetDir,
+    changes,
+    environment: envResult.environment,
+    conditions: envResult.conditions,
+  };
+  const approval = await requestApproval({
+    summary,
+    yes: command.yes,
+    dryRun: command.dryRun,
+    isTTY: deps.isTTY === true,
+    stdout: deps.stdout,
+    stderr: deps.stderr,
+    ...(deps.prompt === undefined ? {} : { prompt: deps.prompt }),
+  });
+  if (!approval.proceed) {
+    return approval.exitCode;
+  }
+
+  if (pendingPatch !== null) {
+    await writeFile(pendingPatch.configPath, pendingPatch.nextSource, 'utf8');
+    deps.stdout.write(`[csspicker] patched ${pendingPatch.configPath}\n`);
   }
 
   let handle: DevServerHandle;
@@ -187,7 +288,7 @@ const runDev = async (
     const proxyTarget = { daemonPort: endpoint.port, token: endpoint.token };
     if (command.devCommand.length > 0) {
       handle = await startGenericFn({
-        cwd: devCwd,
+        cwd: targetDir,
         env: deps.env,
         proxyTarget,
         command: command.devCommand,
@@ -196,16 +297,16 @@ const runDev = async (
         stdout: deps.stdout,
         stderr: deps.stderr,
       });
-    } else if (await detectViteFn(devCwd)) {
+    } else if (await detectViteFn(targetDir)) {
       handle = await startViteFn({
-        cwd: devCwd,
+        cwd: targetDir,
         proxyTarget,
         ...(command.port === undefined ? {} : { port: command.port }),
       });
     } else {
-      const devCommand = await detectGenericFn(devCwd);
+      const devCommand = await detectGenericFn(targetDir);
       handle = await startGenericFn({
-        cwd: devCwd,
+        cwd: targetDir,
         env: deps.env,
         proxyTarget,
         command: devCommand,
@@ -222,6 +323,31 @@ const runDev = async (
     return 1;
   }
 
+  let startedHostname: string | null = null;
+  try {
+    startedHostname = new URL(handle.url).hostname;
+  } catch {
+    startedHostname = null;
+  }
+  if (startedHostname === null || !isLoopbackDevHost(startedHostname)) {
+    try {
+      await handle.close();
+    } catch {
+      // ignore close failure while rejecting a non-loopback dev URL
+    }
+    deps.stderr.write(
+      formatEnvironmentFailure([
+        {
+          id: 'dev-host',
+          label: 'Dev URL host',
+          passed: false,
+          detail: `dev server URL host must be localhost, 127.0.0.1, or [::1] (got ${startedHostname ?? handle.url})`,
+        },
+      ]),
+    );
+    return 1;
+  }
+
   deps.stdout.write(`CSSPicker ready: ${handle.url}\n`);
   deps.stdout.write(`CSSPicker script: http://127.0.0.1:${daemonPort}/inspector.js\n`);
   if (!command.noOpen) {
@@ -231,12 +357,50 @@ const runDev = async (
   return 0;
 };
 
+const spawnBundledNode = (
+  spawnFn: typeof spawn,
+  bundlePath: string,
+  args: readonly string[],
+): Promise<number> =>
+  new Promise((resolve, reject) => {
+    let child: ChildProcess;
+    try {
+      child = spawnFn(process.execPath, [bundlePath, ...args], { stdio: 'inherit' });
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error('spawn failed'));
+      return;
+    }
+    child.once('error', (error) => reject(error));
+    child.once('exit', (code, signal) => {
+      if (typeof code === 'number') {
+        resolve(code);
+      } else {
+        resolve(signal === null ? 0 : 1);
+      }
+    });
+  });
+
+const resolveTargetDir = async (
+  projectDir: string | undefined,
+  deps: RunCliDeps,
+): Promise<{ targetDir: string } | { exitCode: number }> => {
+  if (projectDir === undefined) {
+    return { targetDir: deps.cwd };
+  }
+  try {
+    return { targetDir: await resolveProjectDir(projectDir, deps.cwd) };
+  } catch (error) {
+    deps.stderr.write(
+      `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
+    );
+    return { exitCode: 1 };
+  }
+};
+
 export const runCli = async (deps: RunCliDeps): Promise<number> => {
   let command: CliCommand;
   try {
-    command = parseCliArgs(deps.argv, {
-      onboardingScript: deps.env.npm_lifecycle_event === 'csspicker',
-    });
+    command = parseCliArgs(deps.argv);
   } catch (error) {
     if (error instanceof CliUsageError) {
       deps.stderr.write(`[csspicker] ${error.message}\nRun "csspicker --help" for usage.\n`);
@@ -252,13 +416,63 @@ export const runCli = async (deps: RunCliDeps): Promise<number> => {
     case 'version':
       deps.stdout.write(`${readCliVersion()}\n`);
       return 0;
-    case 'init':
+    case 'init': {
+      const target = await resolveTargetDir(command.projectDir, deps);
+      if ('exitCode' in target) {
+        return target.exitCode;
+      }
       return runInit({
-        cwd: deps.cwd,
+        cwd: target.targetDir,
         dryRun: command.dryRun,
+        yes: command.yes,
+        isTTY: deps.isTTY === true,
         ...(command.mode === undefined ? {} : { mode: command.mode }),
         stdout: deps.stdout,
+        stderr: deps.stderr,
+        ...(deps.prompt === undefined ? {} : { prompt: deps.prompt }),
       });
+    }
+    case 'uninstall': {
+      const target = await resolveTargetDir(command.projectDir, deps);
+      if ('exitCode' in target) {
+        return target.exitCode;
+      }
+      return runUninstall({
+        cwd: target.targetDir,
+        dryRun: command.dryRun,
+        yes: command.yes,
+        isTTY: deps.isTTY === true,
+        stdout: deps.stdout,
+        stderr: deps.stderr,
+        ...(deps.prompt === undefined ? {} : { prompt: deps.prompt }),
+      });
+    }
+    case 'mcp': {
+      try {
+        const bundlePath = await (deps.resolveMcpBundlePathFn ?? resolveMcpBundlePath)({
+          env: deps.env,
+        });
+        return await spawnBundledNode(deps.spawnFn ?? spawn, bundlePath, []);
+      } catch (error) {
+        deps.stderr.write(
+          `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
+        );
+        return 1;
+      }
+    }
+    case 'daemon': {
+      try {
+        const bundlePath = await (deps.resolveDaemonBundlePathFn ?? resolveDaemonBundlePath)({
+          env: deps.env,
+        });
+        return await spawnBundledNode(deps.spawnFn ?? spawn, bundlePath, command.daemonArgs);
+      } catch (error) {
+        deps.stderr.write(
+          `[csspicker] ${error instanceof Error ? error.message : 'unexpected error'}\n`,
+        );
+        return 1;
+      }
+    }
     case 'dev':
       return runDev(command, deps);
   }

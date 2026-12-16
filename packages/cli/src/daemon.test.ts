@@ -16,6 +16,7 @@ import {
   readLocalDaemon,
   resolveDaemonBundlePath,
   resolveInspectorBundlePath,
+  resolveMcpBundlePath,
 } from './daemon.js';
 
 const tempDirs: string[] = [];
@@ -251,7 +252,12 @@ describe('bundle path resolution', () => {
     await writeFile(join(dir, 'inspector.iife.js'), '// inspector', 'utf8');
     const execUrl = pathToFileURL(join(dir, 'bin.js')).href;
     await expect(resolveDaemonBundlePath({ execUrl })).resolves.toBe(join(dir, 'daemon.js'));
-    await expect(resolveInspectorBundlePath({ env: {} })).resolves.toMatch(/inspector\.iife\.js$/);
+    await expect(resolveInspectorBundlePath({ execUrl })).resolves.toBe(
+      join(dir, 'inspector.iife.js'),
+    );
+    await expect(resolveInspectorBundlePath({ execUrl, env: {} })).resolves.toBe(
+      join(dir, 'inspector.iife.js'),
+    );
   });
 
   it('honors explicit env overrides and rejects missing overrides', async () => {
@@ -268,6 +274,35 @@ describe('bundle path resolution', () => {
     ).resolves.toBe(inspectorPath);
     await expect(
       resolveDaemonBundlePath({ env: { CSSPICKER_DAEMON_BUNDLE: join(dir, 'missing.js') } }),
+    ).rejects.toThrow(/does not exist/);
+  });
+
+  it('resolves mcp.js sibling, workspace fallback and env override', async () => {
+    const root = await makeTemp('csspicker-cli-resolve-mcp-');
+    const cliDist = join(root, 'packages', 'cli', 'dist');
+    const mcpDist = join(root, 'packages', 'mcp-server', 'dist');
+    await mkdir(cliDist, { recursive: true });
+    await mkdir(mcpDist, { recursive: true });
+    const binPath = join(cliDist, 'bin.js');
+    await writeFile(binPath, '// bin', 'utf8');
+    const execUrl = pathToFileURL(binPath).href;
+
+    const fallbackPath = join(mcpDist, 'index.js');
+    await writeFile(fallbackPath, '// mcp', 'utf8');
+    await expect(resolveMcpBundlePath({ execUrl })).resolves.toBe(fallbackPath);
+
+    const siblingPath = join(cliDist, 'mcp.js');
+    await writeFile(siblingPath, '// mcp bundle', 'utf8');
+    await expect(resolveMcpBundlePath({ execUrl })).resolves.toBe(siblingPath);
+    await expect(resolveMcpBundlePath({ execUrl, env: {} })).resolves.toBe(siblingPath);
+
+    const overridePath = join(root, 'custom-mcp.js');
+    await writeFile(overridePath, '// custom mcp', 'utf8');
+    await expect(
+      resolveMcpBundlePath({ execUrl, env: { CSSPICKER_MCP_BUNDLE: overridePath } }),
+    ).resolves.toBe(overridePath);
+    await expect(
+      resolveMcpBundlePath({ execUrl, env: { CSSPICKER_MCP_BUNDLE: join(root, 'missing.js') } }),
     ).rejects.toThrow(/does not exist/);
   });
 });

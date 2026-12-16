@@ -19,10 +19,10 @@ const mcpHeaders = (token: string): Record<string, string> => ({
   [TOKEN_HEADER]: token,
 });
 
-const extensionHeaders = (token: string, extensionId: string): Record<string, string> => ({
+const webHeaders = (token: string, origin: string): Record<string, string> => ({
   'content-type': 'application/json',
   [TOKEN_HEADER]: token,
-  origin: `chrome-extension://${extensionId}`,
+  origin,
 });
 
 const twoVariantPayload = (workspaceRoot: string) => ({
@@ -80,7 +80,7 @@ test('다중 시안 프리뷰 생성 → select → approve → 조회 → clear
 
   const selectRes = await fetch(`${baseUrl(stack.daemon.port)}/previews/${previewId}/decision`, {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({ action: 'select', variantId: 'v2' }),
   });
   expect(selectRes.status).toBe(200);
@@ -96,7 +96,7 @@ test('다중 시안 프리뷰 생성 → select → approve → 조회 → clear
 
   const approveRes = await fetch(`${baseUrl(stack.daemon.port)}/previews/${previewId}/decision`, {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({ action: 'approve', variantId: 'v2' }),
   });
   expect(approveRes.status).toBe(200);
@@ -154,10 +154,10 @@ test('다중 시안 프리뷰 생성 → select → approve → 조회 → clear
 });
 
 test('AuthClient 권한 경계(403)와 악성 CSS 차단(400)이 동작한다', async ({ stack }) => {
-  // 1) Extension 으로 POST /previews 호출 시 403
+  // 1) 웹 Origin 클라이언트로 POST /previews 호출 시 403
   const extCreateRes = await fetch(`${baseUrl(stack.daemon.port)}/previews`, {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify(twoVariantPayload(stack.workspaceRoot)),
   });
   expect(extCreateRes.status).toBe(403);
@@ -245,7 +245,7 @@ test('revise 피드백 기록 및 종결(cleared) 세션 결정 시 409 를 반�
   const feedback = '그림자를 조금 더 은은하게 해줘';
   const reviseRes = await fetch(`${baseUrl(stack.daemon.port)}/previews/${previewId}/decision`, {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({ action: 'revise', feedback }),
   });
   expect(reviseRes.status).toBe(200);
@@ -278,7 +278,7 @@ test('revise 피드백 기록 및 종결(cleared) 세션 결정 시 409 를 반�
   // 종결(cleared) 세션에 decision 호출 시 409 conflict
   const conflictRes = await fetch(`${baseUrl(stack.daemon.port)}/previews/${previewId}/decision`, {
     method: 'POST',
-    headers: extensionHeaders(stack.daemon.token, stack.extensionId),
+    headers: webHeaders(stack.daemon.token, stack.webOrigin),
     body: JSON.stringify({ action: 'approve', variantId: 'v1' }),
   });
   expect(conflictRes.status).toBe(409);

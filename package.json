@@ -10,6 +10,7 @@
   "scripts": {
     "daemon": "node scripts/daemon.mjs",
     "csspicker": "node packages/cli/dist/bin.js",
+    "release": "node scripts/release.mjs",
     "lint": "oxlint && pnpm lint:invariants && node scripts/verify-docs.mjs",
     "lint:invariants": "node --test scripts/verify-invariants.test.mjs && node scripts/verify-invariants.mjs",
     "lint:docs": "node scripts/verify-docs.mjs",
@@ -17,8 +18,8 @@
     "format:check": "oxfmt --check packages scripts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "test:scripts": "node --test scripts/verify-invariants.test.mjs && node --test scripts/verify-docs.test.mjs",
-    "build": "pnpm --filter @csspicker/shared build && pnpm --filter @csspicker/extension build && pnpm --filter @csspicker/daemon build && pnpm --filter @csspicker/mcp-server build && pnpm --filter @csspicker/vite-plugin build && pnpm --filter csspicker build",
+    "test:scripts": "node --test scripts/verify-invariants.test.mjs && node --test scripts/verify-docs.test.mjs && node --test scripts/release.test.mjs",
+    "build": "pnpm --filter @csspicker/shared build && pnpm --filter @csspicker/embed build && pnpm --filter @csspicker/daemon build && pnpm --filter @csspicker/mcp-server build && pnpm --filter @csspicker/vite-plugin build && pnpm --filter csspicker build",
     "test:e2e:core": "playwright test --config=e2e/playwright.core.config.ts",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",
     "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",

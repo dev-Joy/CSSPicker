@@ -8,9 +8,9 @@ import { FORBIDDEN_BODY, isStaticInspectorRequestAllowed } from '../security.js'
 // spec §6.4.4 · FR-04 (INT-20261215-140847) — GET /inspector.js 정적 번들 서빙
 export const EMBED_INSPECTOR_BUNDLE_NOT_FOUND = 'INSPECTOR_BUNDLE_NOT_FOUND' as const;
 
-/** packages/daemon/src/routes/ 기준 → packages/extension/dist/inspector.iife.js */
+/** packages/daemon/src/routes/ 기준 → packages/embed/dist/inspector.iife.js */
 export const defaultInspectorBundlePath = (): string =>
-  fileURLToPath(new URL('../../../extension/dist/inspector.iife.js', import.meta.url));
+  fileURLToPath(new URL('../../../embed/dist/inspector.iife.js', import.meta.url));
 
 export type InspectorBundleLoader = {
   load(): Promise<string | null>;

@@ -1,18 +1,20 @@
 import { access } from 'node:fs/promises';
 import { join, sep } from 'node:path';
-import { repoRoot, extensionPath } from './support/paths';
+import { repoRoot } from './support/paths';
 import { findStaleArtifacts, formatStaleReport } from './support/build-freshness';
 import type { FreshnessTarget } from './support/build-freshness';
 
-const extensionPkg = join(repoRoot, 'packages/extension');
+const embedPkg = join(repoRoot, 'packages/embed');
+const cliPkg = join(repoRoot, 'packages/cli');
 
 const REQUIRED = [
   { path: join(repoRoot, 'packages/shared/dist/index.js'), build: 'pnpm build' },
   { path: join(repoRoot, 'packages/daemon/dist/bin.js'), build: 'pnpm build' },
-  { path: join(repoRoot, 'packages/mcp-server/dist/index.js'), build: 'pnpm build' },
-  { path: join(extensionPkg, 'dist/inspector.iife.js'), build: 'pnpm --filter @csspicker/extension build' },
-  { path: join(extensionPath, 'manifest.json'), build: 'pnpm --filter @csspicker/extension build' },
-  { path: join(extensionPath, 'background.js'), build: 'pnpm --filter @csspicker/extension build' },
+  { path: join(embedPkg, 'dist/inspector.iife.js'), build: 'pnpm build' },
+  { path: join(cliPkg, 'dist/bin.js'), build: 'pnpm build' },
+  { path: join(cliPkg, 'dist/daemon.js'), build: 'pnpm build' },
+  { path: join(cliPkg, 'dist/mcp.js'), build: 'pnpm build' },
+  { path: join(cliPkg, 'dist/inspector.iife.js'), build: 'pnpm build' },
 ];
 
 const REQUIRED_FIXTURES = [
@@ -49,28 +51,45 @@ const NODE_TARGETS: FreshnessTarget[] = [
   nodePackageTarget('mcp-server', 'dist/index.js'),
 ];
 
-const EXTENSION_TARGET: FreshnessTarget = {
-  label: 'extension',
-  artifacts: [
-    join(extensionPath, 'manifest.json'),
-    join(extensionPath, 'background.js'),
-    join(extensionPkg, 'dist/inspector.iife.js'),
-  ],
+const EMBED_TARGET: FreshnessTarget = {
+  label: 'embed',
+  artifacts: [join(embedPkg, 'dist/inspector.iife.js')],
   inputs: [
     ...[
-      'entrypoints',
-      'lib',
-      'components',
       'embed',
+      'components',
+      'lib',
       'scripts/build-embed.mjs',
-      'wxt.config.ts',
       'package.json',
       'tsconfig.json',
-    ].map((entry) => join(extensionPkg, entry)),
+    ].map((entry) => join(embedPkg, entry)),
     join(repoRoot, 'packages/shared/dist/index.js'),
   ],
   exclude: (path) => path.endsWith('.test.ts') || path.endsWith('.test.tsx'),
-  build: 'pnpm --filter @csspicker/extension build',
+  build: 'pnpm --filter @csspicker/embed build',
+};
+
+const CLI_TARGET: FreshnessTarget = {
+  label: 'cli',
+  artifacts: [
+    join(cliPkg, 'dist/bin.js'),
+    join(cliPkg, 'dist/daemon.js'),
+    join(cliPkg, 'dist/mcp.js'),
+    join(cliPkg, 'dist/inspector.iife.js'),
+  ],
+  inputs: [
+    join(cliPkg, 'src'),
+    join(cliPkg, 'scripts/build.mjs'),
+    join(cliPkg, 'package.json'),
+    join(cliPkg, 'tsconfig.json'),
+    join(repoRoot, 'packages/daemon/src'),
+    join(repoRoot, 'packages/mcp-server/src'),
+    join(repoRoot, 'packages/shared/src'),
+    join(embedPkg, 'dist/inspector.iife.js'),
+    join(repoRoot, 'package.json'),
+  ],
+  exclude: (path) => path.endsWith('.test.ts'),
+  build: 'pnpm --filter csspicker build',
 };
 
 /**
@@ -99,13 +118,7 @@ export default async function globalSetup(): Promise<void> {
         'Setup order: pnpm install → pnpm e2e:setup → pnpm e2e:install → pnpm build',
     );
   }
-  const extensionOverridden = (process.env.CSSPICKER_E2E_EXTENSION_PATH ?? '').trim() !== '';
-  if (extensionOverridden) {
-    console.warn('[e2e] extension freshness check skipped (CSSPICKER_E2E_EXTENSION_PATH set)');
-  }
-  const stale = await findStaleArtifacts(
-    extensionOverridden ? NODE_TARGETS : [...NODE_TARGETS, EXTENSION_TARGET],
-  );
+  const stale = await findStaleArtifacts([...NODE_TARGETS, EMBED_TARGET, CLI_TARGET]);
   if (stale.length > 0) {
     throw new Error(formatStaleReport(stale, repoRoot));
   }

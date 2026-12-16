@@ -23,7 +23,6 @@ export type TestDaemon = {
 export type StartDaemonOptions = {
   readonly home: string;
   readonly port: number;
-  readonly extensionId: string;
   readonly claimTimeoutMs?: number;
 };
 
@@ -35,7 +34,6 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<TestDaem
     HOME: options.home,
     USERPROFILE: options.home,
     CSSPICKER_PORT: String(options.port),
-    CSSPICKER_EXTENSION_IDS: options.extensionId,
     ...(options.claimTimeoutMs === undefined
       ? {}
       : { CSSPICKER_CLAIM_TIMEOUT_MS: String(options.claimTimeoutMs) }),

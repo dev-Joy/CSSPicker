@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import type { McpListPendingResult } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
-import { openSidePanel, pickFromSidePanel, sendPending, setTextValue } from '../../support/ui';
+import {
+  openSidePanel,
+  panelText,
+  pickFromSidePanel,
+  sendPending,
+  setTextValue,
+} from '../../support/ui';
 
 const STYLE_REQUEST = '버튼 배경을 토마토색으로 바꿔줘';
 
@@ -18,7 +24,7 @@ test('단일 HTML 요소 pick → pending 항목에 documentTarget(유일 select
 
   await sendPending(sidePanel);
   await expect
-    .poll(() => sidePanel.evaluate(() => document.body.textContent ?? ''), {
+    .poll(() => panelText(sidePanel), {
       timeout: 15_000,
     })
     .toContain('1건을 전송했습니다.');

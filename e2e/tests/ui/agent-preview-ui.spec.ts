@@ -6,9 +6,9 @@ import {
   type PostPreviewsClearResponse,
 } from '@csspicker/shared';
 import { test, expect } from '../../fixtures/stack';
-import { activateFixtureTab, domClickButton, openSidePanel } from '../../support/ui';
+import { domClickButton, openSidePanel } from '../../support/ui';
 
-// INT-20261215-143721 — 에이전트 라이브 프리뷰 UI E2E(로컬 Vite React + Chrome MV3 SidePanel).
+// INT-20261215-143721 — 에이전트 라이브 프리뷰 UI E2E(로컬 Vite React + script embed 패널).
 
 const TARGET_SELECTOR = '[data-testid="nested-layer-1"]';
 const PANEL_SCOPE = '[aria-label="에이전트 라이브 프리뷰"]';
@@ -22,21 +22,20 @@ const targetBackgroundColor = (page: Page): Promise<string> =>
     return element === null ? '' : getComputedStyle(element).backgroundColor;
   }, TARGET_SELECTOR);
 
-test('다중 시안 프리뷰 주입 → SidePanel 시안 전환 → 확정 → clear 원복 및 콘솔 에러 0건을 검증한다', async ({
+test('다중 시안 프리뷰 주입 → embed 패널 시안 전환 → 확정 → clear 원복 및 콘솔 에러 0건을 검증한다', async ({
   stack,
 }) => {
   const sidePanel = await openSidePanel(stack);
   const sidePanelConsoleErrors: string[] = [];
   sidePanel.on('console', (message) => {
     if (message.type() === 'error') {
-      sidePanelConsoleErrors.push(`sidepanel console: ${message.text()}`);
+      sidePanelConsoleErrors.push(`panel console: ${message.text()}`);
     }
   });
   sidePanel.on('pageerror', (error) => {
-    sidePanelConsoleErrors.push(`sidepanel pageerror: ${error.message}`);
+    sidePanelConsoleErrors.push(`panel pageerror: ${error.message}`);
   });
 
-  await activateFixtureTab(stack);
   const initialBackground = await targetBackgroundColor(stack.page);
 
   // 1) MCP preview_styles(POST /previews)로 다중 시안 2개 전달
@@ -85,7 +84,7 @@ test('다중 시안 프리뷰 주입 → SidePanel 시안 전환 → 확정 → 
     .poll(() => targetBackgroundColor(stack.page), { timeout: 15_000 })
     .toBe('rgb(240, 249, 255)');
 
-  // 3) SidePanel AgentPreviewPanel 에서 시안 2 클릭 전환 → computed style 즉시 교체 확인
+  // 3) embed 패널 AgentPreviewPanel 에서 시안 2 클릭 전환 → computed style 즉시 교체 확인
   await sidePanel.locator(`[data-preview-id="${previewId}"]`).waitFor({ timeout: 15_000 });
   await domClickButton(sidePanel, '안 2: 앰버 테두리', PANEL_SCOPE);
   await expect

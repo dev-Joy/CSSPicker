@@ -11,7 +11,7 @@ const main = async (): Promise<void> => {
       env: process.env,
       stdout: process.stdout,
       stderr: process.stderr,
-      isTTY: process.stdout.isTTY === true,
+      isTTY: process.stdin.isTTY === true && process.stdout.isTTY === true,
     });
     process.exitCode = exitCode;
   } catch {

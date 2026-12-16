@@ -1,6 +1,6 @@
 {
   "name": "csspicker",
-  "version": "0.1.0",
+  "version": "0.1.185",
   "bin": {
     "csspicker": "./dist/bin.js"
   },
@@ -8,6 +8,9 @@
     "dist"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
