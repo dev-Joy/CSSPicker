@@ -1,7 +1,7 @@
 ---
 id: INT-20261215-140847
 title: <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포
-status: active
+status: cancel
 priority: P2
 created: 2026-12-15
 updated: 2026-12-16
@@ -94,3 +94,8 @@ updated_at: 2026-12-16T17:30:08+09:00
 - [x] T-09 [P2] README 진입 안내를 원커맨드 `pnpm csspicker <project-dir>` 우선 + 수동(데몬 1명령 + script 한 줄) 병기 기준으로 재작성(npm 미배포·로컬 실행법 명시, vite-plugin은 보조 경로로 소개) (depends: T-07) (2026-12-16)
 - [-] T-10 [P2] (보조 편의 경로) `@csspicker/vite-plugin` `csspicker()` — dev 서버 기동 시 데몬 자동 기동/재사용·`transformIndexHtml` `/__csspicker/inspector.js` 주입·`/__csspicker/*` same-origin 프록시(서버 측 토큰 첨부)·build no-op (depends: T-07) — 미착수 취소(P2 선택 경로, 사용자 착수 지시 없음; 현행 원커맨드 T-11로 주 경로 완결)
 - [x] T-11 [P1] 타 프로젝트 원커맨드 온보딩 `pnpm csspicker <project-dir>` — 대상 Vite 프로젝트 `vite.config.*` 자동 패치(기존 `init` 패치 로직 재사용·멱등, `index.html` 미수정) + 데몬 자동 기동/재사용(`ensureDaemon`) + 대상 프로젝트 dev 서버 실행 + 브라우저에서 인스펙터 자동 표시, 루트 `package.json` `csspicker` 스크립트 제공·npm 미배포 로컬 실행·대상 프로젝트 별도 패키지 설치 0건 (depends: T-07, T-09) (2026-12-16)
+
+## 취소 (Cancelled)
+- 사유: 배포 방식 전환으로 전제가 폐기되어 obsolete 처리 — 커밋 c8595e9("Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포")로 ① Extension 제거(packages/extension → packages/embed) ② `csspicker` 단일 npm 패키지 `npx csspicker` 원스텝이 주 경로가 되어, 본 intent의 전제였던 npm 미배포·`pnpm csspicker <project-dir>` 로컬 실행(D-08)·Extension 공존(D-04/D-06)이 더 이상 유효하지 않음. ③ 기존 구현 산출물(T-01~T-09·T-11: inspector.js 서빙, /auth/bootstrap, Host 루프백 허용, embed 번들 등)은 66d6200·c8595e9를 거쳐 새 구조에 흡수됐고, T-10은 기취소 상태. 후속 작업이 필요하면 새 배포 구조 기준의 신규 intent로 등록.
+- 처리: 사용자 지시(2026-12-16)로 active/ → cancel/ 이동(intent.md·spec.md·plan.md 동반), 태스크 체크박스·코드 변경 없음
+- 취소일: 2026-12-16

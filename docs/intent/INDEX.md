@@ -1,11 +1,11 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-16
+> Last updated: 2026-12-17
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 1 | 3 | 64 | 6 | **78** |
+| 건수 | 4 | 0 | 3 | 65 | 7 | **79** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,7 +18,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261215-140847](active/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | P2 | 10/10 | 2026-12-16 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -90,6 +89,7 @@
 | [INT-20261215-143721](done/INT-20261215-143721-agent-live-preview-before-apply/intent.md) | 에이전트 주도 브라우저 라이브 프리뷰(소스 수정 전 DOM/CSS 임시 적용·확정 반영) | 2026-12-15 | 계약 SSOT(§6.4.4/§6.4.5/§6.5)·`verify-docs` 동기화, `@csspicker/shared` 프리뷰 스키마·상수·`css-safety.ts`, `@csspicker/daemon` `preview-store.ts`·`/previews*` 라우트·`AuthClient` 403 경계, `@csspicker/mcp-server` 도구 3종(`preview_styles`, `get_preview_status`, `clear_preview`), `@csspicker/extension` `AGENT_PREVIEW_KEY_PREFIX` 키 격리·안전 셀렉터 가드·`use-agent-previews.ts`·`AgentPreviewPanel.tsx` 다중 시안 UI 및 E2E 구현(`typecheck`·`typecheck:e2e`·`oxlint`·`lint:invariants` 16/16·`test:scripts` 22/22·`format:check` 456·`build`·`test` 192/1,584·`test:e2e:core` 36/36·`agent-preview-ui.spec.ts` 1/1 콘솔 에러 0건·게이트 `필수(하드)` 2-pass PASS; 후속 R-04 전역 `z_skill_csspicker/SKILL.md` 분리) |
 | [INT-20261216-151400](done/INT-20261216-151400-dom-move-send-lock-counter/intent.md) | dom_move 전송 잠금(sending) boolean 조기 해제 보정 | 2026-12-16 | `sendPending` 진입부 최신 state 기준 `selectMoveEditLocked` 가드(전송 0건 반환)·`BatchQueue`·sidepanel·embed Send 버튼 전송 중 비활성 구현(`packages/shared` diff 0), extension test exit 0 ×5(126 files/919 tests)·typecheck·`pnpm lint` exit 0, 게이트 `조건부-실행` 1-pass FAIL → 수정 1/3 → 재판정 PASS_WITH_NOTES |
 | [INT-20261216-174850](done/INT-20261216-174850-inspector-npm-onestep-release/intent.md) | Chrome Extension 제거·inspector.js 주입 단일화 및 csspicker 단일 npm 패키지 원스텝 배포 | 2026-12-16 | `packages/extension` 삭제·`packages/embed` 신설(`inspector.iife.js` 실측 523,868 bytes·상한 500KiB→550KiB), `csspicker` 0.1.185 단일 npm 패키지(`dependencies` 0·dist 4번들 bin/daemon/mcp/inspector)·원스텝 `npx csspicker`·승인/환경 검사·`uninstall`/`mcp`/`daemon`·`pnpm release`·README/e2e README 갱신, `pnpm lint`/`typecheck`/`typecheck:e2e`/`test` 232파일 1,926/`test:scripts` 51/`build` exit 0·Playwright 59 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES(잔여: 실제 `npm publish` `ENEEDAUTH`·Windows 네이티브 미확인) |
+| [INT-20261216-231234](done/INT-20261216-231234-format-check-violations-cleanup/intent.md) | pnpm format:check 기존 위반 23개 파일 일괄 정리 | 2026-12-17 | `pnpm format`으로 기존 위반 23개 파일(cli 7·daemon 1·embed 14·scripts 1) 포맷 전용 커밋 `7d3012a`(23 files changed, 94+/102-, spec §3 목록 일치·`docs/intent/` 미혼입)·`pnpm format:check` 546 files exit 0·`typecheck` 6/6·`test` shared 214·vite-plugin 10·daemon 654·embed 887·cli 106·mcp-server 55·`test:scripts` exit 0·embed `build` exit 0(`inspector.iife.js` 523868 bytes)·재포맷 diff 0·`-w --ignore-blank-lines` 잔여 hunk 포맷 토큰뿐, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; `pnpm lint` 선행 실패 2건(`RangeInput.test.tsx:98:18` oxlint·`INT-20261211-214414` spec `[no-line-ref]` 4건)은 D-03 baseline 예외·`verify-invariants` 18/18 pass |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
@@ -100,6 +100,7 @@
 | :--- | :--- | :--- | :--- |
 | [INT-20261204-181100](cancel/INT-20261204-181100-four-intent-document-sync/intent.md) | CSSPicker 4개 intent 문서·구현 현황 정합화 | 문서 동기화 소유권 중복 해소 — `INT-20261204-120552` D-11(2026-12-04 사용자 결정)로 4개 문서군 상태·결정·계획 정합화를 120552 단일 intent로 통합. | 2026-12-04 |
 | [INT-20261210-003124](cancel/INT-20261210-003124-layer-3d-tree-props-panel/intent.md) | 3D 레이어 뷰 컴포넌트 트리·props/CSS 확인 패널 | INT-20261210-003123으로 병합 — 사용자 지시(2026-12-10, "3번 두 신규건병합") | 2026-12-10 |
+| [INT-20261215-140847](cancel/INT-20261215-140847-script-embed-npx-zero-config/intent.md) | <script src> Shadow DOM 인스펙터 번들 주입 모드 및 npx 원커맨드 Zero-Config 배포 | 배포 방식 전환(c8595e9: Extension 제거·`npx csspicker` 단일 npm 패키지 원스텝)으로 전제(npm 미배포·`pnpm csspicker` 로컬 실행 D-08·Extension 공존 D-04/D-06) 폐기 — obsolete, 구현 산출물(T-01~T-09·T-11)은 66d6200·c8595e9로 새 구조에 흡수, T-10 기취소 | 2026-12-16 |
 | [INT-20261216-151401](cancel/INT-20261216-151401-dom-move-spa-nav-revert/intent.md) | SPA 해시/URL 변경 시 dom_move DOM 순서 미원복 보정 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — embed엔 tabs.onUpdated→PREVIEW_CLEAR가 죽은 코드이고 SPA 내비 감지가 없어 "이력 폐기·DOM 미원복" 미발생 | 2026-12-16 |
 | [INT-20261216-151402](cancel/INT-20261216-151402-dom-move-undo-send-race/intent.md) | dom_move Undo 직후 Send 경합으로 되돌린 이동 전송 방지 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — embed 메시징이 동기 체인이라 hiddenByUndo 즉시 dispatch, 비동기 경합 소멸 | 2026-12-16 |
 | [INT-20261216-151405](cancel/INT-20261216-151405-dom-move-history-count-resync/intent.md) | 사이드패널 재오픈 시 dom_move Undo/Redo 카운트 재동기화 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — 사이드패널 재오픈 개념 없음(EditStoreProvider 루트 고정 마운트) | 2026-12-16 |
