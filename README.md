@@ -195,7 +195,7 @@ npx csspicker mcp
 
 `npx csspicker mcp`는 `csspicker` 패키지에 번들된 MCP 서버(`dist/mcp.js`)를 stdio로 실행합니다. `@csspicker/mcp-server`는 비공개 워크스페이스 패키지이며 별도 npm 공개 배포는 없습니다. 로컬 체크아웃에서는 `pnpm build` 후 `node packages/cli/dist/bin.js mcp`로 실행할 수 있습니다.
 
-stdio 전송을 사용하며 stdout은 JSON-RPC 전용이고 로그는 stderr로 출력합니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다. 서버 이름은 `csspicker`이며 버전은 `csspicker` 패키지 버전(`0.1.185`)과 동기화됩니다.
+stdio 전송을 사용하며 stdout은 JSON-RPC 전용이고 로그는 stderr로 출력합니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다. 서버 이름은 `csspicker`이며 버전은 `csspicker` 패키지 버전(`0.1.189`)과 동기화됩니다.
 
 MCP 클라이언트 설정(`mcpServers` 항목) 등록 예:
 
@@ -271,7 +271,7 @@ MCP 클라이언트 설정(`mcpServers` 항목) 등록 예:
 | 구현됨 | `POST /changes/claim`(읽기 전용 `GET /changes/pending`)·`claimToken` 선점 소유 검증·`POST /changes/renew`, MCP 도구 8종 |
 | 구현됨 | Source Map 역매핑, 프로젝트 루트 확정, `workspaceRoot` 격리, `definitionLocation`·앵커 검증, 변경 큐 |
 | 구현됨 | `<script src>` Shadow DOM 인스펙터 번들(`GET /inspector.js`)·`POST /auth/bootstrap`(15분 TTL·Origin 귀속)·무페어링 자동 재발급·데몬 미기동 무해화·기동 배너 스니펫 |
-| 구현됨 | `csspicker` 단일 npm 패키지(`packages/cli`, `0.1.185`) — 런타임 `dependencies` 0건, tarball에 `dist/{bin.js,daemon.js,mcp.js,inspector.iife.js}` 자체 포함, `engines.node >=22.12`, `publishConfig.access public` |
+| 구현됨 | `csspicker` 단일 npm 패키지(`packages/cli`, `0.1.189`) — 런타임 `dependencies` 0건, tarball에 `dist/{bin.js,daemon.js,mcp.js,inspector.iife.js}` 자체 포함, `engines.node >=22.12`, `publishConfig.access public` |
 | 구현됨 | 원스텝 `npx csspicker [<프로젝트-경로>]` — 승인 요약·TTY `y/N`·비TTY `--yes`·`--dry-run`, 대상 `vite.config.*` dev 전용 플러그인 멱등 패치(`index.html` 미수정), 데몬 자동 기동/재사용, in-process Vite 래퍼(`/__csspicker/*` 프록시·스크립트 주입), 브라우저 열기(`--no-open` 생략) |
 | 구현됨 | dev 경로 환경 조건 검사(dev URL 호스트 `localhost`/`127.0.0.1`/`[::1]`, `NODE_ENV !== production`, Vite serve 대상; 강제 우회 플래그 없음) |
 | 구현됨 | `npx csspicker init`·`uninstall`(마커/스니펫만 제거, 승인·`--dry-run`, 런타임·토큰 미정리)·`dev`(generic dev 감지·래핑, 비 Vite `dev -- <dev-command>`) |
@@ -342,11 +342,11 @@ pnpm --filter csspicker test
 
 `pnpm release <patch|minor|major|X.Y.Z> [--dry-run]`는 저장소 루트에서 로컬 릴리스 파이프라인을 순서대로 실행합니다.
 
-1. **전제 검사**: git 저장소 내부, 작업 트리 clean, 브랜치 체크아웃 상태(detached HEAD 거부; `main`/`master`가 아니면 경고 후 진행), 현재 버전(`루트 package.json` `0.1.185`) 유효, 대상 태그 `v<next>` 미존재. `X.Y.Z`는 현재 버전보다 커야 하며 `v` 접두사·prerelease는 거부합니다.
+1. **전제 검사**: git 저장소 내부, 작업 트리 clean, 브랜치 체크아웃 상태(detached HEAD 거부; `main`/`master`가 아니면 경고 후 진행), 현재 버전(`루트 package.json` `0.1.189`) 유효, 대상 태그 `v<next>` 미존재. `X.Y.Z`는 현재 버전보다 커야 하며 `v` 접두사·prerelease는 거부합니다.
 2. **검증**: `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build`를 순서대로 실행하며, 실패한 단계에서 즉시 중단합니다.
 3. **버전·CHANGELOG 갱신**: 루트 `package.json`·`VERSION`·`packages/cli/package.json`(`csspicker`) 버전을 다음 버전으로 동기화하고 `CHANGELOG.md`에 `## [<next>] - <YYYY-MM-DD>` 항목을 추가합니다. 세 파일의 버전이 현재 서로 다르면 경고하고 다음 버전으로 함께 맞춥니다.
 4. **로컬 git commit + tag**: `package.json`·`VERSION`·`packages/cli/package.json`·`CHANGELOG.md`를 스테이징해 `chore(release): v<next>` 커밋을 만들고 `v<next>` 태그를 생성합니다.
-5. **npm publish**: `packages/cli`에서 `npm publish --access public`을 실행합니다. `npm` 인증이 필요하며, 첫 게시 버전은 `0.1.185`를 가정합니다.
+5. **npm publish**: `packages/cli`에서 `npm publish --access public`을 실행합니다. `npm` 인증이 필요하며, 첫 게시 버전은 `0.1.189`를 가정합니다.
 
 - `--dry-run`은 전제 검사와 검증 단계를 수행하되 파일·git commit/tag·npm 상태를 변경하지 않고 계획된 버전·파일·커밋·태그·게시 내용만 출력합니다.
 - `git push`는 포함하지 않습니다(필요 시 수동 푸시). 어느 단계든 실패하면 해당 단계에서 중단하며 자동 롤백을 수행하지 않습니다. 특히 `npm publish`가 인증 오류 등으로 실패하면 앞서 생성한 로컬 커밋·태그가 남을 수 있으므로 수동으로 정리한 뒤 인증된 환경에서 다시 실행하세요.
