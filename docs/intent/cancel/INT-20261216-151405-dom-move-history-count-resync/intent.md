@@ -1,7 +1,7 @@
 ---
 id: INT-20261216-151405
 title: 사이드패널 재오픈 시 dom_move Undo/Redo 카운트 재동기화
-status: planned
+status: cancel
 priority: P2
 created: 2026-12-16
 updated: 2026-12-16
@@ -44,3 +44,8 @@ updated_at: 2026-12-16T15:14:05+09:00
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] (착수 시 분해 예정)
+
+## 취소 (Cancelled)
+- 사유: 커밋 c8595e9에서 Chrome Extension(packages/extension) 제거·inspector.js 주입(packages/embed) 단일화로 전제 소멸 — 사이드패널 재오픈 개념이 없음 — EditStoreProvider가 루트에 고정 마운트되고 패널 접기는 section 조건부 렌더뿐(embed/embed-app.tsx:93-97, embed/InspectorPanel.tsx:121,713).
+- 처리: 사용자 요청(2026-12-16)으로 planned/ → cancel/ 이동(intent.md·spec.md·plan.md 동반), 코드 변경 없음
+- 취소일: 2026-12-16

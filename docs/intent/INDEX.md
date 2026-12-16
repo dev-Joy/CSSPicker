@@ -5,19 +5,15 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 1 | 3 | 64 | 2 | **78** |
+| 건수 | 4 | 1 | 3 | 64 | 6 | **78** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261211-214414](planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) | Windows·WSL 실환경 Playwright E2E 크로스 검증 | P2 | 0/1 | 2026-12-11 |
-| [INT-20261216-151401](planned/INT-20261216-151401-dom-move-spa-nav-revert/intent.md) | SPA 해시/URL 변경 시 dom_move DOM 순서 미원복 보정 | P2 | 0/1 | 2026-12-16 |
-| [INT-20261216-151402](planned/INT-20261216-151402-dom-move-undo-send-race/intent.md) | dom_move Undo 직후 Send 경합으로 되돌린 이동 전송 방지 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151403](planned/INT-20261216-151403-dom-move-preserve-unsent-history/intent.md) | 전송 중 커밋된 dom_move 이동의 이력 보존(전송 성공 후 Undo 불가 보정) | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151404](planned/INT-20261216-151404-dom-move-hidden-draft-cleanup/intent.md) | Undo로 숨긴 dom_move 초안의 Redo 불가 후 메모리 정리 | P2 | 0/1 | 2026-12-16 |
-| [INT-20261216-151405](planned/INT-20261216-151405-dom-move-history-count-resync/intent.md) | 사이드패널 재오픈 시 dom_move Undo/Redo 카운트 재동기화 | P2 | 0/1 | 2026-12-16 |
 | [INT-20261216-151406](planned/INT-20261216-151406-dom-move-history-overflow-pending/intent.md) | 소스 해석 대기(≤300ms) 중 이동 이력 50건 초과 시 큐 누락 보정 | P2 | 0/1 | 2026-12-16 |
-| [INT-20261216-151407](planned/INT-20261216-151407-agent-run-cancel-409-state/intent.md) | 에이전트 실행 취소 시 409 run-not-active 응답의 run 상태 보정 | P2 | 0/1 | 2026-12-16 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -104,3 +100,7 @@
 | :--- | :--- | :--- | :--- |
 | [INT-20261204-181100](cancel/INT-20261204-181100-four-intent-document-sync/intent.md) | CSSPicker 4개 intent 문서·구현 현황 정합화 | 문서 동기화 소유권 중복 해소 — `INT-20261204-120552` D-11(2026-12-04 사용자 결정)로 4개 문서군 상태·결정·계획 정합화를 120552 단일 intent로 통합. | 2026-12-04 |
 | [INT-20261210-003124](cancel/INT-20261210-003124-layer-3d-tree-props-panel/intent.md) | 3D 레이어 뷰 컴포넌트 트리·props/CSS 확인 패널 | INT-20261210-003123으로 병합 — 사용자 지시(2026-12-10, "3번 두 신규건병합") | 2026-12-10 |
+| [INT-20261216-151401](cancel/INT-20261216-151401-dom-move-spa-nav-revert/intent.md) | SPA 해시/URL 변경 시 dom_move DOM 순서 미원복 보정 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — embed엔 tabs.onUpdated→PREVIEW_CLEAR가 죽은 코드이고 SPA 내비 감지가 없어 "이력 폐기·DOM 미원복" 미발생 | 2026-12-16 |
+| [INT-20261216-151402](cancel/INT-20261216-151402-dom-move-undo-send-race/intent.md) | dom_move Undo 직후 Send 경합으로 되돌린 이동 전송 방지 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — embed 메시징이 동기 체인이라 hiddenByUndo 즉시 dispatch, 비동기 경합 소멸 | 2026-12-16 |
+| [INT-20261216-151405](cancel/INT-20261216-151405-dom-move-history-count-resync/intent.md) | 사이드패널 재오픈 시 dom_move Undo/Redo 카운트 재동기화 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — 사이드패널 재오픈 개념 없음(EditStoreProvider 루트 고정 마운트) | 2026-12-16 |
+| [INT-20261216-151407](cancel/INT-20261216-151407-agent-run-cancel-409-state/intent.md) | 에이전트 실행 취소 시 409 run-not-active 응답의 run 상태 보정 | c8595e9 Extension 제거·embed 단일화로 전제 소멸 — useAgentRun/AgentRunStatus가 embed UI에 미연결되어 도달 불가, 재연결 시 신규 intent로 재검토 | 2026-12-16 |

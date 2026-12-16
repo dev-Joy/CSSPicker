@@ -1,7 +1,7 @@
 ---
 id: INT-20261216-151401
 title: SPA 해시/URL 변경 시 dom_move DOM 순서 미원복 보정
-status: planned
+status: cancel
 priority: P2
 created: 2026-12-16
 updated: 2026-12-16
@@ -44,3 +44,8 @@ updated_at: 2026-12-16T15:19:38+09:00
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] (착수 시 분해 예정)
+
+## 취소 (Cancelled)
+- 사유: 커밋 c8595e9에서 Chrome Extension(packages/extension) 제거·inspector.js 주입(packages/embed) 단일화로 전제 소멸 — embed에는 background tabs.onUpdated→PREVIEW_CLEAR 경로가 호출되지 않는 죽은 코드(packages/embed/lib/background/feature-router.ts:4-7, 비테스트 import 0건)이고 SPA 내비 감지 자체가 없어(embed/embed-app.tsx:122-123 pagehide destroy) "이력 폐기·DOM 미원복" 상황이 발생하지 않음. 참고: SPA 내비 후 이전 화면 이력·초안 잔류(반대 문제)는 별개 사안.
+- 처리: 사용자 요청(2026-12-16)으로 planned/ → cancel/ 이동(intent.md·spec.md·plan.md 동반), 코드 변경 없음
+- 취소일: 2026-12-16

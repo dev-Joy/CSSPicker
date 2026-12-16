@@ -1,7 +1,7 @@
 ---
 id: INT-20261216-151407
 title: 에이전트 실행 취소 시 409 run-not-active 응답의 run 상태 보정
-status: planned
+status: cancel
 priority: P2
 created: 2026-12-16
 updated: 2026-12-16
@@ -45,3 +45,8 @@ updated_at: 2026-12-16T15:14:07+09:00
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] (착수 시 분해 예정)
+
+## 취소 (Cancelled)
+- 사유: 커밋 c8595e9에서 Chrome Extension(packages/extension) 제거·inspector.js 주입(packages/embed) 단일화로 전제 소멸 — 결함 코드(lib/agent-run/use-agent-run.ts:159-173)는 남아 있으나 useAgentRun/AgentRunStatus가 embed UI 어디에도 연결되지 않아 도달 불가. agent run UI를 embed에 재연결할 때 신규 intent로 재검토.
+- 처리: 사용자 요청(2026-12-16)으로 planned/ → cancel/ 이동(intent.md·spec.md·plan.md 동반), 코드 변경 없음
+- 취소일: 2026-12-16

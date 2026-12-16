@@ -1,7 +1,7 @@
 ---
 id: INT-20261216-151402
 title: dom_move Undo 직후 Send 경합으로 되돌린 이동 전송 방지
-status: planned
+status: cancel
 priority: P2
 created: 2026-12-16
 updated: 2026-12-16
@@ -44,3 +44,8 @@ updated_at: 2026-12-16T15:14:02+09:00
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] (착수 시 분해 예정)
+
+## 취소 (Cancelled)
+- 사유: 커밋 c8595e9에서 Chrome Extension(packages/extension) 제거·inspector.js 주입(packages/embed) 단일화로 전제 소멸 — embed 메시징이 동기 체인(lib/messages/runtime.ts:62-68, embed/session.ts:74-77)이라 Undo 클릭 처리 내에서 hiddenByUndo가 즉시 dispatch되어 비동기 왕복 경합이 소멸.
+- 처리: 사용자 요청(2026-12-16)으로 planned/ → cancel/ 이동(intent.md·spec.md·plan.md 동반), 코드 변경 없음
+- 취소일: 2026-12-16
