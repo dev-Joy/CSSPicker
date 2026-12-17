@@ -1,10 +1,10 @@
 ---
 id: INT-20261217-193007
 title: Windows fixture 설치 시 pnpm 버전·빌드 승인 미고정으로 e2e:setup 실패
-status: planned
+status: done
 priority: P2
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 updated_at: 2026-12-17T20:24:37+09:00
 ---
 
@@ -27,7 +27,7 @@ updated_at: 2026-12-17T20:24:37+09:00
 - 신규 도구 도입 금지(사용자 승인 없이). 빌드 승인 대상은 필요한 패키지로 최소화한다.
 
 ## 배경 · 결정 · 참조 (Context handoff)
-- 원 요구: Windows·WSL E2E 크로스 검증(모 intent [INT-20261211-214414](../../active/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) T-06)에서 발생한 Windows fixture 설치 실패를 하네스·환경 결함 intent로 분리 등록 (출처: 모 intent T-06·D-01 결함 분리, 대화 요청)
+- 원 요구: Windows·WSL E2E 크로스 검증(모 intent [INT-20261211-214414](../INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) T-06)에서 발생한 Windows fixture 설치 실패를 하네스·환경 결함 intent로 분리 등록 (출처: 모 intent T-06·D-01 결함 분리, 대화 요청)
 - D-01: 분해 — 결함 3건(A 루트 해석 / B pairing-token ACL 노출 창 / 본 건 C fixture pnpm 설치 실패)을 각각 별도 intent로 분리, 근거: 사용자 지시(①독립 결과·③영향 경계 분리) / 폐기 대안: 단일 "Windows E2E 결함" intent로 묶음
 - 참조: `e2e/scripts/install-fixtures.mjs:13-19,28-33` 각 fixture cwd에서 `pnpm.cmd install --ignore-workspace`(shell) 실행
 - 참조: 루트 `package.json:6`과 `examples/monorepo-pnpm-app/package.json:5`만 `pnpm@10.26.1` packageManager 지정, 단일 앱 fixture 4종(`examples/*/package.json`)은 미지정
@@ -43,4 +43,14 @@ updated_at: 2026-12-17T20:24:37+09:00
 - [x] README Setup Order에 Windows 전역 pnpm 버전 주의사항을 함께 기재할지? → 답변: 간단히 기재 — `e2e/README.md` Setup Order에 전역 pnpm 버전과 무관하게 packageManager 선언(10.26.1)이 쓰인다는 점과 전환 실패 시 확인 방법을 1~2줄 기재(Fixture 개수 등 기존 README 불일치 정리는 범위 밖) (2026-12-17)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] install script 실측·fixture별 빌드 승인 목록 확정 (plan Step 1)
+- [x] T-02 [P2] fixture 4종 `packageManager: pnpm@10.26.1` + fixture 5종(monorepo 포함) `pnpm.allowBuilds` 추가 (plan Step 2) (depends: T-01)
+- [x] T-03 [P2] `e2e/README.md` 초기 설정 절 1~2줄 추가 (plan Step 3)
+- [x] T-04 [P2] WSL 재설치·lock diff·보존 clone 회귀 확인 (plan Step 4~5) (depends: T-02)
+- [x] T-05 [P2] Windows `e2e:setup` 재실측 + fixture별 `pnpm -v` 기록 (plan Step 6) (depends: T-02)
+- [x] T-06 [P2] lint·인코딩·변경 파일 범위 정적 검증 (plan Step 7) (depends: T-02, T-03)
+
+## 결과
+- 완료일: 2026-12-18 — fixture 4종 `packageManager: pnpm@10.26.1` + esbuild 사용 fixture 3종 `pnpm.allowBuilds {esbuild:true}`·`e2e/README.md` 안내 2줄로 전역 pnpm 12.5.1 Windows에서도 `e2e:setup` EXIT=0(WSL 회귀 없음, lock diff 0).
+- 정합성 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`(비차단 NOTE 2건, 사용자 결정으로 생략).
+- 상세: [result.md](result.md)

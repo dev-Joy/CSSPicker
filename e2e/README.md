@@ -41,6 +41,9 @@ pnpm build            # shared/embed/daemon/mcp-server/vite-plugin/cli 산출물
 # 이후: pnpm test:e2e:core / pnpm test:e2e
 ```
 
+Fixture 설치(`pnpm e2e:setup`)는 전역 pnpm 버전과 무관하게 각 fixture `package.json`의 `packageManager`(`pnpm@10.26.1`)로 전환되어 실행되며, 빌드 승인은 `pnpm.allowBuilds`(esbuild)로 고정된다.
+전환 실패(`ERR_PNPM_BAD_PM_VERSION`·다운로드 오류) 시 fixture 디렉터리에서 `pnpm -v`가 `10.26.1`인지, `manage-package-manager-versions` 설정이 꺼져 있지 않은지 확인한다.
+
 `e2e/global-setup.ts`는 위 산출물·Fixture `node_modules`/lockfile 이 없으면 같은 명령을 안내하며 조기 실패한다.
 존재 검사 통과 후 산출물 mtime이 빌드 입력보다 오래되면(stale) 그룹별 빌드 명령을 안내하며 실패한다(자동 빌드 없음).
 Fixture dev 서버와 Chromium persistent context 는 임시 HOME(`HOME`/`USERPROFILE`/`XDG_*`)을 상속한다.

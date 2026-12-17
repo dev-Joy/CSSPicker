@@ -6,5 +6,10 @@
   "scripts": {
     "dev": "pnpm --dir apps/web dev",
     "build": "pnpm --dir apps/web build"
+  },
+  "pnpm": {
+    "allowBuilds": {
+      "esbuild": true
+    }
   }
 }

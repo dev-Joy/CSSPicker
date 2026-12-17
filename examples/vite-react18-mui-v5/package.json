@@ -2,6 +2,7 @@
   "name": "vite-react18-mui-v5",
   "private": true,
   "version": "0.0.0",
+  "packageManager": "pnpm@10.26.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -22,5 +23,10 @@
     "@vitejs/plugin-react": "^5.2.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"
+  },
+  "pnpm": {
+    "allowBuilds": {
+      "esbuild": true
+    }
   }
 }
