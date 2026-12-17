@@ -9,6 +9,7 @@ import {
   type ChangeSummary,
   type PlannedChange,
 } from './approval.js';
+import { writeFileAtomic } from './atomic-write.js';
 import {
   ensureDaemon,
   resolveDaemonBundlePath,
@@ -25,6 +26,13 @@ import {
   runInit,
   runUninstall,
 } from './init.js';
+import {
+  formatMcpChangePath,
+  formatMcpManualGuidance,
+  planMcpAutoSetup,
+  resolveMcpCommand,
+  type McpPlannedFile,
+} from './mcp-clients.js';
 import { openBrowser } from './open-browser.js';
 import { bindProjectRoot } from './project-root-bind.js';
 import { detectViteProject, startViteDev } from './vite-dev.js';
@@ -50,6 +58,7 @@ export type RunCliDeps = {
   readonly detectGenericDevCommandFn?: typeof detectGenericDevCommand;
   readonly openBrowserFn?: typeof openBrowser;
   readonly bindProjectRootFn?: typeof bindProjectRoot;
+  readonly writeMcpFileFn?: typeof writeFileAtomic;
 };
 
 const readCliVersion = (): string => {
@@ -87,9 +96,11 @@ export const formatHelp = (): string =>
     '  --daemon-port <n>   Daemon start port (default 49152)',
     '  --target-port <n>   Upstream port for generic dev command',
     '  --no-open           Do not open the browser',
+    '  --no-mcp            Skip automatic MCP client config detection and registration',
     '  --yes               Approve file changes in non-interactive mode',
     '  --dry-run           Show planned changes without writing files or starting servers',
     '  -- <command...>     Custom dev command to wrap',
+    '  MCP configs for OpenCode, Claude Code, Codex, and Antigravity are detected and registered automatically; if detection or writing fails, manual setup guidance is printed (see README §5.3).',
     '',
     'Options (init / uninstall):',
     '  --yes               Approve file changes in non-interactive mode',
@@ -245,8 +256,41 @@ const runDev = async (
     deps.stdout.write(`[csspicker] already initialized: ${viteConfigPath}\n`);
   }
 
+  const mcpWriteFiles: McpPlannedFile[] = [];
+  if (!command.noMcp) {
+    const mcpPlan = await planMcpAutoSetup({
+      cwd: targetDir,
+      homeDir: deps.homeDir,
+      env: deps.env,
+    });
+    const emittedNotices = new Set<string>();
+    for (const notice of mcpPlan.notices) {
+      if (emittedNotices.has(notice)) {
+        continue;
+      }
+      emittedNotices.add(notice);
+      deps.stderr.write(notice.endsWith('\n') ? notice : `${notice}\n`);
+    }
+    if (mcpPlan.manualGuidance) {
+      deps.stderr.write(formatMcpManualGuidance(resolveMcpCommand()));
+    }
+    for (const planned of mcpPlan.files) {
+      const action =
+        planned.action === 'none' ? 'none' : planned.action === 'remove' ? 'remove' : 'patch';
+      changes.push({
+        file: formatMcpChangePath(planned.file, targetDir, deps.homeDir),
+        action,
+        detail: planned.detail,
+      });
+      if (planned.action !== 'none' && planned.nextSource !== undefined) {
+        mcpWriteFiles.push(planned);
+      }
+    }
+  }
+
   const summary: ChangeSummary = {
     targetDir,
+    homeDir: deps.homeDir,
     changes,
     environment: envResult.environment,
     conditions: envResult.conditions,
@@ -267,6 +311,26 @@ const runDev = async (
   if (pendingPatch !== null) {
     await writeFile(pendingPatch.configPath, pendingPatch.nextSource, 'utf8');
     deps.stdout.write(`[csspicker] patched ${pendingPatch.configPath}\n`);
+  }
+
+  const writeMcpFile = deps.writeMcpFileFn ?? writeFileAtomic;
+  for (const planned of mcpWriteFiles) {
+    if (planned.nextSource === undefined) {
+      continue;
+    }
+    const displayPath = formatMcpChangePath(planned.file, targetDir, deps.homeDir);
+    try {
+      await writeMcpFile(planned.file, planned.nextSource, {
+        backup: planned.backup,
+        createParent: planned.scope === 'project',
+      });
+      deps.stdout.write(`[csspicker] updated MCP config ${displayPath}\n`);
+    } catch {
+      deps.stderr.write(
+        `[csspicker] Could not write MCP config ${displayPath}; leaving it unchanged and continuing.\n`,
+      );
+      deps.stderr.write(formatMcpManualGuidance(resolveMcpCommand()));
+    }
   }
 
   let handle: DevServerHandle;
@@ -458,6 +522,7 @@ export const runCli = async (deps: RunCliDeps): Promise<number> => {
       }
       return runUninstall({
         cwd: target.targetDir,
+        homeDir: deps.homeDir,
         dryRun: command.dryRun,
         yes: command.yes,
         isTTY: deps.isTTY === true,

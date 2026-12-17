@@ -42,6 +42,59 @@ describe('formatChangeSummary', () => {
     );
     expect(text).toContain('vite.config.ts (none) - applied');
   });
+
+  it('shows MCP changes with safe home and Windows path display', () => {
+    const text = formatChangeSummary(
+      makeSummary({
+        targetDir: '/home/me/project',
+        homeDir: '/home/me',
+        changes: [
+          { file: 'vite.config.ts', action: 'patch' },
+          {
+            file: '/home/me/project/opencode.json',
+            action: 'patch',
+            detail: 'opencode (project) update csspicker MCP server',
+          },
+          {
+            file: '/home/me/.gemini/config/mcp_config.json',
+            action: 'patch',
+            detail: 'antigravity (home) update csspicker MCP server',
+          },
+        ],
+      }),
+    );
+    expect(text).toContain('vite.config.ts (patch)');
+    expect(text).toContain(
+      'opencode.json (patch) - opencode (project) update csspicker MCP server',
+    );
+    expect(text).toContain(
+      '~/.gemini/config/mcp_config.json (patch) - antigravity (home) update csspicker MCP server',
+    );
+    expect(text).not.toContain('../../..');
+
+    const windows = formatChangeSummary(
+      makeSummary({
+        targetDir: 'C:\\Users\\me\\project',
+        homeDir: 'C:\\Users\\me',
+        changes: [
+          {
+            file: 'C:\\Users\\me\\.gemini\\config\\mcp_config.json',
+            action: 'patch',
+            detail: 'antigravity (home) update',
+          },
+          {
+            file: 'C:\\Users\\me\\project\\.mcp.json',
+            action: 'patch',
+            detail: 'claude-code (project) update',
+          },
+        ],
+      }),
+    );
+    expect(windows).toContain(
+      '~/.gemini/config/mcp_config.json (patch) - antigravity (home) update',
+    );
+    expect(windows).toContain('.mcp.json (patch) - claude-code (project) update');
+  });
 });
 
 describe('requestApproval', () => {
@@ -127,6 +180,53 @@ describe('requestApproval', () => {
     expect(stderr.text()).toContain(
       'Refusing to modify files without approval in non-interactive mode. Re-run with --yes or --dry-run.',
     );
+  });
+
+  it('treats MCP-only changes as approval targets with dry-run, non-TTY and --yes rules', async () => {
+    const mcpSummary = makeSummary({
+      changes: [
+        {
+          file: '~/.gemini/config/mcp_config.json',
+          action: 'patch',
+          detail: 'antigravity (home) update csspicker MCP server',
+        },
+      ],
+    });
+
+    const dryStdout = createCapture();
+    const dry = await requestApproval({
+      summary: mcpSummary,
+      yes: false,
+      dryRun: true,
+      isTTY: false,
+      stdout: dryStdout,
+      stderr: createCapture(),
+    });
+    expect(dry).toEqual({ proceed: false, exitCode: 0 });
+    expect(dryStdout.text()).toContain('~/.gemini/config/mcp_config.json (patch)');
+    expect(dryStdout.text()).toContain('[csspicker] dry-run: no files changed.');
+
+    const refusedStderr = createCapture();
+    const refused = await requestApproval({
+      summary: mcpSummary,
+      yes: false,
+      dryRun: false,
+      isTTY: false,
+      stdout: createCapture(),
+      stderr: refusedStderr,
+    });
+    expect(refused).toEqual({ proceed: false, exitCode: 1 });
+    expect(refusedStderr.text()).toContain('Refusing to modify files without approval');
+
+    const accepted = await requestApproval({
+      summary: mcpSummary,
+      yes: true,
+      dryRun: false,
+      isTTY: false,
+      stdout: createCapture(),
+      stderr: createCapture(),
+    });
+    expect(accepted).toEqual({ proceed: true, exitCode: 0 });
   });
 
   it('prompts in TTY mode and only accepts y', async () => {

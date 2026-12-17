@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +67,8 @@ describe('runCli', () => {
     expect(text).toContain('--yes');
     expect(text).toContain('--dry-run');
     expect(text).toContain('--no-open');
+    expect(text).toContain('--no-mcp');
+    expect(text).toContain('README §5.3');
     expect(text).toContain('--mode');
     expect(text).toContain('--port');
     expect(text).toContain('--daemon-port');
@@ -239,7 +241,7 @@ describe('runCli', () => {
       return () => handlers.delete(signal);
     };
     const deps = baseDeps({
-      argv: ['dev', '--no-open'],
+      argv: ['dev', '--no-open', '--no-mcp'],
       registerSignal,
       resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
       resolveInspectorBundlePathFn: vi.fn(async () => '/fake/inspector.iife.js') as never,
@@ -253,7 +255,10 @@ describe('runCli', () => {
       openBrowserFn: vi.fn() as never,
     });
     const running = runCli(deps);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    for (let attempt = 0; attempt < 100 && !handlers.has('SIGINT'); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(handlers.has('SIGINT')).toBe(true);
     handlers.get('SIGINT')?.();
     expect(await running).toBe(0);
     expect(handle.close).toHaveBeenCalled();
@@ -770,7 +775,7 @@ describe('runCli dev auto project-root bind', () => {
   it('binds the project root on the explicit -- dev command path and keeps --no-open', async () => {
     const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
     const { deps, detectViteProjectFn, startViteDevFn, openBrowserFn } = makeDevDeps(
-      ['dev', '--no-open', '--', 'npm', 'run', 'dev'],
+      ['dev', '--no-open', '--no-mcp', '--', 'npm', 'run', 'dev'],
       { bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'] },
       fakeDevHandle('http://localhost:4000/'),
     );
@@ -842,7 +847,7 @@ describe('runCli dev auto project-root bind', () => {
       status: 400,
       message: 'daemon rejected bind request (HTTP 400)',
     }));
-    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+    const { deps, openBrowserFn } = makeDevDeps(['dev', '--no-mcp'], {
       bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
     });
     expect(await runCli(deps)).toBe(0);
@@ -866,7 +871,7 @@ describe('runCli dev auto project-root bind', () => {
       ok: false as const,
       message: 'daemon bind request failed',
     }));
-    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+    const { deps, openBrowserFn } = makeDevDeps(['dev', '--no-mcp'], {
       bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
     });
     expect(await runCli(deps)).toBe(0);
@@ -888,7 +893,7 @@ describe('runCli dev auto project-root bind', () => {
     const bindProjectRootFn = vi.fn(async () => {
       throw new Error('unexpected bind failure with bind-secret-token');
     });
-    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+    const { deps, openBrowserFn } = makeDevDeps(['dev', '--no-mcp'], {
       bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
     });
     expect(await runCli(deps)).toBe(0);
@@ -904,6 +909,144 @@ describe('runCli dev auto project-root bind', () => {
     expect(openBrowserFn).toHaveBeenCalledWith('http://localhost:5173/');
     expect(deps.stdout.text()).not.toContain('bind-secret-token');
     expect(deps.stderr.text()).not.toContain('bind-secret-token');
+  });
+});
+
+describe('runCli MCP auto setup in dev', () => {
+  it('registers only the env-detected OpenCode client and leaves other client files untouched', async () => {
+    const { dir } = await makeViteProject();
+    const home = await makeTemp();
+    const claudePath = join(dir, '.mcp.json');
+    const claudeOriginal = '{\n  "mcpServers": {}\n}\n';
+    await writeFile(claudePath, claudeOriginal, 'utf8');
+    const { deps, ensureDaemonFn } = onboardingDeps([dir, '--yes', '--no-open'], {
+      homeDir: home,
+      env: { OPENCODE: '1' },
+    });
+    expect(await runCli(deps)).toBe(0);
+    const opencodePath = join(dir, 'opencode.json');
+    const written = await readFile(opencodePath, 'utf8');
+    expect(written).toContain('"$schema": "https://opencode.ai/config.json"');
+    expect(written).toContain('"mcp"');
+    expect(written).toContain('csspicker');
+    expect(written).toContain('npx');
+    expect(await readFile(claudePath, 'utf8')).toBe(claudeOriginal);
+    expect(deps.stdout.text()).toContain('opencode.json (patch)');
+    expect(deps.stderr.text()).not.toContain('README.md §5.3');
+    expect(ensureDaemonFn).toHaveBeenCalled();
+  });
+
+  it('registers all detected project client files when env is absent', async () => {
+    const { dir } = await makeViteProject();
+    const home = await makeTemp();
+    await writeFile(join(dir, 'opencode.json'), '{\n  "mcp": {}\n}\n', 'utf8');
+    await writeFile(join(dir, '.mcp.json'), '{\n  "mcpServers": {}\n}\n', 'utf8');
+    const { deps } = onboardingDeps([dir, '--yes', '--no-open'], { homeDir: home });
+    expect(await runCli(deps)).toBe(0);
+    const opencode = await readFile(join(dir, 'opencode.json'), 'utf8');
+    const claude = await readFile(join(dir, '.mcp.json'), 'utf8');
+    expect(opencode).toContain('csspicker');
+    expect(claude).toContain('"mcpServers"');
+    expect(claude).toContain('csspicker');
+    expect(deps.stdout.text()).toContain('opencode.json (patch)');
+    expect(deps.stdout.text()).toContain('.mcp.json (patch)');
+  });
+
+  it('prints manual guidance once and writes nothing when no client is detected', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const home = await makeTemp();
+    const { deps } = onboardingDeps([dir, '--yes', '--no-open'], { homeDir: home });
+    const before = await readFile(configPath, 'utf8');
+    expect(await runCli(deps)).toBe(0);
+    expect(await readFile(configPath, 'utf8')).not.toBe(before);
+    const entries = await readFile(join(dir, 'opencode.json'), 'utf8').catch(() => null);
+    expect(entries).toBeNull();
+    expect(deps.stdout.text()).toContain('changes: vite.config.ts (patch)');
+    expect(deps.stderr.text()).not.toContain('.mcp.json');
+    expect(deps.stderr.text().match(/README\.md §5\.3/g)).toHaveLength(1);
+    expect(deps.stderr.text()).toContain('args: ["csspicker","mcp"]');
+  });
+
+  it('skips MCP detection and writes entirely with --no-mcp', async () => {
+    const { dir } = await makeViteProject();
+    const home = await makeTemp();
+    await writeFile(join(dir, '.mcp.json'), '{\n  "mcpServers": {}\n}\n', 'utf8');
+    const { deps } = onboardingDeps([dir, '--yes', '--no-open', '--no-mcp'], { homeDir: home });
+    expect(await runCli(deps)).toBe(0);
+    expect(await readFile(join(dir, '.mcp.json'), 'utf8')).toBe('{\n  "mcpServers": {}\n}\n');
+    expect(deps.stderr.text()).toBe('');
+    expect(deps.stdout.text()).not.toContain('.mcp.json');
+  });
+
+  it('shows MCP changes without writing files, backups, or directories on --dry-run', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const home = await makeTemp();
+    const { deps, ensureDaemonFn } = onboardingDeps([dir, '--dry-run', '--no-open'], {
+      homeDir: home,
+      env: { ANTIGRAVITY: '1' },
+    });
+    expect(await runCli(deps)).toBe(0);
+    expect(deps.stdout.text()).toContain('~/.gemini/config/mcp_config.json (patch)');
+    expect(deps.stdout.text()).toContain('[csspicker] dry-run: no files changed.');
+    expect(await readFile(configPath, 'utf8')).not.toContain('csspicker:init');
+    expect(await readdir(home)).toEqual([]);
+    expect(ensureDaemonFn).not.toHaveBeenCalled();
+  });
+
+  it('refuses non-interactive MCP changes without --yes and leaves files untouched', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const home = await makeTemp();
+    await writeFile(join(dir, '.mcp.json'), '{\n  "mcpServers": {}\n}\n', 'utf8');
+    const { deps, ensureDaemonFn } = onboardingDeps([dir, '--no-open'], { homeDir: home });
+    expect(await runCli(deps)).toBe(1);
+    expect(deps.stderr.text()).toContain('Refusing to modify files without approval');
+    expect(await readFile(join(dir, '.mcp.json'), 'utf8')).toBe('{\n  "mcpServers": {}\n}\n');
+    expect(await readFile(configPath, 'utf8')).not.toContain('csspicker:init');
+    expect(ensureDaemonFn).not.toHaveBeenCalled();
+  });
+
+  it('remains idempotent across repeated dev runs', async () => {
+    const { dir } = await makeViteProject();
+    const home = await makeTemp();
+    const first = onboardingDeps([dir, '--yes', '--no-open'], {
+      homeDir: home,
+      env: { OPENCODE: '1' },
+    });
+    expect(await runCli(first.deps)).toBe(0);
+    const opencodePath = join(dir, 'opencode.json');
+    const afterFirst = await readFile(opencodePath, 'utf8');
+
+    const second = onboardingDeps([dir, '--yes', '--no-open'], {
+      homeDir: home,
+      env: { OPENCODE: '1' },
+    });
+    expect(await runCli(second.deps)).toBe(0);
+    expect(await readFile(opencodePath, 'utf8')).toBe(afterFirst);
+    expect(second.deps.stdout.text()).toContain(
+      'opencode.json (none) - opencode (project) already configured',
+    );
+  });
+
+  it('warns and prints manual guidance on MCP write failure, then still starts dev', async () => {
+    const { dir, configPath } = await makeViteProject();
+    const home = await makeTemp();
+    const { deps, startViteDevFn } = onboardingDeps([dir, '--yes', '--no-open'], {
+      homeDir: home,
+      env: { OPENCODE: '1' },
+      writeMcpFileFn: vi.fn(async () => {
+        throw new Error('disk full');
+      }) as unknown as RunCliDeps['writeMcpFileFn'],
+    });
+    expect(await runCli(deps)).toBe(0);
+    expect(await readFile(configPath, 'utf8')).toContain('csspicker:init');
+    await expect(readFile(join(dir, 'opencode.json'), 'utf8')).rejects.toThrow();
+    expect(deps.stderr.text()).toContain(
+      '[csspicker] Could not write MCP config opencode.json; leaving it unchanged and continuing.',
+    );
+    expect(deps.stderr.text()).toContain('README.md §5.3');
+    expect(deps.stderr.text()).not.toContain('disk full');
+    expect(startViteDevFn).toHaveBeenCalled();
+    expect(deps.stdout.text()).toContain('CSSPicker ready:');
   });
 });
 

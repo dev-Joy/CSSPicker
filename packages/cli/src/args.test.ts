@@ -6,6 +6,7 @@ const baseDev = {
   kind: 'dev',
   daemonPort: DEFAULT_PORT,
   noOpen: false,
+  noMcp: false,
   yes: false,
   dryRun: false,
   devCommand: [],
@@ -57,6 +58,7 @@ describe('parseCliArgs', () => {
       daemonPort: 49153,
       targetPort: 5000,
       noOpen: true,
+      noMcp: false,
       yes: true,
       dryRun: true,
       patchConfig: false,
@@ -170,11 +172,43 @@ describe('parseCliArgs', () => {
       port: 4000,
       daemonPort: 49153,
       noOpen: true,
+      noMcp: false,
       yes: true,
       dryRun: false,
       patchConfig: true,
       devCommand: ['npm', 'run', 'dev'],
     });
+  });
+
+  it('parses --no-mcp for dev and one-step paths without conflicting with passthrough', () => {
+    expect(parseCliArgs(['--no-mcp'])).toEqual({
+      ...baseDev,
+      noMcp: true,
+      patchConfig: true,
+    });
+    expect(parseCliArgs(['dev', '--no-mcp'])).toEqual({
+      ...baseDev,
+      noMcp: true,
+      patchConfig: false,
+    });
+    expect(parseCliArgs(['dev', '../app', '--no-mcp', '--dry-run'])).toEqual({
+      ...baseDev,
+      projectDir: '../app',
+      noMcp: true,
+      dryRun: true,
+      patchConfig: true,
+    });
+    expect(parseCliArgs(['--no-mcp', '--no-mcp'])).toEqual({
+      ...baseDev,
+      noMcp: true,
+      patchConfig: true,
+    });
+    expect(parseCliArgs(['dev', '--', '--no-mcp'])).toEqual({
+      ...baseDev,
+      patchConfig: false,
+      devCommand: ['--no-mcp'],
+    });
+    expect(() => parseCliArgs(['--no-mcp=1'])).toThrow(CliUsageError);
   });
 
   it('ignores the removed onboardingScript option and keeps help/version priority', () => {

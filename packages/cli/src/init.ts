@@ -7,7 +7,9 @@ import {
   type ChangeSummary,
   type PlannedChange,
 } from './approval.js';
+import { writeFileAtomic } from './atomic-write.js';
 import type { CliStream } from './dev-types.js';
+import { formatMcpChangePath, planMcpUninstall, type McpPlannedFile } from './mcp-clients.js';
 
 export const INIT_MARKER = 'csspicker:init' as const;
 const VITE_CONFIG_NAMES = [
@@ -363,9 +365,14 @@ export type UninstallPlanFile = {
 export type UninstallPlan = {
   readonly targetDir: string;
   readonly files: readonly UninstallPlanFile[];
+  readonly mcpFiles: readonly McpPlannedFile[];
+  readonly notices: readonly string[];
 };
 
-export const planUninstall = async (cwd: string): Promise<UninstallPlan> => {
+export const planUninstall = async (
+  cwd: string,
+  options?: { readonly homeDir?: string },
+): Promise<UninstallPlan> => {
   const files: UninstallPlanFile[] = [];
   for (const name of VITE_CONFIG_NAMES) {
     const file = join(cwd, name);
@@ -401,11 +408,20 @@ export const planUninstall = async (cwd: string): Promise<UninstallPlan> => {
       });
     }
   }
-  return { targetDir: cwd, files };
+  const mcpPlan = await planMcpUninstall(
+    options?.homeDir === undefined ? { cwd } : { cwd, homeDir: options.homeDir },
+  );
+  return {
+    targetDir: cwd,
+    files,
+    mcpFiles: mcpPlan.files,
+    notices: mcpPlan.notices,
+  };
 };
 
 export const runUninstall = async (options: {
   readonly cwd: string;
+  readonly homeDir?: string;
   readonly dryRun: boolean;
   readonly yes: boolean;
   readonly isTTY: boolean;
@@ -414,7 +430,18 @@ export const runUninstall = async (options: {
   readonly prompt?: ApprovalPrompt;
 }): Promise<number> => {
   const stderr = options.stderr ?? options.stdout;
-  const plan = await planUninstall(options.cwd);
+  const plan = await planUninstall(
+    options.cwd,
+    options.homeDir === undefined ? undefined : { homeDir: options.homeDir },
+  );
+  const emittedNotices = new Set<string>();
+  for (const notice of plan.notices) {
+    if (emittedNotices.has(notice)) {
+      continue;
+    }
+    emittedNotices.add(notice);
+    stderr.write(notice.endsWith('\n') ? notice : `${notice}\n`);
+  }
   const unsupported = plan.files.find((entry) => entry.unsupported);
   if (unsupported !== undefined) {
     stderr.write(
@@ -423,20 +450,34 @@ export const runUninstall = async (options: {
     return 1;
   }
   const changedFiles = plan.files.filter((entry) => entry.changed);
-  if (changedFiles.length === 0) {
+  const mcpFiles = plan.mcpFiles;
+  if (changedFiles.length === 0 && mcpFiles.length === 0) {
     options.stdout.write(
       `[csspicker] Nothing to remove: no csspicker:init marker found in ${options.cwd}.\n`,
     );
     return 0;
   }
-  const changes: readonly PlannedChange[] = changedFiles.map((entry) => ({
-    file: relative(options.cwd, entry.file),
-    action: 'remove',
-  }));
+  const changes: PlannedChange[] = [
+    ...changedFiles.map((entry) => ({
+      file: relative(options.cwd, entry.file),
+      action: 'remove' as const,
+    })),
+    ...mcpFiles.map((entry) => ({
+      file: formatMcpChangePath(entry.file, options.cwd, options.homeDir),
+      action: 'remove' as const,
+      detail: entry.detail,
+    })),
+  ];
   const summary: ChangeSummary = {
     targetDir: options.cwd,
+    ...(options.homeDir === undefined ? {} : { homeDir: options.homeDir }),
     changes,
-    environment: [{ label: 'markers', value: changedFiles.map((entry) => entry.kind).join(', ') }],
+    environment: [
+      {
+        label: 'markers',
+        value: changedFiles.length > 0 ? changedFiles.map((entry) => entry.kind).join(', ') : 'mcp',
+      },
+    ],
     conditions: [],
   };
   const approval = await requestApproval({
@@ -454,6 +495,23 @@ export const runUninstall = async (options: {
   for (const entry of changedFiles) {
     await writeFile(entry.file, entry.nextSource, 'utf8');
     options.stdout.write(`[csspicker] removed csspicker:init from ${entry.file}\n`);
+  }
+  for (const entry of mcpFiles) {
+    if (entry.nextSource === undefined) {
+      continue;
+    }
+    const displayPath = formatMcpChangePath(entry.file, options.cwd, options.homeDir);
+    try {
+      await writeFileAtomic(entry.file, entry.nextSource, {
+        backup: false,
+        createParent: false,
+      });
+      options.stdout.write(`[csspicker] removed csspicker MCP server from ${displayPath}\n`);
+    } catch {
+      stderr.write(
+        `[csspicker] Could not update MCP config ${displayPath}; leaving it unchanged.\n`,
+      );
+    }
   }
   return 0;
 };

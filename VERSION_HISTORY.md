@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=6dd67915804ffd5bb14ea92323dec10f788314b6 last-date=2026-12-17 -->
+<!-- version-history: last-sha=f923ce8905f250acb6f115aa8db96a8d1ef13ee4 last-date=2026-12-17 -->
+
+## v0.1.206 (2026-12-18)
+- `pnpm csspicker`나 `npx csspicker`로 개발 서버를 실행하면 현재 사용 중인 에이전트 클라이언트(OpenCode, Claude Code, Codex, Antigravity)를 자동으로 감지해 CSSPicker MCP 설정을 등록·갱신합니다. 원하지 않으면 `--no-mcp`로 끌 수 있고, `uninstall`은 프로젝트 로컬 설정만 정리합니다.
 
 ## v0.1.204 (2026-12-17)
 - `pnpm csspicker`/`npx csspicker`로 개발 서버를 실행하면 지정한 프로젝트 경로가 '고정된 프로젝트 루트'로 자동 설정되어, 경로를 직접 다시 입력하거나 후보를 고를 필요가 없습니다. 화면에서 고정을 해제해도 다음 실행 시 해당 경로로 다시 고정됩니다.

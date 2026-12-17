@@ -54,7 +54,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 
    환경 조건 검사는 dev 실행 경로에만 적용하며 `init`·`uninstall`에는 적용하지 않습니다.
 
-5. 브라우저 인스펙터 패널에서 요소를 선택해 스타일을 편집하면 변경이 데몬 큐에 쌓이고, 에이전트는 MCP 도구(`list_pending_changes` 등)로 그 변경을 조회해 소스에 반영합니다. 에이전트 쪽에는 MCP 클라이언트 설정 등록이 필요하며 예시는 5.3을 참조하세요. npm 게시 전에는 5.3 예시의 `npx csspicker mcp` 대신 `node packages/cli/dist/bin.js mcp`(저장소 절대경로 기준)를 `command`/`args`로 넣습니다.
+5. 브라우저 인스펙터 패널에서 요소를 선택해 스타일을 편집하면 변경이 데몬 큐에 쌓이고, 에이전트는 MCP 도구(`list_pending_changes` 등)로 그 변경을 조회해 소스에 반영합니다. 이때 실행 세션 env 지표와 프로젝트 설정 파일로 OpenCode·Claude Code·Codex·Antigravity 클라이언트를 감지해 `csspicker` MCP 서버 등록을 승인 요약에 포함하고 자동으로 갱신합니다(`--no-mcp`로 생략 가능). 클라이언트가 감지되지 않으면 경고 없이 수동 설정 안내(5.3)만 출력하고, 파싱·쓰기에 실패하면 경고와 함께 수동 설정 안내(5.3)를 출력한 뒤 dev 기동은 계속 진행합니다. npm 게시 전 로컬 체크아웃에서 실행하면 `npx csspicker mcp` 대신 `node packages/cli/dist/bin.js mcp`(저장소 절대경로 기준)가 자동 등록됩니다.
 
 6. 대상 디렉터리가 없거나, `vite.config.*`(`vite.config.ts`·`.js`·`.mts`·`.mjs`)가 없거나, 지원하지 않는 Vite 설정 형식이면 파일을 변경하지 않고 오류 안내 후 종료합니다(Exit 1; 알 수 없는 옵션·잘못된 인자는 Exit 2). 경로를 생략하면 현재 디렉터리가 대상이 됩니다. `vite.config.*`가 없는 프로젝트는 2.2의 수동 삽입, `npx csspicker init --mode html`, 또는 2.4의 `dev -- <dev-command>`를 사용하세요.
 
@@ -201,7 +201,21 @@ npx csspicker mcp
 
 stdio 전송을 사용하며 stdout은 JSON-RPC 전용이고 로그는 stderr로 출력합니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다. 서버 이름은 `csspicker`이며 버전은 `csspicker` 패키지 버전(`0.1.189`)과 동기화됩니다.
 
-MCP 클라이언트 설정(`mcpServers` 항목) 등록 예:
+`npx csspicker [<project-dir>]`·`npx csspicker dev` 실행 시 MCP 설정을 자동 등록·갱신합니다. `--no-mcp`를 붙이면 감지·계획·쓰기를 모두 생략합니다. 기존 `csspicker` 항목은 최신 명령으로 멱등 갱신하며 다른 서버 항목·최상위 키·주석·들여쓰기·줄바꿈은 보존합니다. 파싱할 수 없는 파일은 수정하지 않고 안내만 출력하며, 쓰기 실패 시에도 경고와 수동 설정 안내 후 dev 서버 기동은 계속 진행합니다.
+
+| 클라이언트 | 감지 지표(세션 env 우선) | 기록 위치(프로젝트 로컬 우선) |
+| :--- | :--- | :--- |
+| OpenCode | `OPENCODE` | `opencode.json` → `opencode.jsonc`(없으면 `opencode.json` 생성), 기존 `mcp.csspicker` 위치 또는 `mcp.servers.csspicker` 보존 |
+| Claude Code | `CLAUDECODE` | 프로젝트 `.mcp.json`의 `mcpServers.csspicker` |
+| Codex CLI | `CODEX`/`CODEX_HOME` | 프로젝트 `.codex/config.toml`의 `[mcp_servers.csspicker]` |
+| Antigravity | `ANTIGRAVITY`/`ANTIGRAVITY_AGENT` | 홈 전역 `~/.gemini/config/mcp_config.json`의 `mcpServers.csspicker` |
+
+- env 지표로 클라이언트가 특정되면 해당 클라이언트 설정만 갱신하고, env 지표 없이 프로젝트 파일로 추정한 경우에는 감지된 설정 전부를 갱신합니다.
+- 감지된 클라이언트가 없으면 어떤 파일도 쓰지 않고 수동 설정 안내 1회만 출력합니다.
+- 프로젝트 로컬 설정 파일은 백업 없이 임시 파일 + rename으로 원자적 교체합니다. 홈 전역 설정은 수정 전 같은 디렉터리에 `.bak_YYYYMMDD_HHMMSS` 백업을 생성합니다.
+- `npx csspicker uninstall`은 프로젝트 로컬 설정의 `csspicker` 항목만 제거하고 다른 항목·주석은 보존합니다. 홈 전역 설정은 자동 제거하지 않으며 존재 시 수동 정리 안내만 출력합니다.
+
+수동 등록 예시(`mcpServers` 항목):
 
 ```json
 {
@@ -214,9 +228,9 @@ MCP 클라이언트 설정(`mcpServers` 항목) 등록 예:
 }
 ```
 
-클라이언트 설정 형식이 `mcpServers`가 아니면 해당 클라이언트의 서버 등록 항목에 `command: "npx"`, `args: ["csspicker", "mcp"]`를 동일하게 넣습니다.
+클라이언트 설정 형식이 `mcpServers`가 아니면 해당 클라이언트의 서버 등록 항목에 `command: "npx"`, `args: ["csspicker", "mcp"]`를 동일하게 넣습니다(OpenCode는 `mcp.csspicker`에 `type: "local"`과 `command` 배열 형식을 사용합니다).
 
-npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장소-절대경로>/packages/cli/dist/bin.js", "mcp"]`로 바꿔 사용합니다(OpenCode 등 `mcp` 키 형식 클라이언트도 동일하게 `command`·`args`만 바꿉니다).
+npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장소-절대경로>/packages/cli/dist/bin.js", "mcp"]`로 바꿔 사용합니다(자동 등록은 실행 중인 CLI 번들이 `packages/cli/dist/bin.js`이면 이 형식을 자동 선택합니다).
 
 | 도구 | 용도 | 인자 요약 |
 | :--- | :--- | :--- |

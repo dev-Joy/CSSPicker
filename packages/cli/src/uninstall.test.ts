@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -237,5 +237,137 @@ describe('planUninstall and runUninstall', () => {
     ).toBe(1);
     expect(stderr.text()).toContain('Could not safely remove csspicker:init');
     expect(await readFile(vitePath, 'utf8')).toBe(broken);
+  });
+
+  it('removes csspicker MCP entries from project-local configs only and preserves other content', async () => {
+    const dir = await makeTemp();
+    const home = await makeTemp();
+    const opencodePath = join(dir, 'opencode.json');
+    const claudePath = join(dir, '.mcp.json');
+    await mkdir(join(dir, '.codex'));
+    const codexPath = join(dir, '.codex', 'config.toml');
+    await writeFile(
+      opencodePath,
+      '{\n  // comment\n  "mcp": {\n    "other": { "type": "local", "command": ["other"] },\n    "csspicker": { "type": "local", "command": ["npx", "csspicker", "mcp"] }\n  }\n}\n',
+      'utf8',
+    );
+    await writeFile(
+      claudePath,
+      '{\n  "mcpServers": {\n    "other": { "command": "other" },\n    "csspicker": { "command": "npx", "args": ["csspicker", "mcp"] }\n  }\n}\n',
+      'utf8',
+    );
+    await writeFile(
+      codexPath,
+      '# keep\n[mcp_servers.other]\ncommand = "other"\n\n[mcp_servers.csspicker]\ncommand = "npx"\nargs = ["csspicker", "mcp"]\n',
+      'utf8',
+    );
+    const homeConfig = join(home, '.gemini', 'config', 'mcp_config.json');
+    await mkdir(join(home, '.gemini', 'config'), { recursive: true });
+    const homeOriginal =
+      '{"mcpServers":{"csspicker":{"command":"npx","args":["csspicker","mcp"]}}}\n';
+    await writeFile(homeConfig, homeOriginal, 'utf8');
+
+    const plan = await planUninstall(dir, { homeDir: home });
+    expect(plan.mcpFiles.map((entry) => entry.client)).toEqual([
+      'opencode',
+      'claude-code',
+      'codex',
+    ]);
+    expect(plan.notices.some((notice) => notice.includes(homeConfig))).toBe(true);
+
+    const dryStdout = createCapture();
+    const dryStderr = createCapture();
+    expect(
+      await runUninstall({
+        cwd: dir,
+        homeDir: home,
+        dryRun: true,
+        yes: false,
+        isTTY: false,
+        stdout: dryStdout,
+        stderr: dryStderr,
+      }),
+    ).toBe(0);
+    expect(dryStdout.text()).toContain('opencode.json (remove)');
+    expect(dryStdout.text()).toContain('.mcp.json (remove)');
+    expect(dryStdout.text()).toContain('config.toml (remove)');
+    expect(dryStdout.text()).toContain('.codex');
+    expect(dryStdout.text()).toContain('[csspicker] dry-run: no files changed.');
+    expect(dryStderr.text()).toContain('홈 전역 설정은 자동 제거하지 않습니다');
+
+    const stdout = createCapture();
+    const stderr = createCapture();
+    expect(
+      await runUninstall({
+        cwd: dir,
+        homeDir: home,
+        dryRun: false,
+        yes: true,
+        isTTY: false,
+        stdout,
+        stderr,
+      }),
+    ).toBe(0);
+    const opencodeNext = await readFile(opencodePath, 'utf8');
+    const claudeNext = await readFile(claudePath, 'utf8');
+    const codexNext = await readFile(codexPath, 'utf8');
+    expect(opencodeNext).toContain('// comment');
+    expect(opencodeNext).toContain('"other"');
+    expect(opencodeNext).not.toContain('"csspicker"');
+    expect(claudeNext).toContain('"other"');
+    expect(claudeNext).not.toContain('"csspicker"');
+    expect(codexNext).toContain('# keep');
+    expect(codexNext).toContain('[mcp_servers.other]');
+    expect(codexNext).not.toContain('[mcp_servers.csspicker]');
+    expect(await readFile(homeConfig, 'utf8')).toBe(homeOriginal);
+    expect(stderr.text()).toContain('홈 전역 설정은 자동 제거하지 않습니다. 수동으로 제거하세요:');
+    expect(stdout.text()).toContain('removed csspicker MCP server from opencode.json');
+  });
+
+  it('keeps home configs untouched and reports nothing to remove when only home configs exist', async () => {
+    const dir = await makeTemp();
+    const home = await makeTemp();
+    const homeConfig = join(home, '.claude.json');
+    await writeFile(homeConfig, '{"mcpServers":{"csspicker":{"command":"npx"}}}\n', 'utf8');
+    const stdout = createCapture();
+    const stderr = createCapture();
+    expect(
+      await runUninstall({
+        cwd: dir,
+        homeDir: home,
+        dryRun: false,
+        yes: false,
+        isTTY: false,
+        stdout,
+        stderr,
+      }),
+    ).toBe(0);
+    expect(stdout.text()).toContain('[csspicker] Nothing to remove');
+    expect(stderr.text()).toContain('홈 전역 설정은 자동 제거하지 않습니다. 수동으로 제거하세요:');
+    expect(stderr.text()).toContain(homeConfig);
+    expect(await readFile(homeConfig, 'utf8')).toBe(
+      '{"mcpServers":{"csspicker":{"command":"npx"}}}\n',
+    );
+  });
+
+  it('reports MCP parse failures without modifying the broken file', async () => {
+    const dir = await makeTemp();
+    const claudePath = join(dir, '.mcp.json');
+    await writeFile(claudePath, '{ broken', 'utf8');
+    const stderr = createCapture();
+    const stdout = createCapture();
+    expect(
+      await runUninstall({
+        cwd: dir,
+        dryRun: false,
+        yes: true,
+        isTTY: false,
+        stdout,
+        stderr,
+      }),
+    ).toBe(0);
+    expect(stderr.text()).toContain('.mcp.json');
+    expect(stdout.text()).toContain('[csspicker] Nothing to remove');
+    expect(await readFile(claudePath, 'utf8')).toBe('{ broken');
   });
 });

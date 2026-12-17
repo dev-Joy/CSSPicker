@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import type { CliStream } from './dev-types.js';
 import { formatEnvironmentFailure } from './environment.js';
+import { formatMcpChangePath } from './mcp-clients.js';
 
 export type PlannedChange = {
   readonly file: string;
@@ -17,6 +18,7 @@ export type ConditionResult = {
 
 export type ChangeSummary = {
   readonly targetDir: string;
+  readonly homeDir?: string;
   readonly changes: readonly PlannedChange[];
   readonly environment: readonly { readonly label: string; readonly value: string }[];
   readonly conditions: readonly ConditionResult[];
@@ -24,15 +26,15 @@ export type ChangeSummary = {
 
 export type ApprovalPrompt = (question: string) => Promise<string>;
 
-const formatChanges = (changes: readonly PlannedChange[]): string => {
-  if (changes.length === 0) {
+const formatChanges = (summary: ChangeSummary): string => {
+  if (summary.changes.length === 0) {
     return 'no file changes';
   }
-  return changes
-    .map(
-      (change) =>
-        `${change.file} (${change.action})${change.detail === undefined ? '' : ` - ${change.detail}`}`,
-    )
+  return summary.changes
+    .map((change) => {
+      const displayFile = formatMcpChangePath(change.file, summary.targetDir, summary.homeDir);
+      return `${displayFile} (${change.action})${change.detail === undefined ? '' : ` - ${change.detail}`}`;
+    })
     .join(', ');
 };
 
@@ -52,7 +54,7 @@ export const formatChangeSummary = (summary: ChangeSummary): string => {
           .join('; ');
   return [
     `[csspicker] target: ${summary.targetDir}`,
-    `[csspicker] changes: ${formatChanges(summary.changes)}`,
+    `[csspicker] changes: ${formatChanges(summary)}`,
     `[csspicker] environment: ${environment}`,
     `[csspicker] conditions: ${conditions}`,
     '',

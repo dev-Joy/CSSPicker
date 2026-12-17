@@ -7,6 +7,7 @@ export type DevCommand = {
   readonly targetPort?: number;
   readonly daemonPort: number;
   readonly noOpen: boolean;
+  readonly noMcp: boolean;
   readonly yes: boolean;
   readonly dryRun: boolean;
   readonly patchConfig: boolean;
@@ -112,6 +113,7 @@ const parseDev = (
   let targetPort: number | undefined;
   let daemonPort: number = DEFAULT_PORT;
   let noOpen = false;
+  let noMcp = false;
   let yes = false;
   let dryRun = false;
   let devCommand: string[] = [];
@@ -134,6 +136,11 @@ const parseDev = (
     }
     if (arg === '--no-open') {
       noOpen = true;
+      i += 1;
+      continue;
+    }
+    if (arg === '--no-mcp') {
+      noMcp = true;
       i += 1;
       continue;
     }
@@ -182,6 +189,7 @@ const parseDev = (
     ...(targetPort === undefined ? {} : { targetPort }),
     daemonPort,
     noOpen,
+    noMcp,
     yes,
     dryRun,
     patchConfig: projectDir !== undefined || options.patchConfigWhenNoProjectDir,
@@ -285,6 +293,7 @@ export const parseCliArgs = (argv: readonly string[]): CliCommand => {
       kind: 'dev',
       daemonPort: DEFAULT_PORT,
       noOpen: false,
+      noMcp: false,
       yes: false,
       dryRun: false,
       patchConfig: true,

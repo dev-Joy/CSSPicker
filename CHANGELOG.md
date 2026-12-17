@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.206] - 2026-12-18
+
+### Added
+
+- `pnpm csspicker`·`dev` 실행 시 세션 env 지표와 프로젝트 설정 파일로 OpenCode·Claude Code·Codex·Antigravity 클라이언트를 감지해 `csspicker` MCP 서버 항목을 자동 등록·갱신(로컬 체크아웃은 `node .../dist/bin.js mcp`, 게시 패키지는 `npx csspicker mcp`, `--no-mcp` 비활성화)
+- `csspicker uninstall` 시 프로젝트 로컬 MCP 설정의 `csspicker` 항목만 제거하고 홈 전역 설정은 수동 정리 안내
+
+### Changed
+
+- JSON/JSONC/TOML 설정은 기존 항목만 멱등 갱신하고 주석·서식·줄바꿈을 보존, 파싱 불가 파일은 무수정·계획 제외 후 수동 안내
+- 승인 요약·`--dry-run`·비TTY 거부·원자적 쓰기(홈 전역 수정 전 `.bak_YYYYMMDD_HHMMSS` 백업) 통합, 쓰기 실패 시 경고 후 dev 기동 계속
+
 ## [0.1.204] - 2026-12-17
 
 ### Added
