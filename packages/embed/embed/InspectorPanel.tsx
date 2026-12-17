@@ -732,23 +732,23 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     <div className="cp-embed-root">
       {open ? (
         <section
-          className="cp-embed-panel space-y-3 p-3 text-sm"
+          className="cp-embed-panel space-y-3.5 p-3.5 text-[15px]"
           role="dialog"
           aria-label="CSSPicker 인스펙터"
           data-cp-embed-panel=""
           data-dock={dock}
         >
-          <header className="flex items-center justify-between gap-2">
+          <header className="flex items-center justify-between gap-2.5">
             <h1 className="font-semibold">CSSPicker</h1>
-            <div className="flex items-center gap-1">
-              <div role="group" aria-label="패널 위치" className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
+              <div role="group" aria-label="패널 위치" className="flex items-center gap-1.5">
                 {DOCKS.map((option) => (
                   <button
                     key={option.dock}
                     type="button"
                     data-cp-embed-dock={option.dock}
                     aria-pressed={dock === option.dock}
-                    className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                    className={`rounded border min-h-[32px] px-2 py-1 text-[11px] ${
                       dock === option.dock
                         ? 'border-slate-700 bg-slate-800 text-white'
                         : 'border-slate-200 bg-white text-slate-600'
@@ -763,7 +763,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                 type="button"
                 data-cp-embed-collapse=""
                 aria-label="패널 접기"
-                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-600"
+                className="rounded border border-slate-200 bg-white min-h-[32px] px-2 py-1 text-[11px] text-slate-600"
                 onClick={() => setOpen(false)}
               >
                 접기
@@ -822,13 +822,13 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           />
 
           {selectedDraft === null && selection === null ? (
-            <p className="text-xs text-slate-400">
+            <p className="text-[13px] text-slate-400">
               Pick을 시작해 페이지에서 수정할 요소를 선택하세요.
             </p>
           ) : null}
 
           {selection === null ? null : (
-            <section className="space-y-2" aria-label="선택한 요소">
+            <section className="space-y-2.5" aria-label="선택한 요소">
               {reactFiberMissing ? (
                 <Banner as="p" tone="warning" bordered={false} data-fiber-missing="" role="status">
                   React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만
@@ -850,7 +850,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                 fiberMissing={reactFiberMissing}
               />
               {selectedDraft === null ? (
-                <p className="text-xs text-slate-400">편집할 초안을 선택하세요.</p>
+                <p className="text-[13px] text-slate-400">편집할 초안을 선택하세요.</p>
               ) : (
                 <EditPanel
                   item={selectedDraft}
@@ -914,30 +914,30 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
           {store.state.projectRoots === undefined ? null : (
             <section
-              className="space-y-2 rounded border border-slate-200 p-2 text-xs"
+              className="space-y-2.5 rounded border border-slate-200 p-2.5 text-[13px]"
               aria-label="프로젝트 루트 바인딩"
               data-project-root-bindings=""
             >
-              <h3 className="text-[11px] font-medium text-slate-700">고정된 프로젝트 루트</h3>
+              <h3 className="text-xs font-medium text-slate-700">고정된 프로젝트 루트</h3>
               {store.state.projectRoots.bindingsError === undefined ? null : (
-                <p className="text-[11px] text-rose-700" role="status">
+                <p className="text-xs text-rose-700" role="status">
                   {store.state.projectRoots.bindingsError}
                 </p>
               )}
               {store.state.projectRoots.bindings.length === 0 ? (
-                <p className="text-[11px] text-slate-400">고정된 프로젝트 루트가 없습니다.</p>
+                <p className="text-xs text-slate-400">고정된 프로젝트 루트가 없습니다.</p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {store.state.projectRoots.bindings.map((binding) => {
                     const directPath = bindingPathInputs[binding.origin] ?? '';
                     return (
                       <li
                         key={binding.origin}
-                        className="space-y-1"
+                        className="space-y-1.5"
                         data-project-root-binding={binding.projectRoot}
                         data-project-root-origin={binding.origin}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             <code className="text-slate-500">{binding.origin}</code>
                             {' → '}
@@ -958,7 +958,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                             고정 해제
                           </Button>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Input
                             aria-label="프로젝트 루트 재고정 경로"
                             size="xs"

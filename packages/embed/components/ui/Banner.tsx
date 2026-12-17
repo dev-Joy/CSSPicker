@@ -18,8 +18,8 @@ const BANNER_BORDERS = {
 } as const;
 
 const BANNER_DENSITIES = {
-  default: 'rounded p-2 text-xs',
-  compact: 'rounded px-1.5 py-0.5 text-[11px]',
+  default: 'rounded p-2.5 text-[13px]',
+  compact: 'rounded px-2 py-1 text-xs',
 } as const;
 
 export type BannerElement = 'section' | 'div' | 'p';

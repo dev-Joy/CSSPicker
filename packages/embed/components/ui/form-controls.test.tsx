@@ -19,8 +19,8 @@ describe('form controls (Textarea, Select, Input)', () => {
 
     expect(ref.current).toBe(el);
     expect(el.className).toContain('w-full');
-    expect(el.className).toContain('p-1');
-    expect(el.className).toContain('text-[10px]');
+    expect(el.className).toContain('p-1.5');
+    expect(el.className).toContain('text-[11px]');
     expect(el.className).toContain('font-mono');
     expect(el.getAttribute('aria-label')).toBe('Prompt');
   });
@@ -37,7 +37,8 @@ describe('form controls (Textarea, Select, Input)', () => {
 
     expect(ref.current).toBe(el);
     expect(el.className).toContain('border-slate-300');
-    expect(el.className).toContain('text-[11px]');
+    expect(el.className).toContain('text-xs');
+    expect(el.className).toContain('min-h-[32px]');
     expect(el.value).toBe('px');
   });
 
@@ -51,7 +52,8 @@ describe('form controls (Textarea, Select, Input)', () => {
     expect(ref.current).toBe(el);
     expect(el.type).toBe('number');
     expect(el.className).toContain('border-slate-300');
-    expect(el.className).toContain('text-[11px]');
+    expect(el.className).toContain('text-xs');
+    expect(el.className).toContain('min-h-[32px]');
     expect(el.className).toContain('font-mono');
   });
 });

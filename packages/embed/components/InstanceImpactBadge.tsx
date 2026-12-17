@@ -22,12 +22,12 @@ export function InstanceImpactBadge({
   const suffix = instanceCountTruncated ? '개 이상' : '개';
 
   return (
-    <Banner tone="warning" bordered={false} className="space-y-1">
+    <Banner tone="warning" bordered={false} className="space-y-1.5">
       <p className="font-medium" data-instance-badge="true">
         함께 바뀌는 요소: {instanceCount}
         {suffix}
       </p>
-      <label className="flex items-start gap-1.5">
+      <label className="flex items-start gap-2">
         <input
           type="checkbox"
           checked={confirmed}

@@ -20,7 +20,7 @@ describe('display & layout (Badge, Panel, Banner)', () => {
     expect(el.textContent).toBe('Portal');
     expect(el.className).toContain('inline-flex');
     expect(el.className).toContain('bg-fuchsia-100');
-    expect(el.className).toContain('px-1.5');
+    expect(el.className).toContain('px-2');
     expect(el.getAttribute('data-badge')).toBe('portal');
   });
 
@@ -34,7 +34,7 @@ describe('display & layout (Badge, Panel, Banner)', () => {
     expect(fieldset).not.toBeNull();
     expect(fieldset.classList.contains('min-w-0')).toBe(true);
     expect(fieldset.className).toContain('border-slate-200');
-    expect(fieldset.className).toContain('p-2');
+    expect(fieldset.className).toContain('p-2.5');
 
     rerender(
       <Panel as="section" padding="none" tone="muted">
@@ -44,8 +44,8 @@ describe('display & layout (Badge, Panel, Banner)', () => {
     const section = container.querySelector('section') as HTMLElement;
     expect(section).not.toBeNull();
     expect(section.className).toContain('bg-slate-50');
+    expect(section.className).not.toContain('p-2.5');
     expect(section.className).not.toContain('p-2');
-    expect(section.className).not.toContain('p-1.5');
   });
 
   it('renders Banner with semantic as tags, density, bordered flag, and role', () => {
@@ -59,7 +59,7 @@ describe('display & layout (Badge, Panel, Banner)', () => {
     expect(section.getAttribute('role')).toBe('status');
     expect(section.className).toContain('bg-amber-50');
     expect(section.className).toContain('border-amber-200');
-    expect(section.className).toContain('p-2');
+    expect(section.className).toContain('p-2.5');
 
     rerender(
       <Banner as="p" tone="info" density="compact" bordered={false} role="status">
@@ -69,7 +69,7 @@ describe('display & layout (Badge, Panel, Banner)', () => {
     const paragraph = container.querySelector('p') as HTMLParagraphElement;
     expect(paragraph).not.toBeNull();
     expect(paragraph.className).toContain('bg-sky-50');
-    expect(paragraph.className).toContain('px-1.5');
+    expect(paragraph.className).toContain('px-2');
     expect(paragraph.className).not.toContain('border-sky-200');
   });
 });

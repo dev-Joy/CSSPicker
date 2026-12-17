@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 4 | 0 | 3 | 72 | 7 | **86** |
+| 건수 | 3 | 0 | 3 | 73 | 7 | **86** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -13,7 +13,6 @@
 | [INT-20261217-193005](planned/INT-20261217-193005-win32-native-port-root-unresolved/intent.md) | Windows 네이티브 데몬 포트→프로젝트 루트 해석 실패(rootResolutionSource=unresolved) | P1 | 0/1 | 2026-12-17 |
 | [INT-20261217-193006](planned/INT-20261217-193006-windows-pairing-token-acl-window/intent.md) | Windows에서 pairing-token ACL 적용 전 상속 ACE 노출 창 제거 | P1 | 0/1 | 2026-12-17 |
 | [INT-20261217-193007](planned/INT-20261217-193007-windows-fixture-pnpm-build-approval/intent.md) | Windows fixture 설치 시 pnpm 버전·빌드 승인 미고정으로 e2e:setup 실패 | P2 | 0/1 | 2026-12-17 |
-| [INT-20261217-230925](planned/INT-20261217-230925-inspector-panel-ui-scale-up/intent.md) | 인스펙터 패널 컴포넌트·글자 크기 전반 확대 | P2 | 0/1 | 2026-12-17 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -96,6 +95,7 @@
 | [INT-20261216-231234](done/INT-20261216-231234-format-check-violations-cleanup/intent.md) | pnpm format:check 기존 위반 23개 파일 일괄 정리 | 2026-12-17 | `pnpm format`으로 기존 위반 23개 파일(cli 7·daemon 1·embed 14·scripts 1) 포맷 전용 커밋 `7d3012a`(23 files changed, 94+/102-, spec §3 목록 일치·`docs/intent/` 미혼입)·`pnpm format:check` 546 files exit 0·`typecheck` 6/6·`test` shared 214·vite-plugin 10·daemon 654·embed 887·cli 106·mcp-server 55·`test:scripts` exit 0·embed `build` exit 0(`inspector.iife.js` 523868 bytes)·재포맷 diff 0·`-w --ignore-blank-lines` 잔여 hunk 포맷 토큰뿐, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; `pnpm lint` 선행 실패 2건(`RangeInput.test.tsx:98:18` oxlint·`INT-20261211-214414` spec `[no-line-ref]` 4건)은 D-03 baseline 예외·`verify-invariants` 18/18 pass |
 | [INT-20261217-182318](done/INT-20261217-182318-project-root-auto-resolve-and-recovery/intent.md) | 프로젝트 루트 자동 확정 및 기존 '루트 미확정' 항목 자동 복구 | 2026-12-17 | `page-hint-walkup` 자동 확정·TTL 캐시·후보 조회/1클릭 고정/직접 입력/해제 UI·루트 확정 시 기존 pending/claimed 전체 재검증+`change:revalidated` 구현(커밋 `61ede18`, 51 files 5240+/77-, test 2013·E2E 60 passed·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES) |
 | [INT-20261217-230445](done/INT-20261217-230445-cli-dev-auto-pin-project-root/intent.md) | CLI dev 실행 시 프로젝트 루트 자동 고정 | 2026-12-17 | 모든 dev 실행(Vite/generic/`-- <dev-command>`)에서 루프백 host 검증 후·ready 출력 전에 데몬 `POST /project-roots/bind`로 대상 프로젝트 경로 자동 고정·`RunCliDeps.bindProjectRootFn` 주입 훅·실패 시 토큰 비노출 경고 1줄 후 dev 계속(dry-run·승인 거부·비루프백·비dev 미호출) 구현(커밋 `a28d6b1`, 11 files +740/−14, `packages/shared`·`packages/daemon`·`packages/embed` diff 0건, `pnpm --filter csspicker typecheck` Exit 0·`test`는 rolldown wasi binding 누락으로 미실행(인프라 제약) — 비차단, 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`) |
+| [INT-20261217-230925](done/INT-20261217-230925-inspector-panel-ui-scale-up/intent.md) | 인스펙터 패널 컴포넌트·글자 크기 전반 확대 | 2026-12-18 | 패널 내부 한 단계 확대(`.cp-embed-root` 15px·보조 12/13px·10px 모노 11px·floating/right 도킹 420px·버튼/입력/셀렉트 최소 높이 32px), `packages/embed` 31파일 수정(범위 밖 diff 0건), embed test 123 files/928 tests·typecheck·build 536,330 bytes·`pnpm build`·`pnpm lint`·`pnpm format:check`·Playwright E2E 3 passed, 게이트 `조건부-실행` 1-pass `PASS` |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

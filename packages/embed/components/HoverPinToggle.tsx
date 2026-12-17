@@ -55,12 +55,12 @@ export function HoverPinToggle({
   return (
     <Panel
       as="section"
-      className="space-y-1 text-[11px]"
+      className="space-y-1.5 text-xs"
       aria-label="hover 고정"
       {...(debuggerAvailable ? {} : { 'data-hover-pin-cdp-unsupported': 'true' })}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
           <ToggleButton
             pressed={active}
             tone="sky"
@@ -89,7 +89,7 @@ export function HoverPinToggle({
             ) : null}
           </Select>
         </div>
-        <span className="text-[10px] text-slate-400" data-hover-pin-mode={effectiveMode}>
+        <span className="text-[11px] text-slate-400" data-hover-pin-mode={effectiveMode}>
           {active ? '고정 중' : '꺼짐'}
         </span>
       </div>
@@ -124,7 +124,7 @@ export function HoverPinToggle({
       ) : null}
 
       {debuggerAvailable ? (
-        <p className="text-[10px] text-slate-400" data-hover-permission-note="true">
+        <p className="text-[11px] text-slate-400" data-hover-permission-note="true">
           debugger 모드는 설치 시 부여된 권한을 사용합니다.
         </p>
       ) : null}

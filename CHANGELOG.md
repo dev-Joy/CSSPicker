@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.207] - 2026-12-18
+
+### Changed
+
+- 인스펙터 패널 내부 UI를 한 단계 확대: 본문 14px→15px, 보조 11px→12px·12px→13px, 10px 모노 10px→11px, floating/right 도킹 패널 폭 380px→420px
+- 버튼·입력·셀렉트 전 프리셋에 최소 클릭 높이 32px 적용 및 패딩·간격·아이콘 1.15~1.2배 확대(FAB 런처·요소 선택 툴바·페이지 오버레이는 유지)
+
 ## [0.1.206] - 2026-12-18
 
 ### Added

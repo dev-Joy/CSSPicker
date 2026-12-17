@@ -26,7 +26,7 @@ export function AdvancedOptions({ open, onOpenChange, badges, children }: Advanc
         aria-controls={CONTENT_ID}
         data-advanced-toggle="true"
         onClick={() => onOpenChange(!open)}
-        className="flex w-full flex-wrap items-center gap-1 px-2 py-1 text-left text-[11px] font-semibold"
+        className="flex w-full flex-wrap items-center gap-1.5 min-h-[32px] px-2.5 py-1.5 text-left text-xs font-semibold"
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         <span>고급 옵션 (CSS 속성 편집)</span>
@@ -37,7 +37,7 @@ export function AdvancedOptions({ open, onOpenChange, badges, children }: Advanc
         ))}
       </Button>
       <div id={CONTENT_ID} hidden={!open} data-advanced-content="true">
-        <div className="space-y-2 border-t border-slate-200 p-2">{children}</div>
+        <div className="space-y-2.5 border-t border-slate-200 p-2.5">{children}</div>
       </div>
     </Panel>
   );

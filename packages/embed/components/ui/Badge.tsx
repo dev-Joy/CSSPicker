@@ -17,8 +17,8 @@ const BADGE_TONES = {
 } as const;
 
 const BADGE_SIZES = {
-  xs: 'rounded px-1 text-[10px]',
-  sm: 'rounded px-1.5 py-0.5 text-[10px]',
+  xs: 'rounded px-1.5 text-[11px]',
+  sm: 'rounded px-2 py-1 text-[11px]',
 } as const;
 
 export type BadgeTone = keyof typeof BADGE_TONES;

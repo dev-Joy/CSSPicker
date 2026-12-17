@@ -11,8 +11,8 @@ const PANEL_TONES = {
 
 const PANEL_PADDINGS = {
   none: '',
-  sm: 'p-1.5',
-  md: 'p-2',
+  sm: 'p-2',
+  md: 'p-2.5',
 } as const;
 
 export type PanelElement = 'div' | 'section' | 'fieldset' | 'li';

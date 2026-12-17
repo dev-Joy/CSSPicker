@@ -82,9 +82,9 @@ export function BatchQueue({
   const canReset = activeTabId !== null && canResetTab(state, activeTabId);
 
   return (
-    <Panel as="section" className="space-y-2 text-xs" aria-label="배치 큐">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+    <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="배치 큐">
+      <header className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5">
           <ToggleButton
             pressed={!showAllTabs}
             tone="slate"
@@ -109,9 +109,9 @@ export function BatchQueue({
           >
             전체 탭 보기
           </ToggleButton>
-          <span className="text-[11px] text-slate-500">{visible.length}건</span>
+          <span className="text-xs text-slate-500">{visible.length}건</span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <Button variant="secondary" size="xs" disabled={!canReset || sending} onClick={onReset}>
             전체 Reset
           </Button>
@@ -128,9 +128,9 @@ export function BatchQueue({
       </header>
 
       {visible.length === 0 ? (
-        <p className="text-[11px] text-slate-400">대기열 항목이 없습니다.</p>
+        <p className="text-xs text-slate-400">대기열 항목이 없습니다.</p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="space-y-2">
           {visible.map((item) => {
             const originKey = normalizeOriginKey(item.origin) ?? item.origin;
             const candidateState = rootCandidatesByOrigin?.[originKey];

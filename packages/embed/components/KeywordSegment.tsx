@@ -16,7 +16,7 @@ export function KeywordSegment({ property, options, value, onSelect }: KeywordSe
     <div
       role="group"
       aria-label={`${property} 선택지`}
-      className="flex flex-wrap items-center gap-1"
+      className="flex flex-wrap items-center gap-1.5"
     >
       {options.map((option) => (
         <ToggleButton

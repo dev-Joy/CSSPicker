@@ -19,12 +19,12 @@ export function Breadcrumb({
   onSelect,
 }: BreadcrumbProps) {
   if (chain.length === 0) {
-    return <p className="text-xs text-slate-400">컴포넌트 체인을 찾지 못했습니다.</p>;
+    return <p className="text-[13px] text-slate-400">컴포넌트 체인을 찾지 못했습니다.</p>;
   }
   const items = chain.map((node, index) => ({ node, index })).reverse();
 
   return (
-    <nav aria-label="컴포넌트 체인" className="flex flex-wrap items-center gap-1 text-xs">
+    <nav aria-label="컴포넌트 체인" className="flex flex-wrap items-center gap-1.5 text-[13px]">
       {items.map(({ node, index }, position) => {
         const location = node.location;
         const selectable = location !== undefined;
@@ -34,7 +34,7 @@ export function Breadcrumb({
             ? '소스 위치가 없어 이 층은 선택할 수 없습니다'
             : formatSourceLocation(location);
         return (
-          <span key={`${index}-${node.name}`} className="flex items-center gap-1" title={title}>
+          <span key={`${index}-${node.name}`} className="flex items-center gap-1.5" title={title}>
             {position > 0 ? (
               <span className="text-slate-400" aria-hidden="true">
                 ›

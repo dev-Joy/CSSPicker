@@ -90,13 +90,13 @@ export function QueueItemRow({
   const rootUnresolved = item.verification?.rootResolutionSource === 'unresolved';
 
   return (
-    <Panel as="li" className="space-y-1 text-xs" data-change-id={item.changeId}>
-      <div className="flex items-start justify-between gap-2">
+    <Panel as="li" className="space-y-1.5 text-[13px]" data-change-id={item.changeId}>
+      <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 space-y-0.5">
-          <p className="truncate font-mono text-[11px] text-slate-700">
+          <p className="truncate font-mono text-xs text-slate-700">
             {formatSourceLocation(item.reactTarget.location)}
           </p>
-          <p className="truncate text-[11px] text-slate-500">{summaryOf(item)}</p>
+          <p className="truncate text-xs text-slate-500">{summaryOf(item)}</p>
         </div>
         <StatusBadge
           status={item.status}
@@ -109,7 +109,7 @@ export function QueueItemRow({
         />
       </div>
 
-      <p className="text-[11px] text-slate-500">
+      <p className="text-xs text-slate-500">
         범위: {SCOPE_LABELS[item.reactTarget.scope]}
         {item.definitionLocationText === undefined ? null : (
           <span className="ml-1 text-slate-600">
@@ -120,28 +120,20 @@ export function QueueItemRow({
       </p>
 
       {unresolved ? (
-        <p className="text-[11px] text-fuchsia-700">
+        <p className="text-xs text-fuchsia-700">
           위치를 확인하지 못해 적용이 건너뛰어질 수 있어요 — '{SCOPE_LABELS.instance}' 범위로 다시
           보내는 것을 권장합니다.
         </p>
       ) : null}
 
       {outsideProjectRoot ? (
-        <p
-          className="text-[11px] text-rose-700"
-          data-warning="path-outside-project-root"
-          role="status"
-        >
+        <p className="text-xs text-rose-700" data-warning="path-outside-project-root" role="status">
           루트 밖 경로 — MCP 전달 차단됨(Undo로 즉시 정리하거나 10분 후 자동 정리됩니다)
         </p>
       ) : null}
 
       {rootUnresolved ? (
-        <p
-          className="text-[11px] text-rose-700"
-          data-warning="project-root-unresolved"
-          role="status"
-        >
+        <p className="text-xs text-rose-700" data-warning="project-root-unresolved" role="status">
           이 항목의 프로젝트 루트를 확정하지 못했습니다. 폴더에 git init 또는 package.json(또는
           pnpm-workspace.yaml)을 두면 워크스페이스 조회에 포함됩니다.
         </p>
@@ -149,11 +141,11 @@ export function QueueItemRow({
 
       {rootUnresolved ? (
         <div
-          className="space-y-1 rounded border border-slate-200 bg-slate-50 p-1.5 text-[11px]"
+          className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2 text-xs"
           data-root-controls="project-root"
         >
           {activeRootBinding === undefined ? null : (
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className="min-w-0 [overflow-wrap:anywhere]"
                 data-project-root-binding={activeRootBinding.projectRoot}
@@ -174,7 +166,7 @@ export function QueueItemRow({
           {rootCandidatesLoading ? <p className="text-slate-500">후보 경로를 찾는 중…</p> : null}
 
           {rootNotice === undefined ? null : (
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <p className="text-rose-700" role="status">
                 {rootNotice}
               </p>
@@ -190,11 +182,11 @@ export function QueueItemRow({
           )}
 
           {rootCandidates !== undefined && rootCandidates.length > 0 ? (
-            <ul className="space-y-1">
+            <ul className="space-y-1.5">
               {rootCandidates.map((candidate) => (
                 <li
                   key={candidate.projectRoot}
-                  className="flex flex-wrap items-center justify-between gap-1"
+                  className="flex flex-wrap items-center justify-between gap-1.5"
                   data-project-root-candidate={candidate.projectRoot}
                 >
                   <span className="min-w-0">
@@ -220,7 +212,7 @@ export function QueueItemRow({
           rootCandidates.length === 0 &&
           !rootCandidatesLoading &&
           rootNotice === undefined ? (
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <p className="text-slate-500">
                 자동으로 찾은 후보가 없습니다. 직접 경로를 입력하세요.
               </p>
@@ -235,7 +227,7 @@ export function QueueItemRow({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Input
               aria-label="프로젝트 루트 직접 입력"
               size="xs"
@@ -258,8 +250,8 @@ export function QueueItemRow({
       ) : null}
 
       {item.kind === 'dom_move' ? null : (
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1 text-[11px] text-slate-600">
+        <div className="flex items-center gap-2.5">
+          <label className="flex items-center gap-1.5 text-xs text-slate-600">
             <input
               type="checkbox"
               aria-label={`${item.changeId} 프리뷰`}
@@ -284,7 +276,7 @@ export function QueueItemRow({
       />
 
       {item.unknownAfterSync ? (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Button variant="primary" size="xs" onClick={() => onResendUnknown(item)}>
             재전송
           </Button>
@@ -299,7 +291,7 @@ export function QueueItemRow({
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2 border-t border-slate-100 pt-1">
+      <div className="flex items-center gap-2.5 border-t border-slate-100 pt-1.5">
         {terminal ? (
           <Button
             variant="secondary"
@@ -320,10 +312,10 @@ export function QueueItemRow({
             Undo
           </Button>
         )}
-        {claimed ? <span className="text-[11px] text-amber-700">에이전트 반영 중</span> : null}
+        {claimed ? <span className="text-xs text-amber-700">에이전트 반영 중</span> : null}
         {claimed ? (
           confirmingRelease ? (
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <Button
                 variant="danger"
                 size="xs"

@@ -50,12 +50,12 @@ export function PreviewEmulationToggle({
     : {};
   return (
     <div
-      className="space-y-1"
+      className="space-y-1.5"
       data-preview-emulation=""
       {...(unsupported ? { 'data-cdp-unsupported': 'true', title: CDP_UNSUPPORTED_TITLE } : {})}
     >
-      <div className="flex items-center gap-2">
-        <div role="group" aria-label="미리보기 배경" className="flex items-center gap-1">
+      <div className="flex items-center gap-2.5">
+        <div role="group" aria-label="미리보기 배경" className="flex items-center gap-1.5">
           {COLOR_SCHEME_OPTIONS.map((option) => {
             const selected = colorScheme === option.value;
             return (
@@ -79,7 +79,7 @@ export function PreviewEmulationToggle({
           })}
         </div>
 
-        <div role="group" aria-label="미리보기 뷰포트" className="flex items-center gap-1">
+        <div role="group" aria-label="미리보기 뷰포트" className="flex items-center gap-1.5">
           {VIEWPORT_OPTIONS.map((option) => {
             const selected = viewport === option.value;
             return (
@@ -105,7 +105,7 @@ export function PreviewEmulationToggle({
       </div>
 
       {unsupported ? (
-        <p className="text-[10px] text-slate-400" data-cdp-unsupported-note="true">
+        <p className="text-[11px] text-slate-400" data-cdp-unsupported-note="true">
           Light/Dark·Mobile 390은 Chrome 확장에서만 지원됩니다
         </p>
       ) : null}

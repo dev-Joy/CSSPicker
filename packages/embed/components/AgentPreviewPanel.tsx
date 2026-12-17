@@ -59,7 +59,7 @@ export function AgentPreviewPanel({
   };
 
   return (
-    <section aria-label="에이전트 라이브 프리뷰" className="space-y-2">
+    <section aria-label="에이전트 라이브 프리뷰" className="space-y-2.5">
       {error === null ? null : (
         <Banner as="p" tone="danger" density="compact" role="alert">
           {error}
@@ -72,9 +72,9 @@ export function AgentPreviewPanel({
           density="compact"
           role="status"
           data-preview-revised=""
-          className="space-y-1"
+          className="space-y-1.5"
         >
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-2.5">
             <p>수정 피드백이 기록되었습니다. 에이전트에게 추가 조정을 요청하세요.</p>
             {onDismissReviseNotice === undefined ? null : (
               <Button variant="ghost" size="xs" onClick={onDismissReviseNotice}>
@@ -82,7 +82,7 @@ export function AgentPreviewPanel({
               </Button>
             )}
           </div>
-          <p className="text-[10px] opacity-80">
+          <p className="text-[11px] opacity-80">
             {reviseNotice.title}: {reviseNotice.feedback}
           </p>
         </Banner>
@@ -105,17 +105,17 @@ export function AgentPreviewPanel({
             key={session.previewId}
             tone="muted"
             padding="md"
-            className="space-y-2"
+            className="space-y-2.5"
             data-preview-id={session.previewId}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="truncate text-xs font-semibold text-slate-800">{session.title}</h2>
+            <div className="flex items-center justify-between gap-2.5">
+              <h2 className="truncate text-[13px] font-semibold text-slate-800">{session.title}</h2>
               <Badge tone={isApproved ? 'success' : 'sky'} size="sm">
                 {isApproved ? '확정됨' : '미리보기 중'}
               </Badge>
             </div>
 
-            <div role="group" aria-label="시안 선택" className="flex flex-wrap gap-1">
+            <div role="group" aria-label="시안 선택" className="flex flex-wrap gap-1.5">
               {session.variants.map((variant) => (
                 <ToggleButton
                   key={variant.variantId}
@@ -132,7 +132,7 @@ export function AgentPreviewPanel({
 
             {activeVariant?.description === undefined ||
             activeVariant.description.length === 0 ? null : (
-              <p className="text-[11px] text-slate-600">{activeVariant.description}</p>
+              <p className="text-xs text-slate-600">{activeVariant.description}</p>
             )}
 
             {applyResult !== undefined && applyResult.unmatchedTargets.length > 0 ? (
@@ -160,7 +160,7 @@ export function AgentPreviewPanel({
             ) : null}
 
             {isApproved ? (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Banner
                   as="p"
                   tone="success"
@@ -182,8 +182,8 @@ export function AgentPreviewPanel({
                 </div>
               </div>
             ) : (
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap gap-1">
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
                   <Button
                     variant="primary"
                     size="xs"
@@ -211,7 +211,7 @@ export function AgentPreviewPanel({
                 </div>
 
                 {isReviseOpen ? (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <Textarea
                       size="sm"
                       rows={2}
@@ -224,7 +224,7 @@ export function AgentPreviewPanel({
                         setFeedbackById((prev) => ({ ...prev, [session.previewId]: nextValue }));
                       }}
                     />
-                    <div className="flex justify-end gap-1">
+                    <div className="flex justify-end gap-1.5">
                       <Button
                         variant="ghost"
                         size="xs"

@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=f923ce8905f250acb6f115aa8db96a8d1ef13ee4 last-date=2026-12-17 -->
+<!-- version-history: last-sha=784362a05f511fc6ad1f35af8ead51255efe1c12 last-date=2026-12-18 -->
+
+## v0.1.207 (2026-12-18)
+- 인스펙터 패널의 버튼·입력·글자와 간격이 전반적으로 커져 읽고 조작하기 편해졌습니다. 패널 폭도 넓어져 내용이 덜 잘리며, 주요 버튼과 입력창은 최소 32px 높이로 누르기 쉬워졌습니다.
 
 ## v0.1.206 (2026-12-18)
 - `pnpm csspicker`나 `npx csspicker`로 개발 서버를 실행하면 현재 사용 중인 에이전트 클라이언트(OpenCode, Claude Code, Codex, Antigravity)를 자동으로 감지해 CSSPicker MCP 설정을 등록·갱신합니다. 원하지 않으면 `--no-mcp`로 끌 수 있고, `uninstall`은 프로젝트 로컬 설정만 정리합니다.

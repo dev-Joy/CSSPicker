@@ -5,8 +5,8 @@ const BASE =
   'rounded border border-slate-300 bg-white text-slate-700 disabled:cursor-not-allowed disabled:opacity-40';
 
 const SELECT_SIZES = {
-  xs: 'px-1 py-0.5 text-[11px]',
-  sm: 'px-1 py-0.5 text-xs',
+  xs: 'min-h-[32px] px-1.5 py-1 text-xs',
+  sm: 'min-h-[32px] px-1.5 py-1 text-[13px]',
 } as const;
 
 export type SelectSize = keyof typeof SELECT_SIZES;

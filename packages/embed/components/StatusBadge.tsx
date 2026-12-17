@@ -39,7 +39,7 @@ export function StatusBadge({
   projectRootUnresolved = false,
 }: StatusBadgeProps) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1 text-[10px]">
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px]">
       <Badge tone={STATUS_TONE[status]} size="sm" className="font-medium">
         {STATUS_LABEL[status]}
       </Badge>

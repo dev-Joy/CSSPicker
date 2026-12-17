@@ -45,8 +45,8 @@ export function PlaygroundNumberField({
 
   return (
     <div className="space-y-0.5">
-      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-        <span className="flex items-center gap-1">
+      <div className="flex items-center justify-between gap-2.5 text-xs text-slate-600">
+        <span className="flex items-center gap-1.5">
           <span>{label}</span>
           <Input
             type="number"

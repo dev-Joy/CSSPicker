@@ -11,11 +11,8 @@ export type StyleRequestInputProps = {
 
 export function StyleRequestInput({ value, onChange }: StyleRequestInputProps) {
   return (
-    <div className="space-y-1">
-      <label
-        className="block text-[11px] font-semibold text-slate-600"
-        htmlFor="edit-style-request"
-      >
+    <div className="space-y-1.5">
+      <label className="block text-xs font-semibold text-slate-600" htmlFor="edit-style-request">
         스타일 변경 요청(자연어)
       </label>
       <Textarea
@@ -28,8 +25,8 @@ export function StyleRequestInput({ value, onChange }: StyleRequestInputProps) {
         placeholder="예: 배경색을 토마토색으로"
       />
       <div className="flex items-center justify-between">
-        <p className="text-[11px] text-slate-500">선택한 요소의 스타일 변경만 요청할 수 있어요</p>
-        <span className="text-[11px] text-slate-500" data-style-request-count="true">
+        <p className="text-xs text-slate-500">선택한 요소의 스타일 변경만 요청할 수 있어요</p>
+        <span className="text-xs text-slate-500" data-style-request-count="true">
           {value.length}/{STYLE_REQUEST_MAX_LENGTH}
         </span>
       </div>

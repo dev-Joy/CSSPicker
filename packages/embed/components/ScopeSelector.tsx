@@ -69,12 +69,12 @@ export function ScopeSelector({
   ];
 
   return (
-    <Panel as="fieldset" className="min-w-0 space-y-2 text-xs">
-      <legend className="px-1 text-[11px] font-semibold text-slate-600">어디까지 바꿀까요?</legend>
+    <Panel as="fieldset" className="min-w-0 space-y-2.5 text-[13px]">
+      <legend className="px-1.5 text-xs font-semibold text-slate-600">어디까지 바꿀까요?</legend>
       {options.map((option) => (
         <label
           key={option.scope}
-          className={`flex gap-2 rounded p-1 ${option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-slate-50'}`}
+          className={`flex gap-2.5 rounded p-1.5 ${option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-slate-50'}`}
           data-scope-option={option.scope}
           title={option.disabled ? option.description : undefined}
         >

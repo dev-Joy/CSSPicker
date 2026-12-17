@@ -15,8 +15,8 @@ export function RawCssInput({ value, onChange }: RawCssInputProps) {
   const validation = value.trim().length === 0 ? null : validateRawCss(value);
 
   return (
-    <div className="space-y-1">
-      <label className="block text-[11px] font-semibold text-slate-600" htmlFor="raw-css">
+    <div className="space-y-1.5">
+      <label className="block text-xs font-semibold text-slate-600" htmlFor="raw-css">
         Raw CSS
       </label>
       <Textarea
@@ -28,9 +28,9 @@ export function RawCssInput({ value, onChange }: RawCssInputProps) {
         onChange={(event) => onChange(event.target.value)}
         placeholder="letter-spacing: 0.02em;"
       />
-      <p className="text-[11px] text-slate-500">{CONTEXT_HINT}</p>
+      <p className="text-xs text-slate-500">{CONTEXT_HINT}</p>
       {validation !== null && !validation.ok ? (
-        <p role="alert" className="text-[11px] text-rose-700" data-raw-css-error={validation.issue}>
+        <p role="alert" className="text-xs text-rose-700" data-raw-css-error={validation.issue}>
           {validation.message}
         </p>
       ) : null}

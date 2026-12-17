@@ -16,9 +16,10 @@ describe('Button', () => {
     expect(button.type).toBe('button');
     expect(button.className).toContain('bg-slate-100');
     expect(button.className).toContain('text-slate-700');
-    expect(button.className).toContain('px-2');
-    expect(button.className).toContain('py-1');
-    expect(button.className).toContain('text-[11px]');
+    expect(button.className).toContain('px-2.5');
+    expect(button.className).toContain('py-1.5');
+    expect(button.className).toContain('text-xs');
+    expect(button.className).toContain('min-h-[32px]');
   });
 
   it('applies explicit type, variant, size, and custom className', () => {
@@ -32,8 +33,9 @@ describe('Button', () => {
     expect(button.type).toBe('submit');
     expect(button.className).toContain('bg-slate-900');
     expect(button.className).toContain('text-white');
-    expect(button.className).toContain('px-3');
-    expect(button.className).toContain('text-xs');
+    expect(button.className).toContain('px-3.5');
+    expect(button.className).toContain('text-[13px]');
+    expect(button.className).toContain('min-h-[32px]');
     expect(button.className).toContain('w-full');
   });
 

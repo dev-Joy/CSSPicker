@@ -17,7 +17,7 @@
 .cp-embed-root {
   pointer-events: none;
   font:
-    14px system-ui,
+    15px system-ui,
     sans-serif;
 }
 
@@ -46,7 +46,7 @@
 .cp-embed-panel[data-dock='floating'] {
   right: 16px;
   bottom: 64px;
-  width: min(380px, calc(100vw - 24px));
+  width: min(420px, calc(100vw - 24px));
   max-height: min(70vh, 640px);
   border-radius: 12px;
 }
@@ -55,7 +55,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(380px, calc(100vw - 24px));
+  width: min(420px, calc(100vw - 24px));
 }
 
 .cp-embed-panel[data-dock='bottom'] {

@@ -5,8 +5,8 @@ const BASE =
   'w-full rounded border border-slate-300 bg-white text-slate-700 disabled:cursor-not-allowed disabled:opacity-40';
 
 const TEXTAREA_SIZES = {
-  sm: 'p-1 text-[10px]',
-  md: 'px-2 py-1 text-xs',
+  sm: 'p-1.5 text-[11px]',
+  md: 'px-2.5 py-1.5 text-[13px]',
 } as const;
 
 export type TextareaSize = keyof typeof TEXTAREA_SIZES;

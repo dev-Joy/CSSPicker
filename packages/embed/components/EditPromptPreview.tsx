@@ -26,9 +26,9 @@ export function EditPromptPreview({ value, onNotice }: EditPromptPreviewProps) {
   return (
     <section
       aria-label="생성 프롬프트 미리보기"
-      className="space-y-1 border-t border-slate-200 pt-2"
+      className="space-y-1.5 border-t border-slate-200 pt-2.5"
     >
-      <h3 className="text-[11px] font-semibold text-slate-600">생성된 프롬프트</h3>
+      <h3 className="text-xs font-semibold text-slate-600">생성된 프롬프트</h3>
       <Textarea
         ref={previewRef}
         aria-label="생성 프롬프트"
@@ -42,7 +42,7 @@ export function EditPromptPreview({ value, onNotice }: EditPromptPreviewProps) {
         프롬프트 복사
       </Button>
       {onNotice === undefined ? (
-        <p role="status" data-copy-notice="true" className="text-[11px] text-slate-500">
+        <p role="status" data-copy-notice="true" className="text-xs text-slate-500">
           {notice}
         </p>
       ) : null}

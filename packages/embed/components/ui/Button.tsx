@@ -16,9 +16,9 @@ const BUTTON_VARIANTS = {
 } as const;
 
 const BUTTON_SIZES = {
-  xs: 'inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[11px]',
-  sm: 'inline-flex items-center justify-center rounded px-2 py-1 text-[11px]',
-  md: 'inline-flex items-center justify-center rounded px-3 py-1 text-xs',
+  xs: 'inline-flex items-center justify-center rounded min-h-[32px] px-2 py-1 text-xs',
+  sm: 'inline-flex items-center justify-center rounded min-h-[32px] px-2.5 py-1.5 text-xs',
+  md: 'inline-flex items-center justify-center rounded min-h-[32px] px-3.5 py-1.5 text-[13px]',
   none: '',
 } as const;
 

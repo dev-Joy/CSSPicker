@@ -45,7 +45,7 @@ function PlainControlRow({ value, onChange }: PlainControlRowProps) {
   const fallback = PLAIN_CONTROL_FALLBACKS[value.key];
   const reason =
     value.unsupportedReason === null ? null : (
-      <p className="text-[11px] text-amber-700" data-plain-control-reason={value.key}>
+      <p className="text-xs text-amber-700" data-plain-control-reason={value.key}>
         {value.unsupportedReason}
       </p>
     );
@@ -81,7 +81,7 @@ function PlainControlRow({ value, onChange }: PlainControlRowProps) {
           : 'none';
     return (
       <div data-plain-control={value.key} className="space-y-0.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2.5">
           <KeywordSegment
             property={spec.label}
             options={SHADOW_OPTIONS}
@@ -102,7 +102,7 @@ function PlainControlRow({ value, onChange }: PlainControlRowProps) {
 
   return (
     <div data-plain-control={value.key} className="space-y-0.5">
-      <label className="flex items-center gap-2 text-[11px] text-slate-600">
+      <label className="flex items-center gap-2.5 text-xs text-slate-600">
         <input
           type="checkbox"
           aria-label={spec.label}
@@ -131,10 +131,10 @@ export function PlainControlsSection({ item, onChange }: PlainControlsSectionPro
   const values = group === null ? [] : plainValuesOf(item.baseline, group, item.edits);
 
   return (
-    <div data-plain-controls="" role="group" aria-label="쉬운말 스타일" className="space-y-1.5">
-      <h3 className="text-[11px] font-semibold text-slate-600">쉬운말 스타일</h3>
+    <div data-plain-controls="" role="group" aria-label="쉬운말 스타일" className="space-y-2">
+      <h3 className="text-xs font-semibold text-slate-600">쉬운말 스타일</h3>
       {groups.length === 0 ? null : (
-        <div role="group" aria-label="스타일 그룹" className="flex flex-wrap items-center gap-1">
+        <div role="group" aria-label="스타일 그룹" className="flex flex-wrap items-center gap-1.5">
           {groups.map((candidate) => (
             <ToggleButton
               key={candidate}
@@ -150,7 +150,7 @@ export function PlainControlsSection({ item, onChange }: PlainControlsSectionPro
         </div>
       )}
       {group === null ? (
-        <p className="text-[11px] text-slate-500" data-plain-controls-empty="true">
+        <p className="text-xs text-slate-500" data-plain-controls-empty="true">
           이 요소에서 쉬운말로 조정할 수 있는 항목이 없습니다 — 스타일 변경 요청 또는 원시 CSS를
           사용하세요.
         </p>
