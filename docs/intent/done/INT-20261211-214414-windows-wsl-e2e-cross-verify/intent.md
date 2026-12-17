@@ -1,10 +1,10 @@
 ---
 id: INT-20261211-214414
 title: Windows·WSL 실환경 Playwright E2E 크로스 검증
-status: planned
+status: done
 priority: P2
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-17
 updated_at: 2026-12-11T21:44:14+09:00
 ---
 
@@ -43,4 +43,15 @@ updated_at: 2026-12-11T21:44:14+09:00
 - 없음 (장비 확보 시점은 `## 제약`에 기록)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [-] T-01 [P2] (착수 시 분해 예정) — 착수 시 plan §2 Step 1~6 기준 T-02~T-07로 분해(2026-12-17)
+- [x] T-02 [P2] 초기 설정(OS별) — fresh clone `pnpm install` → `pnpm e2e:setup` → `pnpm e2e:install` → `pnpm build`, OS·Node·pnpm·HEAD·WSL distro 기록 (plan Step 1, FR-1) — 결과: Windows(`D:\e2e\csp-win`, `e2e:setup` 1차 `ERR_PNPM_IGNORED_BUILDS`→프로세스 한정 재시도 통과, →INT-20261217-193007)·WSL(Ubuntu-24.04 별도 배포판, `~/e2e/csp-wsl`) 완료 (2026-12-17)
+- [x] T-03 [P2] X-04 사전 검증 — 각 OS `examples/monorepo-pnpm-app` 워크스페이스 링크 realpath 해석 확인, 실패 시 해당 OS `환경 미충족(X-04)` 확정 (plan Step 2, FR-4) (depends: T-02) — 결과: Windows Pass(Junction)·WSL Pass(symlink) (2026-12-17)
+- [x] T-04 [P2] Windows 네이티브 실행 — `CSSPICKER_E2E_OS=windows pnpm test:e2e` 원시 출력 보존·flaky 단독 재실행·`icacls` 권한 확인 (plan Step 3, FR-2·FR-5) (depends: T-03) — 결과: Fail — 44 passed + 15 failed ×2회, 단독 재실행 15건 실패(→INT-20261217-193005); `icacls` 최종 단독 F이나 ~400ms 시점 상속 ACE 3(→INT-20261217-193006) (2026-12-17)
+- [x] T-05 [P2] WSL 실행 — WSL 셸 `CSSPICKER_E2E_OS=wsl-hybrid pnpm test:e2e`, 하이브리드 토폴로지 미검증 비고(Q-4 (A)) (plan Step 4, FR-3) (depends: T-03) — 결과: Pass — 59/59 ×2회 (2026-12-17)
+- [x] T-06 [P2] 결함 분리 — Fail·환경 미충족 중 결함 건마다 `z_skill_intent_create`로 결함별 신규 intent 생성 (plan Step 5, FR-7, D-01) (depends: T-04, T-05) — 결과: INT-20261217-193005·INT-20261217-193006·INT-20261217-193007 생성 (2026-12-17)
+- [x] T-07 [P2] matrix 갱신 — `e2e/cross-os-matrix.md` `:18-19` 결과(Q-1 (A) project 단위)·실행 요약·`:25` AC-07 문구·결함 INT-ID 링크 (plan Step 6, FR-6) (depends: T-04, T-05, T-06) — 결과: `e2e/cross-os-matrix.md` 갱신 완료 (2026-12-17)
+
+## 결과
+- 완료일: 2026-12-17 — Windows 네이티브·WSL 실환경 `pnpm test:e2e` 검증 실행·`e2e/cross-os-matrix.md` 기록 완료; AC-07 미주장(windows Fail → INT-20261217-193005, wsl-hybrid·macos Pass).
+- 발견 결함은 D-01에 따라 INT-20261217-193005·INT-20261217-193006·INT-20261217-193007(planned)로 분리, 정합성 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`(NOTE 6건 비차단).
+- 상세: [result.md](result.md)
