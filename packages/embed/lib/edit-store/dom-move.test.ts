@@ -76,6 +76,122 @@ describe('edit-store dom_move integration', () => {
     expect(selectDraftsOfTab(state, 101)).toHaveLength(1);
   });
 
+  it('prunes hidden dom_move drafts when redoCount reaches 0, keeping visible and style drafts (AC-01)', () => {
+    const visible = createDomMoveItem();
+    const hidden = createDomMoveItem({ changeId: 'hidden-move', hiddenByUndo: true });
+    const style = createEditItem({ changeId: 'style-1' });
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [visible, hidden, style],
+      moveHistoryByTab: { 101: { undoCount: 0, redoCount: 1 } },
+    };
+
+    const next = editReducer(state, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 0,
+    });
+
+    expect(next.items).toHaveLength(2);
+    expect(next.items).toContain(visible);
+    expect(next.items).toContain(style);
+    expect(next.items.some((item) => item.changeId === 'hidden-move')).toBe(false);
+    expect(next.moveHistoryByTab[101]).toEqual({ undoCount: 1, redoCount: 0 });
+  });
+
+  it('keeps hidden dom_move drafts while redoCount is positive (AC-02)', () => {
+    const hidden = createDomMoveItem({ changeId: 'hidden-move', hiddenByUndo: true });
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [hidden],
+      moveHistoryByTab: { 101: { undoCount: 0, redoCount: 1 } },
+    };
+
+    const next = editReducer(state, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 1,
+    });
+
+    expect(next.items).toHaveLength(1);
+    expect(next.items[0]).toBe(hidden);
+    expect(selectVisibleItems(next)).toHaveLength(0);
+  });
+
+  it('prunes only the target tab hidden drafts and leaves other tab history intact (AC-02/FR-03)', () => {
+    const hidden101 = createDomMoveItem({ changeId: 'hidden-101', hiddenByUndo: true });
+    const hidden202 = createDomMoveItem({
+      changeId: 'hidden-202',
+      tabId: 202,
+      hiddenByUndo: true,
+    });
+    const counts101 = { undoCount: 0, redoCount: 1 };
+    const counts202 = { undoCount: 1, redoCount: 0 };
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [hidden101, hidden202],
+      moveHistoryByTab: { 101: counts101, 202: counts202 },
+    };
+
+    const next = editReducer(state, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 0,
+    });
+
+    expect(next.items).toHaveLength(1);
+    expect(next.items[0]).toBe(hidden202);
+    expect(next.moveHistoryByTab[202]).toBe(counts202);
+    expect(next.moveHistoryByTab[101]).toEqual({ undoCount: 1, redoCount: 0 });
+  });
+
+  it('returns the same state reference when there is nothing to prune (NFR-02/E-01)', () => {
+    const visible = createDomMoveItem();
+    const counts = { undoCount: 1, redoCount: 0 };
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [visible],
+      moveHistoryByTab: { 101: counts },
+    };
+
+    const next = editReducer(state, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 0,
+    });
+
+    expect(next).toBe(state);
+  });
+
+  it('prunes hidden dom_move drafts while sending without clearing the sending flag (E-04)', () => {
+    const hidden = createDomMoveItem({ changeId: 'hidden-move', hiddenByUndo: true });
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [hidden],
+      sending: true,
+      moveHistoryByTab: { 101: { undoCount: 0, redoCount: 1 } },
+    };
+
+    const next = editReducer(state, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 0,
+    });
+
+    expect(next.items).toHaveLength(0);
+    expect(next.sending).toBe(true);
+  });
+
   it('assembles valid dom_move draft input and exempts dom_move from instanceCount block', () => {
     const item = createDomMoveItem();
     const input = draftInputOf(item);

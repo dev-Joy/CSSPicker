@@ -1,10 +1,10 @@
 ---
 id: INT-20261216-151404
 title: Undo로 숨긴 dom_move 초안의 Redo 불가 후 메모리 정리
-status: planned
+status: done
 priority: P2
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 updated_at: 2026-12-16T22:33:54+09:00
 ---
 
@@ -46,4 +46,12 @@ updated_at: 2026-12-16T22:33:54+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Step 1 — 카운트 반영 경로 확인: `InspectorPanel.tsx:437-442`(COMMITTED)·`:449, 454-465`(HISTORY_UPDATED)가 `types.ts:158` `'domMove/historyUpdated'`로 수렴함을 확인(A-02) (2026-12-17)
+- [x] T-02 [P2] Step 2 — 회귀 테스트 선작성(실패 확인): `dom-move.test.ts:48` describe에 AC-01(`redoCount: 0` → 숨김 초안 제거)·AC-02(`redoCount ≥ 1` 보존, 다른 탭 불변) 케이스 추가 (depends: T-01) (2026-12-17)
+- [x] T-03 [P2] Step 3 — 리듀서 정리 로직 구현: `reducer.ts:352-367` `domMove/historyUpdated` case에서 `redoCount === 0`이면 해당 탭 `hiddenByUndo: true` dom_move 초안 제거, 제거 대상 0건이면 기존 상태 참조 반환(NFR-02, FR-01~03) (depends: T-02) (2026-12-17)
+- [x] T-04 [P2] Step 4 — 패키지 검증: `pnpm --filter @csspicker/embed test`·`pnpm --filter @csspicker/embed typecheck` Exit 0(AC-03) (depends: T-03) (2026-12-17)
+
+## 결과
+- 완료일: 2026-12-17 — `domMove/historyUpdated`에서 `redoCount === 0`일 때 해당 탭 `hiddenByUndo === true` dom_move 초안을 정리하는 `pruneHiddenDomMoves`를 구현하고 회귀 테스트 5건(T1~T5)을 추가했다.
+- embed test 123 files/904 tests·typecheck·대상 2파일 `oxfmt --check`·`oxlint` Exit 0, `packages/shared` 및 그 외 코드 변경 0건, 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`(비차단 문서 위생 NOTE 2건).
+- 상세: [result.md](result.md)

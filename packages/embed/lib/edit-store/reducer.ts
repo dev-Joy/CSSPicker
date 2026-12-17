@@ -103,6 +103,14 @@ const dropTabDrafts = (state: EditState, tabId: number): EditState => {
   return items.length === state.items.length ? state : { ...state, items };
 };
 
+/** Redo 불가 상태가 된 탭의 숨김 dom_move 초안을 제거한다(변화 없으면 같은 state). */
+const pruneHiddenDomMoves = (state: EditState, tabId: number): EditState => {
+  const items = state.items.filter(
+    (item) => !(item.tabId === tabId && item.kind === 'dom_move' && item.hiddenByUndo === true),
+  );
+  return items.length === state.items.length ? state : { ...state, items };
+};
+
 /** FR-09.3 — 탭의 이동 카운트를 기록한다(같으면 같은 state). */
 const setTabMoveCounts = (state: EditState, tabId: number, counts: MoveCounts): EditState => {
   const current = state.moveHistoryByTab[tabId];
@@ -355,6 +363,9 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
         next = updateItem(next, action.reappliedMoveId, (item) =>
           item.hiddenByUndo === false ? item : { ...item, hiddenByUndo: false },
         );
+      }
+      if (action.redoCount === 0) {
+        next = pruneHiddenDomMoves(next, action.tabId);
       }
       return next;
     }

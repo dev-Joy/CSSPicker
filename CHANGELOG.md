@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.199] - 2026-12-17
+
+### Fixed
+
+- Undo로 숨긴 dom_move 초안이 Redo 불가 상태(`redoCount === 0`)가 되면 해당 탭의 store 메모리에서 정리되도록 보정
+
 ## [0.1.198] - 2026-12-17
 
 ### Fixed
