@@ -1,13 +1,18 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RUNTIME_FILE_NAME } from '@csspicker/shared';
+import { applyOwnerOnlyDirAcl, type AclDeps } from './file-permissions.js';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 import {
+  ensureRuntimeDir,
   isPidAlive,
   readRuntimeFile,
   removeRuntimeFile,
   runtimeDirPath,
   runtimeFilePath,
+  writePrivateFileAtomic,
   writeRuntimeFile,
 } from './runtime-file.js';
 import { createTempHome, removeTempHome } from './testing/daemon-harness.js';
@@ -25,8 +30,10 @@ describe('runtime-file', () => {
     const data = { pid: 4242, port: 19525, version: '0.1.0' };
     const path = await writeRuntimeFile(home, data);
     expect(path).toBe(runtimeFilePath(home));
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(statSync(runtimeDirPath(home)).mode & 0o777).toBe(0o700);
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(statSync(runtimeDirPath(home)).mode & 0o777).toBe(0o700);
+    }
     expect(readdirSync(runtimeDirPath(home))).toEqual(['runtime.json']);
     expect(await readRuntimeFile(home)).toEqual(data);
   });
@@ -75,6 +82,69 @@ describe('runtime-file', () => {
       'chmod:tmp:600',
       'rename:tmp->target',
     ]);
+  });
+
+  it('applies the owner-only ACL to the tmp file before rename on win32 (INT-20261217-193006 FR-1)', async () => {
+    const calls: string[] = [];
+    const argsSeen: Array<readonly string[]> = [];
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      mkdir: async (p, o) => {
+        calls.push(`mkdir:${p.endsWith('.tmp') ? 'tmp' : 'other'}:${o.mode?.toString(8)}`);
+        await nodeFsDeps.mkdir(p, o);
+      },
+      writeFile: async (p, d, o) => {
+        calls.push(`write:${p.endsWith('.tmp') ? 'tmp' : 'target'}:${o.mode?.toString(8)}`);
+        await nodeFsDeps.writeFile(p, d, o);
+      },
+      chmod: async (p, m) => {
+        calls.push(`chmod:${p.endsWith('.tmp') ? 'tmp' : 'other'}:${m.toString(8)}`);
+        await nodeFsDeps.chmod(p, m);
+      },
+      rename: async (a, b) => {
+        calls.push(
+          `rename:${a.endsWith('.tmp') ? 'tmp' : 'other'}->${b.endsWith('runtime.json') ? 'target' : 'other'}`,
+        );
+        await nodeFsDeps.rename(a, b);
+      },
+    };
+    const aclDeps: AclDeps = {
+      platform: 'win32',
+      user: 'me',
+      execFile: (_file, args) => {
+        calls.push(`acl:${String(args[0]).endsWith('.tmp') ? 'tmp' : 'other'}`);
+        argsSeen.push(args);
+      },
+    };
+    await writePrivateFileAtomic(home, RUNTIME_FILE_NAME, '{}\n', fs, aclDeps);
+    expect(calls).toEqual([
+      'mkdir:other:700',
+      'chmod:other:700',
+      'write:tmp:600',
+      'chmod:tmp:600',
+      'acl:tmp',
+      'rename:tmp->target',
+    ]);
+    expect(argsSeen[0]).toEqual([
+      join(runtimeDirPath(home), `runtime.json.${process.pid}.tmp`),
+      '/inheritance:r',
+      '/grant:r',
+      'me:F',
+    ]);
+  });
+
+  it('still writes the file when the tmp ACL call throws', async () => {
+    const aclDeps: AclDeps = {
+      platform: 'win32',
+      user: 'me',
+      execFile: () => {
+        throw new Error('icacls denied');
+      },
+    };
+    await expect(
+      writePrivateFileAtomic(home, RUNTIME_FILE_NAME, '{}\n', nodeFsDeps, aclDeps),
+    ).resolves.toBe(runtimeFilePath(home));
+    expect(readdirSync(runtimeDirPath(home))).toEqual(['runtime.json']);
   });
 
   it('removes the tmp file and rethrows when rename fails', async () => {
@@ -269,3 +339,36 @@ describe('isPidAlive', () => {
     expect(isPidAlive(-1)).toBe(false);
   });
 });
+
+describe.runIf(process.platform === 'win32')(
+  'owner-only ACL on Windows (INT-20261217-193006 AC-6)',
+  () => {
+    let home: string;
+    beforeEach(async () => {
+      home = await createTempHome();
+    });
+    afterEach(async () => {
+      await removeTempHome(home);
+    });
+
+    const icacls = (p: string): string[] =>
+      execFileSync('icacls', [p], { encoding: 'latin1' })
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== '');
+
+    it('closes the written file to the current user without inherited entries', async () => {
+      const target = await writePrivateFileAtomic(home, 'pairing-token', 'dummy\n');
+      const lines = icacls(target);
+      expect(lines.some((line) => line.includes('(I)'))).toBe(false);
+      expect(lines.some((line) => line.includes(`${process.env.USERNAME}:(F)`))).toBe(true);
+    });
+
+    it('closes the runtime directory with inheritable owner-only entries', async () => {
+      const dir = await ensureRuntimeDir(home);
+      expect(applyOwnerOnlyDirAcl(dir).ok).toBe(true);
+      const lines = icacls(dir);
+      expect(lines.some((line) => line.includes('(I)'))).toBe(false);
+      expect(lines.some((line) => line.includes(`${process.env.USERNAME}:(OI)(CI)(F)`))).toBe(true);
+    });
+  },
+);

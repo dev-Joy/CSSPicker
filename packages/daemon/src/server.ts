@@ -19,7 +19,12 @@ import { createBootstrapTokenStore } from './bootstrap-tokens.js';
 import { createAnchorResultCache } from './cache/anchor-result-cache.js';
 import { createFileContentCache } from './cache/file-content-cache.js';
 import { createChangeStore } from './change-store.js';
-import { applyOwnerOnlyAcl } from './file-permissions.js';
+import {
+  applyOwnerOnlyAcl,
+  applyOwnerOnlyDirAcl,
+  type AclDeps,
+  type AclResult,
+} from './file-permissions.js';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 import { createInFlightLimiter } from './http/in-flight-limiter.js';
 import { HttpError, sendJson } from './http/json.js';
@@ -54,6 +59,7 @@ import { createKillTree, type KillTreeFn } from './runner/process-control.js';
 import { createRunnerService, type SpawnFn } from './runner/runner-service.js';
 import { createScreenshotRoutes, createScreenshotStore } from './routes/screenshots.js';
 import {
+  ensureRuntimeDir,
   isPidAlive as defaultIsPidAlive,
   readRuntimeFile,
   removeRuntimeFile,
@@ -103,6 +109,8 @@ export type DaemonDeps = {
   readonly nodeExecPath: string;
   /** 프로세스 트리 종료(POSIX 프로세스 그룹 · win32 taskkill /T). */
   readonly killTree: KillTreeFn;
+  /** INT-20261217-193006 — 기동 시 소유자 전용 ACL 주입(테스트용). 기본은 실제 platform·icacls. */
+  readonly acl?: AclDeps;
 };
 
 export type StartDaemonOptions = {
@@ -200,6 +208,14 @@ const resolveDeps = (claimTimeoutMs: number, overrides: Partial<DaemonDeps> = {}
   };
 };
 
+const warnIfAclFailed = (logger: Logger, acl: AclResult): void => {
+  if (!acl.ok) {
+    logger.warn('could not restrict file permissions; run the icacls command manually', {
+      command: acl.command,
+    });
+  }
+};
+
 const closeServer = (server: ReturnType<typeof createServer>): Promise<void> =>
   new Promise((resolve) => {
     server.closeAllConnections();
@@ -231,11 +247,16 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     }
   }
 
+  // INT-20261217-193006 FR-5 · Q-5(A) — listen 이전에 ~/.csspicker 와 pairing-token 을 소유자 전용 ACL 로 닫는다(실패 시 경고 후 계속, Q-2(A)).
+  const runtimeDir = await ensureRuntimeDir(homeDir, deps.fs);
+  warnIfAclFailed(logger, applyOwnerOnlyDirAcl(runtimeDir, deps.acl));
+
   const token = await loadOrCreatePairingToken(homeDir, {
     fs: deps.fs,
     rotate: options.rotateToken === true,
   });
   logger.addSecret(token);
+  warnIfAclFailed(logger, applyOwnerOnlyAcl(pairingTokenFilePath(homeDir), deps.acl));
   const pairCodes = createPairCodeStore({ now: deps.now });
   const bootstrapTokens = createBootstrapTokenStore({ now: deps.now });
 
@@ -444,12 +465,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
 
   // D-20: Windows 에서는 두 비밀 파일 모두 소유자 전용 ACL 로 제한한다(실패 시 토큰 미노출 경고 + 수동 명령).
   for (const path of [runtimeFilePath(homeDir), pairingTokenFilePath(homeDir)]) {
-    const acl = applyOwnerOnlyAcl(path);
-    if (!acl.ok) {
-      logger.warn('could not restrict file permissions; run the icacls command manually', {
-        command: acl.command,
-      });
-    }
+    warnIfAclFailed(logger, applyOwnerOnlyAcl(path, deps.acl));
   }
 
   const sweepTimer = setInterval(() => {

@@ -30,7 +30,9 @@ describe('pairing token (§6.1.10 · AC-04)', () => {
     const path = pairingTokenFilePath(home);
     expect(path.endsWith('pairing-token')).toBe(true);
     expect(readFileSync(path, 'utf8')).toBe(`${token}\n`);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+    }
   });
 
   it('reuses the persisted token across loads and only rotates when asked', async () => {

@@ -1,10 +1,10 @@
 ---
 id: INT-20261217-193006
 title: Windows에서 pairing-token ACL 적용 전 상속 ACE 노출 창 제거
-status: planned
+status: done
 priority: P1
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 updated_at: 2026-12-17T19:56:00+09:00
 ---
 
@@ -30,7 +30,7 @@ updated_at: 2026-12-17T19:56:00+09:00
 - 기록 시 사용자명·호스트명은 `<HOST>\<USER>`로 마스킹한다.
 
 ## 배경 · 결정 · 참조 (Context handoff)
-- 원 요구: Windows·WSL E2E 크로스 검증(모 intent [INT-20261211-214414](../../active/INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) T-06)에서 관측된 pairing-token ACL 노출 창을 보안 결함 intent로 분리 등록 (출처: 모 intent T-06·D-01 결함 분리, 대화 요청)
+- 원 요구: Windows·WSL E2E 크로스 검증(모 intent [INT-20261211-214414](../INT-20261211-214414-windows-wsl-e2e-cross-verify/intent.md) T-06)에서 관측된 pairing-token ACL 노출 창을 보안 결함 intent로 분리 등록 (출처: 모 intent T-06·D-01 결함 분리, 대화 요청)
 - D-01: 분해 — 결함 3건(A 루트 해석 / 본 건 B pairing-token ACL 노출 창 / C fixture pnpm 설치 실패)을 각각 별도 intent로 분리, 근거: 사용자 지시(①독립 결과·③영향 경계 분리) / 폐기 대안: 단일 "Windows E2E 결함" intent로 묶음
 - 참조: `server.ts:233` 토큰 생성 호출 → `token.ts:46-47` → `runtime-file.ts:41-53`(writeFile mode 0600 → chmod → rename; Windows는 chmod가 ACL을 변경하지 않음)
 - 참조: `server.ts:416` listen → `:420` runtime.json 쓰기 → `server.ts:428-436` [runtime.json, pairing-token] 순 `applyOwnerOnlyAcl` 적용
@@ -47,4 +47,13 @@ updated_at: 2026-12-17T19:56:00+09:00
 - [x] 상속 범위가 넓은 환경(타 일반 사용자 읽기 허용)에서의 실제 노출 재현이 필요한지, 현재 관측(SYSTEM·Administrators·사용자)만으로 결함 확정할지? → 답변: 현 관측·코드 순서로 결함 확정(재현 생략) — 대신 AC에 rename 후 최종 파일 상속 ACE 0건을 확인하는 Windows 테스트와 icacls 재측정을 포함 (2026-12-17)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] (착수 시 분해 예정)
+- [x] T-01 [P1] 디렉터리 소유자 전용 ACL 함수(`file-permissions.ts`)·단위 테스트 추가 (plan Step 1) (2026-12-18)
+- [x] T-02 [P1] `writePrivateFileAtomic` 임시 파일 ACL 적용 후 rename·단위 테스트 (plan Step 2) (depends: T-01) (2026-12-18)
+- [x] T-03 [P1] `server.ts` 기동 시 listen 이전 디렉터리 ACL·pairing-token 재사용 경로 ACL 적용 (plan Step 3) (depends: T-01, T-02) (2026-12-18)
+- [x] T-04 [P2] mode 단정 3곳 win32 가드·win32 조건부 실기 icacls 테스트 신설 (plan Step 4) (depends: T-02) (2026-12-18)
+- [x] T-05 [P1] 정적·전체 검증 및 Windows 실기 icacls 재측정·기록 (plan Step 5~6) (depends: T-03, T-04) (2026-12-18)
+
+## 결과
+- 완료일: 2026-12-18 — `.csspicker` 디렉터리 소유자 전용 ACL(listen 이전)·`writePrivateFileAtomic` rename 전 tmp ACL·pairing-token 재사용 경로 ACL로 Windows 기동 직후(T0 422ms)부터 pairing-token·runtime.json `<HOST>\<USER>:(F)` 단독, `(I)` 0건(AC-1~AC-9 Pass, POSIX 회귀 없음).
+- 정합성 게이트 `필수(하드)`(④ 보안) 2-pass `PASS_WITH_NOTES`(비차단 NOTE 6건), 수정 루프 0회.
+- 상세: [result.md](result.md)

@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.209] - 2026-12-18
+
+### Fixed
+
+- Windows에서 데몬 기동 시 `~/.csspicker` 디렉터리와 `pairing-token`·`runtime.json`이 상속 ACE로 잠시 노출되던 창 제거: listen 이전 디렉터리 소유자 전용 ACL(`(OI)(CI)F`) 적용, 비밀 파일은 임시 파일에 ACL을 건 뒤 rename(실패 시 경고 후 계속)
+- Windows 전역 pnpm 12.x 환경에서 `pnpm e2e:setup` fixture 설치가 실패하던 문제: fixture별 `packageManager: pnpm@10.26.1` 고정 및 esbuild 빌드 승인(`pnpm.allowBuilds`) 추가
+
 ## [0.1.207] - 2026-12-18
 
 ### Changed

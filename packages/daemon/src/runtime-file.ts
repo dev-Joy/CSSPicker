@@ -5,6 +5,7 @@ import {
   RuntimeFileSchema,
   type RuntimeFile,
 } from '@csspicker/shared';
+import { applyOwnerOnlyAcl, type AclDeps } from './file-permissions.js';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 
 // spec §6.4.3 · NFR-02 — ~/.csspicker 0700, runtime.json 0600, 임시 파일 → chmod → rename 원자 기록
@@ -43,6 +44,7 @@ export const writePrivateFileAtomic = async (
   fileName: string,
   content: string,
   fs: FsDeps = nodeFsDeps,
+  aclDeps: AclDeps = {},
 ): Promise<string> => {
   const dir = await ensureRuntimeDir(homeDir, fs);
   const target = join(dir, fileName);
@@ -50,6 +52,8 @@ export const writePrivateFileAtomic = async (
   try {
     await fs.writeFile(tmp, content, { encoding: 'utf8', mode: PRIVATE_FILE_MODE, flag: 'w' });
     await fs.chmod(tmp, PRIVATE_FILE_MODE);
+    // INT-20261217-193006 FR-1 — rename 전에 임시 파일을 소유자 전용 ACL로 닫는다(win32 한정, 실패는 throw 없이 무시: server.ts 사후 루프가 재시도·경고).
+    applyOwnerOnlyAcl(tmp, aclDeps);
     await fs.rename(tmp, target);
   } catch (error) {
     try {

@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:net';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HealthResponseSchema,
@@ -10,6 +10,8 @@ import {
   WS_PROTOCOL,
   WS_TOKEN_PROTOCOL_PREFIX,
 } from '@csspicker/shared';
+import type { AclDeps } from './file-permissions.js';
+import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 import { createLogger } from './logger.js';
 import { PortRangeExhaustedError } from './port-allocator.js';
 import {
@@ -73,11 +75,13 @@ describe('startDaemon', () => {
       port: daemon.handle.port,
       version: '0.1.0',
     });
-    expect(statSync(runtimeFilePath(daemon.homeDir)).mode & 0o777).toBe(0o600);
-    expect(statSync(runtimeDirPath(daemon.homeDir)).mode & 0o777).toBe(0o700);
-    expect(
-      statSync(join(daemon.homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME)).mode & 0o777,
-    ).toBe(0o600);
+    if (process.platform !== 'win32') {
+      expect(statSync(runtimeFilePath(daemon.homeDir)).mode & 0o777).toBe(0o600);
+      expect(statSync(runtimeDirPath(daemon.homeDir)).mode & 0o777).toBe(0o700);
+      expect(
+        statSync(join(daemon.homeDir, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME)).mode & 0o777,
+      ).toBe(0o600);
+    }
     const health = await daemon.json('GET', '/health');
     expect(health.status).toBe(200);
     expect(HealthResponseSchema.parse(health.json())).toEqual({
@@ -87,6 +91,35 @@ describe('startDaemon', () => {
       pendingCount: 0,
       claimedCount: 0,
     });
+  });
+
+  it('closes ~/.csspicker and pairing-token with owner-only ACL before runtime.json (INT-20261217-193006 FR-5)', async () => {
+    const events: string[] = [];
+    const acl: AclDeps = {
+      platform: 'win32',
+      user: 'me',
+      execFile: (_file, args) => {
+        events.push(`acl:${basename(String(args[0]))}:${String(args[3])}`);
+      },
+    };
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      writeFile: async (p, d, o) => {
+        events.push(`write:${basename(p)}`);
+        await nodeFsDeps.writeFile(p, d, o);
+      },
+    };
+    track(await startTestDaemon({ deps: { acl, fs } }));
+    const at = (event: string): number => events.indexOf(event);
+    const atPrefix = (prefix: string): number => events.findIndex((e) => e.startsWith(prefix));
+    const dirAcl = at(`acl:${RUNTIME_DIR_NAME}:me:(OI)(CI)F`);
+    const tokenWrite = atPrefix(`write:${PAIRING_TOKEN_FILE_NAME}.`);
+    const tokenAcl = at(`acl:${PAIRING_TOKEN_FILE_NAME}:me:F`);
+    const runtimeWrite = atPrefix('write:runtime.json.');
+    expect(dirAcl).toBeGreaterThanOrEqual(0);
+    expect(tokenWrite).toBeGreaterThan(dirAcl);
+    expect(tokenAcl).toBeGreaterThan(tokenWrite);
+    expect(runtimeWrite).toBeGreaterThan(tokenAcl);
   });
 
   it('keeps the pairing token across restarts and rotates it with rotateToken', async () => {

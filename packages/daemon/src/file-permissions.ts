@@ -27,24 +27,29 @@ const defaultExecFile: ExecFileFn = (file, args, options) => {
 export const buildIcaclsCommand = (filePath: string, user: string): string =>
   `icacls "${filePath}" /inheritance:r /grant:r "${user}:F"`;
 
-/**
- * `platform === 'win32'` 일 때만 icacls 를 호출해 상속을 제거하고 현재 사용자에게만 권한을 준다.
- * 다른 OS 는 성공(no-op). 실패 시 `{ ok: false, command }` 로 수동 명령을 돌려준다.
- */
-export const applyOwnerOnlyAcl = (filePath: string, deps: AclDeps = {}): AclResult => {
+/** 디렉터리용 수동 실행 안내 명령(하위 파일·폴더 상속 포함, 토큰 미포함). */
+export const buildIcaclsDirCommand = (dirPath: string, user: string): string =>
+  `icacls "${dirPath}" /inheritance:r /grant:r "${user}:(OI)(CI)F"`;
+
+const runOwnerOnlyIcacls = (
+  path: string,
+  grant: (user: string) => string,
+  build: (path: string, user: string) => string,
+  deps: AclDeps,
+): AclResult => {
   const platform = deps.platform ?? process.platform;
   if (platform !== 'win32') {
     return { ok: true };
   }
   const user = deps.user ?? process.env.USERNAME ?? process.env.USER;
   if (user === undefined || user.length === 0) {
-    return { ok: false, command: buildIcaclsCommand(filePath, '%USERNAME%') };
+    return { ok: false, command: build(path, '%USERNAME%') };
   }
-  const command = buildIcaclsCommand(filePath, user);
+  const command = build(path, user);
   try {
     (deps.execFile ?? defaultExecFile)(
       'icacls',
-      [filePath, '/inheritance:r', '/grant:r', `${user}:F`],
+      [path, '/inheritance:r', '/grant:r', grant(user)],
       { shell: false },
     );
     return { ok: true, command };
@@ -52,3 +57,17 @@ export const applyOwnerOnlyAcl = (filePath: string, deps: AclDeps = {}): AclResu
     return { ok: false, command };
   }
 };
+
+/**
+ * `platform === 'win32'` 일 때만 icacls 를 호출해 상속을 제거하고 현재 사용자에게만 권한을 준다.
+ * 다른 OS 는 성공(no-op). 실패 시 `{ ok: false, command }` 로 수동 명령을 돌려준다.
+ */
+export const applyOwnerOnlyAcl = (filePath: string, deps: AclDeps = {}): AclResult =>
+  runOwnerOnlyIcacls(filePath, (user) => `${user}:F`, buildIcaclsCommand, deps);
+
+/**
+ * INT-20261217-193006 FR-5 — `~/.csspicker` 디렉터리를 소유자 전용 ACL 로 닫는다(하위 상속 `(OI)(CI)`).
+ * 규칙은 `applyOwnerOnlyAcl` 과 같다(비-win32 no-op, 실패 시 throw 없이 `{ ok: false, command }`).
+ */
+export const applyOwnerOnlyDirAcl = (dirPath: string, deps: AclDeps = {}): AclResult =>
+  runOwnerOnlyIcacls(dirPath, (user) => `${user}:(OI)(CI)F`, buildIcaclsDirCommand, deps);
