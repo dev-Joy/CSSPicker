@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.204] - 2026-12-17
+
+### Added
+
+- CLI dev 실행(`csspicker <path>`, `csspicker dev <path>`, Vite/generic/`-- <dev-command>`) 시 대상 프로젝트 경로를 데브서버 Origin의 '고정된 프로젝트 루트'로 데몬에 자동 고정(기존 `POST /project-roots/bind` 재사용·항상 CLI 경로로 덮어쓰기, 실패 시 경고 1줄 후 dev 계속 진행)
+
 ## [0.1.199] - 2026-12-17
 
 ### Fixed

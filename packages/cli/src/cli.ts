@@ -26,6 +26,7 @@ import {
   runUninstall,
 } from './init.js';
 import { openBrowser } from './open-browser.js';
+import { bindProjectRoot } from './project-root-bind.js';
 import { detectViteProject, startViteDev } from './vite-dev.js';
 
 export type RunCliDeps = {
@@ -48,6 +49,7 @@ export type RunCliDeps = {
   readonly startGenericDevFn?: typeof startGenericDev;
   readonly detectGenericDevCommandFn?: typeof detectGenericDevCommand;
   readonly openBrowserFn?: typeof openBrowser;
+  readonly bindProjectRootFn?: typeof bindProjectRoot;
 };
 
 const readCliVersion = (): string => {
@@ -163,6 +165,7 @@ const runDev = async (
   const startGenericFn = deps.startGenericDevFn ?? startGenericDev;
   const detectGenericFn = deps.detectGenericDevCommandFn ?? detectGenericDevCommand;
   const openBrowserFn = deps.openBrowserFn ?? openBrowser;
+  const bindProjectRootFn = deps.bindProjectRootFn ?? bindProjectRoot;
   const registerSignal = deps.registerSignal ?? registerProcessSignal;
 
   let targetDir = deps.cwd;
@@ -268,6 +271,7 @@ const runDev = async (
 
   let handle: DevServerHandle;
   let daemonPort: number;
+  let daemonToken = '';
   try {
     const [bundlePath, inspectorBundlePath] = await Promise.all([
       resolveDaemonFn({ env: deps.env }),
@@ -281,6 +285,7 @@ const runDev = async (
       inspectorBundlePath,
     });
     daemonPort = endpoint.port;
+    daemonToken = endpoint.token;
     const proxyTarget = { daemonPort: endpoint.port, token: endpoint.token };
     if (command.devCommand.length > 0) {
       handle = await startGenericFn({
@@ -342,6 +347,24 @@ const runDev = async (
       ]),
     );
     return 1;
+  }
+
+  try {
+    const bindResult = await bindProjectRootFn({
+      daemonPort,
+      token: daemonToken,
+      origin: handle.url,
+      projectRoot: targetDir,
+    });
+    if (!bindResult.ok) {
+      deps.stderr.write(
+        `[csspicker] Could not pin project root ${targetDir} for ${handle.url}: ${bindResult.message}\n`,
+      );
+    }
+  } catch {
+    deps.stderr.write(
+      `[csspicker] Could not pin project root ${targetDir} for ${handle.url}: unexpected error\n`,
+    );
   }
 
   deps.stdout.write(`CSSPicker ready: ${handle.url}\n`);

@@ -5,6 +5,7 @@ import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PAIRING_TOKEN_FILE_NAME, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME } from '@csspicker/shared';
 import { runCli, type RunCliDeps } from './cli.js';
+import { bindProjectRoot } from './project-root-bind.js';
 import { createCapture, type Capture } from './testing/helpers.js';
 
 const tempDirs: string[] = [];
@@ -25,6 +26,7 @@ const baseDeps = (
   cwd: '/tmp/project',
   homeDir: '/tmp/home',
   env: {},
+  bindProjectRootFn: vi.fn(async () => ({ ok: true as const })),
   ...overrides,
   stdout: overrides.stdout ?? createCapture(),
   stderr: overrides.stderr ?? createCapture(),
@@ -392,10 +394,11 @@ describe('runCli one-step <project-dir>', () => {
 
   it('refuses non-interactive patching without --yes and leaves files untouched', async () => {
     const { dir, configPath } = await makeViteProject();
-    const { deps, ensureDaemonFn, startViteDevFn, openBrowserFn } = onboardingDeps([
-      dir,
-      '--no-open',
-    ]);
+    const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
+    const { deps, ensureDaemonFn, startViteDevFn, openBrowserFn } = onboardingDeps(
+      [dir, '--no-open'],
+      { bindProjectRootFn: bindProjectRootFn as never },
+    );
     expect(await runCli(deps)).toBe(1);
     expect(deps.stdout.text()).toContain(`target: ${dir}`);
     expect(deps.stdout.text()).toContain('changes: vite.config.ts (patch)');
@@ -408,15 +411,16 @@ describe('runCli one-step <project-dir>', () => {
     expect(ensureDaemonFn).not.toHaveBeenCalled();
     expect(startViteDevFn).not.toHaveBeenCalled();
     expect(openBrowserFn).not.toHaveBeenCalled();
+    expect(bindProjectRootFn).not.toHaveBeenCalled();
   });
 
   it('supports --dry-run without writing files or starting servers', async () => {
     const { dir, configPath } = await makeViteProject();
-    const { deps, ensureDaemonFn, startViteDevFn, openBrowserFn } = onboardingDeps([
-      dir,
-      '--dry-run',
-      '--no-open',
-    ]);
+    const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
+    const { deps, ensureDaemonFn, startViteDevFn, openBrowserFn } = onboardingDeps(
+      [dir, '--dry-run', '--no-open'],
+      { bindProjectRootFn: bindProjectRootFn as never },
+    );
     expect(await runCli(deps)).toBe(0);
     expect(deps.stdout.text()).toContain('changes: vite.config.ts (patch)');
     expect(deps.stdout.text()).toContain('[csspicker] dry-run: no files changed.');
@@ -424,6 +428,7 @@ describe('runCli one-step <project-dir>', () => {
     expect(ensureDaemonFn).not.toHaveBeenCalled();
     expect(startViteDevFn).not.toHaveBeenCalled();
     expect(openBrowserFn).not.toHaveBeenCalled();
+    expect(bindProjectRootFn).not.toHaveBeenCalled();
   });
 
   it('uses TTY y/N approval', async () => {
@@ -467,6 +472,7 @@ describe('runCli one-step <project-dir>', () => {
       token: 'token-value',
       reused: false,
     }));
+    const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
     const openBrowserFn = vi.fn();
     const deps = baseDeps({
       argv: [dir, '--yes', '--no-open'],
@@ -476,6 +482,7 @@ describe('runCli one-step <project-dir>', () => {
       detectViteProjectFn: vi.fn(async () => true) as never,
       startViteDevFn: vi.fn(async () => handle) as never,
       startGenericDevFn: vi.fn() as never,
+      bindProjectRootFn: bindProjectRootFn as never,
       openBrowserFn: openBrowserFn as never,
     });
     expect(await runCli(deps)).toBe(1);
@@ -484,6 +491,7 @@ describe('runCli one-step <project-dir>', () => {
     expect(deps.stderr.text()).toContain('- dev-host:');
     expect(deps.stdout.text()).not.toContain('CSSPicker ready');
     expect(openBrowserFn).not.toHaveBeenCalled();
+    expect(bindProjectRootFn).not.toHaveBeenCalled();
   });
 
   it('routes an explicit -- dev command to the generic wrapper from the target dir', async () => {
@@ -691,5 +699,290 @@ describe('runCli mcp and daemon dispatch', () => {
     expect(await runCli(deps)).toBe(1);
     expect(deps.stdout.text()).toBe('');
     expect(deps.stderr.text()).toContain('spawn failed');
+  });
+});
+
+describe('runCli dev auto project-root bind', () => {
+  const makeDevDeps = (
+    argv: readonly string[],
+    overrides: Partial<RunCliDeps> & { stdout?: Capture; stderr?: Capture } = {},
+    handle = fakeDevHandle(),
+  ) => {
+    const ensureDaemonFn = vi.fn(async () => ({
+      port: 49200,
+      token: 'bind-secret-token',
+      reused: false,
+    }));
+    const detectViteProjectFn = vi.fn(async () => true);
+    const startViteDevFn = vi.fn(async () => handle);
+    const startGenericDevFn = vi.fn(async () => handle);
+    const detectGenericDevCommandFn = vi.fn(async () => ['npm', 'run', 'dev']);
+    const openBrowserFn = vi.fn();
+    const deps = baseDeps({
+      argv,
+      resolveDaemonBundlePathFn: vi.fn(async () => '/fake/daemon.js') as never,
+      resolveInspectorBundlePathFn: vi.fn(async () => '/fake/inspector.iife.js') as never,
+      ensureDaemonFn: ensureDaemonFn as unknown as RunCliDeps['ensureDaemonFn'],
+      detectViteProjectFn: detectViteProjectFn as unknown as RunCliDeps['detectViteProjectFn'],
+      startViteDevFn: startViteDevFn as unknown as RunCliDeps['startViteDevFn'],
+      startGenericDevFn: startGenericDevFn as unknown as RunCliDeps['startGenericDevFn'],
+      detectGenericDevCommandFn:
+        detectGenericDevCommandFn as unknown as RunCliDeps['detectGenericDevCommandFn'],
+      openBrowserFn: openBrowserFn as unknown as RunCliDeps['openBrowserFn'],
+      ...overrides,
+    });
+    return {
+      deps,
+      handle,
+      ensureDaemonFn,
+      detectViteProjectFn,
+      startViteDevFn,
+      startGenericDevFn,
+      detectGenericDevCommandFn,
+      openBrowserFn,
+    };
+  };
+
+  it('binds the project root once before ready on the Vite path', async () => {
+    const stdout = createCapture();
+    const bindProjectRootFn = vi.fn(async () => {
+      expect(stdout.text()).not.toContain('CSSPicker ready:');
+      return { ok: true as const };
+    });
+    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+      stdout,
+      bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+    });
+    expect(await runCli(deps)).toBe(0);
+    expect(bindProjectRootFn).toHaveBeenCalledTimes(1);
+    expect(bindProjectRootFn).toHaveBeenCalledWith({
+      daemonPort: 49200,
+      token: 'bind-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: '/tmp/project',
+    });
+    expect(deps.stdout.text()).toContain('CSSPicker ready: http://localhost:5173/');
+    expect(openBrowserFn).toHaveBeenCalledWith('http://localhost:5173/');
+    expect(deps.stdout.text()).not.toContain('bind-secret-token');
+    expect(deps.stderr.text()).not.toContain('bind-secret-token');
+  });
+
+  it('binds the project root on the explicit -- dev command path and keeps --no-open', async () => {
+    const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
+    const { deps, detectViteProjectFn, startViteDevFn, openBrowserFn } = makeDevDeps(
+      ['dev', '--no-open', '--', 'npm', 'run', 'dev'],
+      { bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'] },
+      fakeDevHandle('http://localhost:4000/'),
+    );
+    expect(await runCli(deps)).toBe(0);
+    expect(bindProjectRootFn).toHaveBeenCalledTimes(1);
+    expect(bindProjectRootFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'http://localhost:4000/',
+        projectRoot: '/tmp/project',
+      }),
+    );
+    expect(startViteDevFn).not.toHaveBeenCalled();
+    expect(detectViteProjectFn).not.toHaveBeenCalled();
+    expect(openBrowserFn).not.toHaveBeenCalled();
+    expect(deps.stderr.text()).toBe('');
+  });
+
+  it('binds the project root on the default generic path', async () => {
+    const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
+    const { deps, detectGenericDevCommandFn, startGenericDevFn, openBrowserFn } = makeDevDeps(
+      ['dev', '--no-open'],
+      {
+        detectViteProjectFn: vi.fn(async () => false) as never,
+        bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+      },
+    );
+    expect(await runCli(deps)).toBe(0);
+    expect(detectGenericDevCommandFn).toHaveBeenCalledWith('/tmp/project');
+    expect(startGenericDevFn).toHaveBeenCalledTimes(1);
+    expect(bindProjectRootFn).toHaveBeenCalledTimes(1);
+    expect(bindProjectRootFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'http://localhost:5173/',
+        projectRoot: '/tmp/project',
+      }),
+    );
+    expect(openBrowserFn).not.toHaveBeenCalled();
+  });
+
+  it('re-binds on repeated dev runs', async () => {
+    const { dir } = await makeViteProject();
+    const bindProjectRootFn = vi.fn(async () => ({ ok: true as const }));
+    const first = onboardingDeps([dir, '--yes', '--no-open'], {
+      bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+    });
+    expect(await runCli(first.deps)).toBe(0);
+    const second = onboardingDeps([dir, '--yes', '--no-open'], {
+      bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+    });
+    expect(await runCli(second.deps)).toBe(0);
+    expect(bindProjectRootFn).toHaveBeenCalledTimes(2);
+    expect(bindProjectRootFn).toHaveBeenNthCalledWith(1, {
+      daemonPort: 49152,
+      token: 'onboarding-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: dir,
+    });
+    expect(bindProjectRootFn).toHaveBeenNthCalledWith(2, {
+      daemonPort: 49152,
+      token: 'onboarding-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: dir,
+    });
+  });
+
+  it('warns once on HTTP 400 bind rejection and still continues', async () => {
+    const bindProjectRootFn = vi.fn(async () => ({
+      ok: false as const,
+      status: 400,
+      message: 'daemon rejected bind request (HTTP 400)',
+    }));
+    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+      bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+    });
+    expect(await runCli(deps)).toBe(0);
+    expect(bindProjectRootFn).toHaveBeenCalledTimes(1);
+    const lines = deps.stderr
+      .text()
+      .split('\n')
+      .filter((line) => line.length > 0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toBe(
+      '[csspicker] Could not pin project root /tmp/project for http://localhost:5173/: daemon rejected bind request (HTTP 400)',
+    );
+    expect(deps.stdout.text()).toContain('CSSPicker ready: http://localhost:5173/');
+    expect(openBrowserFn).toHaveBeenCalledWith('http://localhost:5173/');
+    expect(deps.stdout.text()).not.toContain('bind-secret-token');
+    expect(deps.stderr.text()).not.toContain('bind-secret-token');
+  });
+
+  it('warns once on network bind failure without leaking the token', async () => {
+    const bindProjectRootFn = vi.fn(async () => ({
+      ok: false as const,
+      message: 'daemon bind request failed',
+    }));
+    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+      bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+    });
+    expect(await runCli(deps)).toBe(0);
+    const lines = deps.stderr
+      .text()
+      .split('\n')
+      .filter((line) => line.length > 0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toBe(
+      '[csspicker] Could not pin project root /tmp/project for http://localhost:5173/: daemon bind request failed',
+    );
+    expect(deps.stdout.text()).toContain('CSSPicker ready: http://localhost:5173/');
+    expect(openBrowserFn).toHaveBeenCalledWith('http://localhost:5173/');
+    expect(deps.stdout.text()).not.toContain('bind-secret-token');
+    expect(deps.stderr.text()).not.toContain('bind-secret-token');
+  });
+
+  it('warns once when the bind hook throws and still continues without leaking the token', async () => {
+    const bindProjectRootFn = vi.fn(async () => {
+      throw new Error('unexpected bind failure with bind-secret-token');
+    });
+    const { deps, openBrowserFn } = makeDevDeps(['dev'], {
+      bindProjectRootFn: bindProjectRootFn as unknown as RunCliDeps['bindProjectRootFn'],
+    });
+    expect(await runCli(deps)).toBe(0);
+    const lines = deps.stderr
+      .text()
+      .split('\n')
+      .filter((line) => line.length > 0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toBe(
+      '[csspicker] Could not pin project root /tmp/project for http://localhost:5173/: unexpected error',
+    );
+    expect(deps.stdout.text()).toContain('CSSPicker ready: http://localhost:5173/');
+    expect(openBrowserFn).toHaveBeenCalledWith('http://localhost:5173/');
+    expect(deps.stdout.text()).not.toContain('bind-secret-token');
+    expect(deps.stderr.text()).not.toContain('bind-secret-token');
+  });
+});
+
+describe('bindProjectRoot', () => {
+  it('POSTs origin and projectRoot with the token header and no Origin header', async () => {
+    const fetchFn = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response('{"binding":{}}', { status: 200 }),
+    );
+    const result = await bindProjectRoot({
+      daemonPort: 49200,
+      token: 'bind-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: '/tmp/project',
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ ok: true });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(url).toBe('http://127.0.0.1:49200/project-roots/bind');
+    expect(init?.method).toBe('POST');
+    const headers = init?.headers as Record<string, string>;
+    expect(headers).toEqual({
+      'content-type': 'application/json',
+      'x-csspicker-token': 'bind-secret-token',
+    });
+    expect(Object.keys(headers).some((key) => key.toLowerCase() === 'origin')).toBe(false);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      origin: 'http://localhost:5173/',
+      projectRoot: '/tmp/project',
+    });
+  });
+
+  it('returns a status result on non-2xx responses', async () => {
+    const fetchFn = vi.fn(async () => new Response('{"error":"invalid-request"}', { status: 400 }));
+    const result = await bindProjectRoot({
+      daemonPort: 49200,
+      token: 'bind-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: '/tmp/project',
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(result).toEqual({
+      ok: false,
+      status: 400,
+      message: 'daemon rejected bind request (HTTP 400)',
+    });
+  });
+
+  it('returns a failure result without throwing when fetch rejects', async () => {
+    const fetchFn = vi.fn(async () => {
+      throw new Error('network down bind-secret-token');
+    });
+    const result = await bindProjectRoot({
+      daemonPort: 49200,
+      token: 'bind-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: '/tmp/project',
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ ok: false, message: 'daemon bind request failed' });
+    expect(JSON.stringify(result)).not.toContain('bind-secret-token');
+  });
+
+  it('returns a timeout result when the request is aborted', async () => {
+    const fetchFn = vi.fn(
+      (_input: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    const result = await bindProjectRoot({
+      daemonPort: 49200,
+      token: 'bind-secret-token',
+      origin: 'http://localhost:5173/',
+      projectRoot: '/tmp/project',
+      timeoutMs: 5,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ ok: false, message: 'daemon bind request timed out' });
   });
 });
