@@ -1,5 +1,5 @@
 # Spec: 프로젝트 루트 자동 확정 및 기존 '루트 미확정' 항목 자동 복구
-- Intent: [INT-20261217-182318](intent.md) | Status: active | 작성일: 2026-12-17
+- Intent: [INT-20261217-182318](intent.md) | Status: done | 작성일: 2026-12-17
 - Intent updated_at: 2026-12-17T21:15:20+09:00
 
 ## 1. 개요

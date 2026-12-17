@@ -1,7 +1,7 @@
 ---
 id: INT-20261217-182318
 title: 프로젝트 루트 자동 확정 및 기존 '루트 미확정' 항목 자동 복구
-status: active
+status: done
 priority: P2
 created: 2026-12-17
 updated: 2026-12-17
@@ -67,10 +67,15 @@ updated_at: 2026-12-17T21:15:20+09:00
 - 없음 (미확인 질문이 없습니다)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] 코어 계약 §6 선행 갱신 및 `packages/shared` 스키마·타입 확장 (Step 1·2)
-- [ ] T-02 [P2] resolver 크로스 OS 페이지 힌트 확정·브리지·가드 및 캐시 무효화·후보 수집 (Step 3·4)
-- [ ] T-03 [P2] 후보 조회·고정 라우트 및 루프백 보안·가드 (Step 5)
-- [ ] T-04 [P2] change-pipeline 힌트 수집·재검증 계산, change-store 패치·이벤트, anchor 캐시 보강 (Step 6·7·8)
-- [ ] T-05 [P2] 루트 확정 재검증 오케스트레이션 (Step 9)
-- [ ] T-06 [P2] embed 데몬 클라이언트·어댑터 및 후보·고정·해제 UI·이벤트 반영 (Step 10·11)
-- [ ] T-07 [P2] E2E·전역 검증·회귀 확인 (Step 12)
+- [x] T-01 [P1] 코어 계약 §6 선행 갱신 및 `packages/shared` 스키마·타입 확장 (Step 1·2) (2026-12-17)
+- [x] T-02 [P2] resolver 크로스 OS 페이지 힌트 확정·브리지·가드 및 캐시 무효화·후보 수집 (Step 3·4) (2026-12-17)
+- [x] T-03 [P2] 후보 조회·고정 라우트 및 루프백 보안·가드 (Step 5) (2026-12-17)
+- [x] T-04 [P2] change-pipeline 힌트 수집·재검증 계산, change-store 패치·이벤트, anchor 캐시 보강 (Step 6·7·8) (2026-12-17)
+- [x] T-05 [P2] 루트 확정 재검증 오케스트레이션 (Step 9) (2026-12-17)
+- [x] T-06 [P2] embed 데몬 클라이언트·어댑터 및 후보·고정·해제 UI·이벤트 반영 (Step 10·11) (2026-12-17)
+- [x] T-07 [P2] E2E·전역 검증·회귀 확인 (Step 12) (2026-12-17)
+
+## 결과
+- 루프백 페이지 경로 힌트·WSL↔Windows 경로 브리지 기반 `page-hint-walkup` 자동 확정(유일 후보만) 및 TTL 메모리 캐시, 후보 조회·1클릭 고정·직접 경로 입력·바인딩 표시/해제/재선택 UI를 구현했다.
+- 루트 확정 시 기존 pending/claimed 항목을 재등록 없이 전체 재검증해 `change:revalidated`로 반영하고 Pending 자동 전송·에이전트 자동 실행은 하지 않는다(커밋 `61ede18`, 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)
