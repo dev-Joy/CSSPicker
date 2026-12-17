@@ -2,6 +2,19 @@ import { act } from 'react';
 import type { ReactTarget, StyleContext } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RUNTIME_MESSAGE_TYPES } from '../lib/constants';
+import type {
+  BatchDeps,
+  DeleteOutcome,
+  PostOutcome,
+  ReleaseOutcome,
+} from '../lib/edit-store/batch';
+import type {
+  BindProjectRootOutcome,
+  DeleteProjectRootOutcome,
+  ProjectRootCandidatesOutcome,
+  ProjectRootDeps,
+  ProjectRootsOutcome,
+} from '../lib/edit-store/daemon-adapter';
 import { EditStoreProvider } from '../lib/edit-store/provider';
 import { FEATURE_MESSAGE_TYPES } from '../lib/messages/types';
 import { cleanupDom, render, type RenderResult } from '../lib/testing/render';
@@ -167,5 +180,117 @@ describe('InspectorPanel — daemon unreachable notice (T-07)', () => {
     const hints = info.mock.calls.filter((call) => call[0] === EMBED_DAEMON_UNREACHABLE_LOG);
     expect(hints).toHaveLength(1);
     info.mockRestore();
+  });
+});
+
+describe('InspectorPanel — project root bindings section (INT-20261217-182318 FR-04·E-07)', () => {
+  const binding = {
+    origin: 'http://127.0.0.1:5173',
+    projectRoot: '/repo',
+    source: 'manual-binding' as const,
+    updatedAt: '2026-12-17T00:00:00.000Z',
+  };
+
+  const createRootBatch = (deleteOutcome: DeleteProjectRootOutcome) =>
+    ({
+      postChanges: vi.fn(async (): Promise<PostOutcome> => ({
+        kind: 'ok',
+        response: { changes: [] },
+      })),
+      deleteChange: vi.fn(async (): Promise<DeleteOutcome> => ({ kind: 'ok', deleted: true })),
+      releaseChanges: vi.fn(async (): Promise<ReleaseOutcome> => ({
+        kind: 'ok',
+        releasedIds: [],
+        notFoundIds: [],
+      })),
+      getProjectRoots: vi.fn(async (): Promise<ProjectRootsOutcome> => ({
+        kind: 'ok',
+        bindings: [binding],
+      })),
+      getProjectRootCandidates: vi.fn(
+        async (origin: string): Promise<ProjectRootCandidatesOutcome> => ({
+          kind: 'ok',
+          origin,
+          resolution: { source: 'unresolved' },
+          candidates: [],
+        }),
+      ),
+      bindProjectRoot: vi.fn(async (): Promise<BindProjectRootOutcome> => ({
+        kind: 'ok',
+        binding,
+      })),
+      deleteProjectRoot: vi.fn(async (): Promise<DeleteProjectRootOutcome> => deleteOutcome),
+    }) satisfies BatchDeps & ProjectRootDeps;
+
+  const stubClient = (): EmbedDaemonClient => ({
+    handleDaemonRequest: vi.fn(async () => ({ kind: 'ok' as const, status: 200, data: {} })),
+    requestJson: vi.fn(() => new Promise<never>(() => undefined)),
+    wsConnectInfo: vi.fn(() => new Promise<never>(() => undefined)),
+    refreshBootstrapToken: vi.fn(async () => true),
+  });
+
+  it('shows bindings regardless of resolution and releases them through the store', async () => {
+    const client = stubClient();
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    const batch = createRootBatch({ kind: 'ok', deleted: true });
+    await act(async () => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime} batch={batch}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const section = mounted?.container.querySelector('[data-project-root-bindings]');
+    expect(section?.textContent).toContain('http://127.0.0.1:5173');
+    expect(section?.textContent).toContain('/repo');
+    const release = section?.querySelector(
+      '[data-action="release-project-root"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      release.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(batch.deleteProjectRoot).toHaveBeenCalledWith('http://127.0.0.1:5173');
+    expect(batch.getProjectRoots).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an error notice and keeps state when release reports deleted:false (E-07)', async () => {
+    const client = stubClient();
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    const batch = createRootBatch({ kind: 'ok', deleted: false });
+    await act(async () => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime} batch={batch}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const section = mounted?.container.querySelector('[data-project-root-bindings]');
+    const release = section?.querySelector(
+      '[data-action="release-project-root"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      release.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(mounted?.container.textContent).toContain('해제할 바인딩이 없습니다.');
+    expect(batch.getProjectRoots).toHaveBeenCalledTimes(1);
+    expect(
+      mounted?.container.querySelector(
+        '[data-project-root-bindings] [data-project-root-binding="/repo"]',
+      ),
+    ).not.toBeNull();
   });
 });

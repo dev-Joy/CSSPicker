@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { WsServerEvent } from '@csspicker/shared';
+import type { SourceAnchorVerification, WsServerEvent } from '@csspicker/shared';
 import { createChangeStore } from './change-store.js';
-import { pendingChange } from './testing/fixtures.js';
+import { domMovePendingChange, pendingChange } from './testing/fixtures.js';
 
 const setup = (claimTimeoutMs = 1_000, retentionMs = 5_000) => {
   let clock = 0;
@@ -429,5 +429,114 @@ describe('claimToken ownership and renew (INT-20261206-185959)', () => {
       renewedIds: [a.id, b.id],
     });
     expect(store.counts()).toEqual({ pendingCount: 0, claimedCount: 2 });
+  });
+});
+
+describe('change-store updateResolution warnings and revalidation patch (INT-20261217-182318)', () => {
+  const verification: SourceAnchorVerification = {
+    confidence: 'ambiguous',
+    rootResolutionSource: 'manual-binding',
+    originalLine: 1,
+    originalColumn: 1,
+    matchCount: 0,
+    reason: 'no-fingerprint-match',
+  };
+
+  it('replaces warnings, removes the key on empty array, and preserves on undefined', () => {
+    const { store, events } = setup();
+    const change = pendingChange({ warnings: [{ code: 'old', message: 'old' }] });
+    store.add([change]);
+    events.length = 0;
+    const reactTarget = { ...change.reactTarget, slotSelector: 'button.updated' };
+
+    expect(
+      store.updateResolution(change.id, {
+        reactTarget,
+        verification,
+        warnings: [{ code: 'new', message: 'new' }],
+      }),
+    ).toBe(true);
+    let stored = store.getByIds([change.id]).changes[0];
+    expect(stored?.reactTarget).toEqual(reactTarget);
+    expect(stored?.verification).toEqual(verification);
+    expect(stored?.warnings).toEqual([{ code: 'new', message: 'new' }]);
+
+    expect(store.updateResolution(change.id, { reactTarget, warnings: [] })).toBe(true);
+    stored = store.getByIds([change.id]).changes[0];
+    expect(stored?.warnings).toBeUndefined();
+    expect(stored !== undefined && 'warnings' in stored).toBe(false);
+    // 기존 verification 은 undefined 인 patch 에서 유지된다
+    expect(stored?.verification).toEqual(verification);
+
+    expect(
+      store.updateResolution(change.id, {
+        reactTarget,
+        warnings: [{ code: 'keep', message: 'keep' }],
+      }),
+    ).toBe(true);
+    expect(store.updateResolution(change.id, { reactTarget })).toBe(true);
+    stored = store.getByIds([change.id]).changes[0];
+    expect(stored?.warnings).toEqual([{ code: 'keep', message: 'keep' }]);
+    expect(events).toEqual([]);
+  });
+
+  it('does not touch claimed state/claimToken, ignores terminal/missing items, and emits no events', () => {
+    let seq = 0;
+    const events: WsServerEvent[] = [];
+    const store = createChangeStore({
+      claimTimeoutMs: 1_000,
+      emit: (event) => events.push(event),
+      generateClaimToken: () => `token-${++seq}`,
+    });
+    const claimed = pendingChange({ tabId: 1 });
+    const terminal = pendingChange({ tabId: 1 });
+    const style = pendingChange({ tabId: 2, warnings: [{ code: 'old', message: 'old' }] });
+    store.add([claimed, terminal, style]);
+    const { claimToken } = store.claim({ ids: [claimed.id] });
+    store.markApplied([terminal.id]);
+    events.length = 0;
+    const beforeTerminal = store.getByIds([terminal.id]).changes[0];
+    const reactTarget = { ...claimed.reactTarget, slotSelector: 'button.claimed' };
+
+    expect(store.updateResolution(claimed.id, { reactTarget, warnings: [] })).toBe(true);
+    const updatedClaimed = store.getByIds([claimed.id]).changes[0];
+    expect(updatedClaimed).toMatchObject({ status: 'claimed', reactTarget });
+    expect(updatedClaimed?.warnings).toBeUndefined();
+    expect(store.renew([claimed.id], claimToken ?? '')).toMatchObject({
+      renewedIds: [claimed.id],
+    });
+
+    // style 변경에 mutation 이 와도 mutation 키가 추가되지 않는다
+    const move = domMovePendingChange({ tabId: 2 });
+    store.add([move]);
+    events.length = 0;
+    const styleBefore = store.getByIds([style.id]).changes[0];
+    expect(
+      store.updateResolution(style.id, {
+        reactTarget: styleBefore?.reactTarget ?? reactTarget,
+        mutation: move.mutation,
+      }),
+    ).toBe(true);
+    const updatedStyle = store.getByIds([style.id]).changes[0];
+    expect(updatedStyle !== undefined && 'mutation' in updatedStyle).toBe(false);
+
+    // dom_move 는 mutation 을 교체한다
+    const movedTarget = { ...move.reactTarget, slotSelector: 'ul > li.updated' };
+    expect(
+      store.updateResolution(move.id, {
+        reactTarget: movedTarget,
+        mutation: { ...move.mutation, listKeyHint: 'key-hint' },
+      }),
+    ).toBe(true);
+    expect(store.getByIds([move.id]).changes[0]).toMatchObject({
+      reactTarget: movedTarget,
+      mutation: { ...move.mutation, listKeyHint: 'key-hint' },
+    });
+
+    // 종결·미존재 항목은 false + 불변
+    expect(store.updateResolution(terminal.id, { reactTarget, warnings: [] })).toBe(false);
+    expect(store.getByIds([terminal.id]).changes[0]).toEqual(beforeTerminal);
+    expect(store.updateResolution('missing', { reactTarget })).toBe(false);
+    expect(events).toEqual([]);
   });
 });

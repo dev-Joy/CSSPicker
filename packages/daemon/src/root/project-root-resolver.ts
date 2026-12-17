@@ -1,20 +1,24 @@
 import { isAbsolute } from 'node:path';
 import {
+  MAX_SOURCE_PATH_HINTS,
   ORIGIN_CACHE_TTL_MS,
   normalizeOriginKey,
+  type ProjectRootCandidate,
   type ProjectRootResolutionSource,
   type VerificationReason,
 } from '@csspicker/shared';
 import type { FsDeps } from '../fs-deps.js';
+import { normalizeBundlerPath } from '../path/bundler-path-normalizer.js';
 import { asRealPath, isWithinRoot, resolveCandidates } from '../path/path-candidates.js';
-import type { RuntimeEnv } from '../path/wsl-path-bridge.js';
+import { distroFromUncPath, toRuntimePath, type RuntimeEnv } from '../path/wsl-path-bridge.js';
 import { isFallbackEligibleCwd } from './cwd-root-guard.js';
 import type { ManualBindingStore } from './manual-bindings.js';
 import type { CwdQuery } from './os-adapters/types.js';
 import { findWorkspaceRoot } from './workspace-root.js';
 
 // spec §6.6.1 · FR-11 — Origin ↔ projectRoot 확정.
-// 우선순위: 수동 바인딩 > ① 포트 리스닝 프로세스 cwd(루프백만; 확정 루트 내부 힌트로 정밀화 가능) > ② workspaceRoot 교차 확인 > unresolved.
+// 우선순위: 수동 바인딩 > ① 포트 리스닝 프로세스 cwd(루프백만; 확정 루트 내부 힌트로 정밀화 가능)
+//   > ② 페이지 소스 경로 힌트 상향 탐색('page-hint-walkup', 루프백만·TTL 10s 메모리 캐시) > ③ workspaceRoot 교차 확인 > unresolved.
 // 데몬 작업 디렉터리(cwd)는 어떤 단계에서도 사용하지 않는다(NFR-03).
 // 표식 루트가 전무하면 포트 cwd 자체를 'port-cwd-fallback'으로 제한적 폴백(홈·루트·홈 조상 제외).
 
@@ -28,6 +32,8 @@ export type ProjectRootResolveInput = {
   readonly relativePath?: string;
   /** 소비자(MCP)가 전달한 워크스페이스 루트(절대경로). */
   readonly workspaceRoot?: string;
+  /** 페이지가 관측한 원시 소스 경로 힌트(런타임 경로 변환은 resolver 내부). */
+  readonly sourcePathHints?: readonly string[];
 };
 
 export type ProjectRootResolution = {
@@ -37,8 +43,15 @@ export type ProjectRootResolution = {
   readonly reason?: VerificationReason;
 };
 
+export type ProjectRootInspection = {
+  readonly resolution: ProjectRootResolution;
+  readonly candidates: readonly ProjectRootCandidate[];
+};
+
 export type ProjectRootResolver = {
   resolve(input: ProjectRootResolveInput): Promise<ProjectRootResolution>;
+  /** 읽기 전용 — 자동 해석 결과와 후보 목록을 계산한다(스토어·파일 쓰기·영속 없음). */
+  inspect(input: ProjectRootResolveInput): Promise<ProjectRootInspection>;
   /** originKey(또는 원시 Origin) 단위, 생략 시 전체 포트 조회 캐시 무효화. */
   invalidate(origin?: string): void;
 };
@@ -50,6 +63,8 @@ export type ProjectRootResolverOptions = {
   /** 폴백 가드의 홈 대조 기준(주입값만 사용, os.homedir() 직접 호출 금지). */
   readonly homeDir: string;
   readonly runtime: RuntimeEnv;
+  /** WSL distro 이름 — 미식별이면 미주입(추측 금지, E-15). */
+  readonly wslDistro?: string;
   readonly now?: () => number;
   readonly ttlMs?: number;
 };
@@ -85,7 +100,43 @@ const realDirectory = async (fs: ResolverFs, path: string): Promise<string | nul
   }
 };
 
+const sourceHintToRuntimePath = (
+  raw: string,
+  runtime: RuntimeEnv,
+  wslDistro?: string,
+): string | null => {
+  const normalized = normalizeBundlerPath(raw.trim());
+  if (normalized === null || normalized.kind === 'project-relative') {
+    return null;
+  }
+  const distro =
+    wslDistro ?? (normalized.kind === 'unc' ? distroFromUncPath(normalized.path) : undefined);
+  const converted = toRuntimePath(normalized, runtime, distro);
+  return converted === null || converted.kind === 'project-relative' ? null : converted.path;
+};
+
 type CacheEntry = { readonly value: ProjectRootResolution | null; readonly expiresAt: number };
+type HintCacheEntry = {
+  readonly value: readonly ProjectRootCandidate[];
+  readonly expiresAt: number;
+};
+
+const normalizeSourcePathHints = (hints: readonly string[]): readonly string[] => {
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const hint of hints) {
+    const trimmed = hint.trim();
+    if (trimmed === '' || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    normalized.push(trimmed);
+    if (normalized.length >= MAX_SOURCE_PATH_HINTS) {
+      break;
+    }
+  }
+  return normalized;
+};
 
 export const createProjectRootResolver = (
   options: ProjectRootResolverOptions,
@@ -94,14 +145,23 @@ export const createProjectRootResolver = (
   const ttlMs = options.ttlMs ?? ORIGIN_CACHE_TTL_MS;
   const { fs } = options;
   const portCache = new Map<string, CacheEntry>();
+  // 페이지 힌트 자동 해석 캐시(메모리 전용, 영속 금지). 키 = originKey + 정규화 힌트 목록.
+  const hintCache = new Map<string, HintCacheEntry>();
 
   const invalidate = (origin?: string): void => {
     if (origin === undefined) {
       portCache.clear();
+      hintCache.clear();
       return;
     }
     const key = normalizeOriginKey(origin) ?? origin;
     portCache.delete(key);
+    const prefix = `${key}\0`;
+    for (const cacheKey of hintCache.keys()) {
+      if (cacheKey.startsWith(prefix)) {
+        hintCache.delete(cacheKey);
+      }
+    }
   };
   options.manual.onChange((originKey) => invalidate(originKey));
 
@@ -174,6 +234,64 @@ export const createProjectRootResolver = (
     return value;
   };
 
+  const fromSourcePathHints = async (
+    originKey: string,
+    hints: readonly string[],
+  ): Promise<readonly ProjectRootCandidate[]> => {
+    const normalizedHints = normalizeSourcePathHints(hints);
+    const cacheKey = `${originKey}\0${JSON.stringify(normalizedHints)}`;
+    const cached = hintCache.get(cacheKey);
+    if (cached !== undefined && cached.expiresAt > now()) {
+      return cached.value;
+    }
+    const candidates: ProjectRootCandidate[] = [];
+    const seen = new Set<string>();
+    for (const hint of normalizedHints) {
+      try {
+        const runtimePath = sourceHintToRuntimePath(hint, options.runtime, options.wslDistro);
+        if (runtimePath === null) {
+          continue;
+        }
+        if (!(await fs.exists(runtimePath))) {
+          continue;
+        }
+        const real = await fs.realpath(runtimePath);
+        const markerRoot = await findWorkspaceRoot(real, fs);
+        if (markerRoot === null) {
+          continue;
+        }
+        const realRoot = await realDirectory(fs, markerRoot);
+        if (realRoot === null || seen.has(realRoot)) {
+          continue;
+        }
+        if (
+          !(await isFallbackEligibleCwd(realRoot, {
+            fs,
+            homeDir: options.homeDir,
+            runtime: options.runtime,
+          }))
+        ) {
+          continue;
+        }
+        seen.add(realRoot);
+        candidates.push({ projectRoot: realRoot, source: 'page-hint-walkup', hint });
+      } catch {
+        // 권한 거부·경합 → 다음 힌트
+      }
+    }
+    hintCache.set(cacheKey, { value: candidates, expiresAt: now() + ttlMs });
+    return candidates;
+  };
+
+  const resolutionFromHintCandidates = (
+    candidates: readonly ProjectRootCandidate[],
+  ): ProjectRootResolution | null => {
+    const only = candidates.length === 1 ? candidates[0] : undefined;
+    return only === undefined
+      ? null
+      : { projectRoot: only.projectRoot, source: 'page-hint-walkup' };
+  };
+
   const fromWorkspaceCrossCheck = async (
     workspaceRoot: string | undefined,
     relativePath: string | undefined,
@@ -217,7 +335,60 @@ export const createProjectRootResolver = (
           (await fromAbsoluteHints(input.absolutePathHints ?? [], portRoot.projectRoot)) ?? portRoot
         );
       }
+      const hintResolution = resolutionFromHintCandidates(
+        await fromSourcePathHints(originKey, input.sourcePathHints ?? []),
+      );
+      if (hintResolution !== null) {
+        return hintResolution;
+      }
       return (await fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath)) ?? UNRESOLVED;
+    },
+    async inspect(input) {
+      const originKey = normalizeOriginKey(input.origin);
+      if (originKey === null) {
+        return {
+          resolution: { ...UNRESOLVED, reason: 'non-local-origin' },
+          candidates: [],
+        };
+      }
+      const manual = await fromManual(originKey);
+      const port = loopbackPortOf(originKey);
+      if (port === null) {
+        // E-07: 비로컬 Origin 은 후보 없음·수동 바인딩만 확인
+        return {
+          resolution: manual ?? { ...UNRESOLVED, reason: 'non-local-origin' },
+          candidates: [],
+        };
+      }
+      const portRoot = await fromPortQuery(originKey, port);
+      const hintCandidates = await fromSourcePathHints(originKey, input.sourcePathHints ?? []);
+      const candidates: ProjectRootCandidate[] = [];
+      const seenRoots = new Set<string>();
+      if (portRoot !== null && portRoot.projectRoot !== undefined) {
+        seenRoots.add(portRoot.projectRoot);
+        candidates.push({ projectRoot: portRoot.projectRoot, source: portRoot.source });
+      }
+      for (const candidate of hintCandidates) {
+        if (seenRoots.has(candidate.projectRoot)) {
+          continue;
+        }
+        seenRoots.add(candidate.projectRoot);
+        candidates.push(candidate);
+      }
+      let resolution: ProjectRootResolution;
+      if (manual !== null) {
+        resolution = manual;
+      } else if (portRoot !== null && portRoot.projectRoot !== undefined) {
+        resolution =
+          (await fromAbsoluteHints(input.absolutePathHints ?? [], portRoot.projectRoot)) ??
+          portRoot;
+      } else {
+        resolution =
+          resolutionFromHintCandidates(hintCandidates) ??
+          (await fromWorkspaceCrossCheck(input.workspaceRoot, input.relativePath)) ??
+          UNRESOLVED;
+      }
+      return { resolution, candidates };
     },
   };
 };

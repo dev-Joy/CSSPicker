@@ -1,6 +1,8 @@
 import {
+  BindProjectRootResponseSchema,
   CancelRunResponseSchema,
   DeleteChangeResponseSchema,
+  DeleteProjectRootResponseSchema,
   GetAgentsResponseSchema,
   GetPreviewsResponseSchema,
   GetRunResponseSchema,
@@ -9,6 +11,8 @@ import {
   PostPreviewDecisionResponseSchema,
   PostPreviewsClearResponseSchema,
   PostRunResponseSchema,
+  ProjectRootCandidatesResponseSchema,
+  ProjectRootsResponseSchema,
   PutAgentConfigResponseSchema,
   ReleaseResponseSchema,
   RunErrorSchema,
@@ -23,6 +27,9 @@ import type {
   PostPreviewDecisionRequest,
   PostRunRequest,
   PreviewSession,
+  ProjectRootBinding,
+  ProjectRootCandidate,
+  ProjectRootResolutionSummary,
   PutAgentConfigResponse,
   RunError,
   RunSummary,
@@ -142,6 +149,61 @@ const classifyRunRoute = <T>(
   return isUnauthorized(envelope.data) ? { kind: 'pairing-required' } : { kind: 'network' };
 };
 
+export type ProjectRootRequestOutcome<T> =
+  | ({ readonly kind: 'ok' } & T)
+  | { readonly kind: 'pairing-required' }
+  | { readonly kind: 'invalid'; readonly issues: readonly string[] }
+  | { readonly kind: 'network' };
+
+export type ProjectRootsOutcome = ProjectRootRequestOutcome<{
+  readonly bindings: readonly ProjectRootBinding[];
+}>;
+
+export type ProjectRootCandidatesOutcome = ProjectRootRequestOutcome<{
+  readonly origin: string;
+  readonly resolution: ProjectRootResolutionSummary;
+  readonly candidates: readonly ProjectRootCandidate[];
+}>;
+
+export type BindProjectRootOutcome = ProjectRootRequestOutcome<{
+  readonly binding: ProjectRootBinding;
+}>;
+
+export type DeleteProjectRootOutcome = ProjectRootRequestOutcome<{
+  readonly deleted: boolean;
+}>;
+
+export type ProjectRootDeps = Pick<
+  DaemonAdapter,
+  'getProjectRoots' | 'getProjectRootCandidates' | 'bindProjectRoot' | 'deleteProjectRoot'
+>;
+
+const classifyProjectRoot = <T>(
+  envelope: DaemonEnvelope | null,
+  parseOk: (data: unknown) => T | null,
+): ProjectRootRequestOutcome<T> => {
+  if (envelope === null) {
+    return { kind: 'network' };
+  }
+  if (envelope.kind === 'pairing-required') {
+    return { kind: 'pairing-required' };
+  }
+  if (envelope.kind === 'error') {
+    if (envelope.status === 401) {
+      return { kind: 'pairing-required' };
+    }
+    if (envelope.status === 400) {
+      return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+    }
+    return isUnauthorized(envelope.data) ? { kind: 'pairing-required' } : { kind: 'network' };
+  }
+  const value = parseOk(envelope.data);
+  if (value !== null) {
+    return { kind: 'ok', ...value };
+  }
+  return isUnauthorized(envelope.data) ? { kind: 'pairing-required' } : { kind: 'network' };
+};
+
 export type DaemonAdapter = {
   postChanges(items: readonly PendingChangeDraftInput[]): Promise<PostOutcome>;
   deleteChange(serverId: string): Promise<DeleteOutcome>;
@@ -154,6 +216,10 @@ export type DaemonAdapter = {
   startRun(req: PostRunRequest): Promise<StartRunOutcome>;
   getRun(runId: string): Promise<GetRunOutcome>;
   cancelRun(runId: string): Promise<CancelRunOutcome>;
+  getProjectRoots(): Promise<ProjectRootsOutcome>;
+  getProjectRootCandidates(origin: string): Promise<ProjectRootCandidatesOutcome>;
+  bindProjectRoot(origin: string, projectRoot: string): Promise<BindProjectRootOutcome>;
+  deleteProjectRoot(origin: string): Promise<DeleteProjectRootOutcome>;
 };
 
 export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
@@ -371,6 +437,50 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
       return classifyRunRoute(envelope, (data) => {
         const parsed = CancelRunResponseSchema.safeParse(data);
         return parsed.success ? { run: parsed.data.run } : null;
+      });
+    },
+
+    async getProjectRoots() {
+      const envelope = await request('/project-roots', 'GET');
+      return classifyProjectRoot(envelope, (data) => {
+        const parsed = ProjectRootsResponseSchema.safeParse(data);
+        return parsed.success ? { bindings: parsed.data.bindings } : null;
+      });
+    },
+
+    async getProjectRootCandidates(origin) {
+      const envelope = await request(
+        `/project-roots/candidates?origin=${encodeURIComponent(origin)}`,
+        'GET',
+      );
+      return classifyProjectRoot(envelope, (data) => {
+        const parsed = ProjectRootCandidatesResponseSchema.safeParse(data);
+        return parsed.success
+          ? {
+              origin: parsed.data.origin,
+              resolution: parsed.data.resolution,
+              candidates: parsed.data.candidates,
+            }
+          : null;
+      });
+    },
+
+    async bindProjectRoot(origin, projectRoot) {
+      const envelope = await request('/project-roots/bind', 'POST', { origin, projectRoot });
+      return classifyProjectRoot(envelope, (data) => {
+        const parsed = BindProjectRootResponseSchema.safeParse(data);
+        return parsed.success ? { binding: parsed.data.binding } : null;
+      });
+    },
+
+    async deleteProjectRoot(origin) {
+      const envelope = await request(
+        `/project-roots?origin=${encodeURIComponent(origin)}`,
+        'DELETE',
+      );
+      return classifyProjectRoot(envelope, (data) => {
+        const parsed = DeleteProjectRootResponseSchema.safeParse(data);
+        return parsed.success ? { deleted: parsed.data.deleted } : null;
       });
     },
   };

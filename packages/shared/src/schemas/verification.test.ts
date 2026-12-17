@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CssDeclarationDiffSchema } from './css-declaration-diff.js';
-import { ProjectRootBindingSchema, SourceAnchorVerificationSchema } from './verification.js';
+import {
+  ProjectRootBindingSchema,
+  ProjectRootCandidateSchema,
+  ProjectRootResolutionSchema,
+  SourceAnchorVerificationSchema,
+} from './verification.js';
 
 describe('SourceAnchorVerificationSchema', () => {
   const base = {
@@ -21,6 +26,15 @@ describe('SourceAnchorVerificationSchema', () => {
       SourceAnchorVerificationSchema.safeParse({
         ...base,
         rootResolutionSource: 'port-cwd-fallback',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts page-hint-walkup as a root resolution source', () => {
+    expect(
+      SourceAnchorVerificationSchema.safeParse({
+        ...base,
+        rootResolutionSource: 'page-hint-walkup',
       }).success,
     ).toBe(true);
   });
@@ -60,6 +74,48 @@ describe('ProjectRootBindingSchema', () => {
     };
     expect(ProjectRootBindingSchema.safeParse(binding).success).toBe(true);
     expect(ProjectRootBindingSchema.safeParse({ ...binding, updatedAt: 'yesterday' }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('ProjectRootResolutionSchema / ProjectRootCandidateSchema', () => {
+  it('accepts resolved and unresolved summaries', () => {
+    expect(
+      ProjectRootResolutionSchema.safeParse({
+        projectRoot: '/work/app',
+        source: 'page-hint-walkup',
+      }).success,
+    ).toBe(true);
+    expect(
+      ProjectRootResolutionSchema.safeParse({
+        source: 'unresolved',
+        reason: 'non-local-origin',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects missing or unknown resolution source', () => {
+    expect(ProjectRootResolutionSchema.safeParse({ projectRoot: '/work/app' }).success).toBe(false);
+    expect(ProjectRootResolutionSchema.safeParse({ source: 'cwd' }).success).toBe(false);
+  });
+
+  it('accepts candidate with optional hint and rejects missing required fields', () => {
+    expect(
+      ProjectRootCandidateSchema.safeParse({
+        projectRoot: '/work/app',
+        source: 'page-hint-walkup',
+        hint: '/mnt/c/Users/dev/app/src/App.tsx',
+      }).success,
+    ).toBe(true);
+    expect(
+      ProjectRootCandidateSchema.safeParse({
+        projectRoot: '/work/app',
+        source: 'port-process-cwd',
+      }).success,
+    ).toBe(true);
+    expect(ProjectRootCandidateSchema.safeParse({ projectRoot: '/work/app' }).success).toBe(false);
+    expect(ProjectRootCandidateSchema.safeParse({ source: 'page-hint-walkup' }).success).toBe(
       false,
     );
   });

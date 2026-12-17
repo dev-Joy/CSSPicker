@@ -255,4 +255,159 @@ describe('QueueItemRow', () => {
     expect(container.querySelector('[data-warning="project-root-unresolved"]')).toBeNull();
     expect(container.querySelector('[data-badge="project-root-unresolved"]')).toBeNull();
   });
+
+  it('renders root candidate controls under the warning and invokes bind/release/load callbacks', () => {
+    const unresolvedRoot = createEditItem({
+      changeId: 'root-controls',
+      serverId: 'root-controls',
+      status: 'pending',
+      origin: 'http://localhost:5173',
+      verification: {
+        confidence: 'ambiguous',
+        rootResolutionSource: 'unresolved',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+      },
+    });
+    const onBindRoot = vi.fn();
+    const onReleaseRoot = vi.fn();
+    const onLoadRootCandidates = vi.fn();
+    const candidates = [
+      {
+        projectRoot: '/repo',
+        source: 'page-hint-walkup' as const,
+        hint: '/repo/src/App.tsx',
+      },
+    ];
+    const binding = {
+      origin: 'http://127.0.0.1:5173',
+      projectRoot: '/bound',
+      source: 'manual-binding' as const,
+      updatedAt: '2026-12-17T00:00:00.000Z',
+    };
+    const { container, rerender } = render(
+      <QueueItemRow
+        {...baseProps}
+        item={unresolvedRoot}
+        rootCandidates={candidates}
+        activeRootBinding={binding}
+        onBindRoot={onBindRoot}
+        onReleaseRoot={onReleaseRoot}
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+
+    const warning = container.querySelector('[data-warning="project-root-unresolved"]');
+    const controls = container.querySelector('[data-root-controls="project-root"]');
+    expect(warning).not.toBeNull();
+    expect(controls).not.toBeNull();
+    expect(
+      warning!.compareDocumentPosition(controls!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(container.querySelector('[data-badge="project-root-unresolved"]')).not.toBeNull();
+
+    const candidateItem = container.querySelector('[data-project-root-candidate="/repo"]');
+    expect(candidateItem?.textContent).toContain('/repo');
+    expect(candidateItem?.textContent).toContain('/repo/src/App.tsx');
+    const bindCandidate = container.querySelector(
+      '[data-action="bind-root-candidate"]',
+    ) as HTMLButtonElement;
+    act(() => bindCandidate.click());
+    expect(onBindRoot).toHaveBeenCalledWith('http://localhost:5173', '/repo');
+
+    const bindingText = container.querySelector('[data-project-root-binding="/bound"]');
+    expect(bindingText?.textContent).toContain('/bound');
+    const releaseButton = container.querySelector(
+      '[data-action="release-project-root"]',
+    ) as HTMLButtonElement;
+    act(() => releaseButton.click());
+    expect(onReleaseRoot).toHaveBeenCalledWith('http://localhost:5173');
+
+    const input = container.querySelector(
+      'input[aria-label="프로젝트 루트 직접 입력"]',
+    ) as HTMLInputElement;
+    const bindPath = container.querySelector('[data-action="bind-root-path"]') as HTMLButtonElement;
+    expect(bindPath.disabled).toBe(true);
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '  /direct/repo  ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(bindPath.disabled).toBe(false);
+    act(() => bindPath.click());
+    expect(onBindRoot).toHaveBeenLastCalledWith('http://localhost:5173', '/direct/repo');
+
+    rerender(
+      <QueueItemRow
+        {...baseProps}
+        item={unresolvedRoot}
+        rootCandidatesLoading
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+    expect(container.textContent).toContain('후보 경로를 찾는 중…');
+
+    rerender(
+      <QueueItemRow
+        {...baseProps}
+        item={unresolvedRoot}
+        rootCandidates={[]}
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+    expect(container.textContent).toContain(
+      '자동으로 찾은 후보가 없습니다. 직접 경로를 입력하세요.',
+    );
+    const retry = container.querySelector(
+      '[data-action="load-root-candidates"]',
+    ) as HTMLButtonElement;
+    act(() => retry.click());
+    expect(onLoadRootCandidates).toHaveBeenCalledWith('http://localhost:5173');
+
+    rerender(
+      <QueueItemRow
+        {...baseProps}
+        item={unresolvedRoot}
+        rootNotice="데몬에 연결할 수 없습니다."
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+    const notice = container.querySelector('[data-root-controls] [role="status"]');
+    expect(notice?.textContent).toBe('데몬에 연결할 수 없습니다.');
+    act(() =>
+      (
+        container.querySelector('[data-action="load-root-candidates"]') as HTMLButtonElement
+      ).click(),
+    );
+    expect(onLoadRootCandidates).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <QueueItemRow
+        {...baseProps}
+        item={createEditItem({
+          changeId: 'resolved-root',
+          serverId: 'resolved-root',
+          status: 'pending',
+          verification: {
+            confidence: 'exact',
+            projectRoot: '/repo',
+            rootResolutionSource: 'manual-binding',
+            originalLine: 1,
+            originalColumn: 1,
+            matchCount: 1,
+          },
+        })}
+        rootCandidates={candidates}
+        activeRootBinding={binding}
+        onBindRoot={onBindRoot}
+        onReleaseRoot={onReleaseRoot}
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+    expect(container.querySelector('[data-root-controls]')).toBeNull();
+    expect(container.querySelector('[data-project-root-candidate]')).toBeNull();
+    expect(container.querySelector('[data-action="release-project-root"]')).toBeNull();
+    expect(container.querySelector('[data-badge="project-root-unresolved"]')).toBeNull();
+  });
 });

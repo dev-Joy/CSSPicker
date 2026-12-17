@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { formatSourceLocation, isTerminal, normalizeStyleRequest } from '@csspicker/shared';
+import type { ProjectRootBinding, ProjectRootCandidate } from '@csspicker/shared';
 import type { EditItem } from '../lib/edit-store/types';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { SCOPE_LABELS } from './scope-labels';
 import { StatusBadge } from './StatusBadge';
-import { Button, Panel } from './ui';
+import { Button, Input, Panel } from './ui';
 
 // FR-08·§6.6·E-04·E-10·E-22 — 큐 한 행. 미리보기 On/Off·Undo·강제 해제 2단계·
 // unknown 재전송/삭제·definitionLocation 표시를 담당한다.
@@ -21,6 +22,14 @@ export type QueueItemRowProps = {
   readonly lockDomMove?: boolean;
   /** INT-20261215-140846 — Headless 실행기가 선점 중인 항목의 강제 해제를 잠근다. */
   readonly forceReleaseLocked?: boolean;
+  /** INT-20261217-182318 — 루트 미확정 항목의 후보·바인딩 UI. */
+  readonly rootCandidates?: readonly ProjectRootCandidate[];
+  readonly rootCandidatesLoading?: boolean;
+  readonly rootNotice?: string;
+  readonly activeRootBinding?: ProjectRootBinding;
+  readonly onLoadRootCandidates?: (origin: string) => void;
+  readonly onBindRoot?: (origin: string, projectRoot: string) => void;
+  readonly onReleaseRoot?: (origin: string) => void;
 };
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
@@ -60,8 +69,16 @@ export function QueueItemRow({
   onResendUnknown,
   lockDomMove = false,
   forceReleaseLocked = false,
+  rootCandidates,
+  rootCandidatesLoading = false,
+  rootNotice,
+  activeRootBinding,
+  onLoadRootCandidates,
+  onBindRoot,
+  onReleaseRoot,
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
+  const [rootPathInput, setRootPathInput] = useState('');
   const domMoveLocked = lockDomMove && item.kind === 'dom_move';
   const claimed = item.status === 'claimed';
   const terminal = isTerminal(item.status);
@@ -128,6 +145,116 @@ export function QueueItemRow({
           이 항목의 프로젝트 루트를 확정하지 못했습니다. 폴더에 git init 또는 package.json(또는
           pnpm-workspace.yaml)을 두면 워크스페이스 조회에 포함됩니다.
         </p>
+      ) : null}
+
+      {rootUnresolved ? (
+        <div
+          className="space-y-1 rounded border border-slate-200 bg-slate-50 p-1.5 text-[11px]"
+          data-root-controls="project-root"
+        >
+          {activeRootBinding === undefined ? null : (
+            <div className="flex flex-wrap items-center gap-1">
+              <span
+                className="min-w-0 [overflow-wrap:anywhere]"
+                data-project-root-binding={activeRootBinding.projectRoot}
+              >
+                고정 경로: <code>{activeRootBinding.projectRoot}</code>
+              </span>
+              <Button
+                variant="secondary"
+                size="xs"
+                data-action="release-project-root"
+                onClick={() => onReleaseRoot?.(item.origin)}
+              >
+                고정 해제
+              </Button>
+            </div>
+          )}
+
+          {rootCandidatesLoading ? <p className="text-slate-500">후보 경로를 찾는 중…</p> : null}
+
+          {rootNotice === undefined ? null : (
+            <div className="space-y-1">
+              <p className="text-rose-700" role="status">
+                {rootNotice}
+              </p>
+              <Button
+                variant="secondary"
+                size="xs"
+                data-action="load-root-candidates"
+                onClick={() => onLoadRootCandidates?.(item.origin)}
+              >
+                후보 다시 찾기
+              </Button>
+            </div>
+          )}
+
+          {rootCandidates !== undefined && rootCandidates.length > 0 ? (
+            <ul className="space-y-1">
+              {rootCandidates.map((candidate) => (
+                <li
+                  key={candidate.projectRoot}
+                  className="flex flex-wrap items-center justify-between gap-1"
+                  data-project-root-candidate={candidate.projectRoot}
+                >
+                  <span className="min-w-0">
+                    <code className="[overflow-wrap:anywhere]">{candidate.projectRoot}</code>
+                    {candidate.hint === undefined ? null : (
+                      <span className="ml-1 text-slate-500">({candidate.hint})</span>
+                    )}
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    data-action="bind-root-candidate"
+                    onClick={() => onBindRoot?.(item.origin, candidate.projectRoot)}
+                  >
+                    이 폴더로 고정
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {rootCandidates !== undefined &&
+          rootCandidates.length === 0 &&
+          !rootCandidatesLoading &&
+          rootNotice === undefined ? (
+            <div className="space-y-1">
+              <p className="text-slate-500">
+                자동으로 찾은 후보가 없습니다. 직접 경로를 입력하세요.
+              </p>
+              <Button
+                variant="secondary"
+                size="xs"
+                data-action="load-root-candidates"
+                onClick={() => onLoadRootCandidates?.(item.origin)}
+              >
+                후보 다시 찾기
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-1">
+            <Input
+              aria-label="프로젝트 루트 직접 입력"
+              size="xs"
+              mono
+              value={rootPathInput}
+              onChange={(event) => setRootPathInput(event.target.value)}
+              placeholder="/path/to/project"
+            />
+            <Button
+              variant="secondary"
+              size="xs"
+              data-action="bind-root-path"
+              disabled={rootPathInput.trim().length === 0}
+              onClick={() => onBindRoot?.(item.origin, rootPathInput.trim())}
+            >
+              경로로 고정
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       {item.kind === 'dom_move' ? null : (

@@ -9,6 +9,8 @@ import {
 import {
   AppliedRequestSchema,
   AppliedResponseSchema,
+  BindProjectRootRequestSchema,
+  BindProjectRootResponseSchema,
   ClaimRequestSchema,
   ClaimResponseSchema,
   ClaimTokenMismatchErrorSchema,
@@ -21,6 +23,8 @@ import {
   PendingResponseSchema,
   PostChangesRequestSchema,
   PostChangesResponseSchema,
+  ProjectRootCandidatesQuerySchema,
+  ProjectRootCandidatesResponseSchema,
   PutProjectRootRequestSchema,
   ReleaseRequestSchema,
   ReleaseResponseSchema,
@@ -354,6 +358,76 @@ describe('misc endpoint schemas', () => {
         .success,
     ).toBe(true);
     expect(PutProjectRootRequestSchema.safeParse({ origin: 'x' }).success).toBe(false);
+  });
+
+  it('validates project root candidates query and response (INT-20261217-182318)', () => {
+    expect(
+      ProjectRootCandidatesQuerySchema.safeParse({ origin: 'http://127.0.0.1:5173' }).success,
+    ).toBe(true);
+    expect(ProjectRootCandidatesQuerySchema.safeParse({ origin: '' }).success).toBe(false);
+    expect(ProjectRootCandidatesQuerySchema.safeParse({}).success).toBe(false);
+
+    expect(
+      ProjectRootCandidatesResponseSchema.safeParse({
+        origin: 'http://127.0.0.1:5173',
+        resolution: { source: 'unresolved' },
+        candidates: [
+          { projectRoot: '/work/app', source: 'page-hint-walkup', hint: 'src/App.tsx' },
+          { projectRoot: '/work/other', source: 'port-process-cwd' },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      ProjectRootCandidatesResponseSchema.safeParse({
+        origin: 'https://example.com',
+        resolution: { source: 'unresolved', reason: 'non-local-origin' },
+        candidates: [],
+      }).success,
+    ).toBe(true);
+    expect(
+      ProjectRootCandidatesResponseSchema.safeParse({
+        origin: 'http://127.0.0.1:5173',
+        candidates: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      ProjectRootCandidatesResponseSchema.safeParse({
+        origin: 'http://127.0.0.1:5173',
+        resolution: { source: 'cwd' },
+        candidates: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates project root bind request and response (INT-20261217-182318)', () => {
+    expect(
+      BindProjectRootRequestSchema.safeParse({
+        origin: 'http://127.0.0.1:5173',
+        projectRoot: '/work/app',
+      }).success,
+    ).toBe(true);
+    expect(BindProjectRootRequestSchema.safeParse({ origin: 'x' }).success).toBe(false);
+    expect(
+      BindProjectRootResponseSchema.safeParse({
+        binding: {
+          origin: 'http://127.0.0.1:5173',
+          projectRoot: '/work/app',
+          source: 'manual-binding',
+          updatedAt: '2026-12-17T00:00:00.000Z',
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      BindProjectRootResponseSchema.safeParse({
+        binding: {
+          origin: 'http://127.0.0.1:5173',
+          projectRoot: '/work/app',
+          source: 'manual-binding',
+          updatedAt: 'yesterday',
+        },
+      }).success,
+    ).toBe(false);
+    expect(BindProjectRootResponseSchema.safeParse({}).success).toBe(false);
   });
 
   it('validates error bodies', () => {

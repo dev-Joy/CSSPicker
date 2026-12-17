@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { normalizeOriginKey } from '@csspicker/shared';
 import type { ChangeScope, HoverPinMode, LayerRect, ReactTarget } from '@csspicker/shared';
 import { AgentPreviewPanel } from '../components/AgentPreviewPanel';
 import { EditPanel } from '../components/EditPanel';
@@ -8,7 +9,7 @@ import { ConnectionStatus } from '../components/ConnectionStatus';
 import { PickToolbar } from '../components/PickToolbar';
 import { PreviewEmulationToggle } from '../components/PreviewEmulationToggle';
 import { ScopeSelector } from '../components/ScopeSelector';
-import { Banner } from '../components/ui';
+import { Banner, Button, Input } from '../components/ui';
 import { RUNTIME_MESSAGE_TYPES } from '../lib/constants';
 import type { TimersLike, WsLike } from '../lib/daemon-client/connection';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
@@ -129,6 +130,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const [activeChainIndex, setActiveChainIndex] = useState<number | null>(null);
   const [portalBoundaryIndexes, setPortalBoundaryIndexes] = useState<readonly number[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [bindingPathInputs, setBindingPathInputs] = useState<Readonly<Record<string, string>>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverPin, setHoverPin] = useState<HoverPinState>({
     active: false,
@@ -194,6 +196,28 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   useEffect(() => {
     storeRef.current.setActiveTab(EMBED_TAB_ID);
   }, []);
+
+  useEffect(() => {
+    void storeRef.current.refreshProjectRoots();
+  }, []);
+
+  useEffect(() => {
+    const candidatesByOrigin = store.state.projectRoots?.candidatesByOrigin ?? {};
+    const pendingOrigins = new Set<string>();
+    for (const item of store.state.items) {
+      if (item.verification?.rootResolutionSource !== 'unresolved') {
+        continue;
+      }
+      const key = normalizeOriginKey(item.origin) ?? item.origin;
+      if (key.length === 0 || candidatesByOrigin[key] !== undefined) {
+        continue;
+      }
+      pendingOrigins.add(key);
+    }
+    for (const origin of pendingOrigins) {
+      void storeRef.current.loadRootCandidates(origin);
+    }
+  }, [store.state.items, store.state.projectRoots?.candidatesByOrigin]);
 
   useEffect(() => {
     // FR-2 — 단일 embed WS 연결. 컴포넌트 해제 시 stop 으로 타이머·소켓·리스너를 정리한다.
@@ -869,7 +893,110 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             onRemove={(item) => store.removeItem(item.changeId)}
             onForceRelease={(item) => void store.forceReleaseClaimed(item)}
             onResendUnknown={store.resendUnknown}
+            rootBindings={store.state.projectRoots?.bindings}
+            rootCandidatesByOrigin={store.state.projectRoots?.candidatesByOrigin}
+            onLoadRootCandidates={(origin) => void store.loadRootCandidates(origin)}
+            onBindRoot={(origin, projectRoot) => {
+              void store.bindRoot(origin, projectRoot).then((outcome) => {
+                if (outcome.kind === 'error') {
+                  setNotice(outcome.message);
+                }
+              });
+            }}
+            onReleaseRoot={(origin) => {
+              void store.releaseRoot(origin).then((outcome) => {
+                if (outcome.kind === 'error') {
+                  setNotice(outcome.message);
+                }
+              });
+            }}
           />
+
+          {store.state.projectRoots === undefined ? null : (
+            <section
+              className="space-y-2 rounded border border-slate-200 p-2 text-xs"
+              aria-label="프로젝트 루트 바인딩"
+              data-project-root-bindings=""
+            >
+              <h3 className="text-[11px] font-medium text-slate-700">고정된 프로젝트 루트</h3>
+              {store.state.projectRoots.bindingsError === undefined ? null : (
+                <p className="text-[11px] text-rose-700" role="status">
+                  {store.state.projectRoots.bindingsError}
+                </p>
+              )}
+              {store.state.projectRoots.bindings.length === 0 ? (
+                <p className="text-[11px] text-slate-400">고정된 프로젝트 루트가 없습니다.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {store.state.projectRoots.bindings.map((binding) => {
+                    const directPath = bindingPathInputs[binding.origin] ?? '';
+                    return (
+                      <li
+                        key={binding.origin}
+                        className="space-y-1"
+                        data-project-root-binding={binding.projectRoot}
+                        data-project-root-origin={binding.origin}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            <code className="text-slate-500">{binding.origin}</code>
+                            {' → '}
+                            <code>{binding.projectRoot}</code>
+                          </span>
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            data-action="release-project-root"
+                            onClick={() => {
+                              void store.releaseRoot(binding.origin).then((outcome) => {
+                                if (outcome.kind === 'error') {
+                                  setNotice(outcome.message);
+                                }
+                              });
+                            }}
+                          >
+                            고정 해제
+                          </Button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Input
+                            aria-label="프로젝트 루트 재고정 경로"
+                            size="xs"
+                            mono
+                            value={directPath}
+                            placeholder="/path/to/project"
+                            onChange={(event) =>
+                              setBindingPathInputs((previous) => ({
+                                ...previous,
+                                [binding.origin]: event.target.value,
+                              }))
+                            }
+                          />
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            data-action="rebind-project-root"
+                            disabled={directPath.trim().length === 0}
+                            onClick={() => {
+                              void store
+                                .bindRoot(binding.origin, directPath.trim())
+                                .then((outcome) => {
+                                  if (outcome.kind === 'error') {
+                                    setNotice(outcome.message);
+                                  }
+                                });
+                            }}
+                          >
+                            경로로 재고정
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
 
           {notice === null ? null : (
             <Banner as="p" tone="neutral" bordered={false} role="status">

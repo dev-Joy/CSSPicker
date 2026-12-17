@@ -78,6 +78,20 @@ describe('anchor result cache (FR-03 · AC-03)', () => {
     expect(weak).not.toBe(strong);
   });
 
+  it('separates cache keys by reason (INT-20261217-182318 AC-08)', () => {
+    const base = {
+      candidateKeys: ['/p/a.ts\0 1'],
+      locationKey: buildAnchorLocationKey({ line: 1, column: 1 }),
+      projectRoot: '/p',
+      rootSource: 'manual-binding',
+    };
+    const withoutReason = buildAnchorCacheKey(base);
+    const withReason = buildAnchorCacheKey({ ...base, reason: 'no-fingerprint-match' });
+    const otherReason = buildAnchorCacheKey({ ...base, reason: 'file-not-found' });
+    expect(withoutReason).not.toBe(withReason);
+    expect(withReason).not.toBe(otherReason);
+  });
+
   it('evicts the least recently used entry beyond the entry cap', () => {
     const cache = createAnchorResultCache({ maxEntries: 2 });
     cache.set('a', verification(1));

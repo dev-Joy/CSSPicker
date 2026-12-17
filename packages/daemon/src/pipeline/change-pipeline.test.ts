@@ -28,7 +28,12 @@ import {
 } from '../sourcemap/next-eval-sourcemap-resolver.js';
 import { createSourceMapResolver } from '../sourcemap/sourcemap-resolver.js';
 import { startTestDaemon } from '../testing/daemon-harness.js';
-import { domMoveDraftInput, draftInput } from '../testing/fixtures.js';
+import {
+  domMoveDraftInput,
+  domMovePendingChange,
+  draftInput,
+  pendingChange,
+} from '../testing/fixtures.js';
 import { PACKAGE_DIR, createProjectTree, type ProjectTree } from '../testing/project-tree.js';
 import {
   buildEvalChunk,
@@ -37,7 +42,12 @@ import {
   startSourceMapServer,
   type SourceMapServer,
 } from '../testing/sourcemap-server.js';
-import { createChangePipeline, type ChangePipeline, type PipelineFs } from './change-pipeline.js';
+import {
+  createChangePipeline,
+  type AnchorVerifier,
+  type ChangePipeline,
+  type PipelineFs,
+} from './change-pipeline.js';
 
 const documentTarget = {
   kind: 'single-html' as const,
@@ -660,6 +670,10 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
         },
         rootResolver: {
           resolve: async () => ({ projectRoot, source: 'manual-binding' }),
+          inspect: async () => ({
+            resolution: { projectRoot, source: 'manual-binding' },
+            candidates: [],
+          }),
           invalidate: () => {},
         } satisfies ProjectRootResolver,
         fs: options.fs ?? nodeFsDeps,
@@ -861,6 +875,10 @@ describe('createChangePipeline definitionLocation (FR-15 · AC-14)', () => {
         sourceMap: { resolve: async () => null },
         rootResolver: {
           resolve: async () => ({ source: 'unresolved' }),
+          inspect: async () => ({
+            resolution: { source: 'unresolved' },
+            candidates: [],
+          }),
           invalidate: () => {},
         } satisfies ProjectRootResolver,
         fs: nodeFsDeps,
@@ -1037,6 +1055,10 @@ describe('createChangePipeline local .next source map remap (INT-20261206-190005
         sourceMap: { resolve: async () => null },
         rootResolver: {
           resolve: async () => ({ projectRoot: root, source: 'manual-binding' }),
+          inspect: async () => ({
+            resolution: { projectRoot: root, source: 'manual-binding' },
+            candidates: [],
+          }),
           invalidate: () => {},
         } satisfies ProjectRootResolver,
         fs: nodeFsDeps,
@@ -1190,6 +1212,10 @@ describe('createChangePipeline local .next source map remap (INT-20261206-190005
         sourceMap: { resolve: async () => null },
         rootResolver: {
           resolve: async () => ({ source: 'unresolved' }),
+          inspect: async () => ({
+            resolution: { source: 'unresolved' },
+            candidates: [],
+          }),
           invalidate: () => {},
         } satisfies ProjectRootResolver,
         fs: nodeFsDeps,
@@ -1601,5 +1627,287 @@ describe('createChangePipeline dom_move multi-coordinate resolution (INT-2026121
     }
     expect(change.mutation.movedElementSource).toBeNull();
     expect(change.mutation.referenceElementSource).toBeNull();
+  });
+});
+
+describe('createChangePipeline sourcePathHints and revalidate (INT-20261217-182318 AC-02·AC-07)', () => {
+  const exactAnchor =
+    (projectRoot: string): AnchorVerifier =>
+    async (input) => {
+      const file = join(projectRoot, input.location.file);
+      return {
+        confidence: 'exact',
+        rootResolutionSource: input.rootResolution.source,
+        projectRoot,
+        originalLine: input.location.line,
+        originalColumn: input.location.column,
+        resolvedFile: file,
+        resolvedRelativeFile: input.location.file,
+        resolvedLine: input.location.line,
+        resolvedColumn: input.location.column,
+        lineDelta: 0,
+        matchCount: 1,
+      };
+    };
+
+  it('forwards sourcePathHints to the resolver and preserves them on stored changes (style + dom_move)', async () => {
+    const seen: Array<{ sourcePathHints?: readonly string[]; workspaceRoot?: string }> = [];
+    const pipeline = createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: async () => null },
+        rootResolver: {
+          resolve: async (input) => {
+            seen.push(input);
+            return { source: 'unresolved' };
+          },
+          inspect: async () => ({ resolution: { source: 'unresolved' }, candidates: [] }),
+          invalidate: () => {},
+        } satisfies ProjectRootResolver,
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+    const hints = ['C:\\dev\\proj\\src\\App.tsx', '/home/me/proj/src/App.tsx'];
+    const base = draftInput({ origin: 'http://localhost:5173', sourcePathHints: hints });
+    const style = await pipeline.process({
+      ...base,
+      reactTarget: { ...base.reactTarget, componentChain: [] },
+    });
+    expect(seen[0]?.sourcePathHints).toEqual(hints);
+    expect(seen[0]?.workspaceRoot).toBeUndefined();
+    expect(style.sourcePathHints).toEqual(hints);
+    expect(PendingChangeSchema.safeParse(style).success).toBe(true);
+
+    const move = await pipeline.process(
+      domMoveDraftInput({
+        origin: 'http://localhost:5173',
+        sourcePathHints: hints,
+        mutation: { movedElementSource: null, referenceElementSource: null },
+      }),
+    );
+    expect(seen[1]?.sourcePathHints).toEqual(hints);
+    expect(move.sourcePathHints).toEqual(hints);
+    expect(PendingChangeSchema.safeParse(move).success).toBe(true);
+  });
+
+  it('returns the input unchanged on resolver failure while keeping sourcePathHints', async () => {
+    const hints = ['/home/me/proj/src/App.tsx'];
+    const pipeline = createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: async () => null },
+        rootResolver: {
+          resolve: async () => {
+            throw new Error('boom');
+          },
+          inspect: async () => ({ resolution: { source: 'unresolved' }, candidates: [] }),
+          invalidate: () => {},
+        },
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+    const change = await pipeline.process(draftInput({ sourcePathHints: hints }));
+    expect(change.sourcePathHints).toEqual(hints);
+    expect(change.verification).toBeUndefined();
+    expect(change.warnings).toBeUndefined();
+  });
+
+  it('revalidate returns null without resolution deps, on resolver errors, and when resolution fails', async () => {
+    expect(await createChangePipeline().revalidate(pendingChange())).toBeNull();
+
+    const throwing = createChangePipeline({
+      resolution: {
+        sourceMap: { resolve: async () => null },
+        rootResolver: {
+          resolve: async () => {
+            throw new Error('boom');
+          },
+          inspect: async () => ({ resolution: { source: 'unresolved' }, candidates: [] }),
+          invalidate: () => {},
+        },
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+    expect(await throwing.revalidate(pendingChange())).toBeNull();
+  });
+
+  it('revalidate recomputes verification and preserves base warnings while replacing computed warnings', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-revalidate-')));
+    try {
+      const file = join(root, 'src', 'components', 'Button.tsx');
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, 'export function Button() { return null; }\n');
+      const seen: Array<{ sourcePathHints?: readonly string[]; warnings?: readonly unknown[] }> =
+        [];
+      const pipeline = createChangePipeline({
+        resolution: {
+          sourceMap: { resolve: async () => null },
+          rootResolver: {
+            resolve: async (input) => {
+              seen.push(input);
+              return { projectRoot: root, source: 'manual-binding' };
+            },
+            inspect: async () => ({
+              resolution: { projectRoot: root, source: 'manual-binding' },
+              candidates: [],
+            }),
+            invalidate: () => {},
+          } satisfies ProjectRootResolver,
+          anchor: exactAnchor(root),
+          fs: nodeFsDeps,
+          runtime: 'darwin',
+        },
+      });
+      const base = pendingChange();
+      const change = pendingChange({
+        origin: 'http://localhost:5173',
+        sourcePathHints: ['/home/me/proj/src/components/Button.tsx'],
+        reactTarget: {
+          ...base.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+          componentChain: [],
+        },
+        warnings: [
+          { code: 'react-fiber-not-found', message: 'keep me' },
+          { code: 'sourcemap-unresolved', message: 'stale' },
+          { code: 'protected-area', message: 'stale' },
+          { code: 'definition-location-unresolved', message: 'stale' },
+        ],
+      });
+      const result = await pipeline.revalidate(change);
+      expect(result).not.toBeNull();
+      expect(seen[0]?.sourcePathHints).toEqual(change.sourcePathHints);
+      expect(result?.warnings).toEqual([{ code: 'react-fiber-not-found', message: 'keep me' }]);
+      expect(result?.verification).toMatchObject({
+        confidence: 'exact',
+        projectRoot: root,
+        rootResolutionSource: 'manual-binding',
+      });
+      expect(result?.reactTarget.location).toMatchObject({
+        file: 'src/components/Button.tsx',
+        line: 1,
+        column: 1,
+      });
+      expect('mutation' in (result ?? {})).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('revalidate recomputes freshly produced computed warnings and normalizes empty warnings to []', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-revalidate-warn-')));
+    try {
+      const pipeline = createChangePipeline({
+        resolution: {
+          sourceMap: { resolve: async () => null },
+          rootResolver: {
+            resolve: async () => ({ projectRoot: root, source: 'manual-binding' }),
+            inspect: async () => ({
+              resolution: { projectRoot: root, source: 'manual-binding' },
+              candidates: [],
+            }),
+            invalidate: () => {},
+          },
+          anchor: exactAnchor(root),
+          fs: nodeFsDeps,
+          runtime: 'darwin',
+        },
+      });
+      const base = pendingChange();
+      const change = pendingChange({
+        reactTarget: {
+          ...base.reactTarget,
+          location: {
+            file: 'src/components/Missing.tsx',
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+          componentChain: [{ name: 'Button', isUserCode: true }],
+        },
+        warnings: [
+          { code: 'react-fiber-not-found', message: 'keep me' },
+          { code: 'protected-area', message: 'stale' },
+        ],
+      });
+      const withWarning = await pipeline.revalidate(change);
+      expect(withWarning?.warnings?.map((warning) => warning.code)).toEqual([
+        'react-fiber-not-found',
+        'definition-location-unresolved',
+      ]);
+
+      const clean = pendingChange({
+        reactTarget: { ...base.reactTarget, componentChain: [] },
+      });
+      const cleanResult = await pipeline.revalidate(clean);
+      expect(cleanResult?.warnings).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('revalidate resolves dom_move mutation coordinates', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-revalidate-move-')));
+    try {
+      const file = join(root, 'src', 'components', 'Button.tsx');
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, 'export function Button() { return null; }\n');
+      const pipeline = createChangePipeline({
+        resolution: {
+          sourceMap: { resolve: async () => null },
+          rootResolver: {
+            resolve: async () => ({ projectRoot: root, source: 'manual-binding' }),
+            inspect: async () => ({
+              resolution: { projectRoot: root, source: 'manual-binding' },
+              candidates: [],
+            }),
+            invalidate: () => {},
+          },
+          anchor: exactAnchor(root),
+          fs: nodeFsDeps,
+          runtime: 'darwin',
+        },
+      });
+      const base = domMovePendingChange();
+      const change = domMovePendingChange({
+        reactTarget: {
+          ...base.reactTarget,
+          location: {
+            file: 'src/components/Button.tsx',
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+          componentChain: [],
+        },
+        mutation: {
+          movedElementSource: {
+            file: 'src/components/Button.tsx',
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          },
+          referenceElementSource: null,
+        },
+      });
+      const result = await pipeline.revalidate(change);
+      expect(result?.mutation).toBeDefined();
+      expect(result?.mutation?.action).toBe(change.mutation.action);
+      expect(result?.mutation?.movedElementSource).toMatchObject({
+        file: 'src/components/Button.tsx',
+        line: 1,
+        column: 1,
+        source: 'debugSource',
+      });
+      expect(result?.mutation?.referenceElementSource).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -206,4 +206,107 @@ describe('BatchQueue', () => {
     expect(releaseOf(UUID_A).disabled).toBe(true);
     expect(releaseOf(UUID_B).disabled).toBe(false);
   });
+
+  it('passes normalized per-origin root candidates, bindings and callbacks to QueueItemRow', () => {
+    const unresolved = createEditItem({
+      changeId: 'root-1',
+      serverId: 'root-1',
+      status: 'pending',
+      origin: 'http://localhost:5173',
+      verification: {
+        confidence: 'ambiguous',
+        rootResolutionSource: 'unresolved',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 0,
+      },
+    });
+    const resolved = createEditItem({
+      changeId: 'ok-1',
+      serverId: 'ok-1',
+      status: 'pending',
+      origin: 'http://localhost:5173',
+      verification: {
+        confidence: 'exact',
+        projectRoot: '/repo',
+        rootResolutionSource: 'port-process-cwd',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 1,
+      },
+    });
+    const onBindRoot = vi.fn();
+    const onReleaseRoot = vi.fn();
+    const onLoadRootCandidates = vi.fn();
+    const rootBindings = [
+      {
+        origin: 'http://127.0.0.1:5173',
+        projectRoot: '/bound',
+        source: 'manual-binding' as const,
+        updatedAt: '2026-12-17T00:00:00.000Z',
+      },
+    ];
+    const candidatesState = {
+      origin: 'http://127.0.0.1:5173',
+      candidates: [
+        { projectRoot: '/repo', source: 'page-hint-walkup' as const, hint: '/repo/src/App.tsx' },
+      ],
+      loading: false,
+    };
+    const { container, rerender } = render(
+      <BatchQueue
+        {...baseProps}
+        items={[unresolved, resolved]}
+        activeTabId={101}
+        showAllTabs={false}
+        rootBindings={rootBindings}
+        rootCandidatesByOrigin={{ 'http://127.0.0.1:5173': candidatesState }}
+        onBindRoot={onBindRoot}
+        onReleaseRoot={onReleaseRoot}
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+    const rootRow = container.querySelector('[data-change-id="root-1"]') as HTMLElement;
+    const okRow = container.querySelector('[data-change-id="ok-1"]') as HTMLElement;
+    expect(rootRow.querySelector('[data-project-root-binding="/bound"]')).not.toBeNull();
+    expect(rootRow.querySelector('[data-project-root-candidate="/repo"]')).not.toBeNull();
+    expect(okRow.querySelector('[data-root-controls]')).toBeNull();
+
+    act(() =>
+      (rootRow.querySelector('[data-action="bind-root-candidate"]') as HTMLButtonElement).click(),
+    );
+    expect(onBindRoot).toHaveBeenCalledWith('http://localhost:5173', '/repo');
+    act(() =>
+      (rootRow.querySelector('[data-action="release-project-root"]') as HTMLButtonElement).click(),
+    );
+    expect(onReleaseRoot).toHaveBeenCalledWith('http://localhost:5173');
+
+    rerender(
+      <BatchQueue
+        {...baseProps}
+        items={[unresolved, resolved]}
+        activeTabId={101}
+        showAllTabs={false}
+        rootCandidatesByOrigin={{
+          'http://127.0.0.1:5173': {
+            origin: 'http://127.0.0.1:5173',
+            candidates: [],
+            loading: false,
+            error: '데몬에 연결할 수 없습니다.',
+          },
+        }}
+        onLoadRootCandidates={onLoadRootCandidates}
+      />,
+    );
+    const noticeRow = container.querySelector('[data-change-id="root-1"]') as HTMLElement;
+    expect(noticeRow.querySelector('[data-root-controls] [role="status"]')?.textContent).toBe(
+      '데몬에 연결할 수 없습니다.',
+    );
+    act(() =>
+      (
+        noticeRow.querySelector('[data-action="load-root-candidates"]') as HTMLButtonElement
+      ).click(),
+    );
+    expect(onLoadRootCandidates).toHaveBeenCalledWith('http://localhost:5173');
+  });
 });

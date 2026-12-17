@@ -106,8 +106,26 @@ export type ChangePipelineContext = {
   readonly signal?: AbortSignal;
 };
 
+export type ResolvableChange = {
+  readonly origin: string;
+  readonly reactTarget: ReactTarget;
+  readonly warnings?: readonly ChangeWarning[];
+  readonly kind?: 'style' | 'dom_move';
+  readonly mutation?: DomMoveMutation;
+  readonly sourcePathHints?: readonly string[];
+};
+
+export type RevalidationResult = Pick<
+  PendingChange,
+  'reactTarget' | 'verification' | 'warnings'
+> & {
+  readonly mutation?: DomMoveMutation;
+};
+
 export type ChangePipeline = {
   process(input: PendingChangeDraftInput, context?: ChangePipelineContext): Promise<PendingChange>;
+  /** 기존 pending/claimed 항목을 재등록 없이 재검증한다(resolution 미주입·실패 시 null). */
+  revalidate(change: PendingChange): Promise<RevalidationResult | null>;
 };
 
 export const SOURCEMAP_UNRESOLVED_WARNING: ChangeWarning = Object.freeze({
@@ -305,6 +323,16 @@ const appendWarning = (warnings: ChangeWarning[], warning: ChangeWarning): void 
 
 const isLoopbackOriginKey = (originKey: string | null): boolean =>
   originKey !== null && originKey.startsWith('http://127.0.0.1:');
+
+/** 재검증 시 재계산으로 대체·제거해야 하는 데몬 계산 경고 코드(기저 입력 경고는 보존). */
+const DAEMON_COMPUTED_WARNING_CODES: ReadonlySet<string> = new Set([
+  'sourcemap-unresolved',
+  'protected-area',
+  'definition-location-unresolved',
+]);
+
+const domMoveMutationOf = (input: ResolvableChange): DomMoveMutation | undefined =>
+  input.kind === 'dom_move' && input.mutation !== undefined ? input.mutation : undefined;
 
 /** 정규화 경로 → realpath 검증 완료 projectRoot 내부 절대경로 후보(§6.6.2-4·5). */
 const toCandidateFiles = async (
@@ -504,16 +532,13 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
 
   const resolveLocations = async (
     resolution: Resolution,
-    input: PendingChangeDraftInput,
+    input: ResolvableChange,
     originKey: string | null,
-  ): Promise<
-    Pick<PendingChange, 'reactTarget' | 'verification' | 'warnings'> & {
-      readonly mutation?: DomMoveMutation;
-    }
-  > => {
+  ): Promise<RevalidationResult> => {
     const warnings: ChangeWarning[] = (input.warnings ?? []).map((warning) => ({ ...warning }));
     const local = isLoopbackOriginKey(originKey);
     const target = input.reactTarget;
+    const draftMutation = domMoveMutationOf(input);
     // 로컬 `.next` 스캔 예산은 요청 1건(target + componentChain) 단위로 공유(NFR-02)
     const scanBudget = createNextScanBudget();
 
@@ -528,9 +553,9 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
 
     let movedPrefetched: ReverseMapResult | undefined;
     let refPrefetched: ReverseMapResult | undefined;
-    if (isDomMovePendingChangeDraftInput(input)) {
-      if (input.mutation.movedElementSource !== null) {
-        movedPrefetched = await reverseMap(resolution, input.mutation.movedElementSource, local);
+    if (draftMutation !== undefined) {
+      if (draftMutation.movedElementSource !== null) {
+        movedPrefetched = await reverseMap(resolution, draftMutation.movedElementSource, local);
         const extraHinted = normalizeLocationPath(resolution, movedPrefetched.location);
         if (extraHinted !== null) {
           if (extraHinted.kind !== 'project-relative') {
@@ -542,8 +567,8 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
           }
         }
       }
-      if (input.mutation.referenceElementSource !== null) {
-        refPrefetched = await reverseMap(resolution, input.mutation.referenceElementSource, local);
+      if (draftMutation.referenceElementSource !== null) {
+        refPrefetched = await reverseMap(resolution, draftMutation.referenceElementSource, local);
         const extraHinted = normalizeLocationPath(resolution, refPrefetched.location);
         if (extraHinted !== null) {
           if (extraHinted.kind !== 'project-relative') {
@@ -562,6 +587,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       origin: input.origin,
       absolutePathHints,
       ...(relativePath === undefined ? {} : { relativePath }),
+      ...(input.sourcePathHints === undefined ? {} : { sourcePathHints: input.sourcePathHints }),
     });
     const projectRoot = rootResolution.projectRoot;
     // 3-1) 로컬 `.next` 2차 역매핑(루프백 한정 — E-07·NFR-01)
@@ -621,10 +647,10 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
 
     // 8) dom_move 복수 좌표 역매핑(INT-20261215-140844)
     let mutation: DomMoveMutation | undefined;
-    if (isDomMovePendingChangeDraftInput(input)) {
+    if (draftMutation !== undefined) {
       const movedElementSource = await resolveSingleLocation(
         resolution,
-        input.mutation.movedElementSource,
+        draftMutation.movedElementSource,
         projectRoot,
         local,
         scanBudget,
@@ -633,7 +659,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       );
       const referenceElementSource = await resolveSingleLocation(
         resolution,
-        input.mutation.referenceElementSource,
+        draftMutation.referenceElementSource,
         projectRoot,
         local,
         scanBudget,
@@ -642,7 +668,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       );
       const movedReactTarget = await resolveOptionalReactTarget(
         resolution,
-        input.mutation.movedReactTarget,
+        draftMutation.movedReactTarget,
         projectRoot,
         local,
         scanBudget,
@@ -650,14 +676,14 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       );
       const referenceReactTarget = await resolveOptionalReactTarget(
         resolution,
-        input.mutation.referenceReactTarget,
+        draftMutation.referenceReactTarget,
         projectRoot,
         local,
         scanBudget,
         warnings,
       );
       mutation = {
-        ...input.mutation,
+        ...draftMutation,
         movedElementSource,
         referenceElementSource,
         ...(movedReactTarget === undefined ? {} : { movedReactTarget }),
@@ -756,6 +782,41 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       } catch {
         // NFR-04: 경로 해석 실패는 크래시 없이 입력 그대로 저장
         return base;
+      }
+    },
+    revalidate: async (change) => {
+      // NFR-04: 해석 의존성 미주입·예외 시 null(호출부에서 스킵)
+      if (deps.resolution === undefined) {
+        return null;
+      }
+      const baseWarnings = (change.warnings ?? []).filter(
+        (warning) => !DAEMON_COMPUTED_WARNING_CODES.has(warning.code),
+      );
+      const draftMutation =
+        change.kind === 'dom_move' && change.mutation !== undefined ? change.mutation : undefined;
+      const input: ResolvableChange = {
+        origin: change.origin,
+        reactTarget: change.reactTarget,
+        warnings: baseWarnings,
+        ...(draftMutation === undefined ? {} : { kind: 'dom_move', mutation: draftMutation }),
+        ...(change.sourcePathHints === undefined
+          ? {}
+          : { sourcePathHints: change.sourcePathHints }),
+      };
+      try {
+        const result = await resolveLocations(
+          deps.resolution,
+          input,
+          normalizeOriginKey(change.origin),
+        );
+        return {
+          reactTarget: result.reactTarget,
+          ...(result.verification === undefined ? {} : { verification: result.verification }),
+          warnings: result.warnings ?? [],
+          ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
+        };
+      } catch {
+        return null;
       }
     },
   };

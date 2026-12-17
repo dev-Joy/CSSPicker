@@ -1,4 +1,11 @@
-import { INITIAL_EDIT_STATE, type EditItem, type EditState } from '../lib/edit-store/types';
+import { normalizeOriginKey } from '@csspicker/shared';
+import type { ProjectRootBinding } from '@csspicker/shared';
+import {
+  INITIAL_EDIT_STATE,
+  type EditItem,
+  type EditState,
+  type ProjectRootCandidatesState,
+} from '../lib/edit-store/types';
 import { canResetTab, selectSendable, selectVisibleItems } from '../lib/edit-store/selectors';
 import { QueueItemRow } from './QueueItemRow';
 import { Button, Panel, ToggleButton } from './ui';
@@ -29,6 +36,12 @@ export type BatchQueueProps = {
   readonly includePendingInSend?: boolean;
   /** 활성 run 이 선점한 데몬 id — 해당 행의 강제 해제를 잠근다. */
   readonly lockedServerIds?: ReadonlySet<string>;
+  /** INT-20261217-182318 — 프로젝트 루트 바인딩·후보 상태와 콜백. */
+  readonly rootBindings?: readonly ProjectRootBinding[];
+  readonly rootCandidatesByOrigin?: Readonly<Record<string, ProjectRootCandidatesState>>;
+  readonly onLoadRootCandidates?: (origin: string) => void;
+  readonly onBindRoot?: (origin: string, projectRoot: string) => void;
+  readonly onReleaseRoot?: (origin: string) => void;
 };
 
 export function BatchQueue({
@@ -49,6 +62,11 @@ export function BatchQueue({
   sendDisabled = false,
   includePendingInSend = false,
   lockedServerIds,
+  rootBindings,
+  rootCandidatesByOrigin,
+  onLoadRootCandidates,
+  onBindRoot,
+  onReleaseRoot,
 }: BatchQueueProps) {
   const state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId, showAllTabs };
   const visible = selectVisibleItems(state);
@@ -113,22 +131,33 @@ export function BatchQueue({
         <p className="text-[11px] text-slate-400">대기열 항목이 없습니다.</p>
       ) : (
         <ul className="space-y-1.5">
-          {visible.map((item) => (
-            <QueueItemRow
-              key={item.changeId}
-              item={item}
-              onTogglePreview={onTogglePreview}
-              onConfirmInstance={onConfirmInstance}
-              onUndo={onUndo}
-              onRemove={onRemove}
-              onForceRelease={onForceRelease}
-              onResendUnknown={onResendUnknown}
-              lockDomMove={sending}
-              forceReleaseLocked={
-                item.serverId !== undefined && lockedServerIds?.has(item.serverId) === true
-              }
-            />
-          ))}
+          {visible.map((item) => {
+            const originKey = normalizeOriginKey(item.origin) ?? item.origin;
+            const candidateState = rootCandidatesByOrigin?.[originKey];
+            return (
+              <QueueItemRow
+                key={item.changeId}
+                item={item}
+                onTogglePreview={onTogglePreview}
+                onConfirmInstance={onConfirmInstance}
+                onUndo={onUndo}
+                onRemove={onRemove}
+                onForceRelease={onForceRelease}
+                onResendUnknown={onResendUnknown}
+                lockDomMove={sending}
+                forceReleaseLocked={
+                  item.serverId !== undefined && lockedServerIds?.has(item.serverId) === true
+                }
+                rootCandidates={candidateState?.candidates}
+                rootCandidatesLoading={candidateState?.loading}
+                rootNotice={candidateState?.error}
+                activeRootBinding={rootBindings?.find((binding) => binding.origin === originKey)}
+                onLoadRootCandidates={onLoadRootCandidates}
+                onBindRoot={onBindRoot}
+                onReleaseRoot={onReleaseRoot}
+              />
+            );
+          })}
         </ul>
       )}
     </Panel>

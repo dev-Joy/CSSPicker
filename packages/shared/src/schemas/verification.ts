@@ -4,6 +4,7 @@ import { z } from 'zod';
 export const ProjectRootResolutionSourceSchema = z.enum([
   'manual-binding',
   'absolute-path-walkup',
+  'page-hint-walkup',
   'port-process-cwd',
   'wsl-bridge-cwd',
   'port-cwd-fallback',
@@ -35,7 +36,21 @@ export const ProjectRootBindingSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 
+export const ProjectRootResolutionSchema = z.object({
+  projectRoot: z.string().optional(),
+  source: ProjectRootResolutionSourceSchema,
+  reason: z.string().optional(), // §6.1.8 reason 코드
+});
+
+export const ProjectRootCandidateSchema = z.object({
+  projectRoot: z.string(), // 실존 절대경로(realpath·가드 통과)
+  source: ProjectRootResolutionSourceSchema,
+  hint: z.string().optional(), // 후보 산출에 기여한 경로 힌트
+});
+
 export type ProjectRootResolutionSource = z.infer<typeof ProjectRootResolutionSourceSchema>;
 export type SourceConfidence = z.infer<typeof SourceConfidenceSchema>;
 export type SourceAnchorVerification = z.infer<typeof SourceAnchorVerificationSchema>;
 export type ProjectRootBinding = z.infer<typeof ProjectRootBindingSchema>;
+export type ProjectRootResolutionSummary = z.infer<typeof ProjectRootResolutionSchema>;
+export type ProjectRootCandidate = z.infer<typeof ProjectRootCandidateSchema>;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sampleReactTarget } from '../testing/fixtures.js';
 import { BRIDGE_NS, BridgeEnvelopeSchema, CORE_BRIDGE_MESSAGE_TYPES } from './bridge.js';
 import { VERIFICATION_REASONS, WARNING_CODES } from './codes.js';
 import {
@@ -46,6 +47,63 @@ describe('WsServerEventSchema', () => {
     expect(
       WsServerEventSchema.safeParse({ type: 'change:skipped', payload: { items: [{ id: 'a' }] } })
         .success,
+    ).toBe(false);
+  });
+
+  it('accepts change:revalidated payloads with or without tabId and optional fields', () => {
+    const minimalUpdate = { id: 'c1', reactTarget: sampleReactTarget(), warnings: [] };
+    expect(
+      WsServerEventSchema.safeParse({
+        type: 'change:revalidated',
+        payload: { updates: [minimalUpdate] },
+      }).success,
+    ).toBe(true);
+
+    const fullUpdate = {
+      id: 'c2',
+      reactTarget: sampleReactTarget(),
+      verification: {
+        confidence: 'exact',
+        projectRoot: '/work/app',
+        rootResolutionSource: 'page-hint-walkup',
+        originalLine: 1,
+        originalColumn: 1,
+        matchCount: 1,
+      },
+      warnings: [{ code: 'workspace-root-not-provided', message: 'all projects' }],
+      mutation: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: null,
+        referenceElementSource: null,
+        newPosition: 'before',
+        parentSelector: 'ul',
+        movedSelector: 'li',
+        referenceSelector: 'li',
+        fromIndex: 1,
+        toIndex: 0,
+      },
+    };
+    expect(
+      WsServerEventSchema.safeParse({
+        type: 'change:revalidated',
+        payload: { tabId: 3, updates: [minimalUpdate, fullUpdate] },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects change:revalidated with empty updates or missing warnings', () => {
+    expect(
+      WsServerEventSchema.safeParse({
+        type: 'change:revalidated',
+        payload: { updates: [] },
+      }).success,
+    ).toBe(false);
+    expect(
+      WsServerEventSchema.safeParse({
+        type: 'change:revalidated',
+        payload: { updates: [{ id: 'c1', reactTarget: sampleReactTarget() }] },
+      }).success,
     ).toBe(false);
   });
 });

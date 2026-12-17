@@ -1,4 +1,8 @@
-import { normalizeStyleRequest } from '@csspicker/shared';
+import {
+  MAX_SOURCE_PATH_HINTS,
+  MAX_SOURCE_PATH_HINT_LENGTH,
+  normalizeStyleRequest,
+} from '@csspicker/shared';
 import type {
   ChangeScope,
   ChangeStatus,
@@ -9,6 +13,9 @@ import type {
   DomMoveMutation,
   HoverPinMode,
   PendingChangeDraftInput,
+  ProjectRootBinding,
+  ProjectRootCandidate,
+  ProjectRootResolutionSummary,
   PseudoState,
   ReactTarget,
   SourceAnchorVerification,
@@ -79,6 +86,29 @@ export type MoveCounts = {
   readonly redoCount: number;
 };
 
+/** INT-20261217-182318 — Origin별 루트 후보 조회 상태. */
+export type ProjectRootCandidatesState = {
+  readonly origin: string;
+  readonly resolution?: ProjectRootResolutionSummary;
+  readonly candidates: readonly ProjectRootCandidate[];
+  readonly loading: boolean;
+  readonly error?: string;
+};
+
+/** INT-20261217-182318 — 프로젝트 루트 바인딩·후보 상태. */
+export type ProjectRootsState = {
+  readonly bindings: readonly ProjectRootBinding[];
+  readonly bindingsLoading: boolean;
+  readonly bindingsError?: string;
+  readonly candidatesByOrigin: Readonly<Record<string, ProjectRootCandidatesState>>;
+};
+
+export const INITIAL_PROJECT_ROOTS_STATE: ProjectRootsState = {
+  bindings: [],
+  bindingsLoading: false,
+  candidatesByOrigin: {},
+};
+
 export type EditState = {
   readonly items: readonly EditItem[];
   readonly activeTabId: number | null;
@@ -88,6 +118,7 @@ export type EditState = {
   readonly moveHistoryByTab: Readonly<Record<number, MoveCounts>>;
   /** FR-09.2 — 전송 in-flight. dom_move Undo·Redo·개별 삭제·Reset 을 잠근다. */
   readonly sending: boolean;
+  readonly projectRoots?: ProjectRootsState;
 };
 
 export const INITIAL_EDIT_STATE: EditState = {
@@ -97,6 +128,7 @@ export const INITIAL_EDIT_STATE: EditState = {
   moveMode: false,
   moveHistoryByTab: {},
   sending: false,
+  projectRoots: INITIAL_PROJECT_ROOTS_STATE,
 };
 
 /** POST /changes 응답의 clientChangeId 짝짓기 결과(B-01 — 응답 순서 비의존). */
@@ -161,11 +193,76 @@ export type EditAction =
       readonly redoCount: number;
       readonly revertedMoveId?: string;
       readonly reappliedMoveId?: string;
+    }
+  | { readonly type: 'projectRoots/loadStart' }
+  | { readonly type: 'projectRoots/loaded'; readonly bindings: readonly ProjectRootBinding[] }
+  | { readonly type: 'projectRoots/loadFailed'; readonly message: string }
+  | { readonly type: 'projectRootCandidates/loadStart'; readonly origin: string }
+  | {
+      readonly type: 'projectRootCandidates/loaded';
+      readonly origin: string;
+      readonly resolution: ProjectRootResolutionSummary;
+      readonly candidates: readonly ProjectRootCandidate[];
+    }
+  | {
+      readonly type: 'projectRootCandidates/loadFailed';
+      readonly origin: string;
+      readonly message: string;
     };
+
+type SourceLocationHint = { readonly rawFile?: string; readonly file: string };
+type NullableLocationHint = SourceLocationHint | null | undefined;
+
+const pushLocationHints = (out: string[], location: NullableLocationHint): void => {
+  if (location === null || location === undefined) {
+    return;
+  }
+  if (location.rawFile !== undefined) {
+    out.push(location.rawFile);
+  }
+  out.push(location.file);
+};
+
+/** INT-20261217-182318 — 페이지가 관측한 원시 소스 경로 힌트를 상한·중복 제거해 모은다. */
+const sourcePathHintsOf = (item: EditItem): string[] => {
+  const raw: string[] = [];
+  pushLocationHints(raw, item.reactTarget.location);
+  for (const node of item.reactTarget.componentChain) {
+    pushLocationHints(raw, node.location);
+    pushLocationHints(raw, node.definitionLocation);
+  }
+  if (item.kind === 'dom_move' && item.domMove !== undefined) {
+    pushLocationHints(raw, item.domMove.movedElementSource);
+    pushLocationHints(raw, item.domMove.referenceElementSource);
+    pushLocationHints(raw, item.domMove.movedReactTarget?.location);
+    pushLocationHints(raw, item.domMove.referenceReactTarget?.location);
+  }
+
+  const hints: string[] = [];
+  const seen = new Set<string>();
+  for (const candidate of raw) {
+    const trimmed = candidate.trim();
+    if (trimmed.length === 0) {
+      continue;
+    }
+    const bounded = trimmed.slice(0, MAX_SOURCE_PATH_HINT_LENGTH);
+    if (seen.has(bounded)) {
+      continue;
+    }
+    seen.add(bounded);
+    hints.push(bounded);
+    if (hints.length >= MAX_SOURCE_PATH_HINTS) {
+      break;
+    }
+  }
+  return hints;
+};
 
 /** EditItem → POST /changes 요청 항목. clientChangeId 는 로컬 changeId 를 그대로 싣는다. */
 export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
   const note = item.note?.trim() ?? '';
+  const sourcePathHints = sourcePathHintsOf(item);
+  const hintField = sourcePathHints.length === 0 ? {} : { sourcePathHints };
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     return {
       kind: 'dom_move',
@@ -176,6 +273,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
       reactTarget: item.reactTarget,
       ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
       ...(note.length === 0 ? {} : { note: item.note }),
+      ...hintField,
       mutation: item.domMove,
     };
   }
@@ -196,6 +294,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     ...(rawCss.length === 0 ? {} : { rawCss: item.rawCss }),
     ...(note.length === 0 ? {} : { note: item.note }),
     ...(styleRequest === undefined ? {} : { styleRequest }),
+    ...hintField,
     ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
   };
 };

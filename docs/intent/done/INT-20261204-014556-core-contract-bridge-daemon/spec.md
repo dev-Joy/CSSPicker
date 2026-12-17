@@ -220,7 +220,7 @@ export const CssDeclarationDiffSchema = z.object({
 #### 6.1.5 `SourceAnchorVerification` · `ProjectRootBinding`
 ```typescript
 export const ProjectRootResolutionSourceSchema = z.enum([
-  'manual-binding', 'absolute-path-walkup', 'port-process-cwd',
+  'manual-binding', 'absolute-path-walkup', 'page-hint-walkup', 'port-process-cwd',
   'wsl-bridge-cwd', 'port-cwd-fallback', 'workspace-root-cross-check',
   'unresolved',
 ]);
@@ -248,7 +248,20 @@ export const ProjectRootBindingSchema = z.object({
   source: ProjectRootResolutionSourceSchema,
   updatedAt: z.string().datetime(),
 });
+
+export const ProjectRootResolutionSchema = z.object({
+  projectRoot: z.string().optional(),
+  source: ProjectRootResolutionSourceSchema,
+  reason: z.string().optional(),                  // §6.1.8 reason 코드
+});
+
+export const ProjectRootCandidateSchema = z.object({
+  projectRoot: z.string(),                        // 실존 절대경로(realpath·가드 통과)
+  source: ProjectRootResolutionSourceSchema,
+  hint: z.string().optional(),                    // 후보 산출에 기여한 경로 힌트
+});
 ```
+- **페이지 소스 경로 힌트 입력 [확정: INT-20261217-182318]**: `PendingChange`의 선택 필드 `sourcePathHints?: readonly string[]`(페이지가 관측한 원시 소스 경로 문자열 배열, 최대 `MAX_SOURCE_PATH_HINTS = 16`개, 각 원소 최대 `MAX_SOURCE_PATH_HINT_LENGTH = 1_024`자, 빈 문자열 불가)를 둔다. 스타일 변경과 `dom_move` 변경 입력 공통 필드이며 데몬은 정규화·저장 후 재검증 입력으로 재사용한다.
 #### 6.1.6 `PendingChange` (단일 버전 통합)
 ```typescript
 export const ChangeWarningSchema = z.object({ code: z.string(), message: z.string() });
@@ -643,6 +656,8 @@ export const BridgeEnvelopeSchema = z.object({
 | `GET /project-roots` | — | `{ bindings: ProjectRootBinding[] }` | 001332 이관 |
 | `PUT /project-roots` | `{ origin, projectRoot }` | `{ binding }` | `normalizeOriginKey` + 실존 디렉터리 검증 |
 | `DELETE /project-roots` | `?origin=` | `{ deleted: boolean }` | — |
+| `GET /project-roots/candidates` | `?origin=<url-encoded http(s) origin>` | `200 { origin, resolution, candidates: ProjectRootCandidate[] }` / `400 invalid-request` | 루프백 Origin만 후보 계산·읽기 전용(파일/스토어 미변경), 비로컬은 `{ source: 'unresolved', reason: 'non-local-origin' }`·`candidates: []`. **[확정: INT-20261217-182318]** |
+| `POST /project-roots/bind` | `{ origin, projectRoot }` | `200 { binding }` / `400 invalid-request`(path `['origin']` 또는 `['projectRoot']`) | 루프백 Origin 한정, 실존 절대 디렉터리 realpath + `isFallbackEligibleCwd` 가드, `ManualBindingStore.set`으로 `source: 'manual-binding'` `0600` 영속, 바인딩 변경 시 기존 항목 자동 재검증·`change:revalidated`(§6.6.1). 기존 `/project-roots` API 호환. **[확정: INT-20261217-182318]** |
 | `POST /screenshots` · `GET /screenshots/:id` | base64 | `{ screenshotId }` / 이미지 | 선택 |
 | `POST /previews` | `{ title, variants, activeVariantId?, workspaceRoot?, tabId?, origin? }` | `{ preview: PreviewSession }` / `400` / `403` / `429` | **[확정: INT-20261215-143721]** `'mcp'` 전용(Extension → `403`). CSS 안전성 검증 실패 시 `400`, 활성 세션 상한(20) 초과 시 `429 queue-full`, 성공 시 WS `preview:created` |
 | `GET /previews` | `?status&workspaceRoot&includeClosed` | `{ previews: PreviewSession[] }` | **[확정: INT-20261215-143721]** `'mcp' \| 'extension'` 허용. 기본 `includeClosed=false`(`active`·`approved`만 반환) |
@@ -711,18 +726,23 @@ export const BridgeEnvelopeSchema = z.object({
 
 ### 6.6 경로 확정 · 앵커 (`packages/daemon`) — [확정]
 #### 6.6.1 Origin ↔ `projectRoot` 확정 ("3단 확정" = 3개 출처 + 폴백)
-- **평가 우선순위 [확정 — "3단 확정"의 실제 순서]**: **수동 바인딩 > ① 포트 리스닝 프로세스 `cwd`(루트 내부 절대경로 힌트 정밀화 포함) > ② `workspaceRoot` 교차 확인(폴백)**. 수동 바인딩은 사용자가 명시한 값이므로 존재하면 ①·②보다 먼저 적용한다. 포트 `cwd`를 1순위 신뢰 소스로 삼으며, 절대경로 힌트 정밀화(`absolute-path-walkup`)는 포트 `cwd` 루트 `R`이 확정된 경우에 한해 `R` 내부로 제한 적용한다. `workspaceRoot` 교차 확인은 수동 바인딩과 ①이 모두 실패한 항목에만 조회 시점에 적용하는 폴백이다.
+- **평가 우선순위 [확정 — "3단 확정"의 실제 순서]**: **수동 바인딩 > ① 포트 리스닝 프로세스 `cwd`(루트 내부 절대경로 힌트 정밀화 포함) > ② 페이지 소스 경로 힌트 상향 탐색(`page-hint-walkup`) > ③ `workspaceRoot` 교차 확인 > unresolved**. 수동 바인딩은 사용자가 명시한 값이므로 존재하면 ①·②·③보다 먼저 적용한다. 포트 `cwd`를 1순위 신뢰 소스로 삼으며, 절대경로 힌트 정밀화(`absolute-path-walkup`)는 포트 `cwd` 루트 `R`이 확정된 경우에 한해 `R` 내부로 제한 적용한다. 페이지 소스 경로 힌트 상향 탐색은 ①이 실패하거나 표식 루트가 없는 경우에만 적용하고, `workspaceRoot` 교차 확인은 수동 바인딩·①·②가 모두 실패한 항목에만 조회 시점에 적용하는 폴백이다.
 1. **포트 리스닝 프로세스 `cwd`(`port-process-cwd`/`wsl-bridge-cwd`) — 1순위 신뢰 소스**: 로컬 Origin 포트만 대상.
    - macOS: `lsof -nP -iTCP:<port> -sTCP:LISTEN -Fp` → `lsof -a -d cwd -Fn -p <pid>`.
    - Windows 네이티브: `powershell.exe -NoProfile -Command` + `Get-NetTCPConnection -LocalPort <port> -State Listen` → `Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"` 기반 `cwd`/명령줄.
    - WSL 혼합: Windows 데몬은 리스너가 `wslrelay.exe`이거나 `cwd` 미해결 시 `wsl.exe`(`ss -ltnp`/`lsof` + `/proc/<pid>/cwd` + `wslpath -w`) 브리지; WSL 데몬은 Linux 조회 우선 + `powershell.exe` interop + `wslpath -u`.
    - Linux(최소): `lsof` → `ss -ltnp` / `/proc/net/tcp*` → `/proc/<pid>/cwd` `fs.readlinkSync()`.
    - **루트 내부 절대경로 힌트 정밀화(`absolute-path-walkup`)**: 포트 `cwd`로 워크스페이스 루트 `R`이 확정된 경우에만 `_debugSource.fileName`·Vite Source Map `sources`의 절대경로 힌트를 §6.6.2로 정제 → `fs.realpathSync()` → 상위 순회로 워크스페이스 루트 `H`(`pnpm-workspace.yaml` / `.git` / `workspaces` 선언 루트 `package.json`, 마커가 없는 단일 패키지 저장소는 가장 가까운 `package.json`/`.git`)를 산출하고, 힌트 `realpath`와 `findWorkspaceRoot` 결과 `H`가 **모두 `R` 내부(`isWithinRoot`)일 때만** `H`를 `absolute-path-walkup`으로 채택한다. 포트 `cwd` 조회가 불가하면 절대경로 힌트는 사용하지 않으며, 어떤 경우에도 `R` 밖으로 루트를 확장하지 않는다.
+- **페이지 소스 경로 힌트 상향 탐색(`page-hint-walkup`) — ② [확정: INT-20261217-182318]**: 루프백 Origin 한정. ① `CwdQuery`가 실패(`null`)했거나 표식 루트가 없는 경우에만 적용한다. 각 원시 힌트(`sourcePathHints`)를 `wslToWindows`/`windowsToWsl`/`toRuntimePath`(+`wslDistro`)로 데몬 런타임 경로로 변환한다. 상대경로·변환 실패·distro 미식별 Linux 루트는 `null`로 버리고 추측하지 않는다(E-15). 실존 경로에서 `findWorkspaceRoot` 표식 루트를 산출하고 `isFallbackEligibleCwd` 가드 통과 후 realpath 기준 중복 제거한 후보가 **정확히 1개일 때만** 자동 확정한다(0개·2개 이상은 자동 선택 금지, E-04). 자동 추론 결과는 영속하지 않고 `portCache` TTL `ORIGIN_CACHE_TTL_MS = 10_000`만 사용하며 `manual.onChange`/수동 바인딩 set·delete 시 무효화한다.
 2. **수동 바인딩(`manual-binding`)**: `PUT /project-roots`로 저장된 Origin 키별 `projectRoot`(**[초안]** `~/.csspicker/project-roots.json` `0600` 영속). 평가는 최우선(위 우선순위).
 - **폴백 — `workspaceRoot` 교차 확인(`workspace-root-cross-check`)**: 조회·선점 시 전달된 `workspaceRoot` 하위에 정규화 상대경로가 실존하고 앵커 재검증(§6.6.4) 결과가 `exact`/`anchored`일 때만 확정(`ambiguous`는 제외·스토어 불변 — §6.6.5-2).
 - **폴백 2 — 포트 cwd 자체(`port-cwd-fallback`)**: ①에서 표식 루트(pnpm-workspace.yaml·workspaces·.git·package.json)를 전혀 찾지 못한 경우 포트 리스닝 프로세스 cwd 디렉터리 자체를 확정하되, 파일시스템 루트·홈 디렉터리·홈의 조상은 제외한다(추측 금지 유지).
 - **§6.6.5 정합**: `port-cwd-fallback` 확정 항목은 확정 항목으로 취급해 `isWithinRoot(projectRoot, workspaceRoot)` 동일 규칙을 적용한다(교차 확정 규칙 완화 아님).
 - 모두 실패 → `rootResolutionSource: 'unresolved'`(추측 금지).
+- **후보 조회·후보 고정 API [확정: INT-20261217-182318]**:
+  - `GET /project-roots/candidates?origin=<url-encoded>` → `200 { origin, resolution, candidates: ProjectRootCandidate[] }`(`resolution`은 `ProjectRootResolutionSchema`, `candidates`는 `ProjectRootCandidateSchema` 배열). 루프백 대상 Origin만 계산하며 비로컬 Origin은 `resolution: { source: 'unresolved', reason: 'non-local-origin' }`, `candidates: []`를 반환한다. 읽기 전용으로 `project-roots.json`을 변경하지 않는다.
+  - `POST /project-roots/bind` 요청 `{ origin, projectRoot }` → `{ binding }`(성공 `ProjectRootBinding`). 대상 Origin 루프백 한정으로 비로컬 Origin은 `400 invalid-request` path `['origin']`을 반환한다. `projectRoot`는 절대·실존 디렉터리 realpath + `isFallbackEligibleCwd` 가드를 통과해야 하며 실패 시 `400 invalid-request` path `['projectRoot']`를 반환한다. 성공 시 `ManualBindingStore.set`으로 `source: 'manual-binding'` 영속(`0600`)한다. 기존 `PUT /project-roots` API와 비로컬 수동 바인딩 호환은 유지한다.
+  - 바인딩 set/delete·후보 고정 시 해당 Origin의 기존 pending/claimed 항목을 재등록 없이 전체 재검증해 `projectRoot`·`rootResolutionSource`·`verification`·`warnings`·`definitionLocation`·`dom_move` mutation을 갱신하고 `change:revalidated` WS 이벤트를 탭 그룹으로 발행한다. payload는 `{ tabId?: number, updates: Array<{ id, reactTarget, verification?, warnings: ChangeWarning[], mutation? }> }`(`ChangeRevalidatedItemSchema`, `warnings`는 빈 배열 허용, `updates`는 최소 1건)이다. Pending 자동 전송·에이전트 자동 실행은 하지 않으며 종결 항목은 불변, claimed 상태·`claimToken`·`claimedAt`도 불변이다.
 #### 6.6.2 번들러·경로 정규화 (순서 고정) — [확정: T-07 실측 2026-12-05]
 - **실측 근거 [확정: T-07 실측 2026-12-05]**: `INT-20261204-120552` T-07 6매트릭스(vite 8.4.1 + react 19.3.1, next 15.5.29 / 16.5.0, Playwright 1.65.2). 클라이언트 `_debugStack` mapped 6/6·ground truth 6/6, RSC 서버 프레임은 경로만 5/5(좌표 `unverified`). 상세: 120552 `spike-report.md`.
 - **적용 범위 [확정]**: dev 서버(소스맵 존재) 한정. 프로덕션 `next start`는 React가 `_debugStack`·`_debugInfo`를 제거해 역매핑 입력이 없으므로 `unmapped`로 종결한다(E-02·E-07).
@@ -761,6 +781,7 @@ export const BridgeEnvelopeSchema = z.object({
 2. `projectRoot` 미확정 항목은 `workspaceRoot` 하위 실존 + 앵커 재검증 결과가 `exact`/`anchored`일 때만 교차 확정해 포함하고, 하위 미실존·`ambiguous`·비로컬 Origin(E-07)·경로 정규화 실패는 이 `workspaceRoot` 응답·선점에서 제외하며 스토어는 변경하지 않는다(미확정 유지 — 근거: FR-12 타 프로젝트 제외 우선, 추측 금지). 고아 방지: 제외되어 소비되지 않는 `pending` 항목은 Extension(사용자 Undo, §6.3)에서 `DELETE /changes/:id`로 삭제 정리할 수 있다(`claimed`는 `409`).
 3. `workspaceRoot` 생략 시에도 루트 밖 경로 항목(`verification.reason === 'path-outside-project-root'` · 확정 항목의 루트 밖 절대경로 `location.file` · 미확정 항목의 절대경로 `location.file`)은 제외하고 보조 필드의 루트 밖 경로(절대경로·`..` 탈출·symlink realpath 탈출)는 strip/redact한 뒤 반환·선점 대상 + `warning(code: 'workspace-root-not-provided')`. 이때 `workspaceRoot` 기준 재계산은 수행하지 않고 저장된 `projectRoot` 기준 `/`-구분자 상대경로를 그대로 반환한다.
 4. **차단 항목 TTL·큐 상한 우선 축출 [확정: INT-20261206-130548 D-04 — 2026-12-07]**: `path-outside-project-root` 차단 항목은 일반 종결 보존(1시간)과 별도로 `OUTSIDE_ROOT_TTL_MS`(`600_000`ms = 10분) 경과 시 스토어 `sweep()`에서 자동 정리한다(현행 저장·MCP 차단·사이드패널 Undo 안내 유지 — `INT-20261206-011544`). 활성(`pending`+`claimed`) 항목 총 상한은 `MAX_PENDING_QUEUE_SIZE`(`1_000`)이며, `POST /changes` 적재로 상한을 넘으면 차단 항목을 오래된 순(FIFO)으로 우선 축출한다. 축출 후에도 수용 불가하면 부분 삽입 없이 배치 전체를 `429 { error: 'too-many-requests', reason: 'queue-full', retryAfterMs }`로 원자적 거부한다.
+- **격리 필터 불변 [확정: INT-20261217-182318]**: `applyIsolation` 기존 동작(교차 확정 결과 반영 포함)은 불변이다. 재검증 오케스트레이터의 `change:revalidated`·캐시 무효화는 GET/claim 교차 확정과 분리되며, 격리 필터의 루트 밖 경로 제외·보조 필드 redact·`workspaceRoot` 경계 규칙도 변경하지 않는다.
 #### 6.6.6 `definitionLocation` 산출 · 앵커 검증 — [확정: D-21 ① 주체·필드 / 초안: 알고리즘]
 1. **대상**: `projectRoot` 확정 및 보호 영역 판정(§6.2-3) 후 `isUserCode === true`인 `componentChain` 노드.
 2. **후보 파일**: 해당 노드가 소유(owner)한 요소의 역매핑·정규화된 원본 좌표 파일(대상 사용자 컴포넌트 노드는 `reactTarget.location`의 파일), 없으면 Source Map `sources`·`names`에서 노드 `name`을 포함하는 원본 파일(§6.6.2 정규화·`projectRoot` 내부 한정).

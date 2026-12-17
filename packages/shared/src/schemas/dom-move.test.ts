@@ -231,6 +231,29 @@ describe('DomMoveMutationSchema & ChangeMutationSchema (spec §6.1.13)', () => {
     ).toBe(true);
   });
 
+  it('preserves sourcePathHints on dom_move draft and pending inputs (INT-20261217-182318)', () => {
+    const hints = ['/mnt/c/Users/dev/app/src/List.tsx'];
+    const parsedDraft = PendingChangeDraftInputSchema.parse(
+      sampleDomMoveDraftInput({ sourcePathHints: hints }),
+    );
+    expect(parsedDraft.sourcePathHints).toEqual(hints);
+    expect(
+      isDomMovePendingChangeDraftInput(parsedDraft) ? parsedDraft.mutation.action : undefined,
+    ).toBe('reorder');
+    expect(
+      PendingChangeSchema.parse(sampleDomMovePendingChange({ sourcePathHints: hints }))
+        .sourcePathHints,
+    ).toEqual(hints);
+  });
+
+  it('rejects sourcePathHints over the shared limit on dom_move inputs', () => {
+    const tooMany = Array.from({ length: 17 }, (_, index) => `src/file-${index}.tsx`);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(sampleDomMoveDraftInput({ sourcePathHints: tooMany }))
+        .success,
+    ).toBe(false);
+  });
+
   it('narrows PendingChange and PendingChangeDraftInput via type guards', () => {
     const styleChange = PendingChangeSchema.parse(samplePendingChange());
     const domMoveChange = PendingChangeSchema.parse(sampleDomMovePendingChange());

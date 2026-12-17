@@ -1,13 +1,26 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nodeFsDeps } from '../fs-deps.js';
 import { createLogger } from '../logger.js';
+import { runtimeDirPath } from '../runtime-file.js';
 import { PACKAGE_DIR, createProjectTree, type ProjectTree } from '../testing/project-tree.js';
 import { createManualBindingStore, type ManualBindingStore } from './manual-bindings.js';
 import type { CwdQuery, CwdQueryResult } from './os-adapters/types.js';
-import { createProjectRootResolver, loopbackPortOf } from './project-root-resolver.js';
+import {
+  createProjectRootResolver,
+  loopbackPortOf,
+  type ResolverFs,
+} from './project-root-resolver.js';
 
 describe('createProjectRootResolver (spec §6.6.1 3단 확정)', () => {
   let tree: ProjectTree;
@@ -357,5 +370,472 @@ describe('createProjectRootResolver FR-6 attack scenarios (AC-1 · AC-2)', () =>
       projectRoot: projRoot,
       source: 'port-process-cwd',
     });
+  });
+});
+
+const createMappedFs = (
+  mounts: ReadonlyArray<{ readonly virtual: string; readonly real: string }>,
+): { fs: ResolverFs; virtualOf: (realPath: string) => string } => {
+  const ordered = [...mounts].sort((left, right) => right.virtual.length - left.virtual.length);
+  const toReal = (path: string): string => {
+    // posix path.join(`//wsl$/...`, ...) collapses the leading double slash.
+    const candidate = path.startsWith('/wsl$/') ? `//${path.slice(1)}` : path;
+    for (const mount of ordered) {
+      if (candidate === mount.virtual) {
+        return mount.real;
+      }
+      if (candidate.startsWith(`${mount.virtual}/`)) {
+        return join(mount.real, candidate.slice(mount.virtual.length + 1));
+      }
+    }
+    return path;
+  };
+  const toVirtual = (realPath: string): string => {
+    for (const mount of ordered) {
+      if (realPath === mount.real) {
+        return mount.virtual;
+      }
+      if (realPath.startsWith(`${mount.real}/`)) {
+        return `${mount.virtual}/${realPath.slice(mount.real.length + 1)}`;
+      }
+    }
+    return realPath;
+  };
+  return {
+    virtualOf: toVirtual,
+    fs: {
+      exists: (path) => nodeFsDeps.exists(toReal(path)),
+      realpath: async (path) => toVirtual(await nodeFsDeps.realpath(toReal(path))),
+      readFile: (path, encoding) => nodeFsDeps.readFile(toReal(path), encoding),
+      readdir: (path) => nodeFsDeps.readdir(toReal(path)),
+      stat: (path) => nodeFsDeps.stat(toReal(path)),
+    },
+  };
+};
+
+const makeMarkerProject = (base: string, name: string): { root: string; file: string } => {
+  const root = join(base, name);
+  mkdirSync(join(root, '.git'), { recursive: true });
+  writeFileSync(join(root, 'package.json'), '{}');
+  const file = join(root, 'src', 'components', 'Button.tsx');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, 'export function Button() { return null; }\n');
+  return { root, file };
+};
+
+describe('createProjectRootResolver page-hint-walkup (INT-20261217-182318 AC-01·AC-02·AC-06)', () => {
+  let base: string;
+  let manualHome: string;
+  let manual: ManualBindingStore;
+  const removes: string[] = [];
+
+  beforeEach(async () => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-hint-resolver-')));
+    manualHome = join(base, 'daemon-home');
+    manual = await createManualBindingStore({
+      homeDir: manualHome,
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: () => {} }),
+    });
+  });
+
+  afterEach(() => {
+    for (const path of removes.splice(0)) {
+      rmSync(path, { recursive: true, force: true });
+    }
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  it('AC-01: priority manual > port/absolute walkup > page-hint > workspace cross-check > unresolved', async () => {
+    const hintProject = makeMarkerProject(base, 'hint-project');
+    const wsProject = makeMarkerProject(base, 'ws-project');
+    const portProject = makeMarkerProject(base, 'port-project');
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'darwin',
+    });
+    const baseInput = {
+      origin: 'http://localhost:5173',
+      sourcePathHints: [hintProject.file],
+      workspaceRoot: wsProject.root,
+      relativePath: 'src/components/Button.tsx',
+    };
+
+    // page-hint > workspaceRoot cross-check
+    expect(await resolver.resolve(baseInput)).toEqual({
+      projectRoot: hintProject.root,
+      source: 'page-hint-walkup',
+    });
+
+    // port cwd > page-hint
+    const withPort = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => ({ cwd: portProject.root, source: 'port-process-cwd' }),
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'darwin',
+    });
+    expect(await withPort.resolve(baseInput)).toEqual({
+      projectRoot: portProject.root,
+      source: 'port-process-cwd',
+    });
+
+    // manual > port > page-hint
+    await manual.set('http://localhost:5173', wsProject.root);
+    expect(await withPort.resolve(baseInput)).toEqual({
+      projectRoot: wsProject.root,
+      source: 'manual-binding',
+    });
+    await manual.delete('http://localhost:5173');
+
+    // no hints → workspace cross-check, then unresolved
+    expect(await resolver.resolve({ ...baseInput, sourcePathHints: [] })).toEqual({
+      projectRoot: wsProject.root,
+      source: 'workspace-root-cross-check',
+    });
+    expect(await resolver.resolve({ origin: 'http://localhost:5173' })).toEqual({
+      source: 'unresolved',
+    });
+  });
+
+  it('AC-01: non-local origin ignores sourcePathHints (non-local-origin)', async () => {
+    const hintProject = makeMarkerProject(base, 'hint-project');
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'darwin',
+    });
+    expect(
+      await resolver.resolve({
+        origin: 'http://192.168.0.10:3000',
+        sourcePathHints: [hintProject.file],
+      }),
+    ).toEqual({ source: 'unresolved', reason: 'non-local-origin' });
+    expect(
+      await resolver.inspect({
+        origin: 'http://192.168.0.10:3000',
+        sourcePathHints: [hintProject.file],
+      }),
+    ).toEqual({
+      resolution: { source: 'unresolved', reason: 'non-local-origin' },
+      candidates: [],
+    });
+  });
+
+  it('AC-02: runtime wsl converts a Windows drive hint and auto-resolves a unique marker root', async () => {
+    const project = makeMarkerProject(base, 'win-project');
+    const virtualRoot = '/mnt/c/dev/proj';
+    const { fs } = createMappedFs([{ virtual: virtualRoot, real: project.root }]);
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs,
+      homeDir: '/home/me',
+      runtime: 'wsl',
+    });
+    const hint = 'C:\\dev\\proj\\src\\components\\Button.tsx';
+    expect(
+      await resolver.resolve({ origin: 'http://localhost:5173', sourcePathHints: [hint] }),
+    ).toEqual({ projectRoot: virtualRoot, source: 'page-hint-walkup' });
+    expect(
+      await resolver.inspect({ origin: 'http://localhost:5173', sourcePathHints: [hint] }),
+    ).toEqual({
+      resolution: { projectRoot: virtualRoot, source: 'page-hint-walkup' },
+      candidates: [{ projectRoot: virtualRoot, source: 'page-hint-walkup', hint }],
+    });
+  });
+
+  it('AC-02: runtime win32 converts a WSL POSIX hint with wslDistro', async () => {
+    const project = makeMarkerProject(base, 'wsl-project');
+    const virtualRoot = '//wsl$/Ubuntu/home/me/proj';
+    const { fs } = createMappedFs([{ virtual: virtualRoot, real: project.root }]);
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs,
+      homeDir: '/home/me',
+      runtime: 'win32',
+      wslDistro: 'Ubuntu',
+    });
+    const hint = '/home/me/proj/src/components/Button.tsx';
+    expect(
+      await resolver.resolve({ origin: 'http://localhost:5173', sourcePathHints: [hint] }),
+    ).toEqual({ projectRoot: virtualRoot, source: 'page-hint-walkup' });
+  });
+
+  it('AC-02: runtime wsl converts a `\\\\wsl$` UNC hint without explicit wslDistro', async () => {
+    const project = makeMarkerProject(base, 'unc-project');
+    const virtualRoot = '/home/me/proj';
+    const { fs } = createMappedFs([{ virtual: virtualRoot, real: project.root }]);
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs,
+      homeDir: '/home/me',
+      runtime: 'wsl',
+    });
+    const hint = '\\\\wsl$\\Ubuntu\\home\\me\\proj\\src\\components\\Button.tsx';
+    expect(
+      await resolver.resolve({ origin: 'http://localhost:5173', sourcePathHints: [hint] }),
+    ).toEqual({ projectRoot: virtualRoot, source: 'page-hint-walkup' });
+  });
+
+  it('AC-02: multiple distinct candidates are not auto-resolved (ambiguous)', async () => {
+    const first = makeMarkerProject(base, 'first-project');
+    const second = makeMarkerProject(base, 'second-project');
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'darwin',
+    });
+    const hints = [first.file, second.file];
+    expect(
+      await resolver.resolve({ origin: 'http://localhost:5173', sourcePathHints: hints }),
+    ).toEqual({ source: 'unresolved' });
+    const inspection = await resolver.inspect({
+      origin: 'http://localhost:5173',
+      sourcePathHints: hints,
+    });
+    expect(inspection.resolution).toEqual({ source: 'unresolved' });
+    expect(inspection.candidates).toEqual([
+      { projectRoot: first.root, source: 'page-hint-walkup', hint: first.file },
+      { projectRoot: second.root, source: 'page-hint-walkup', hint: second.file },
+    ]);
+  });
+
+  it('AC-02: conversion failures, relative/empty hints, missing markers and non-existent paths are ignored', async () => {
+    const project = makeMarkerProject(base, 'valid-project');
+    const markerless = join(base, 'markerless');
+    mkdirSync(markerless, { recursive: true });
+    writeFileSync(join(markerless, 'index.ts'), 'export {};\n');
+    const linuxResolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'linux',
+    });
+    const badHints = [
+      '',
+      '   ',
+      'src/components/Button.tsx',
+      'C:\\dev\\proj\\src\\Button.tsx',
+      '\\\\server\\share\\project',
+      join(base, 'missing', 'Button.tsx'),
+      join(markerless, 'index.ts'),
+    ];
+    expect(
+      await linuxResolver.resolve({
+        origin: 'http://localhost:5173',
+        sourcePathHints: badHints,
+      }),
+    ).toEqual({ source: 'unresolved' });
+    expect(
+      (await linuxResolver.inspect({ origin: 'http://localhost:5173', sourcePathHints: badHints }))
+        .candidates,
+    ).toEqual([]);
+
+    // runtime win32 Linux root without wslDistro → null (E-15, no guessing)
+    const winResolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'win32',
+    });
+    expect(
+      await winResolver.resolve({
+        origin: 'http://localhost:5173',
+        sourcePathHints: ['/home/me/proj/src/components/Button.tsx'],
+      }),
+    ).toEqual({ source: 'unresolved' });
+
+    // runtime wsl non-WSL UNC → null
+    const wslResolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'wsl',
+    });
+    expect(
+      await wslResolver.resolve({
+        origin: 'http://localhost:5173',
+        sourcePathHints: [`\\\\server\\share\\project`],
+      }),
+    ).toEqual({ source: 'unresolved' });
+
+    // valid hint still works on that resolver
+    expect(
+      await linuxResolver.resolve({
+        origin: 'http://localhost:5173',
+        sourcePathHints: [project.file],
+      }),
+    ).toEqual({ projectRoot: project.root, source: 'page-hint-walkup' });
+  });
+
+  it('AC-02: guard-blocked root (home or its ancestor) is excluded from auto-resolve and candidates', async () => {
+    const home = join(base, 'real-home');
+    mkdirSync(join(home, '.git'), { recursive: true });
+    writeFileSync(join(home, 'package.json'), '{}');
+    const file = join(home, 'src', 'App.tsx');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'export {};\n');
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: home,
+      runtime: 'darwin',
+    });
+    expect(
+      await resolver.resolve({ origin: 'http://localhost:5173', sourcePathHints: [file] }),
+    ).toEqual({ source: 'unresolved' });
+    expect(
+      await resolver.inspect({ origin: 'http://localhost:5173', sourcePathHints: [file] }),
+    ).toEqual({ resolution: { source: 'unresolved' }, candidates: [] });
+  });
+
+  it('inspect dedupes by realpath while preserving first hint, and prefers port candidate order', async () => {
+    const tree = createProjectTree();
+    try {
+      const resolver = createProjectRootResolver({
+        manual,
+        cwdQuery: async () => null,
+        fs: nodeFsDeps,
+        homeDir: manualHome,
+        runtime: 'darwin',
+      });
+      const deduped = await resolver.inspect({
+        origin: 'http://localhost:5173',
+        sourcePathHints: [tree.files.appTsx, tree.files.webPage, tree.files.appTsx],
+      });
+      expect(deduped).toEqual({
+        resolution: { projectRoot: tree.root, source: 'page-hint-walkup' },
+        candidates: [
+          { projectRoot: tree.root, source: 'page-hint-walkup', hint: tree.files.appTsx },
+        ],
+      });
+
+      // port candidate equals hint candidate → deduped to port candidate (hint omitted)
+      const withSamePort = createProjectRootResolver({
+        manual,
+        cwdQuery: async () => ({ cwd: join(tree.root, 'apps', 'web'), source: 'port-process-cwd' }),
+        fs: nodeFsDeps,
+        homeDir: manualHome,
+        runtime: 'darwin',
+      });
+      const same = await withSamePort.inspect({
+        origin: 'http://localhost:5173',
+        sourcePathHints: [tree.files.appTsx],
+      });
+      expect(same.candidates).toEqual([{ projectRoot: tree.root, source: 'port-process-cwd' }]);
+
+      // port and hint distinct roots → port candidate first, then hint candidate
+      const other = makeMarkerProject(base, 'other-project');
+      const distinct = await withSamePort.inspect({
+        origin: 'http://localhost:5173',
+        sourcePathHints: [other.file],
+      });
+      expect(distinct.candidates).toEqual([
+        { projectRoot: tree.root, source: 'port-process-cwd' },
+        { projectRoot: other.root, source: 'page-hint-walkup', hint: other.file },
+      ]);
+      expect(distinct.resolution).toEqual({
+        projectRoot: tree.root,
+        source: 'port-process-cwd',
+      });
+
+      // manual binding wins resolution, candidates still list port/hint
+      await manual.set('http://localhost:5173', tree.outside);
+      const manualViewed = await resolver.inspect({
+        origin: 'http://localhost:5173',
+        sourcePathHints: [tree.files.appTsx],
+      });
+      expect(manualViewed.resolution).toEqual({
+        projectRoot: tree.outside,
+        source: 'manual-binding',
+      });
+      expect(manualViewed.candidates).toEqual([
+        { projectRoot: tree.root, source: 'page-hint-walkup', hint: tree.files.appTsx },
+      ]);
+    } finally {
+      tree.remove();
+    }
+  });
+
+  it('AC-06: page-hint results use the 10s TTL memory cache, invalidate on hint/manual changes, and are never persisted', async () => {
+    let clock = 1_000;
+    const project = makeMarkerProject(base, 'volatile-project');
+    const other = makeMarkerProject(base, 'other-hint-project');
+    const resolver = createProjectRootResolver({
+      manual,
+      cwdQuery: async () => null,
+      fs: nodeFsDeps,
+      homeDir: manualHome,
+      runtime: 'darwin',
+      now: () => clock,
+    });
+    const input = { origin: 'http://localhost:5173', sourcePathHints: [project.file] };
+    expect(await resolver.resolve(input)).toEqual({
+      projectRoot: project.root,
+      source: 'page-hint-walkup',
+    });
+    expect(await resolver.inspect(input)).toEqual({
+      resolution: { projectRoot: project.root, source: 'page-hint-walkup' },
+      candidates: [{ projectRoot: project.root, source: 'page-hint-walkup', hint: project.file }],
+    });
+    expect(existsSync(join(runtimeDirPath(manualHome), 'project-roots.json'))).toBe(false);
+    expect(manual.list()).toEqual([]);
+
+    // 동일 힌트는 TTL 내 재사용 — 마커 제거 직후에도 이전 확정·후보 유지
+    rmSync(join(project.root, '.git'), { recursive: true, force: true });
+    rmSync(join(project.root, 'package.json'), { force: true });
+    expect(await resolver.resolve(input)).toEqual({
+      projectRoot: project.root,
+      source: 'page-hint-walkup',
+    });
+    expect(await resolver.inspect(input)).toEqual({
+      resolution: { projectRoot: project.root, source: 'page-hint-walkup' },
+      candidates: [{ projectRoot: project.root, source: 'page-hint-walkup', hint: project.file }],
+    });
+
+    // 힌트 변경 시 즉시 재계산(별도 캐시 키)
+    const otherInput = { origin: 'http://localhost:5173', sourcePathHints: [other.file] };
+    expect(await resolver.resolve(otherInput)).toEqual({
+      projectRoot: other.root,
+      source: 'page-hint-walkup',
+    });
+
+    // TTL(10_000ms) 경과 후 재계산되어 마커 제거가 반영된다
+    clock += 10_001;
+    expect(await resolver.resolve(input)).toEqual({ source: 'unresolved' });
+    expect(await resolver.inspect(input)).toEqual({
+      resolution: { source: 'unresolved' },
+      candidates: [],
+    });
+
+    // manual set/delete 변경 시 해당 Origin 캐시 무효화
+    const cachedOther = await resolver.resolve(otherInput);
+    expect(cachedOther).toEqual({ projectRoot: other.root, source: 'page-hint-walkup' });
+    // 자동 추론 결과는 project-roots.json 에 영속화되지 않는다
+    expect(existsSync(join(runtimeDirPath(manualHome), 'project-roots.json'))).toBe(false);
+    rmSync(join(other.root, '.git'), { recursive: true, force: true });
+    rmSync(join(other.root, 'package.json'), { force: true });
+    await manual.set('http://localhost:5173', base);
+    expect(await resolver.resolve(otherInput)).toEqual({
+      projectRoot: base,
+      source: 'manual-binding',
+    });
+    await manual.delete('http://localhost:5173');
+    expect(await resolver.resolve(otherInput)).toEqual({ source: 'unresolved' });
+    expect(manual.list()).toEqual([]);
   });
 });

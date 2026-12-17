@@ -4,6 +4,13 @@ import { cleanupDom, render } from '../testing/render';
 import { createBaseline } from '../diff/baseline';
 import { createEditItem, createPendingChange, UUID_A, UUID_B } from '../testing/edit-item';
 import type { BatchDeps, DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
+import type {
+  BindProjectRootOutcome,
+  DeleteProjectRootOutcome,
+  ProjectRootCandidatesOutcome,
+  ProjectRootDeps,
+  ProjectRootsOutcome,
+} from './daemon-adapter';
 import { EditStoreProvider } from './provider';
 import type { EditStore } from './store-context';
 import { useEditStore } from './use-edit-store';
@@ -62,7 +69,42 @@ const createBatch = (overrides: Partial<BatchDeps> = {}): BatchDeps => ({
 
 type SentMessage = { readonly type: string; readonly payload: unknown };
 
-const setup = (batch: BatchDeps, tabs?: ReturnType<typeof createTabs>) => {
+const createRootBatch = (
+  overrides: Partial<BatchDeps & ProjectRootDeps> = {},
+): BatchDeps & ProjectRootDeps => ({
+  ...createBatch(),
+  getProjectRoots: vi.fn(async (): Promise<ProjectRootsOutcome> => ({
+    kind: 'ok',
+    bindings: [],
+  })),
+  getProjectRootCandidates: vi.fn(
+    async (origin: string): Promise<ProjectRootCandidatesOutcome> => ({
+      kind: 'ok',
+      origin,
+      resolution: { source: 'unresolved' },
+      candidates: [],
+    }),
+  ),
+  bindProjectRoot: vi.fn(async (): Promise<BindProjectRootOutcome> => ({
+    kind: 'ok',
+    binding: {
+      origin: 'http://127.0.0.1:5173',
+      projectRoot: '/repo',
+      source: 'manual-binding',
+      updatedAt: '2026-12-17T00:00:00.000Z',
+    },
+  })),
+  deleteProjectRoot: vi.fn(async (): Promise<DeleteProjectRootOutcome> => ({
+    kind: 'ok',
+    deleted: true,
+  })),
+  ...overrides,
+});
+
+const setup = (
+  batch: BatchDeps & Partial<ProjectRootDeps>,
+  tabs?: ReturnType<typeof createTabs>,
+) => {
   const sent: SentMessage[] = [];
   const runtime: RuntimeSend = {
     sendMessage: async (message) => {
@@ -525,6 +567,180 @@ describe('EditStoreProvider', () => {
       type: 'DOM_MOVE_CLEAR_HISTORY',
       payload: { tabId: 101, keepMoveIds: ['move-b'] },
     });
+  });
+
+  it('loads, binds and releases project roots without auto-sending pending changes', async () => {
+    const binding = {
+      origin: 'http://127.0.0.1:5173',
+      projectRoot: '/repo',
+      source: 'manual-binding' as const,
+      updatedAt: '2026-12-17T00:00:00.000Z',
+    };
+    const postChanges = vi.fn(async (): Promise<PostOutcome> => ({
+      kind: 'ok',
+      response: { changes: [] },
+    }));
+    const batch = createRootBatch({
+      postChanges,
+      getProjectRoots: vi.fn(async (): Promise<ProjectRootsOutcome> => ({
+        kind: 'ok',
+        bindings: [binding],
+      })),
+      getProjectRootCandidates: vi.fn(
+        async (origin: string): Promise<ProjectRootCandidatesOutcome> => ({
+          kind: 'ok',
+          origin,
+          resolution: { projectRoot: '/repo', source: 'manual-binding' },
+          candidates: [{ projectRoot: '/repo', source: 'page-hint-walkup' }],
+        }),
+      ),
+    });
+    setup(batch);
+    await act(async () => {
+      await store?.refreshProjectRoots();
+    });
+    expect(store?.state.projectRoots?.bindings).toEqual([binding]);
+    expect(store?.state.projectRoots?.bindingsLoading).toBe(false);
+
+    await act(async () => {
+      await store?.loadRootCandidates('http://localhost:5173');
+    });
+    expect(batch.getProjectRootCandidates).toHaveBeenCalledWith('http://127.0.0.1:5173');
+    expect(
+      store?.state.projectRoots?.candidatesByOrigin['http://127.0.0.1:5173']?.candidates,
+    ).toEqual([{ projectRoot: '/repo', source: 'page-hint-walkup' }]);
+
+    let bindOutcome: Awaited<ReturnType<EditStore['bindRoot']>> | undefined;
+    await act(async () => {
+      bindOutcome = await store?.bindRoot('http://localhost:5173', '/repo');
+    });
+    expect(bindOutcome).toEqual({ kind: 'ok' });
+    expect(batch.bindProjectRoot).toHaveBeenCalledWith('http://127.0.0.1:5173', '/repo');
+    expect(batch.getProjectRoots).toHaveBeenCalledTimes(2);
+    expect(batch.getProjectRootCandidates).toHaveBeenCalledTimes(2);
+
+    let releaseOutcome: Awaited<ReturnType<EditStore['releaseRoot']>> | undefined;
+    await act(async () => {
+      releaseOutcome = await store?.releaseRoot('http://localhost:5173');
+    });
+    expect(releaseOutcome).toEqual({ kind: 'ok' });
+    expect(batch.deleteProjectRoot).toHaveBeenCalledWith('http://127.0.0.1:5173');
+    expect(batch.getProjectRoots).toHaveBeenCalledTimes(3);
+    expect(batch.getProjectRootCandidates).toHaveBeenCalledTimes(3);
+    expect(postChanges).not.toHaveBeenCalled();
+  });
+
+  it('maps project root load and action failures to non-secret error messages', async () => {
+    const batch = createRootBatch({
+      getProjectRoots: vi.fn(async (): Promise<ProjectRootsOutcome> => ({
+        kind: 'pairing-required',
+      })),
+      getProjectRootCandidates: vi.fn(async (): Promise<ProjectRootCandidatesOutcome> => ({
+        kind: 'invalid',
+        issues: ['origin: bad'],
+      })),
+      bindProjectRoot: vi.fn(async (): Promise<BindProjectRootOutcome> => ({ kind: 'network' })),
+      deleteProjectRoot: vi.fn(async (): Promise<DeleteProjectRootOutcome> => ({
+        kind: 'pairing-required',
+      })),
+    });
+    setup(batch);
+
+    await act(async () => {
+      await store?.refreshProjectRoots();
+    });
+    expect(store?.state.projectRoots?.bindingsError).toBe('데몬 인증이 필요합니다(페어링 확인).');
+
+    await act(async () => {
+      await store?.loadRootCandidates('http://127.0.0.1:5173');
+    });
+    expect(store?.state.projectRoots?.candidatesByOrigin['http://127.0.0.1:5173']?.error).toBe(
+      'origin: bad',
+    );
+
+    let bindOutcome: Awaited<ReturnType<EditStore['bindRoot']>> | undefined;
+    await act(async () => {
+      bindOutcome = await store?.bindRoot('http://127.0.0.1:5173', '/repo');
+    });
+    expect(bindOutcome).toEqual({ kind: 'error', message: '데몬에 연결할 수 없습니다.' });
+
+    let releaseOutcome: Awaited<ReturnType<EditStore['releaseRoot']>> | undefined;
+    await act(async () => {
+      releaseOutcome = await store?.releaseRoot('http://127.0.0.1:5173');
+    });
+    expect(releaseOutcome).toEqual({
+      kind: 'error',
+      message: '데몬 인증이 필요합니다(페어링 확인).',
+    });
+    expect(batch.getProjectRoots).toHaveBeenCalledTimes(1);
+    expect(batch.getProjectRootCandidates).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns an error and skips refresh/load when release reports deleted:false (E-07)', async () => {
+    const batch = createRootBatch({
+      deleteProjectRoot: vi.fn(async (): Promise<DeleteProjectRootOutcome> => ({
+        kind: 'ok',
+        deleted: false,
+      })),
+    });
+    setup(batch);
+
+    let releaseOutcome: Awaited<ReturnType<EditStore['releaseRoot']>> | undefined;
+    await act(async () => {
+      releaseOutcome = await store?.releaseRoot('http://localhost:5173');
+    });
+    expect(releaseOutcome).toEqual({ kind: 'error', message: '해제할 바인딩이 없습니다.' });
+    expect(batch.getProjectRoots).not.toHaveBeenCalled();
+    expect(batch.getProjectRootCandidates).not.toHaveBeenCalled();
+  });
+
+  it('applies change:revalidated WS events through onDaemonEvent', () => {
+    setup(createBatch());
+    act(() =>
+      store?.dispatch({
+        type: 'draft/add',
+        item: createEditItem({
+          changeId: 'server-1',
+          serverId: 'server-1',
+          status: 'pending',
+          verification: {
+            confidence: 'ambiguous',
+            rootResolutionSource: 'unresolved',
+            originalLine: 1,
+            originalColumn: 1,
+            matchCount: 0,
+          },
+          warnings: [{ code: 'sourcemap-unresolved', message: 'old' }],
+        }),
+      }),
+    );
+    const reactTarget = createEditItem().reactTarget;
+    act(() =>
+      store?.onDaemonEvent({
+        type: 'change:revalidated',
+        payload: {
+          tabId: 101,
+          updates: [
+            {
+              id: 'server-1',
+              reactTarget,
+              verification: {
+                confidence: 'exact',
+                projectRoot: '/repo',
+                rootResolutionSource: 'manual-binding',
+                originalLine: 1,
+                originalColumn: 1,
+                matchCount: 1,
+              },
+              warnings: [],
+            },
+          ],
+        },
+      }),
+    );
+    const item = store?.state.items[0];
+    expect(item?.verification?.rootResolutionSource).toBe('manual-binding');
+    expect(item?.warnings).toBeUndefined();
   });
 
   it('does not fall back to the global browser when runtime is not injected (B1)', () => {

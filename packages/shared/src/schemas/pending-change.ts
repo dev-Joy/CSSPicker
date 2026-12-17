@@ -3,6 +3,8 @@ import {
   MAX_CHANGES_PER_ITEM,
   MAX_NOTE_LENGTH,
   MAX_RAW_CSS_LENGTH,
+  MAX_SOURCE_PATH_HINTS,
+  MAX_SOURCE_PATH_HINT_LENGTH,
   STYLE_REQUEST_MAX_LENGTH,
 } from '../constants.js';
 import { normalizeStyleRequest } from '../normalize/style-request.js';
@@ -28,6 +30,10 @@ export const PendingChangeBaseSchema = z.object({
   createdAt: z.string().datetime(), // ISO 8601
   origin: z.string(), // normalizeOriginKey 적용
   pageUrl: z.string(),
+  sourcePathHints: z
+    .array(z.string().min(1).max(MAX_SOURCE_PATH_HINT_LENGTH))
+    .max(MAX_SOURCE_PATH_HINTS)
+    .optional(), // INT-20261217-182318 — 페이지 관측 원시 소스 경로 힌트(② 입력, 스타일·dom_move 공통)
   tabId: z.number().int().optional(), // 멀티 탭 격리
   status: ChangeStatusSchema,
   skipReason: z.string().optional(), // status === 'skipped' 시 필수(refine)
@@ -116,6 +122,7 @@ export const DomMovePendingChangeBaseSchema = PendingChangeBaseSchema.pick({
   createdAt: true,
   origin: true,
   pageUrl: true,
+  sourcePathHints: true,
   tabId: true,
   status: true,
   skipReason: true,

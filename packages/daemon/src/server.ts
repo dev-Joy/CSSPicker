@@ -43,6 +43,7 @@ import { createPreviewsRoutes } from './routes/previews.js';
 import { createManualBindingStore } from './root/manual-bindings.js';
 import { createCwdQuery, createNodeExecFile, type CwdQuery } from './root/os-adapters/index.js';
 import type { ExecFileFn } from './root/os-adapters/types.js';
+import { createProjectRootRevalidator } from './root/project-root-revalidator.js';
 import { createProjectRootResolver } from './root/project-root-resolver.js';
 import { createProjectRootsRoutes } from './routes/project-roots.js';
 import { createAgentsRoutes } from './routes/agents.js';
@@ -267,6 +268,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     fs: deps.fs,
     homeDir,
     runtime: deps.runtime,
+    ...(deps.wslDistro === undefined ? {} : { wslDistro: deps.wslDistro }),
     now: deps.now,
   });
   const agentDiscovery = createAgentDiscovery({
@@ -320,6 +322,14 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     runtime: deps.runtime,
     ...(deps.wslDistro === undefined ? {} : { wslDistro: deps.wslDistro }),
   });
+  const rootRevalidator = createProjectRootRevalidator({
+    manual: projectRoots,
+    store,
+    pipeline,
+    emit,
+    anchors,
+    logger,
+  });
   const limiter = createInFlightLimiter();
 
   let port = 0;
@@ -329,7 +339,14 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     ...createStaticInspectorRoutes({ loader: inspectorLoader }),
     ...createAuthBootstrapRoutes({ tokens: bootstrapTokens }),
     ...createChangesRoutes({ store, pipeline, isolation, limiter }),
-    ...createProjectRootsRoutes({ projectRoots }),
+    ...createProjectRootsRoutes({
+      projectRoots,
+      rootResolver,
+      store,
+      fs: deps.fs,
+      homeDir,
+      runtime: deps.runtime,
+    }),
     ...createScreenshotRoutes({ screenshots }),
     ...createPreviewsRoutes({ previewStore }),
     ...createAgentsRoutes({ discovery: agentDiscovery, config: agentConfig }),
@@ -449,6 +466,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
   const close = (): Promise<void> => {
     closing ??= (async () => {
       clearInterval(sweepTimer);
+      rootRevalidator.dispose();
       // 활성 실행 정리(종료 이벤트·release 브로드캐스트) 후 소켓을 닫는다.
       await runner.dispose();
       await hub?.close();

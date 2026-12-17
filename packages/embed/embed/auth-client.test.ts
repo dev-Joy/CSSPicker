@@ -361,10 +361,39 @@ describe('createEmbedDaemonClient request validation', () => {
   it('rejects path traversal and absolute external URLs without calling fetch', async () => {
     const { fetchFn, fetchMock } = setupFetch(() => ({ status: 200, body: {} }));
     const client = createClient(fetchFn);
-    for (const path of ['/../secret', '//evil.example/x', 'http://evil.example/x', '/a/../../b']) {
+    for (const path of [
+      '/../secret',
+      '//evil.example/x',
+      'http://evil.example/x',
+      '/a/../../b',
+      '/project-roots?origin=a@evil.example',
+    ]) {
       await expect(client.requestJson(path)).resolves.toEqual({ kind: 'error', status: 0 });
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('allows encoded project-root candidate/bind/delete paths through requestJson', async () => {
+    const { fetchFn, calls } = setupFetch((url) =>
+      url.endsWith(AUTH_BOOTSTRAP_PATH)
+        ? { status: 200, body: bootstrapBody(TOKEN_1, NOW) }
+        : { status: 200, body: { ok: true } },
+    );
+    const client = createClient(fetchFn);
+    const encoded = encodeURIComponent('http://127.0.0.1:5173');
+    for (const [path, method] of [
+      [`/project-roots/candidates?origin=${encoded}`, 'GET'],
+      ['/project-roots/bind', 'POST'],
+      [`/project-roots?origin=${encoded}`, 'DELETE'],
+    ] as const) {
+      const outcome = await client.requestJson(path, { method });
+      expect(outcome).toEqual({ kind: 'ok', status: 200, data: { ok: true } });
+    }
+    const dataUrls = calls
+      .filter((call) => !call.url.endsWith(AUTH_BOOTSTRAP_PATH))
+      .map((call) => call.url);
+    expect(dataUrls[0]).toContain(`/project-roots/candidates?origin=${encoded}`);
+    expect(dataUrls).toHaveLength(3);
   });
 
   it('routes handleDaemonRequest only for valid path/method records and preserves body', async () => {

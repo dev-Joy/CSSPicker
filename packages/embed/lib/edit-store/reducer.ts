@@ -1,9 +1,20 @@
 import { canTransition } from '@csspicker/shared';
-import type { ChangeStatus, CssValueUnit } from '@csspicker/shared';
+import type { ChangeRevalidatedItem, ChangeStatus, CssValueUnit } from '@csspicker/shared';
 import { collectChanges } from '../diff/baseline';
 import { applyUnit } from '../diff/units';
+import { definitionLocationTextOf } from './batch';
 import { hasDomMoveHistory, idOf, matches } from './selectors';
-import type { DraftPatch, EditAction, EditItem, EditState, MoveCounts, SendPair } from './types';
+import {
+  INITIAL_PROJECT_ROOTS_STATE,
+  type DraftPatch,
+  type EditAction,
+  type EditItem,
+  type EditState,
+  type MoveCounts,
+  type ProjectRootCandidatesState,
+  type ProjectRootsState,
+  type SendPair,
+} from './types';
 
 // FR-07·FR-08 — 순수 리듀서. 상태 전이는 ① canTransition 만 따르고, WS 이벤트는
 // `payload.tabId ?? item.tabId` 로 격리한다(타 탭 무영향). unknownIds 는 자동 재전송하지 않는다.
@@ -167,6 +178,53 @@ const mapIds = (
   return changed ? { ...state, items } : state;
 };
 
+const rootsOf = (state: EditState): ProjectRootsState =>
+  state.projectRoots ?? INITIAL_PROJECT_ROOTS_STATE;
+
+const withCandidates = (
+  state: EditState,
+  origin: string,
+  next: ProjectRootCandidatesState,
+): EditState => {
+  const roots = rootsOf(state);
+  return {
+    ...state,
+    projectRoots: {
+      ...roots,
+      candidatesByOrigin: { ...roots.candidatesByOrigin, [origin]: next },
+    },
+  };
+};
+
+const applyRevalidated = (item: EditItem, update: ChangeRevalidatedItem): EditItem => {
+  let next: EditItem = {
+    ...item,
+    reactTarget: update.reactTarget,
+    ...(update.verification === undefined ? {} : { verification: update.verification }),
+  };
+  if (update.warnings.length === 0) {
+    if ('warnings' in next) {
+      const { warnings: _removed, ...without } = next;
+      next = without;
+    }
+  } else {
+    next = { ...next, warnings: update.warnings };
+  }
+  const definitionLocationText = definitionLocationTextOf({ reactTarget: update.reactTarget });
+  if (definitionLocationText === undefined) {
+    if ('definitionLocationText' in next) {
+      const { definitionLocationText: _removed, ...without } = next;
+      next = without;
+    }
+  } else {
+    next = { ...next, definitionLocationText };
+  }
+  if (item.kind === 'dom_move' && update.mutation !== undefined) {
+    next = { ...next, domMove: update.mutation };
+  }
+  return next;
+};
+
 const applySendPairs = (state: EditState, pairs: readonly SendPair[]): EditState => {
   const byFrom = new Map(pairs.map((pair) => [pair.fromId, pair]));
   let changed = false;
@@ -244,6 +302,24 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
           return mapIds(state, event.payload.ids, undefined, (item) =>
             transition(item, 'pending', { forceReleaseOpen: false }),
           );
+        case 'change:revalidated': {
+          const updatesById = new Map(event.payload.updates.map((update) => [update.id, update]));
+          let changed = false;
+          const items = state.items.map((item) => {
+            const id = idOf(item);
+            const update = updatesById.get(id);
+            if (
+              update === undefined ||
+              !matches(item, id, event.payload.tabId) ||
+              (item.status !== 'pending' && item.status !== 'claimed')
+            ) {
+              return item;
+            }
+            changed = true;
+            return applyRevalidated(item, update);
+          });
+          return changed ? { ...state, items } : state;
+        }
         case 'change:skipped': {
           const reasons = new Map(event.payload.items.map((item) => [item.id, item]));
           let changed = false;
@@ -345,6 +421,66 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
 
     case 'send/end':
       return state.sending ? { ...state, sending: false } : state;
+
+    case 'projectRoots/loadStart': {
+      const roots = rootsOf(state);
+      const { bindingsError: _removed, ...rest } = roots;
+      return { ...state, projectRoots: { ...rest, bindingsLoading: true } };
+    }
+
+    case 'projectRoots/loaded': {
+      const roots = rootsOf(state);
+      const { bindingsError: _removed, ...rest } = roots;
+      return {
+        ...state,
+        projectRoots: {
+          ...rest,
+          bindings: action.bindings,
+          bindingsLoading: false,
+        },
+      };
+    }
+
+    case 'projectRoots/loadFailed': {
+      const roots = rootsOf(state);
+      return {
+        ...state,
+        projectRoots: { ...roots, bindingsLoading: false, bindingsError: action.message },
+      };
+    }
+
+    case 'projectRootCandidates/loadStart': {
+      const roots = rootsOf(state);
+      const existing = roots.candidatesByOrigin[action.origin];
+      const { error: _removed, ...rest } = existing ?? {
+        origin: action.origin,
+        candidates: [],
+      };
+      return withCandidates(state, action.origin, {
+        ...rest,
+        origin: action.origin,
+        loading: true,
+      });
+    }
+
+    case 'projectRootCandidates/loaded':
+      return withCandidates(state, action.origin, {
+        origin: action.origin,
+        resolution: action.resolution,
+        candidates: action.candidates,
+        loading: false,
+      });
+
+    case 'projectRootCandidates/loadFailed': {
+      const roots = rootsOf(state);
+      const existing = roots.candidatesByOrigin[action.origin];
+      return withCandidates(state, action.origin, {
+        ...(existing ?? { origin: action.origin, candidates: [] }),
+        origin: action.origin,
+        loading: false,
+        error: action.message,
+      });
+    }
 
     case 'domMove/setMode':
       return state.moveMode === action.enabled ? state : { ...state, moveMode: action.enabled };

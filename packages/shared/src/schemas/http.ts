@@ -16,7 +16,11 @@ import {
   PreviewSessionSchema,
   PreviewVariantSchema,
 } from './preview.js';
-import { ProjectRootBindingSchema } from './verification.js';
+import {
+  ProjectRootBindingSchema,
+  ProjectRootCandidateSchema,
+  ProjectRootResolutionSchema,
+} from './verification.js';
 
 // spec §6.4.4 — 요청·응답 본문 스키마. 검증 실패 시 400 { error: 'invalid-request', issues }.
 
@@ -132,6 +136,18 @@ export const PutProjectRootRequestSchema = z.object({
 export const PutProjectRootResponseSchema = z.object({ binding: ProjectRootBindingSchema });
 export const DeleteProjectRootQuerySchema = z.object({ origin: z.string() });
 export const DeleteProjectRootResponseSchema = z.object({ deleted: z.boolean() });
+// INT-20261217-182318 §6.6.1 — 루트 후보 조회·후보 고정(루프백 Origin 한정)
+export const ProjectRootCandidatesQuerySchema = z.object({ origin: z.string().min(1) });
+export const ProjectRootCandidatesResponseSchema = z.object({
+  origin: z.string(),
+  resolution: ProjectRootResolutionSchema,
+  candidates: z.array(ProjectRootCandidateSchema),
+});
+export const BindProjectRootRequestSchema = z.object({
+  origin: z.string(),
+  projectRoot: z.string(),
+});
+export const BindProjectRootResponseSchema = z.object({ binding: ProjectRootBindingSchema });
 
 /** [초안] POST /screenshots 요청 본문(base64 data URL). */
 export const ScreenshotUploadRequestSchema = z.object({ dataUrl: z.string() });
@@ -263,6 +279,10 @@ export type PutProjectRootRequest = z.infer<typeof PutProjectRootRequestSchema>;
 export type PutProjectRootResponse = z.infer<typeof PutProjectRootResponseSchema>;
 export type DeleteProjectRootQuery = z.infer<typeof DeleteProjectRootQuerySchema>;
 export type DeleteProjectRootResponse = z.infer<typeof DeleteProjectRootResponseSchema>;
+export type ProjectRootCandidatesQuery = z.infer<typeof ProjectRootCandidatesQuerySchema>;
+export type ProjectRootCandidatesResponse = z.infer<typeof ProjectRootCandidatesResponseSchema>;
+export type BindProjectRootRequest = z.infer<typeof BindProjectRootRequestSchema>;
+export type BindProjectRootResponse = z.infer<typeof BindProjectRootResponseSchema>;
 export type ScreenshotUploadRequest = z.infer<typeof ScreenshotUploadRequestSchema>;
 export type ScreenshotUploadResponse = z.infer<typeof ScreenshotUploadResponseSchema>;
 export type PostPreviewRequest = z.infer<typeof PostPreviewRequestSchema>;

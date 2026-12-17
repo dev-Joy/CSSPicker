@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
+import { normalizeOriginKey } from '@csspicker/shared';
 import type { ChromeTabsApi } from '../chrome/api';
 import type { SyncResolved } from '../daemon-client/resync';
 import { swallow, type RuntimeSend } from '../messages/runtime';
-import { createDaemonAdapter } from './daemon-adapter';
+import { createDaemonAdapter, type ProjectRootDeps } from './daemon-adapter';
 import { createEditEffects, type EditEffects } from './effects';
 import { editReducer } from './reducer';
 import { selectVisibleItems } from './selectors';
-import { EditStoreContext, type EditStore } from './store-context';
+import { EditStoreContext, type EditStore, type ProjectRootActionOutcome } from './store-context';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem } from './types';
 import type { BatchDeps } from './batch';
 import { newChangeId } from '../ids/uuid';
@@ -59,10 +60,34 @@ const resendOf = (item: EditItem): EditItem => ({
   ...(item.domMove === undefined ? {} : { domMove: item.domMove }),
 });
 
+const hasProjectRootDeps = (
+  value: BatchDeps & Partial<ProjectRootDeps>,
+): value is BatchDeps & ProjectRootDeps =>
+  typeof value.getProjectRoots === 'function' &&
+  typeof value.getProjectRootCandidates === 'function' &&
+  typeof value.bindProjectRoot === 'function' &&
+  typeof value.deleteProjectRoot === 'function';
+
+const rootOutcomeMessage = (outcome: {
+  readonly kind: 'pairing-required' | 'invalid' | 'network';
+  readonly issues?: readonly string[];
+}): string => {
+  switch (outcome.kind) {
+    case 'pairing-required':
+      return '데몬 인증이 필요합니다(페어링 확인).';
+    case 'invalid':
+      return outcome.issues !== undefined && outcome.issues.length > 0
+        ? outcome.issues.join(' / ')
+        : '요청 형식이 올바르지 않습니다.';
+    default:
+      return '데몬에 연결할 수 없습니다.';
+  }
+};
+
 export type EditStoreProviderProps = {
   readonly children: ReactNode;
   readonly runtime?: RuntimeSend;
-  readonly batch?: BatchDeps;
+  readonly batch?: BatchDeps & Partial<ProjectRootDeps>;
   readonly tabs?: ProviderTabs;
 };
 
@@ -73,6 +98,13 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
   const resolvedRuntime = useMemo(() => runtime ?? NOOP_RUNTIME, [runtime]);
   const resolvedBatch = useMemo(
     () => batch ?? createDaemonAdapter(resolvedRuntime),
+    [batch, resolvedRuntime],
+  );
+  const rootDeps = useMemo<ProjectRootDeps>(
+    () =>
+      batch !== undefined && hasProjectRootDeps(batch)
+        ? batch
+        : createDaemonAdapter(resolvedRuntime),
     [batch, resolvedRuntime],
   );
 
@@ -234,6 +266,71 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
     [],
   );
 
+  const refreshProjectRoots = useCallback(async (): Promise<void> => {
+    dispatch({ type: 'projectRoots/loadStart' });
+    const outcome = await rootDeps.getProjectRoots();
+    if (outcome.kind === 'ok') {
+      dispatch({ type: 'projectRoots/loaded', bindings: outcome.bindings });
+      return;
+    }
+    dispatch({ type: 'projectRoots/loadFailed', message: rootOutcomeMessage(outcome) });
+  }, [dispatch, rootDeps]);
+
+  const loadRootCandidates = useCallback(
+    async (rawOrigin: string): Promise<void> => {
+      const key = normalizeOriginKey(rawOrigin) ?? rawOrigin;
+      dispatch({ type: 'projectRootCandidates/loadStart', origin: key });
+      const outcome = await rootDeps.getProjectRootCandidates(key);
+      if (outcome.kind === 'ok') {
+        dispatch({
+          type: 'projectRootCandidates/loaded',
+          origin: key,
+          resolution: outcome.resolution,
+          candidates: outcome.candidates,
+        });
+        return;
+      }
+      dispatch({
+        type: 'projectRootCandidates/loadFailed',
+        origin: key,
+        message: rootOutcomeMessage(outcome),
+      });
+    },
+    [dispatch, rootDeps],
+  );
+
+  const bindRoot = useCallback(
+    async (rawOrigin: string, projectRoot: string): Promise<ProjectRootActionOutcome> => {
+      const key = normalizeOriginKey(rawOrigin) ?? rawOrigin;
+      const outcome = await rootDeps.bindProjectRoot(key, projectRoot);
+      if (outcome.kind !== 'ok') {
+        return { kind: 'error', message: rootOutcomeMessage(outcome) };
+      }
+      await refreshProjectRoots();
+      await loadRootCandidates(key);
+      return { kind: 'ok' };
+    },
+    [rootDeps, refreshProjectRoots, loadRootCandidates],
+  );
+
+  const releaseRoot = useCallback(
+    async (rawOrigin: string): Promise<ProjectRootActionOutcome> => {
+      const key = normalizeOriginKey(rawOrigin) ?? rawOrigin;
+      const outcome = await rootDeps.deleteProjectRoot(key);
+      if (outcome.kind !== 'ok') {
+        return { kind: 'error', message: rootOutcomeMessage(outcome) };
+      }
+      if (!outcome.deleted) {
+        // E-07: deleted:false 는 성공으로 삼키지 않고 UI 오류 안내만 한다(상태 왜곡 금지).
+        return { kind: 'error', message: '해제할 바인딩이 없습니다.' };
+      }
+      await refreshProjectRoots();
+      await loadRootCandidates(key);
+      return { kind: 'ok' };
+    },
+    [rootDeps, refreshProjectRoots, loadRootCandidates],
+  );
+
   const value = useMemo<EditStore>(
     () => ({
       state,
@@ -259,6 +356,10 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       onDaemonEvent,
       onSyncResolved,
       getLocalUnresolvedIds,
+      refreshProjectRoots,
+      loadRootCandidates,
+      bindRoot,
+      releaseRoot,
     }),
     [
       state,
@@ -275,6 +376,10 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       onDaemonEvent,
       onSyncResolved,
       getLocalUnresolvedIds,
+      refreshProjectRoots,
+      loadRootCandidates,
+      bindRoot,
+      releaseRoot,
     ],
   );
 

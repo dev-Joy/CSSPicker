@@ -947,6 +947,7 @@ export const verifyAnchor = async (input: VerifyAnchorInput): Promise<SourceAnch
         }),
         ...(projectRoot === undefined ? {} : { projectRoot }),
         rootSource: input.rootResolution.source,
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
       });
       const hit = input.anchors.get(cacheKey);
       if (hit !== undefined) {

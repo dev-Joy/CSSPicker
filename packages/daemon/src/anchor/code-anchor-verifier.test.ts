@@ -1226,4 +1226,32 @@ describe('anchor result cache integration (AC-03)', () => {
     expect(third.confidence).toBe('exact');
     expect(anchors.stats()).toMatchObject({ entries: 2, misses: 2 });
   });
+
+  it('reason takes precedence over the cache and does not mutate cache stats', async () => {
+    const file = join(root, 'src', 'components', 'Button.tsx');
+    const anchors = createAnchorResultCache();
+    const verifier = createCodeAnchorVerifier(nodeFsDeps, { anchors });
+    const input = {
+      candidates: [file],
+      projectRoot: root,
+      rootResolution: ROOT_MANUAL(root),
+      location: {
+        file: 'src/components/Button.tsx',
+        line: 6,
+        column: 3,
+        source: 'debugSource' as const,
+      },
+      fingerprint: FINGERPRINT,
+    };
+    const first = await verifier(input);
+    expect(first.confidence).toBe('exact');
+    const stats = anchors.stats();
+    const reasoned = await verifier({ ...input, reason: 'path-outside-project-root' });
+    expect(reasoned).toMatchObject({
+      confidence: 'ambiguous',
+      reason: 'path-outside-project-root',
+    });
+    expect(anchors.stats()).toEqual(stats);
+    expect(await verifier(input)).toEqual(first);
+  });
 });

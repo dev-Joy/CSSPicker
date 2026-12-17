@@ -625,4 +625,28 @@ describe('createEditEffects', () => {
       expect(firstDraft.changes[0]?.after).toBe('22px');
     }
   });
+
+  it('has no side effects for change:revalidated (no auto-send or agent run)', () => {
+    const item = createEditItem({ changeId: 'server-1', serverId: 'server-1', status: 'pending' });
+    const harness = createHarness([item]);
+    harness.sent.length = 0;
+    harness.effects.handle({
+      type: 'ws/event',
+      event: {
+        type: 'change:revalidated',
+        payload: {
+          tabId: 101,
+          updates: [
+            {
+              id: 'server-1',
+              reactTarget: createEditItem().reactTarget,
+              warnings: [],
+            },
+          ],
+        },
+      },
+    });
+    expect(harness.sent).toEqual([]);
+    expect(harness.batch.postChanges).not.toHaveBeenCalled();
+  });
 });

@@ -82,6 +82,12 @@ describe('isFallbackEligibleCwd (spec §6.2)', () => {
     ).resolves.toBe(true);
   });
 
+  it('blocks relative paths before touching the filesystem', async () => {
+    await expect(isFallbackEligibleCwd('relative/dir', deps())).resolves.toBe(false);
+    await expect(isFallbackEligibleCwd('./site', deps())).resolves.toBe(false);
+    await expect(isFallbackEligibleCwd('../parent', deps())).resolves.toBe(false);
+  });
+
   it('blocks filesystem roots', async () => {
     await expect(isFallbackEligibleCwd('/', deps())).resolves.toBe(false);
     await expect(isFallbackEligibleCwd('C:\\', deps(home, 'win32'))).resolves.toBe(false);

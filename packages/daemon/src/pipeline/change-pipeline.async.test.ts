@@ -79,6 +79,10 @@ describe('createChangePipeline async fs (AC-01)', () => {
         sourceMap: { resolve: async () => null } as unknown as SourceMapResolver,
         rootResolver: {
           resolve: async () => ({ projectRoot, source: 'manual-binding' }),
+          inspect: async () => ({
+            resolution: { projectRoot, source: 'manual-binding' },
+            candidates: [],
+          }),
           invalidate: () => {},
         },
         fs,

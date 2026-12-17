@@ -322,3 +322,247 @@ describe('editReducer — queue transitions (FR-07·FR-08)', () => {
     expect(confirmed.items[0]?.instanceConfirmed).toBe(true);
   });
 });
+
+describe('editReducer — change:revalidated (INT-20261217-182318)', () => {
+  const revalidatedTarget = {
+    ...createEditItem().reactTarget,
+    location: { file: 'src/App.tsx', line: 3, column: 2, source: 'debugSource' as const },
+    componentChain: [
+      {
+        name: 'App',
+        isUserCode: true,
+        definitionLocation: {
+          file: 'src/App.tsx',
+          line: 7,
+          column: 1,
+          source: 'debugSource' as const,
+        },
+      },
+    ],
+  };
+  const resolvedVerification = {
+    confidence: 'exact' as const,
+    projectRoot: '/repo',
+    rootResolutionSource: 'manual-binding' as const,
+    resolvedFile: '/repo/src/App.tsx',
+    resolvedRelativeFile: 'src/App.tsx',
+    originalLine: 3,
+    originalColumn: 2,
+    resolvedLine: 3,
+    resolvedColumn: 2,
+    lineDelta: 0,
+    matchCount: 1,
+  };
+
+  it('updates pending items, clears empty warnings and recomputes definitionLocationText', () => {
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [
+        pendingItem({
+          changeId: 'server-1',
+          serverId: 'server-1',
+          verification: {
+            confidence: 'ambiguous',
+            rootResolutionSource: 'unresolved',
+            originalLine: 1,
+            originalColumn: 1,
+            matchCount: 0,
+          },
+          warnings: [{ code: 'sourcemap-unresolved', message: 'old' }],
+          definitionLocationText: '/old/App.tsx:1:1',
+        }),
+      ],
+    };
+
+    const next = editReducer(
+      state,
+      ws({
+        type: 'change:revalidated',
+        payload: {
+          tabId: 101,
+          updates: [
+            {
+              id: 'server-1',
+              reactTarget: revalidatedTarget,
+              verification: resolvedVerification,
+              warnings: [],
+            },
+          ],
+        },
+      }),
+    );
+
+    const item = next.items[0];
+    expect(item?.status).toBe('pending');
+    expect(item?.serverId).toBe('server-1');
+    expect(item?.verification).toEqual(resolvedVerification);
+    expect(item?.reactTarget).toEqual(revalidatedTarget);
+    expect(item?.warnings).toBeUndefined();
+    expect('warnings' in (item ?? {})).toBe(false);
+    expect(item?.definitionLocationText).toBe('src/App.tsx:7:1');
+  });
+
+  it('updates claimed items, replaces warnings and dom_move mutation, and keeps verification when omitted', () => {
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [
+        pendingItem({
+          changeId: 'claimed-1',
+          serverId: 'server-1',
+          status: 'claimed',
+          verification: resolvedVerification,
+          definitionLocationText: 'old.tsx:1:1',
+        }),
+        pendingItem({
+          changeId: 'move-1',
+          serverId: 'server-move',
+          kind: 'dom_move',
+          changes: [],
+          domMove: {
+            kind: 'dom_move',
+            action: 'reorder',
+            movedElementSource: null,
+            referenceElementSource: null,
+            newPosition: 'after',
+            parentSelector: 'ul',
+            movedSelector: '.a',
+            referenceSelector: '.b',
+            fromIndex: 0,
+            toIndex: 1,
+          },
+        }),
+      ],
+    };
+    const newMutation = {
+      ...state.items[1]!.domMove!,
+      fromIndex: 1,
+      toIndex: 0,
+    };
+
+    const next = editReducer(
+      state,
+      ws({
+        type: 'change:revalidated',
+        payload: {
+          updates: [
+            {
+              id: 'server-1',
+              reactTarget: revalidatedTarget,
+              warnings: [{ code: 'protected-area', message: '보호 영역' }],
+            },
+            {
+              id: 'server-move',
+              reactTarget: revalidatedTarget,
+              warnings: [],
+              mutation: newMutation,
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(next.items[0]?.status).toBe('claimed');
+    expect(next.items[0]?.verification).toEqual(resolvedVerification);
+    expect(next.items[0]?.warnings).toEqual([{ code: 'protected-area', message: '보호 영역' }]);
+    expect(next.items[0]?.definitionLocationText).toBe('src/App.tsx:7:1');
+    expect(next.items[1]?.domMove).toEqual(newMutation);
+  });
+
+  it('ignores missing ids, drafts, terminal items and mismatched tabs without changing state', () => {
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      items: [
+        createEditItem({ changeId: 'draft-1', status: 'draft', tabId: 101 }),
+        pendingItem({
+          changeId: 'applied-1',
+          serverId: 'applied-1',
+          status: 'applied',
+          tabId: 101,
+        }),
+        pendingItem({ changeId: 'other-tab', serverId: 'other-tab', tabId: 102 }),
+      ],
+    };
+    const update = {
+      id: 'draft-1',
+      reactTarget: revalidatedTarget,
+      verification: resolvedVerification,
+      warnings: [],
+    };
+    const next = editReducer(
+      state,
+      ws({
+        type: 'change:revalidated',
+        payload: {
+          tabId: 101,
+          updates: [
+            update,
+            { ...update, id: 'applied-1' },
+            { ...update, id: 'missing' },
+            { ...update, id: 'other-tab' },
+          ],
+        },
+      }),
+    );
+    expect(next).toBe(state);
+  });
+});
+
+describe('editReducer — project root state (INT-20261217-182318)', () => {
+  const binding = {
+    origin: 'http://127.0.0.1:5173',
+    projectRoot: '/repo',
+    source: 'manual-binding' as const,
+    updatedAt: '2026-12-17T00:00:00.000Z',
+  };
+
+  it('tracks bindings loading, loaded and failed states', () => {
+    const loading = editReducer(INITIAL_EDIT_STATE, { type: 'projectRoots/loadStart' });
+    expect(loading.projectRoots?.bindingsLoading).toBe(true);
+
+    const loaded = editReducer(loading, { type: 'projectRoots/loaded', bindings: [binding] });
+    expect(loaded.projectRoots?.bindings).toEqual([binding]);
+    expect(loaded.projectRoots?.bindingsLoading).toBe(false);
+    expect(loaded.projectRoots?.bindingsError).toBeUndefined();
+
+    const failed = editReducer(loading, {
+      type: 'projectRoots/loadFailed',
+      message: '데몬에 연결할 수 없습니다.',
+    });
+    expect(failed.projectRoots?.bindingsLoading).toBe(false);
+    expect(failed.projectRoots?.bindingsError).toBe('데몬에 연결할 수 없습니다.');
+    expect(failed.projectRoots?.bindings).toEqual([]);
+  });
+
+  it('tracks per-origin candidates loading, loaded and failed states', () => {
+    const origin = 'http://127.0.0.1:5173';
+    const loading = editReducer(INITIAL_EDIT_STATE, {
+      type: 'projectRootCandidates/loadStart',
+      origin,
+    });
+    expect(loading.projectRoots?.candidatesByOrigin[origin]?.loading).toBe(true);
+
+    const loaded = editReducer(loading, {
+      type: 'projectRootCandidates/loaded',
+      origin,
+      resolution: { source: 'unresolved' },
+      candidates: [{ projectRoot: '/repo', source: 'page-hint-walkup', hint: '/repo/src/App.tsx' }],
+    });
+    expect(loaded.projectRoots?.candidatesByOrigin[origin]).toEqual({
+      origin,
+      resolution: { source: 'unresolved' },
+      candidates: [{ projectRoot: '/repo', source: 'page-hint-walkup', hint: '/repo/src/App.tsx' }],
+      loading: false,
+    });
+
+    const failed = editReducer(loaded, {
+      type: 'projectRootCandidates/loadFailed',
+      origin,
+      message: '데몬에 연결할 수 없습니다.',
+    });
+    expect(failed.projectRoots?.candidatesByOrigin[origin]?.loading).toBe(false);
+    expect(failed.projectRoots?.candidatesByOrigin[origin]?.error).toBe(
+      '데몬에 연결할 수 없습니다.',
+    );
+    expect(failed.projectRoots?.candidatesByOrigin[origin]?.candidates).toHaveLength(1);
+  });
+});

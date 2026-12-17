@@ -43,6 +43,9 @@ export const MAX_NOTE_LENGTH = 65_536 as const;
 export const MAX_RAW_CSS_LENGTH = 65_536 as const;
 export const MAX_PENDING_QUEUE_SIZE = 1_000 as const;
 export const OUTSIDE_ROOT_TTL_MS = 600_000 as const;
+// INT-20261217-182318 §6.1.5 — 페이지 관측 원시 소스 경로 힌트 입력 상한.
+export const MAX_SOURCE_PATH_HINTS = 16 as const;
+export const MAX_SOURCE_PATH_HINT_LENGTH = 1_024 as const;
 // INT-20261215-143721 §6.1 — 에이전트 라이브 프리뷰 키 격리·상한·TTL 상수.
 export const AGENT_PREVIEW_KEY_PREFIX = '__agent-preview__:' as const;
 export const MAX_PREVIEW_SESSIONS = 20 as const;

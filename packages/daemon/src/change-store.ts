@@ -8,6 +8,7 @@ import {
   isTerminal,
   type AppliedResponse,
   type ChangeStatus,
+  type ChangeWarning,
   type DomMoveMutation,
   type PendingChange,
   type ReleaseResponse,
@@ -75,9 +76,11 @@ export type AddResult =
 
 export const QUEUE_FULL_RETRY_AFTER_MS = 5_000;
 
-/** 격리 필터의 교차 확정 결과(§6.6.5-2) 반영 대상 필드 — 상태·식별자는 바꾸지 않는다. */
+/** 격리 필터의 교차 확정·재검증 반영 대상 필드 — 상태·식별자는 바꾸지 않는다. */
 export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verification'> & {
   readonly mutation?: DomMoveMutation;
+  /** undefined=기존 warnings 유지, 빈 배열=기존 warnings 키 제거, 비어 있지 않으면 교체. */
+  readonly warnings?: readonly ChangeWarning[];
 };
 
 export type ChangeStore = {
@@ -286,20 +289,32 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       if (entry === undefined || isTerminal(entry.change.status)) {
         return false;
       }
-      const { reactTarget, verification, mutation } = structuredClone(patch);
-      if (isDomMovePendingChange(entry.change) && mutation !== undefined) {
-        entry.change = {
-          ...entry.change,
+      const { reactTarget, verification, mutation, warnings } = structuredClone(patch);
+      const current = entry.change;
+      const withWarnings = (value: PendingChange): PendingChange => {
+        if (warnings === undefined) {
+          return value;
+        }
+        if (warnings.length === 0) {
+          const copy = { ...value };
+          delete copy.warnings;
+          return copy;
+        }
+        return { ...value, warnings: [...warnings] };
+      };
+      if (isDomMovePendingChange(current)) {
+        entry.change = withWarnings({
+          ...current,
           reactTarget,
-          mutation,
           ...(verification === undefined ? {} : { verification }),
-        };
+          ...(mutation === undefined ? {} : { mutation }),
+        });
       } else {
-        entry.change = {
-          ...entry.change,
+        entry.change = withWarnings({
+          ...current,
           reactTarget,
           ...(verification === undefined ? {} : { verification }),
-        };
+        });
       }
       return true;
     },

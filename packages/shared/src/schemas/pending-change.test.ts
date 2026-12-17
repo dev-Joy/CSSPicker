@@ -3,6 +3,8 @@ import {
   MAX_CHANGES_PER_ITEM,
   MAX_NOTE_LENGTH,
   MAX_RAW_CSS_LENGTH,
+  MAX_SOURCE_PATH_HINTS,
+  MAX_SOURCE_PATH_HINT_LENGTH,
   STYLE_REQUEST_MAX_LENGTH,
 } from '../constants.js';
 import { normalizeStyleRequest, sanitizeStyleRequest } from '../normalize/style-request.js';
@@ -378,6 +380,58 @@ describe('documentTarget (spec §6.1.11, INT-20261211-140648)', () => {
     );
     expect(
       PendingChangeDraftInputSchema.safeParse({ ...sampleDraftInput(), documentTarget }).success,
+    ).toBe(false);
+  });
+});
+
+describe('sourcePathHints (INT-20261217-182318 §6.1.5)', () => {
+  it('preserves sourcePathHints on PendingChange and Draft input', () => {
+    const hints = ['/mnt/c/Users/dev/app/src/App.tsx', 'src/components/Button.tsx'];
+    expect(
+      PendingChangeSchema.parse(samplePendingChange({ sourcePathHints: hints })).sourcePathHints,
+    ).toEqual(hints);
+    expect(
+      PendingChangeDraftInputSchema.parse(sampleDraftInput({ sourcePathHints: hints }))
+        .sourcePathHints,
+    ).toEqual(hints);
+    expect('sourcePathHints' in PendingChangeSchema.parse(samplePendingChange())).toBe(false);
+  });
+
+  it('accepts the count and length boundaries', () => {
+    const maxCount = Array.from(
+      { length: MAX_SOURCE_PATH_HINTS },
+      (_, index) => `src/file-${index}.tsx`,
+    );
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ sourcePathHints: maxCount })).success,
+    ).toBe(true);
+    expect(
+      PendingChangeSchema.safeParse(
+        samplePendingChange({ sourcePathHints: ['a'.repeat(MAX_SOURCE_PATH_HINT_LENGTH)] }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it('rejects too many hints, an oversized hint, and an empty hint', () => {
+    const tooMany = Array.from(
+      { length: MAX_SOURCE_PATH_HINTS + 1 },
+      (_, index) => `src/file-${index}.tsx`,
+    );
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ sourcePathHints: tooMany })).success,
+    ).toBe(false);
+    expect(
+      PendingChangeSchema.safeParse(
+        samplePendingChange({
+          sourcePathHints: ['a'.repeat(MAX_SOURCE_PATH_HINT_LENGTH + 1)],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ sourcePathHints: [''] })).success,
+    ).toBe(false);
+    expect(
+      PendingChangeDraftInputSchema.safeParse(sampleDraftInput({ sourcePathHints: [''] })).success,
     ).toBe(false);
   });
 });

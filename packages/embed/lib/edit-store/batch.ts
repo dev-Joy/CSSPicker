@@ -3,6 +3,7 @@ import type {
   PendingChange,
   PendingChangeDraftInput,
   PostChangesResponse,
+  ReactTarget,
   TooManyRequestsReason,
 } from '@csspicker/shared';
 import { draftInputOf, type EditItem, type SendPair } from './types';
@@ -55,7 +56,9 @@ export type SendDraftsResult =
     }
   | { readonly kind: 'network' };
 
-export const definitionLocationTextOf = (change: PendingChange): string | undefined => {
+export const definitionLocationTextOf = (change: {
+  readonly reactTarget: ReactTarget;
+}): string | undefined => {
   const node = change.reactTarget.componentChain.find(
     (entry) => entry.definitionLocation !== undefined,
   );
