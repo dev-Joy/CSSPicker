@@ -381,10 +381,14 @@ export const createDomMoveController = (deps: DomMoveControllerDeps): DomMoveCon
     });
 
     // FR-09.4 — 확정 시점의 히스토리 상태로 커밋한다. clear 등으로 기록이 사라졌으면 커밋하지 않는다.
+    // FIFO 상한 초과로 밀려난(evicted) 이동은 DOM 에 적용됐으므로 기록을 소비하고 커밋한다.
     const finish = (mutation: DomMoveMutation): void => {
       const state = deps.history.stateOf(moveId);
       if (state === 'absent') {
         return;
+      }
+      if (state === 'evicted') {
+        deps.history.consumeEvicted(moveId);
       }
       deps.onCommit({
         moveId,

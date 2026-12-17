@@ -47,8 +47,8 @@ export type MoveHistoryResetOutcome = {
   readonly warning?: string;
 };
 
-// FR-09.4 — 커밋 확정 전 이동의 현재 상태. 'absent' 는 clear·FIFO 로 기록이 사라진 경우다.
-export type MoveEntryState = 'applied' | 'undone' | 'absent';
+// FR-09.4 — 커밋 확정 전 이동의 현재 상태. 'evicted' 는 FIFO 상한 초과로 밀려난 경우, 'absent' 는 clear·revert 등으로 기록이 사라진 경우다.
+export type MoveEntryState = 'applied' | 'undone' | 'absent' | 'evicted';
 
 export type DomMoveHistoryDeps = {
   readonly doc: Document;
@@ -64,6 +64,7 @@ export type DomMoveHistory = {
   clear(keepMoveIds?: ReadonlySet<string>): void;
   counts(): MoveHistoryCounts;
   stateOf(moveId: string): MoveEntryState;
+  consumeEvicted(moveId: string): void;
 };
 
 type LivePair = {
@@ -151,6 +152,7 @@ export const createDomMoveHistory = (deps: DomMoveHistoryDeps): DomMoveHistory =
   const limit = Math.max(1, deps.maxDepth ?? MAX_DOM_MOVE_HISTORY);
   const undoStack: MoveHistoryEntry[] = [];
   const redoStack: MoveHistoryEntry[] = [];
+  const evictedIds = new Set<string>();
 
   const counts = (): MoveHistoryCounts => ({
     undoCount: undoStack.length,
@@ -159,7 +161,17 @@ export const createDomMoveHistory = (deps: DomMoveHistoryDeps): DomMoveHistory =
 
   const trimUndoStack = (): void => {
     while (undoStack.length > limit) {
-      undoStack.shift();
+      const evicted = undoStack.shift();
+      if (evicted === undefined) {
+        continue;
+      }
+      evictedIds.add(evicted.moveId);
+      if (evictedIds.size > limit) {
+        const oldest = evictedIds.values().next().value;
+        if (oldest !== undefined) {
+          evictedIds.delete(oldest);
+        }
+      }
     }
   };
 
@@ -279,6 +291,7 @@ export const createDomMoveHistory = (deps: DomMoveHistoryDeps): DomMoveHistory =
       }
       undoStack.length = 0;
       redoStack.length = 0;
+      evictedIds.clear();
       const ok = !(missing || blocked);
       return ok
         ? { ok, counts: counts() }
@@ -289,6 +302,7 @@ export const createDomMoveHistory = (deps: DomMoveHistoryDeps): DomMoveHistory =
       if (keepMoveIds === undefined || keepMoveIds.size === 0) {
         undoStack.length = 0;
         redoStack.length = 0;
+        evictedIds.clear();
         return;
       }
       // 소스 해석 대기 중(커밋 전)인 이동은 전송 대상이 아니므로 기록을 보존한다.
@@ -296,6 +310,12 @@ export const createDomMoveHistory = (deps: DomMoveHistoryDeps): DomMoveHistory =
       const keepRedo = redoStack.filter((entry) => keepMoveIds.has(entry.moveId));
       undoStack.splice(0, undoStack.length, ...keepUndo);
       redoStack.splice(0, redoStack.length, ...keepRedo);
+      // 해석 대기 중 FIFO 로 밀려난 이동은 keep 에 포함된 경우에만 보존한다(Q-1 A).
+      for (const moveId of Array.from(evictedIds)) {
+        if (!keepMoveIds.has(moveId)) {
+          evictedIds.delete(moveId);
+        }
+      }
     },
 
     counts,
@@ -307,7 +327,14 @@ export const createDomMoveHistory = (deps: DomMoveHistoryDeps): DomMoveHistory =
       if (redoStack.some((entry) => entry.moveId === moveId)) {
         return 'undone';
       }
+      if (evictedIds.has(moveId)) {
+        return 'evicted';
+      }
       return 'absent';
+    },
+
+    consumeEvicted(moveId) {
+      evictedIds.delete(moveId);
     },
   };
   return history;

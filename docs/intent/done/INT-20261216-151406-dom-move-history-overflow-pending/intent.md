@@ -1,10 +1,10 @@
 ---
 id: INT-20261216-151406
 title: 소스 해석 대기(≤300ms) 중 이동 이력 50건 초과 시 큐 누락 보정
-status: planned
+status: done
 priority: P2
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 updated_at: 2026-12-16T22:33:55+09:00
 ---
 
@@ -46,4 +46,12 @@ updated_at: 2026-12-16T22:33:55+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 조합 회귀 테스트 선작성(재현) — `dom-move-controller.test.ts:184` 인접에 해석 대기 중 50건 초과 시 첫 이동 onCommit 호출 검증 추가(AC-01, 현재 코드 실패 확인) (2026-12-17)
+- [x] T-02 [P2] 이력 evicted 기록 — `dom-move-history.ts` trimUndoStack shift moveId 기록(push·redo 공통), `MoveEntryState`·`stateOf`에 `'evicted'` 추가, keep 없는 clear·revertAll 초기화, clear(keep) Q-1(A) 반영, 크기 상한 `MAX_DOM_MOVE_HISTORY` (AC-02) (2026-12-17)
+- [x] T-03 [P2] controller finish 분기 보정 — `dom-move-controller.ts:384-389`에서 `'absent'`만 커밋 억제하고 `'evicted'`는 evicted 소비 후 onCommit 진행 (AC-01·AC-03) (2026-12-17)
+- [x] T-04 [P2] 패키지 검증 — `pnpm --filter @csspicker/embed test`·`pnpm --filter @csspicker/embed typecheck` Exit 0 및 `packages/shared` diff 0건 확인 (AC-04) (2026-12-17)
+
+## 결과
+- 완료일: 2026-12-17 — 해석 대기 중 이력 상한 초과로 밀려난 이동을 `'evicted'`로 구분·소비해 `finish`에서 onCommit 누락 없이 커밋하도록 보정했다(FR-01~04·AC-01~04·NFR-01~04 충족, Q-1 (A) 확정, `packages/shared`·`install-content.ts` 무수정).
+- embed test 123 files/899 tests·typecheck·format:check Exit 0, 게이트 `조건부-실행` 1-pass PASS.
+- 상세: [result.md](result.md)

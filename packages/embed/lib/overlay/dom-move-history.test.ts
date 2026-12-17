@@ -466,4 +466,81 @@ describe('dom-move-history Reset·state (FR-09)', () => {
     expect(history.stateOf('m1')).toBe('absent');
     expect(history.stateOf('m2')).toBe('applied');
   });
+
+  const pushManyMoves = (
+    history: DomMoveHistory,
+    list: Element,
+    moved: Element,
+    count: number,
+  ): void => {
+    for (let i = 0; i < count; i += 1) {
+      history.push({
+        moveId: `m-${i}`,
+        parentEl: list,
+        movedEl: moved,
+        previousNextSibling: moved.nextSibling,
+        appliedNextSibling: moved.nextSibling,
+        siblingCount: 3,
+        mutation: makeMutation(),
+        createdAt: i,
+      });
+    }
+  };
+
+  it('reports evicted stateOf for FIFO overflow and consumes it on request', () => {
+    const { list, a } = createList();
+    const history = createDomMoveHistory({ doc: document });
+    pushManyMoves(history, list, a, 55);
+
+    expect(history.stateOf('m-0')).toBe('evicted');
+    expect(history.stateOf('m-0')).toBe('evicted');
+    expect(history.stateOf('m-54')).toBe('applied');
+
+    history.consumeEvicted('m-0');
+    expect(history.stateOf('m-0')).toBe('absent');
+    expect(history.stateOf('m-1')).toBe('evicted');
+
+    history.clear();
+    expect(history.stateOf('m-1')).toBe('absent');
+  });
+
+  it('clear(keep) preserves kept evicted ids and drops the rest (Q-1 A)', () => {
+    const { list, a } = createList();
+    const history = createDomMoveHistory({ doc: document });
+    pushManyMoves(history, list, a, 55);
+
+    history.clear(new Set(['m-1', 'm-54']));
+
+    expect(history.counts()).toEqual({ undoCount: 1, redoCount: 0 });
+    expect(history.stateOf('m-1')).toBe('evicted');
+    expect(history.stateOf('m-0')).toBe('absent');
+    expect(history.stateOf('m-2')).toBe('absent');
+    expect(history.stateOf('m-54')).toBe('applied');
+  });
+
+  it('revertAll clears evicted ids', () => {
+    const { list, a } = createList();
+    const history = createDomMoveHistory({ doc: document });
+    pushManyMoves(history, list, a, 55);
+    expect(history.stateOf('m-0')).toBe('evicted');
+
+    const outcome = history.revertAll();
+
+    expect(outcome.ok).toBe(true);
+    expect(outcome.counts).toEqual({ undoCount: 0, redoCount: 0 });
+    expect(history.stateOf('m-0')).toBe('absent');
+  });
+
+  it('caps evicted ids at maxDepth, dropping the oldest evicted record (NFR-02)', () => {
+    const { list, a } = createList();
+    const history = createDomMoveHistory({ doc: document });
+    pushManyMoves(history, list, a, 101);
+
+    expect(history.counts().undoCount).toBe(50);
+    expect(history.stateOf('m-0')).toBe('absent');
+    expect(history.stateOf('m-1')).toBe('evicted');
+    expect(history.stateOf('m-50')).toBe('evicted');
+    expect(history.stateOf('m-51')).toBe('applied');
+    expect(history.stateOf('m-100')).toBe('applied');
+  });
 });

@@ -231,6 +231,75 @@ describe('dom-move-controller', () => {
       ctx.controller.destroy();
     });
 
+    const setupOverflowPending = () => {
+      const pending = new Map<string, (sources: DomMoveResolvedSources) => void>();
+      let seq = 0;
+      const ctx = setupVerticalList({
+        resolveSources: (moveId) =>
+          new Promise<DomMoveResolvedSources>((resolve) => {
+            pending.set(moveId, resolve);
+          }),
+        newMoveId: () => `move-${seq++}`,
+        elementAt: () => document.getElementById('list')?.firstElementChild ?? null,
+      });
+      ctx.controller.enable();
+      return { ...ctx, pending };
+    };
+
+    const dragFirstToBottom = (): void => {
+      document.dispatchEvent(pointerEvent('pointerdown', 50, 20));
+      document.dispatchEvent(pointerEvent('pointermove', 50, 110));
+      document.dispatchEvent(pointerEvent('pointerup', 50, 110));
+    };
+
+    const settlePending = async (
+      pending: Map<string, (sources: DomMoveResolvedSources) => void>,
+    ): Promise<void> => {
+      for (const release of pending.values()) {
+        release(EMPTY_SOURCES);
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    it('commits the first move when history overflows while source resolve is pending', async () => {
+      const ctx = setupOverflowPending();
+
+      dragFirstToBottom();
+      for (let i = 0; i < 50; i += 1) {
+        dragFirstToBottom();
+      }
+
+      expect(ctx.pending.size).toBe(51);
+      expect(ctx.history.counts().undoCount).toBe(50);
+      expect(ctx.commits).toHaveLength(0);
+
+      await settlePending(ctx.pending);
+
+      expect(ctx.commits).toHaveLength(51);
+      expect(ctx.commits.map((event) => event.moveId)).toContain('move-0');
+      expect(ctx.commits.map((event) => event.moveId)).toEqual(
+        Array.from({ length: 51 }, (_, i) => `move-${i}`),
+      );
+      ctx.controller.destroy();
+    });
+
+    it('keeps evicted pending move when clear keeps pending moves', async () => {
+      const ctx = setupOverflowPending();
+
+      dragFirstToBottom();
+      for (let i = 0; i < 50; i += 1) {
+        dragFirstToBottom();
+      }
+      ctx.history.clear(new Set(ctx.pending.keys()));
+
+      await settlePending(ctx.pending);
+
+      expect(ctx.commits).toHaveLength(51);
+      expect(ctx.commits.map((event) => event.moveId)).toContain('move-0');
+      ctx.controller.destroy();
+    });
+
     it('commits as visible when redone before resolve', async () => {
       const ctx = setupDeferred();
       ctx.history.undo();

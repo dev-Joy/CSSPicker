@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.198] - 2026-12-17
+
+### Fixed
+
+- 소스 해석 대기(≤300ms) 중 이동 이력이 최대 50건을 넘어 가장 오래된 이동이 밀려나도 해당 이동의 변경이 편집 큐에서 누락되지 않도록 보정
+
 ## [0.1.197] - 2026-12-17
 
 ### Fixed
