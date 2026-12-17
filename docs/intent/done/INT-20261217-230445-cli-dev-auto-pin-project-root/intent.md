@@ -1,11 +1,11 @@
 ---
 id: INT-20261217-230445
 title: CLI dev 실행 시 프로젝트 루트 자동 고정
-status: active
+status: done
 priority: P2
 created: 2026-12-17
 updated: 2026-12-17
-updated_at: 2026-12-17T23:04:45+09:00
+updated_at: 2026-12-17T23:54:58+09:00
 ---
 
 # Intent: CLI dev 실행 시 프로젝트 루트 자동 고정
@@ -76,3 +76,7 @@ updated_at: 2026-12-17T23:04:45+09:00
 - [x] T-03 [P2] `runDev` 자동 고정 호출 삽입 (Plan Step 3) (2026-12-17)
 - [x] T-04 [P2] CLI 단위 테스트 추가 (Plan Step 4) (2026-12-17)
 - [x] T-05 [P2] 전체 검증 및 회귀 확인 (Plan Step 5) (2026-12-17)
+
+## 결과
+- CLI 모든 dev 실행에서 루프백 host 검증 후·ready 출력 전에 데몬 `POST /project-roots/bind`로 대상 프로젝트 경로를 자동 고정하고, 실패 시 토큰 비노출 경고 1줄 후 dev를 계속 진행한다(커밋 `a28d6b1`, 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)

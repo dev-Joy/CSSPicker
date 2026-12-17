@@ -1,6 +1,6 @@
 # Plan: CLI dev 실행 시 프로젝트 루트 자동 고정
 - Intent: [INT-20261217-230445](intent.md) | Tier: 2 | 작성일: 2026-12-17
-- Intent updated_at: 2026-12-17T23:04:45+09:00
+- Intent updated_at: 2026-12-17T23:54:58+09:00
 - Spec: [spec.md](spec.md)
 
 ## 1. Tier 산정
