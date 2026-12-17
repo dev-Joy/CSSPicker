@@ -5,7 +5,7 @@ status: planned
 priority: P2
 created: 2026-12-17
 updated: 2026-12-17
-updated_at: 2026-12-17T19:30:07+09:00
+updated_at: 2026-12-17T20:24:37+09:00
 ---
 
 # Intent: Windows fixture 설치 시 pnpm 버전·빌드 승인 미고정으로 e2e:setup 실패
@@ -39,8 +39,8 @@ updated_at: 2026-12-17T19:30:07+09:00
 - 관련 intent: INT-20261217-193005, INT-20261217-193006, 모 intent INT-20261211-214414
 
 ## 미해결 질문 (Open questions)
-- [ ] 고정 방식: fixture 4종 `package.json`에 `packageManager: pnpm@10.26.1` 추가 vs fixture `pnpm-workspace.yaml`에 빌드 승인(onlyBuiltDependencies/allowBuilds) 명시 vs `install-fixtures.mjs`에서 루트 pnpm 버전 강제(예: corepack) — 어느 것(또는 조합)을 채택할지?
-- [ ] README Setup Order에 Windows 전역 pnpm 버전 주의사항을 함께 기재할지?
+- [x] 고정 방식: fixture 4종 `package.json`에 `packageManager: pnpm@10.26.1` 추가 vs fixture `pnpm-workspace.yaml`에 빌드 승인(onlyBuiltDependencies/allowBuilds) 명시 vs `install-fixtures.mjs`에서 루트 pnpm 버전 강제(예: corepack) — 어느 것(또는 조합)을 채택할지? → 답변: packageManager + 빌드 승인 조합 — fixture 4종 `package.json`에 `packageManager: pnpm@10.26.1` 추가 및 각 `pnpm-workspace.yaml`에 esbuild 등 빌드 승인 명시(monorepo fixture와 구성 일치, 전역 pnpm 버전 무관) (2026-12-17) → 번복됨(2026-12-17): 단일 앱 4종은 `--ignore-workspace` 설치라 `pnpm-workspace.yaml` 설정을 pnpm이 읽지 않음(pnpm 10.26.1 `getWorkspaceDir`·12.x CHANGELOG 근거) → 빌드 승인은 각 fixture `package.json`의 `pnpm.allowBuilds`(10.26.1·12.x 공통 키)에 `packageManager: pnpm@10.26.1`과 함께 명시, `install-fixtures.mjs`는 무변경 (2026-12-17) → 범위 보강(2026-12-17, spec Q-1): `examples/monorepo-pnpm-app/package.json`에도 `pnpm.allowBuilds: { "esbuild": true }` 추가(단일 앱 4종과 동일 위치·방식); 승인 대상은 install script 실측 후 필요한 패키지만(spec Q-2) (2026-12-17)
+- [x] README Setup Order에 Windows 전역 pnpm 버전 주의사항을 함께 기재할지? → 답변: 간단히 기재 — `e2e/README.md` Setup Order에 전역 pnpm 버전과 무관하게 packageManager 선언(10.26.1)이 쓰인다는 점과 전환 실패 시 확인 방법을 1~2줄 기재(Fixture 개수 등 기존 README 불일치 정리는 범위 밖) (2026-12-17)
 
 ## 작업 (Tasks)
 - [ ] T-01 [P2] (착수 시 분해 예정)

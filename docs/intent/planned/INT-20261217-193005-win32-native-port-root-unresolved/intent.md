@@ -5,7 +5,7 @@ status: planned
 priority: P1
 created: 2026-12-17
 updated: 2026-12-17
-updated_at: 2026-12-17T19:30:05+09:00
+updated_at: 2026-12-17T19:54:30+09:00
 ---
 
 # Intent: Windows 네이티브 데몬 포트→프로젝트 루트 해석 실패(rootResolutionSource=unresolved)
@@ -53,9 +53,9 @@ updated_at: 2026-12-17T19:30:05+09:00
 - 관련 intent: INT-20261217-182318(부분 중복), INT-20261217-193006, INT-20261217-193007, 모 intent INT-20261211-214414
 
 ## 미해결 질문 (Open questions)
-- [ ] INT-20261217-182318 범위 확장으로 흡수할지(FR-02 구현으로 우회), 본 intent로 별도 수행할지?
-- [ ] 실사용(pnpm `.cmd` 셸 경유 기동)에서 데브서버 프로세스 CommandLine이 `\node_modules\` 포함 절대경로인지 미확인 — 하네스 문제(fixture 상대경로 기동)와 제품 결함의 경계 판정 필요
-- [ ] next-turbopack 자식 프로세스(실제 리스닝 프로세스)의 CommandLine 미수집 — 리스닝 PID와 CommandLine 형태 확인 필요
+- [x] INT-20261217-182318 범위 확장으로 흡수할지(FR-02 구현으로 우회), 본 intent로 별도 수행할지? → 답변: 182318 완료 후 별도 진행 — 182318 완료 시점에 Windows 네이티브 E2E를 재실행해 잔여 실패만 본 intent에서 수정(동일 resolver 동시 수정 충돌 회피) (2026-12-17)
+- [x] 실사용(pnpm `.cmd` 셸 경유 기동)에서 데브서버 프로세스 CommandLine이 `\node_modules\` 포함 절대경로인지 미확인 — 하네스 문제(fixture 상대경로 기동)와 제품 결함의 경계 판정 필요 → 답변: 착수 시 실측 — 첫 태스크에서 Windows `pnpm dev`·`npm run dev`·`npx vite`·`next dev`로 기동한 리스닝 프로세스의 CommandLine을 수집해 절대경로면 하네스 문제, 상대경로면 제품 결함으로 판정 (2026-12-17)
+- [x] next-turbopack 자식 프로세스(실제 리스닝 프로세스)의 CommandLine 미수집 — 리스닝 PID와 CommandLine 형태 확인 필요 → 답변: 질문 2 실측에 포함 — 동일 태스크에서 next-turbopack·next-webpack의 리스닝 PID와 부모-자식 프로세스 트리 CommandLine을 함께 수집 (2026-12-17)
 
 ## 작업 (Tasks)
 - [ ] T-01 [P1] (착수 시 분해 예정)

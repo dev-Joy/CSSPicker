@@ -5,7 +5,7 @@ status: planned
 priority: P1
 created: 2026-12-17
 updated: 2026-12-17
-updated_at: 2026-12-17T19:30:06+09:00
+updated_at: 2026-12-17T19:56:00+09:00
 ---
 
 # Intent: Windows에서 pairing-token ACL 적용 전 상속 ACE 노출 창 제거
@@ -42,9 +42,9 @@ updated_at: 2026-12-17T19:30:06+09:00
 - 관련 intent: INT-20261217-193005, INT-20261217-193007, 모 intent INT-20261211-214414
 
 ## 미해결 질문 (Open questions)
-- [ ] 수정 방식: 토큰·runtime 파일 쓰기 직후(listen 이전) 즉시 ACL 적용 vs `.csspicker` 디렉터리에 소유자 전용 ACL 선적용(상속 차단) vs 임시 파일에 ACL 적용 후 rename — 어느 것을 채택할지?
-- [ ] `.csspicker` 디렉터리 자체에도 소유자 전용 ACL을 적용할지(현재 상속 `(OI)(CI)`)?
-- [ ] 상속 범위가 넓은 환경(타 일반 사용자 읽기 허용)에서의 실제 노출 재현이 필요한지, 현재 관측(SYSTEM·Administrators·사용자)만으로 결함 확정할지?
+- [x] 수정 방식: 토큰·runtime 파일 쓰기 직후(listen 이전) 즉시 ACL 적용 vs `.csspicker` 디렉터리에 소유자 전용 ACL 선적용(상속 차단) vs 임시 파일에 ACL 적용 후 rename — 어느 것을 채택할지? → 답변: 임시 파일에 ACL 적용 후 rename — runtime-file 원자적 쓰기에서 rename 전 소유자 전용 ACL을 적용해 최종 경로에 상속 ACE 파일이 나타나지 않게 함(노출 창 0) (2026-12-17)
+- [x] `.csspicker` 디렉터리 자체에도 소유자 전용 ACL을 적용할지(현재 상속 `(OI)(CI)`)? → 답변: 적용 — 디렉터리 생성·데몬 기동 시 소유자 전용 ACL을 적용해 임시 파일 단계까지 이중 방어(디렉터리 내 다른 파일 영향 확인 포함) (2026-12-17)
+- [x] 상속 범위가 넓은 환경(타 일반 사용자 읽기 허용)에서의 실제 노출 재현이 필요한지, 현재 관측(SYSTEM·Administrators·사용자)만으로 결함 확정할지? → 답변: 현 관측·코드 순서로 결함 확정(재현 생략) — 대신 AC에 rename 후 최종 파일 상속 ACE 0건을 확인하는 Windows 테스트와 icacls 재측정을 포함 (2026-12-17)
 
 ## 작업 (Tasks)
 - [ ] T-01 [P1] (착수 시 분해 예정)
