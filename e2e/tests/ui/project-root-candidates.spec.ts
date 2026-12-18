@@ -6,6 +6,7 @@
 import { join } from 'node:path';
 import { allocatePort } from '../../fixtures/ports';
 import { test, expect } from '../../fixtures/stack';
+import { escapeCssAttrValue } from '../../support/selector';
 import {
   domClickSelector,
   openAdvancedOptions,
@@ -126,7 +127,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
     const candidates = row.locator(CANDIDATE);
     await expect(candidates).toHaveCount(2);
     const candidate = row.locator(
-      `${CANDIDATE}[data-project-root-candidate="${stack.workspaceRoot}"]`,
+      `${CANDIDATE}[data-project-root-candidate="${escapeCssAttrValue(stack.workspaceRoot)}"]`,
     );
     await expect(candidate).toHaveCount(1);
     await expect(candidate).toContainText(hintPath);
@@ -135,7 +136,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
     const eventsBeforeBind = stack.ws.events.length;
     await domClickSelector(
       sidePanel,
-      `${CONTROLS} ${CANDIDATE}[data-project-root-candidate="${stack.workspaceRoot}"] [data-action="bind-root-candidate"]`,
+      `${CONTROLS} ${CANDIDATE}[data-project-root-candidate="${escapeCssAttrValue(stack.workspaceRoot)}"] [data-action="bind-root-candidate"]`,
     );
 
     // 기존 항목이 재등록 없이 자동 재검증되어 배지·안내문·루트 컨트롤이 사라지고 정의 위치가 갱신된다.
@@ -161,7 +162,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
     await expect(bindings).toContainText('http://127.0.0.1:');
     await expect(bindings).toContainText(stack.workspaceRoot);
     await expect(
-      bindings.locator(`[data-project-root-binding="${stack.workspaceRoot}"]`),
+      bindings.locator(`[data-project-root-binding="${escapeCssAttrValue(stack.workspaceRoot)}"]`),
     ).toHaveCount(1);
 
     await domClickSelector(
@@ -169,7 +170,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
       '[data-project-root-bindings] [data-action="release-project-root"]',
     );
     await expect(
-      bindings.locator(`[data-project-root-binding="${stack.workspaceRoot}"]`),
+      bindings.locator(`[data-project-root-binding="${escapeCssAttrValue(stack.workspaceRoot)}"]`),
     ).toHaveCount(0);
     await expect(row.locator(BADGE)).toHaveText('루트 미확정');
     await expect(row.locator(WARNING)).toBeVisible();

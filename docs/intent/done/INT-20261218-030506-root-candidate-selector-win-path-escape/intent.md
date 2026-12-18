@@ -1,11 +1,11 @@
 ---
 id: INT-20261218-030506
 title: project-root-candidates E2E 선택자 Windows 경로 무이스케이프로 Windows 네이티브 실패
-status: planned
+status: done
 priority: P2
 created: 2026-12-18
 updated: 2026-12-18
-updated_at: 2026-12-18T03:05:06+09:00
+updated_at: 2026-12-18T16:05:32+09:00
 ---
 
 # Intent: project-root-candidates E2E 선택자 Windows 경로 무이스케이프로 Windows 네이티브 실패
@@ -38,9 +38,14 @@ updated_at: 2026-12-18T03:05:06+09:00
 - 관련 intent: 모 intent [INT-20261217-193005](../../done/INT-20261217-193005-win32-native-port-root-unresolved/intent.md), INT-20261218-030507, 원 테스트 도입 [INT-20261217-182318](../../done/INT-20261217-182318-project-root-auto-resolve-and-recovery/intent.md)
 
 ## 미해결 질문 (Open questions)
-- [ ] 수정 방식: 선택자 값 이스케이프(`CSS.escape` 상당 헬퍼) vs 속성 값 필터 기반 locator(`locator(CANDIDATE).filter(...)`/`getAttribute` 비교) 중 무엇을 표준으로 할지? 동일 패턴의 다른 E2E 스펙 존재 여부 점검 포함 여부?
+- [x] 수정 방식: 선택자 값 이스케이프(`CSS.escape` 상당 헬퍼) vs 속성 값 필터 기반 locator(`locator(CANDIDATE).filter(...)`/`getAttribute` 비교) 중 무엇을 표준으로 할지? 동일 패턴의 다른 E2E 스펙 존재 여부 점검 포함 여부? → 답변: 선택자 값 이스케이프(CSS.escape 상당 헬퍼)를 표준으로 하고, 다른 E2E 스펙의 동일 패턴(경로 등 백슬래시 포함 값을 CSS 속성 선택자에 직접 삽입)도 점검·보정 범위에 포함 (2026-12-18)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] Windows 네이티브 실패 재현·원인 확인
-- [ ] T-02 [P2] 선택자 수정(테스트 코드만) (depends: T-01)
-- [ ] T-03 [P2] Windows 네이티브 해당 스펙 Pass·WSL 60/60 회귀 없음 확인 (depends: T-02)
+- [x] T-01 [P2] Windows 네이티브 실패 재현·원인 확인
+- [x] T-02 [P2] 선택자 수정(테스트 코드만) (depends: T-01)
+- [x] T-03 [P2] Windows 네이티브 해당 스펙 Pass·WSL 60/60 회귀 없음 확인 (depends: T-02)
+
+## 결과
+- 완료일: 2026-12-18 — `e2e/support/selector.ts` `escapeCssAttrValue`(`\`·`"` 이스케이프)를 `project-root-candidates.spec.ts` 선택자 4곳에 적용(테스트 코드만, `packages/**` 변경 0건), Windows 네이티브 ui-shadcn 15/15·WSL 60 passed.
+- 정합성 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`(비차단 NOTE 3건); 후속: dom-move·symlink Windows 플레이크 관찰, single-html은 INT-20261218-030507.
+- 상세: [result.md](result.md)

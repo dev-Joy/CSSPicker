@@ -1,6 +1,6 @@
 {
   "name": "csspicker-monorepo",
-  "version": "0.1.211",
+  "version": "0.1.212",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.26.1",

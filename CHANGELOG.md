@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.212] - 2026-12-18
+
+### Fixed
+
+- Windows 네이티브 E2E `project-root-candidates`에서 Windows 경로(`D:\...`)의 백슬래시가 CSS 16진 이스케이프로 해석되어 후보·바인딩 선택자가 0건 매칭되던 문제: 속성 선택자 값 이스케이프 헬퍼(`e2e/support/selector.ts` `escapeCssAttrValue`) 추가 및 4곳 적용(Windows ui-shadcn 15/15, WSL 60/60, 잔여 single-html 1건은 INT-20261218-030507)
+
 ## [0.1.211] - 2026-12-18
 
 ### Added
