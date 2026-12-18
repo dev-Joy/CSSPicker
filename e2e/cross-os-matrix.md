@@ -15,16 +15,16 @@
 | `macos` | `monorepo-pnpm-app` (monorepo) | symlink (공용/로컬 Button realpath·projectRoot) | Pass | `pnpm test:e2e --project=monorepo` |
 | `macos` | `vite-react19-shadcn-tw4` (ui-shadcn) | pairing / preview-release / force-release / security / token-batch | Pass | `pnpm test:e2e --project=ui-shadcn` |
 | `macos` | `vite-react19-shadcn-tw4` (ui-shadcn) | hover-portal (`@layer` clone·Popover Portal) | Pass | `pnpm test:e2e --project=ui-shadcn` |
-| `windows` | `vite-react19-shadcn-tw4` (shadcn) | driver.pipeline·driver.resolution·read-only·domirror-gaps·agent-preview·dom-move·fixture-smoke | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
-| `windows` | `next16-react19-antd5` (next-turbopack) | driver.pipeline·driver.resolution·fixture-smoke | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
-| `windows` | `next16-react19-antd5` (next-webpack) | driver.pipeline·driver.resolution·fixture-smoke | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `vite-react19-shadcn-tw4` (shadcn) | driver.pipeline·driver.resolution·read-only·domirror-gaps·agent-preview·dom-move·fixture-smoke | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `next16-react19-antd5` (next-turbopack) | driver.pipeline·driver.resolution·fixture-smoke | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `next16-react19-antd5` (next-webpack) | driver.pipeline·driver.resolution·fixture-smoke | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
 | `windows` | Fixture 미지정 (isolation) | workspaceRoot 격리 | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
 | `windows` | path-only (path-normalization) | WSL↔Windows 드라이브·UNC·`/mnt`·protected 비교 | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
 | `windows` | `vite-react18-mui-v5` (mui) | mui-portal·fixture-smoke | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
-| `windows` | `monorepo-pnpm-app` (monorepo) | symlink·fixture-smoke | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
-| `windows` | `tanstack-start-react19-vite8` (tanstack-start) | tanstack-resolution·fixture-smoke | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
-| `windows` | `vite-react19-shadcn-tw4` (ui-shadcn) | `ui/**` (pairing·preview-release·force-release·security·token-batch·hover-portal·project-root-unresolved 등) | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
-| `windows` | `single-html-static` (single-html) | `single-html/**` (document-target) | Fail (→ INT-20261217-193005) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `monorepo-pnpm-app` (monorepo) | symlink·fixture-smoke | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `tanstack-start-react19-vite8` (tanstack-start) | tanstack-resolution·fixture-smoke | Pass | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `vite-react19-shadcn-tw4` (ui-shadcn) | `ui/**` (pairing·preview-release·force-release·security·token-batch·hover-portal·project-root-unresolved 등) | Fail (→ INT-20261218-030506, project-root-candidates) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
+| `windows` | `single-html-static` (single-html) | `single-html/**` (document-target) | Fail (→ INT-20261218-030507) | `CSSPICKER_E2E_OS=windows pnpm test:e2e` |
 | `wsl-hybrid` | `vite-react19-shadcn-tw4` (shadcn) | driver.pipeline·driver.resolution·read-only·domirror-gaps·agent-preview·dom-move·fixture-smoke | Pass | `CSSPICKER_E2E_OS=wsl-hybrid pnpm test:e2e` |
 | `wsl-hybrid` | `next16-react19-antd5` (next-turbopack) | driver.pipeline·driver.resolution·fixture-smoke | Pass | `CSSPICKER_E2E_OS=wsl-hybrid pnpm test:e2e` |
 | `wsl-hybrid` | `next16-react19-antd5` (next-webpack) | driver.pipeline·driver.resolution·fixture-smoke | Pass | `CSSPICKER_E2E_OS=wsl-hybrid pnpm test:e2e` |
@@ -46,10 +46,14 @@
   - icacls(E-7 수동 기동): 최종 `pairing-token`·`runtime.json` 모두 현재 사용자 `(F)` 단독·상속 ACE 0. 단 기동 직후(파일 생성 감지 ~400ms) `pairing-token`에 상속 ACE 3개(`(I)(F)`) 관측, +2s 후 단독으로 전환 → `INT-20261217-193006`.
   - setup: `pnpm e2e:setup` 1차 `ERR_PNPM_IGNORED_BUILDS`(전역 pnpm 12.5.1, `packageManager` 미지정 fixture) → 프로세스 한정 `strict-dep-builds=false` 재시도 통과(→ `INT-20261217-193007`).
   - 소요 8m13s·8m14s는 출처 AC-07 8분 예산 초과(Q-3 (B): 비차단, 기록만).
+- `windows` (2026-12-18, 기준 e875c38 + `INT-20261217-193005` 변경, Windows 11 10.0.26300, Node v24.20.0, pnpm 10.26.1): `CSSPICKER_E2E_OS=windows pnpm test:e2e` **58 passed + 2 failed**(총 60), Exit 1(예정 Fail 2건), 6.3m / `--last-failed` 재실행 동일 2건 실패(결정적).
+  - project별 passed/total: shadcn 26/26·ui-shadcn 14/15·path-normalization 4/4·next-turbopack 3/3·next-webpack 3/3·tanstack-start 3/3·mui 2/2·monorepo 2/2·isolation 1/1 Pass(ui-shadcn 제외), single-html 0/1 Fail.
+  - 잔여 Fail: `e2e/tests/ui/project-root-candidates.spec.ts:24`(→ `INT-20261218-030506`)·`e2e/tests/single-html/document-target.spec.ts:15`(→ `INT-20261218-030507`).
 - `wsl-hybrid` (2026-12-17, HEAD 71a3a07, Ubuntu-24.04(24.04 LTS), 커널 5.15.153.1-microsoft-standard-WSL2, Node v24.22.2, pnpm 10.26.1, ext4 clone `~/e2e/csp-wsl`): `pnpm test:e2e` 1회차 **59 passed**, Exit 0, 204s / 2회차 **59 passed**, Exit 0, 205s(flaky 0). 10 projects 전부 Pass.
   - X-04: Pass(symlink, `readlink -f`·node realpath 일치, Exit 0).
   - 환경: 기본 배포판 Ubuntu 20.04는 Playwright 1.65.2 chromium 미지원(EOL)이라 Ubuntu-24.04 별도 배포판 사용, chromium 시스템 의존성 `install-deps` 수행.
   - 토폴로지(Q-4 (A)): WSL 셸 내부 실행만 검증 — Windows 데몬↔WSL dev 서버 하이브리드 토폴로지(`packages/daemon/src/root/os-adapters/index.ts:34-38`)는 미검증(관련 `INT-20261217-182318`).
-- AC-07(3 OS × 현행 10 projects/Fixture 6종) 통과를 주장하지 않음 — windows Fail(→ `INT-20261217-193005`), wsl-hybrid·macos Pass.
+- `wsl-hybrid` (2026-12-18, 기준 e875c38 + `INT-20261217-193005` 변경, Ubuntu-24.04): `pnpm test:e2e` **60 passed**(총 60), Exit 0, 3.6m.
+- AC-07(3 OS × 현행 10 projects/Fixture 6종) 통과를 주장하지 않음 — windows 잔여 Fail: single-html(→ `INT-20261218-030507`)·ui-shadcn project-root-candidates(→ `INT-20261218-030506`) (원인 ①② 루트 도출 결함은 `INT-20261217-193005`에서 수정), wsl-hybrid·macos Pass.
 - UI 하네스는 fixture 문서에 `inspector.js`를 주입해 같은 페이지 Shadow DOM 패널을 조작한다(`e2e/README.md`).
 - 문서 발견 사항(Q-2 (B), README 미수정): `e2e/README.md`의 "4개 Fixture" 기술 ↔ 실제 Fixture 6종, README의 `stat -f`는 macOS 전용, Windows 전역 pnpm 12.x 환경에서 Setup Order 실패(→ `INT-20261217-193007`).

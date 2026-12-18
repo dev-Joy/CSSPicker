@@ -27,9 +27,7 @@ describe('createCwdQuery dispatch', () => {
   it('on win32, falls back to the WSL bridge when the native listener is wslrelay.exe', async () => {
     const { execFile, calls } = mockExecFile((file, args) => {
       if (file === 'powershell.exe') {
-        return String(args.at(-1)).startsWith('Get-NetTCPConnection')
-          ? '9\n'
-          : JSON.stringify({ Name: 'wslrelay.exe', CommandLine: 'wslrelay.exe' });
+        return JSON.stringify({ ProcessId: 9, Name: 'wslrelay.exe', CommandLine: 'wslrelay.exe' });
       }
       if (args[1] === 'ss') {
         return 'users:(("node",pid=33,fd=1))';
@@ -43,11 +41,21 @@ describe('createCwdQuery dispatch', () => {
     });
     expect(calls.map((call) => call.file)).toEqual([
       'powershell.exe',
-      'powershell.exe',
       'wsl.exe',
       'wsl.exe',
       'wsl.exe',
     ]);
+    // win32 네이티브만 5s, bridge(wsl.exe)는 기존 2s 유지
+    expect(calls.map((call) => call.timeout)).toEqual([5000, 2000, 2000, 2000]);
+  });
+
+  it('on win32, injected native execFile failure falls back to the bridge, then null (Q-2(B))', async () => {
+    const { execFile, calls } = mockExecFile(() => errnoError('ENOENT'));
+    const query = createCwdQuery({ runtime: 'win32', execFile, fs: throwingFs });
+    await expect(query(5173)).resolves.toBeNull();
+    expect(calls[0]?.file).toBe('powershell.exe');
+    expect(calls.slice(1).length).toBeGreaterThan(0);
+    expect(calls.slice(1).every((call) => call.file === 'wsl.exe')).toBe(true);
   });
 
   it.each(['darwin', 'win32', 'wsl', 'linux'] as const)(

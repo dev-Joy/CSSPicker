@@ -4,7 +4,7 @@ import type { RuntimeEnv } from '../../path/wsl-path-bridge.js';
 import { createDarwinCwdQuery } from './darwin.js';
 import { createLinuxCwdQuery } from './linux.js';
 import { isValidPort, type CwdQuery, type ExecFileFn } from './types.js';
-import { createWin32CwdQuery } from './win32.js';
+import { createWin32CwdQuery, WIN32_QUERY_TIMEOUT_MS } from './win32.js';
 import { createWslBridgeCwdQuery, createWslDaemonCwdQuery } from './wsl.js';
 
 // spec §6.6.1-2 · E-09 — 런타임별 어댑터 디스패치. 모든 예외(ENOENT/EACCES/타임아웃)는 null 로 강등한다.
@@ -32,7 +32,11 @@ const selectAdapter = (options: CreateCwdQueryOptions): CwdQuery => {
     case 'darwin':
       return createDarwinCwdQuery(base);
     case 'win32': {
-      const native = createWin32CwdQuery(base);
+      // win32 네이티브만 5s(PowerShell 기동 지연) — bridge 는 base(2s) 유지(INT-20261217-193005)
+      const native = createWin32CwdQuery({
+        execFile: options.execFile,
+        timeoutMs: options.timeoutMs ?? WIN32_QUERY_TIMEOUT_MS,
+      });
       const bridge = createWslBridgeCwdQuery(base);
       // 리스너가 wslrelay.exe 이거나 cwd 미해결이면 WSL 브리지로 위임
       return async (port) => (await native(port)) ?? bridge(port);

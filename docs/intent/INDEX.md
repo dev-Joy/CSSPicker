@@ -5,12 +5,13 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 1 | 0 | 3 | 75 | 7 | **86** |
+| 건수 | 2 | 0 | 3 | 76 | 7 | **88** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261217-193005](planned/INT-20261217-193005-win32-native-port-root-unresolved/intent.md) | Windows 네이티브 데몬 포트→프로젝트 루트 해석 실패(rootResolutionSource=unresolved) | P1 | 0/1 | 2026-12-17 |
+| [INT-20261218-030506](planned/INT-20261218-030506-root-candidate-selector-win-path-escape/intent.md) | project-root-candidates E2E 선택자 Windows 경로 무이스케이프로 Windows 네이티브 실패 | P2 | 0/3 | 2026-12-18 |
+| [INT-20261218-030507](planned/INT-20261218-030507-single-html-win32-root-unresolved/intent.md) | Windows 네이티브 single-html 정적 서버(node_modules 없음) 프로젝트 루트 해석 불가 처리 | P2 | 0/3 | 2026-12-18 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -31,6 +32,7 @@
 | [INT-20261208-210352](done/INT-20261208-210352-csspicker-skill-claim-token-renew-sync/intent.md) | z_skill_csspicker claimToken·renew_changes 계약 동기화 | 2026-12-09 | `SKILL.md`에 `claimToken` 전달·`renew_changes`(위임 경계)·E-13(`409 claim-token-mismatch`)·토큰 비노출 반영(+17/−14, 커밋 `20e3048`), tester Pass·게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 배포(`./update.sh`) 미실행(AC-10)·211542 개편 후 최종본 재검증 |
 | [INT-20261208-235225](done/INT-20261208-235225-perf-guard-flaky-sample-hardening/intent.md) | perf 가드 표본 부족·병렬 경합 플래키 대응 (이벤트 루프 p99) | 2026-12-09 | `changes.perf.test.ts` 부하를 18라운드×150ms 순차로 확장해 표본 252~257 확보·`samples>=MIN_SAMPLES(50)` 하한 단언 추가(커밋 `108ff8f`), 병렬 6라운드 flake 0건(최대 p99 14.57ms)·daemon 508 tests Exit 0·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 런타임·`packages/shared`·`vitest.config.ts` 변경 0건 |
 | [INT-20261211-002003](done/INT-20261211-002003-edit-prompt-style-request-changed-only/intent.md) | Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력 | 2026-12-11 | `generate-edit-prompt.ts`에 `■ 스타일 변경 요청(자연어)` 블록(intro → 요청 → 그룹 → 제약)·요청 해석 제약 1줄 추가, 그룹은 `item.changes` 기준 변경 컨트롤만 나열, `EditPanel`이 `item.changes`·`item.styleRequest` 전달(note 미포함, 변경 0건·요청 없음 미렌더)(커밋 `5893321`), extension test 134/1092·typecheck exit 0·E2E `edit-plain-controls` 1 passed(깨끗한 worktree)·AC-1~8 Pass·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 루트 lint·format 실패는 커밋 diff 외 귀속(후속: 222227·235655 no-line-ref·`ComponentTreePanel.test.tsx` 포맷) |
+| [INT-20261217-193005](done/INT-20261217-193005-win32-native-port-root-unresolved/intent.md) | Windows 네이티브 데몬 포트→프로젝트 루트 해석 실패(rootResolutionSource=unresolved) | 2026-12-18 | 분기 B+C — fixture 인자 절대경로화(원인 ①)·하네스 `PSModuleAnalysisCachePath` 주입·`win32.ts` PowerShell 1회 병합 + win32 전용 `WIN32_QUERY_TIMEOUT_MS = 5_000`(원인 ②, 공개 계약 무변경, 9 files), Windows 네이티브 E2E 44/16 → 58 passed/2 failed·WSL 60/60·daemon 703 passed·typecheck/lint 0, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES(31/31); 잔여: 원인 ④ INT-20261218-030506·원인 ③ INT-20261218-030507 후속, IDEA-20261218-030506 |
 | [INT-20261217-193006](done/INT-20261217-193006-windows-pairing-token-acl-window/intent.md) | Windows에서 pairing-token ACL 적용 전 상속 ACE 노출 창 제거 | 2026-12-18 | `.csspicker` 디렉터리 소유자 전용 ACL(listen 이전)·`writePrivateFileAtomic` rename 전 tmp ACL(`aclDeps`)·pairing-token 재사용 경로 ACL(`server.ts` 기동 순서 변경, `packages/daemon/src` 7 files, 공개 계약·shared 무변경), Windows icacls 재측정 T0(422ms)부터 pairing-token·runtime.json `<HOST>\<USER>:(F)` 단독·`(I)` 0건, WSL daemon 694 passed·Windows 대상 4파일 60 passed(신규 실패 0)·typecheck/lint 0(AC-1~AC-9 Pass), 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES` |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |

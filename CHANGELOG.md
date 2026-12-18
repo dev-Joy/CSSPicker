@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.210] - 2026-12-18
+
+### Fixed
+
+- Windows 네이티브 데몬이 부하 상황이나 E2E 환경에서 포트→프로젝트 루트를 해석하지 못하던 문제(`rootResolutionSource=unresolved`): PowerShell 조회를 1회 호출로 병합하고 win32 전용 타임아웃 5s(`WIN32_QUERY_TIMEOUT_MS`) 적용(WSL 브리지·interop은 2s 유지)
+- Windows E2E 하네스: fixture 기동 인자를 절대경로로 바꾸고 데몬 env에 PowerShell 모듈 분석 캐시 경로 주입, `domirror-gaps` 경로 대조의 백슬래시 이스케이프 보정(Windows 58/60, 잔여 2건은 후속 intent로 분리)
+
 ## [0.1.209] - 2026-12-18
 
 ### Fixed

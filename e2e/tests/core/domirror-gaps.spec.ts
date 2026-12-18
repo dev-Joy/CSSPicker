@@ -413,16 +413,19 @@ test('AC-4(011544): 보조 필드의 루트 밖 경로는 MCP 응답에서 strip
     assert.ok(item !== undefined);
     assert.ok(item.verification?.resolvedFile !== undefined);
     expect(isInsideRoot(stack.workspaceRoot, item.verification.resolvedFile)).toBe(true);
+    // JSON.stringify 는 Windows 경로의 백슬래시를 이스케이프하므로 대조값도 같은 형태로 맞춘다(POSIX 무영향).
+    const outsideFileJson = JSON.stringify(outsideFile).slice(1, -1);
+    const outsideDirJson = JSON.stringify(outsideDir).slice(1, -1);
     // POST 응답(클라이언트 자신의 데이터)에는 원문 경로가 남아 있어야 아래 strip 단언이 의미를 갖는다.
-    expect(JSON.stringify(item)).toContain(outsideFile);
+    expect(JSON.stringify(item)).toContain(outsideFileJson);
 
     const all = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
       workspaceRoot: stack.workspaceRoot,
     });
     const returned = all.changes.find((change) => change.id === item.id);
     assert.ok(returned !== undefined, 'inside-root main location must still be returned');
-    expect(JSON.stringify(returned)).not.toContain(outsideFile);
-    expect(JSON.stringify(returned)).not.toContain(outsideDir);
+    expect(JSON.stringify(returned)).not.toContain(outsideFileJson);
+    expect(JSON.stringify(returned)).not.toContain(outsideDirJson);
     const outsideNode = returned.reactTarget.componentChain.find(
       (node) => node.name === 'OutsideHelper',
     );

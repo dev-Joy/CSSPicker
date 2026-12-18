@@ -21,8 +21,10 @@ export type FixtureEntry = {
   readonly readyTimeoutMs: number;
 };
 
-const viteArgs = (port: number): string[] => [
-  'node_modules/vite/bin/vite.js',
+// 기동 스크립트는 cwd 기준 절대경로로 넘긴다 — Windows 데몬은 리스너 CommandLine 의 절대경로
+// `\node_modules\` 앞부분으로 루트를 도출하므로 상대경로면 미해결(INT-20261217-193005).
+const viteArgs = (cwd: string, port: number): string[] => [
+  join(cwd, 'node_modules', 'vite', 'bin', 'vite.js'),
   '--host',
   '127.0.0.1',
   '--port',
@@ -30,8 +32,8 @@ const viteArgs = (port: number): string[] => [
   '--strictPort',
 ];
 
-const nextArgs = (port: number, nextMode: NextMode): string[] => [
-  'node_modules/next/dist/bin/next',
+const nextArgs = (cwd: string, port: number, nextMode: NextMode): string[] => [
+  join(cwd, 'node_modules', 'next', 'dist', 'bin', 'next'),
   'dev',
   '--hostname',
   '127.0.0.1',
@@ -40,40 +42,46 @@ const nextArgs = (port: number, nextMode: NextMode): string[] => [
   ...(nextMode === 'webpack' ? ['--webpack'] : []),
 ];
 
+const VITE_REACT19_CWD = join(repoRoot, 'examples/vite-react19-shadcn-tw4');
+const NEXT16_CWD = join(repoRoot, 'examples/next16-react19-antd5');
+const VITE_REACT18_CWD = join(repoRoot, 'examples/vite-react18-mui-v5');
+const TANSTACK_CWD = join(repoRoot, 'examples/tanstack-start-react19-vite8');
+const MONOREPO_WEB_CWD = join(repoRoot, 'examples/monorepo-pnpm-app/apps/web');
+
 export const FIXTURES: Record<FixtureName, FixtureEntry> = {
   'vite-react19-shadcn-tw4': {
     dir: 'examples/vite-react19-shadcn-tw4',
-    cwd: join(repoRoot, 'examples/vite-react19-shadcn-tw4'),
+    cwd: VITE_REACT19_CWD,
     program: 'node',
-    args: (port) => viteArgs(port),
+    args: (port) => viteArgs(VITE_REACT19_CWD, port),
     readyTimeoutMs: 45_000,
   },
   'next16-react19-antd5': {
     dir: 'examples/next16-react19-antd5',
-    cwd: join(repoRoot, 'examples/next16-react19-antd5'),
+    cwd: NEXT16_CWD,
     program: 'node',
-    args: (port, nextMode) => nextArgs(port, nextMode),
+    args: (port, nextMode) => nextArgs(NEXT16_CWD, port, nextMode),
     readyTimeoutMs: 120_000,
   },
   'vite-react18-mui-v5': {
     dir: 'examples/vite-react18-mui-v5',
-    cwd: join(repoRoot, 'examples/vite-react18-mui-v5'),
+    cwd: VITE_REACT18_CWD,
     program: 'node',
-    args: (port) => viteArgs(port),
+    args: (port) => viteArgs(VITE_REACT18_CWD, port),
     readyTimeoutMs: 45_000,
   },
   'tanstack-start-react19-vite8': {
     dir: 'examples/tanstack-start-react19-vite8',
-    cwd: join(repoRoot, 'examples/tanstack-start-react19-vite8'),
+    cwd: TANSTACK_CWD,
     program: 'node',
-    args: (port) => viteArgs(port),
+    args: (port) => viteArgs(TANSTACK_CWD, port),
     readyTimeoutMs: 45_000,
   },
   'monorepo-pnpm-app': {
     dir: 'examples/monorepo-pnpm-app',
-    cwd: join(repoRoot, 'examples/monorepo-pnpm-app/apps/web'),
+    cwd: MONOREPO_WEB_CWD,
     program: 'node',
-    args: (port) => viteArgs(port),
+    args: (port) => viteArgs(MONOREPO_WEB_CWD, port),
     readyTimeoutMs: 45_000,
   },
   // INT-20261211-140648 — 비React 단일 HTML(정적 서버, 설치 불필요).

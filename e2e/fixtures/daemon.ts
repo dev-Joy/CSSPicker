@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { HealthResponseSchema, TOKEN_HEADER, type HealthResponse } from '@csspicker/shared';
-import { repoRoot } from '../support/paths';
+import { isWindows, repoRoot } from '../support/paths';
 import { waitForHttp } from './ports';
 import { spawnManaged, type ManagedProcess } from './process-group';
 import {
@@ -29,6 +29,17 @@ export type StartDaemonOptions = {
 const daemonUrl = (port: number): string => `http://127.0.0.1:${port}`;
 
 export const startDaemon = async (options: StartDaemonOptions): Promise<TestDaemon> => {
+  // Windows: 임시 USERPROFILE 이 PowerShell 5.1 모듈 분석 캐시 경로를 바꿔 캐시가 무효화되고
+  // powershell.exe 호출마다 +1s 지연된다 → 실제 LOCALAPPDATA 캐시 경로를 고정한다(INT-20261217-193005).
+  const localAppData = process.env.LOCALAPPDATA;
+  const psModuleCacheEnv: NodeJS.ProcessEnv =
+    isWindows() && localAppData !== undefined
+      ? {
+          PSModuleAnalysisCachePath:
+            process.env.PSModuleAnalysisCachePath ??
+            join(localAppData, 'Microsoft', 'Windows', 'PowerShell', 'ModuleAnalysisCache'),
+        }
+      : {};
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: options.home,
@@ -37,6 +48,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<TestDaem
     ...(options.claimTimeoutMs === undefined
       ? {}
       : { CSSPICKER_CLAIM_TIMEOUT_MS: String(options.claimTimeoutMs) }),
+    ...psModuleCacheEnv,
   };
 
   const managed = spawnManaged({

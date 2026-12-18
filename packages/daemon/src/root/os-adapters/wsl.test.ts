@@ -71,17 +71,16 @@ describe('createWslDaemonCwdQuery (WSL daemon)', () => {
   });
 
   it('falls back to powershell.exe interop + wslpath -u', async () => {
-    const { execFile, calls } = mockExecFile((file, args) => {
+    const { execFile, calls } = mockExecFile((file) => {
       if (file === 'lsof' || file === 'ss') {
         return errnoError('ENOENT');
       }
       if (file === 'powershell.exe') {
-        return String(args.at(-1)).startsWith('Get-NetTCPConnection')
-          ? '900\n'
-          : JSON.stringify({
-              Name: 'node.exe',
-              CommandLine: 'node C:\\Users\\dev\\app\\node_modules\\vite\\bin\\vite.js',
-            });
+        return JSON.stringify({
+          ProcessId: 900,
+          Name: 'node.exe',
+          CommandLine: 'node C:\\Users\\dev\\app\\node_modules\\vite\\bin\\vite.js',
+        });
       }
       return '/mnt/c/Users/dev/app\n';
     });
@@ -95,11 +94,13 @@ describe('createWslDaemonCwdQuery (WSL daemon)', () => {
   });
 
   it('uses the rule table when wslpath fails', async () => {
-    const { execFile } = mockExecFile((file, args) => {
+    const { execFile } = mockExecFile((file) => {
       if (file === 'powershell.exe') {
-        return String(args.at(-1)).startsWith('Get-NetTCPConnection')
-          ? '900\n'
-          : JSON.stringify({ Name: 'node.exe', CommandLine: 'node D:\\w\\node_modules\\x\\y.js' });
+        return JSON.stringify({
+          ProcessId: 900,
+          Name: 'node.exe',
+          CommandLine: 'node D:\\w\\node_modules\\x\\y.js',
+        });
       }
       return errnoError('ENOENT');
     });

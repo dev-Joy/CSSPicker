@@ -1,5 +1,4 @@
-import { OS_QUERY_TIMEOUT_MS } from '@csspicker/shared';
-import { firstPid, isValidPid, isValidPort, type CwdQuery, type ExecFileFn } from './types.js';
+import { isValidPid, isValidPort, type CwdQuery, type ExecFileFn } from './types.js';
 
 // spec §6.6.1-2 Windows 네이티브: powershell.exe Get-NetTCPConnection → Get-CimInstance Win32_Process.
 // Win32_Process 에는 cwd 가 없으므로 CommandLine 의 `\node_modules\` 포함 첫 경로 인자 앞부분을 루트 후보로 쓴다
@@ -15,15 +14,21 @@ export type Win32CwdQueryDeps = {
   readonly powershellFile?: string;
 };
 
-/** port 는 isValidPort 검증 후에만 호출한다(스크립트 삽입 값은 정수뿐). */
-export const listeningPidScript = (port: number): string =>
-  `Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction Stop | Select-Object -First 1 -ExpandProperty OwningProcess`;
+/**
+ * win32 네이티브 쿼리 기본 타임아웃. PowerShell 5.1 기동 지연(부하 시 4s 관측)이 shared
+ * OS_QUERY_TIMEOUT_MS(2s)를 넘으므로 win32 네이티브에만 적용한다(INT-20261217-193005).
+ */
+export const WIN32_QUERY_TIMEOUT_MS = 5_000;
 
-/** pid 는 isValidPid 검증 후에만 호출한다. */
-export const processInfoScript = (pid: number): string =>
-  `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | Select-Object Name, ExecutablePath, CommandLine | ConvertTo-Json -Compress`;
+/**
+ * 리스닝 PID → Win32_Process 조회를 PowerShell 1회 파이프라인으로 병합(기동 비용 1회).
+ * port 는 isValidPort 검증 후에만 호출한다(스크립트 삽입 값은 정수뿐).
+ */
+export const listenerProcessScript = (port: number): string =>
+  `Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction Stop | Select-Object -First 1 | ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)" } | Select-Object ProcessId, Name, ExecutablePath, CommandLine | ConvertTo-Json -Compress`;
 
 type Win32ProcessInfo = {
+  readonly pid: number;
   readonly name: string;
   readonly commandLine: string;
 };
@@ -40,7 +45,12 @@ const parseProcessInfo = (stdout: string): Win32ProcessInfo | null => {
     return null;
   }
   const record = item as Record<string, unknown>;
+  const pid = record.ProcessId;
+  if (typeof pid !== 'number' || !isValidPid(pid)) {
+    return null;
+  }
   return {
+    pid,
     name: typeof record.Name === 'string' ? record.Name : '',
     commandLine: typeof record.CommandLine === 'string' ? record.CommandLine : '',
   };
@@ -89,21 +99,17 @@ export const queryWin32Listener = async (
   if (!isValidPort(port)) {
     return null;
   }
-  const timeout = deps.timeoutMs ?? OS_QUERY_TIMEOUT_MS;
+  const timeout = deps.timeoutMs ?? WIN32_QUERY_TIMEOUT_MS;
   const file = deps.powershellFile ?? POWERSHELL_FILE;
   try {
-    const first = await deps.execFile(file, [...POWERSHELL_BASE_ARGS, listeningPidScript(port)], {
-      timeout,
-    });
-    const pid = firstPid(first.stdout.split(/\r?\n/));
-    if (pid === null || !isValidPid(pid)) {
-      return null;
-    }
-    const second = await deps.execFile(file, [...POWERSHELL_BASE_ARGS, processInfoScript(pid)], {
-      timeout,
-    });
-    const info = parseProcessInfo(second.stdout);
-    return info === null ? null : { pid, ...info };
+    const result = await deps.execFile(
+      file,
+      [...POWERSHELL_BASE_ARGS, listenerProcessScript(port)],
+      {
+        timeout,
+      },
+    );
+    return parseProcessInfo(result.stdout);
   } catch {
     return null;
   }
