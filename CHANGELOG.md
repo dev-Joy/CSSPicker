@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.213] - 2026-12-18
+
+### Fixed
+
+- Windows 네이티브 E2E `single-html/document-target`이 node_modules 없는 정적 서버의 프로젝트 루트 해석 불가(`unresolved`)로 실패하던 문제: 실제 플랫폼 Windows(`isWindows()`)에서 사유 명시 skip하고 `e2e/README.md`에 알려진 제약·우회 3종(UI 후보 고정·`POST /project-roots/bind`·`csspicker <path>`) 문서화(Windows 59 passed + 1 skipped + 0 failed, WSL 60/60)
+
 ## [0.1.212] - 2026-12-18
 
 ### Fixed

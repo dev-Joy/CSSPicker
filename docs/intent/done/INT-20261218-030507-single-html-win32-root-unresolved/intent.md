@@ -1,11 +1,11 @@
 ---
 id: INT-20261218-030507
 title: Windows 네이티브 single-html 정적 서버(node_modules 없음) 프로젝트 루트 해석 불가 처리
-status: planned
+status: done
 priority: P2
 created: 2026-12-18
 updated: 2026-12-18
-updated_at: 2026-12-18T03:05:07+09:00
+updated_at: 2026-12-18T16:05:33+09:00
 ---
 
 # Intent: Windows 네이티브 single-html 정적 서버(node_modules 없음) 프로젝트 루트 해석 불가 처리
@@ -40,10 +40,15 @@ updated_at: 2026-12-18T03:05:07+09:00
 - 관련 intent: 모 intent [INT-20261217-193005](../../done/INT-20261217-193005-win32-native-port-root-unresolved/intent.md), INT-20261218-030506
 
 ## 미해결 질문 (Open questions)
-- [ ] 처리 방침: (a) 제품 보강(타 프로세스 cwd 대체 수단·serve 스크립트 경로 기반 도출 등) / (b) Windows 제약 문서화 + E2E win32 조건부 처리 / (c) 수동 바인딩 경로 검증으로 대체 중 무엇을 택할지?
-- [ ] (a) 선택 시 node_modules 없는 스크립트 경로(`serve-static.mjs` 절대경로)로부터 루트를 도출하는 것이 182318 가드·오도출 위험(IDEA-20261218-030506 npx 캐시 사례)과 충돌하지 않는지?
+- [x] 처리 방침: (a) 제품 보강(타 프로세스 cwd 대체 수단·serve 스크립트 경로 기반 도출 등) / (b) Windows 제약 문서화 + E2E win32 조건부 처리 / (c) 수동 바인딩 경로 검증으로 대체 중 무엇을 택할지? → 답변: (b) Windows 제약 문서화 + E2E win32 조건부 처리(사유 명시 skip·결과표 표기); 실사용은 수동 바인딩으로 우회 (2026-12-18)
+- [x] (a) 선택 시 node_modules 없는 스크립트 경로(`serve-static.mjs` 절대경로)로부터 루트를 도출하는 것이 182318 가드·오도출 위험(IDEA-20261218-030506 npx 캐시 사례)과 충돌하지 않는지? → 답변: 해당 없음 — (b) 선택으로 제품 보강 미수행(오도출·182318 가드 충돌 위험 없음) (2026-12-18)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] Windows 네이티브 single-html 실패 원인 재확인(힌트 유무·reason)
-- [ ] T-02 [P2] 처리 방침 확정 후 구현 또는 조건부 처리 (depends: T-01)
-- [ ] T-03 [P2] Windows 네이티브·WSL 60/60 검증 (depends: T-02)
+- [x] T-01 [P2] Windows 네이티브 single-html 실패 원인 재확인(힌트 유무·reason)
+- [x] T-02 [P2] 처리 방침 확정 후 구현 또는 조건부 처리 (depends: T-01)
+- [x] T-03 [P2] Windows 네이티브·WSL 60/60 검증 (depends: T-02)
+
+## 결과
+- 완료일: 2026-12-18 — 방침 (b): Windows 네이티브(`isWindows()`)에서 single-html document-target 테스트를 사유 명시 skip + `e2e/README.md` 알려진 제약·`e2e/cross-os-matrix.md` 갱신(e2e 3파일, 제품 코드 변경 0건), Windows 네이티브 59 passed + 1 skipped + 0 failed·WSL 60 passed.
+- 정합성 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`(비차단 NOTE 1건); 잔여: Windows 정적 서버 자동 루트 해석은 제품 제약(수동 바인딩 우회).
+- 상세: [result.md](result.md)

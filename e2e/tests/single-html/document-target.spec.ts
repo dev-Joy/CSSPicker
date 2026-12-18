@@ -8,6 +8,7 @@ import {
   sendPending,
   setTextValue,
 } from '../../support/ui';
+import { isWindows } from '../../support/paths';
 
 const STYLE_REQUEST = '버튼 배경을 토마토색으로 바꿔줘';
 
@@ -15,6 +16,10 @@ const STYLE_REQUEST = '버튼 배경을 토마토색으로 바꿔줘';
 test('단일 HTML 요소 pick → pending 항목에 documentTarget(유일 selector·<style> 규칙)이 실린다', async ({
   stack,
 }) => {
+  test.skip(
+    isWindows(),
+    'Windows 네이티브는 프로세스 cwd 조회 불가 + node_modules 없는 정적 서버는 CommandLine으로 루트 도출 불가(deriveRootFromCommandLine null → unresolved) — INT-20261218-030507, 수동 바인딩(UI 후보 고정·POST /project-roots/bind·csspicker <path>)으로 우회',
+  );
   const sidePanel = await openSidePanel(stack);
   await pickFromSidePanel(stack, sidePanel, stack.page.getByRole('button', { name: '구독하기' }));
 

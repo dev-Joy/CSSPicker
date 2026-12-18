@@ -125,6 +125,14 @@ cd - && git worktree remove ../csspicker-baseline
   중단된 이전 실행이 남긴 프로세스가 있으면 기동이 실패한다.
 - 대응: 잔존 프로세스를 종료한 뒤 재실행한다. `--bypass-lock`은 동시 기동 충돌 위험이 있어 기본 사용하지 않는다.
 
+### 알려진 제약 — Windows 네이티브 정적 서버 프로젝트 루트 (INT-20261218-030507)
+
+- Windows는 다른 프로세스의 cwd를 조회할 수 없어(Win32_Process에 cwd 없음) 리스닝 프로세스 CommandLine의 `\node_modules\` 절대경로로만
+  루트를 도출한다. node_modules 없이 뜨는 정적 서버(예: `e2e/scripts/serve-static.mjs`)는 도출값이 null이라 프로젝트 루트가 `unresolved`로 남는다.
+- 우회: ① 패널 UI의 프로젝트 루트 후보 고정 ② `POST /project-roots/bind`(루프백·실재 디렉터리) ③ CLI `csspicker <path>` 실행 시 자동 고정.
+- E2E: `tests/single-html/document-target.spec.ts`는 실제 플랫폼이 Windows(`isWindows()`, 라벨 `CSSPICKER_E2E_OS` 아님)일 때
+  사유 명시 skip한다(Pass 미주장). macOS·WSL·Linux에서는 그대로 실행된다.
+
 ## token-batch flaky 재발 관측 (INT-20261207-213140)
 
 - 원칙: retry 도입·`--retries`·timeout/`expect.timeout`/`expect.poll` timeout 상향으로 실패를 숨기지 않으며, 관측 없이 원인을 추정하지 않는다.
