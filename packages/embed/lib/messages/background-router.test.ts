@@ -779,4 +779,60 @@ describe('feature background router', () => {
       );
     });
   });
+
+  describe('inline style preview routing (INT-20261218-123839 AC-10)', () => {
+    it('forwards INLINE_STYLE_PREVIEW_SET and CLEAR to content top frame', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+      const setPayload = {
+        tabId: 101,
+        changeId: 'c1',
+        declarations: [{ property: 'background-color', value: 'tomato' }],
+        targets: { scope: 'instance', mountTokens: ['i-1'] },
+      };
+      const clearPayload = { tabId: 101, changeId: 'c1' };
+
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, payload: setPayload },
+          {},
+        ),
+      ).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        101,
+        { type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, payload: setPayload },
+        { frameId: 0 },
+      );
+
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR, payload: clearPayload },
+          {},
+        ),
+      ).toBe(true);
+      expect(deps.tabs.sendMessage).toHaveBeenCalledWith(
+        101,
+        { type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR, payload: clearPayload },
+        { frameId: 0 },
+      );
+    });
+
+    it('relays INLINE_STYLE_PREVIEW_RESULT to SidePanel with tabId enrichment', () => {
+      const deps = createDeps();
+      const router = createFeatureRouter(deps);
+      const payload = { changeId: 'c1', applied: true, appliedCount: 2 };
+      expect(
+        router.handle(
+          { type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT, payload },
+          { tab: { id: 42 }, frameId: 0 },
+        ),
+      ).toBe(true);
+      expect(deps.broadcast).toHaveBeenCalledWith({
+        type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+        payload: { ...payload, tabId: 42 },
+        tabId: 42,
+        frameId: 0,
+      });
+    });
+  });
 });

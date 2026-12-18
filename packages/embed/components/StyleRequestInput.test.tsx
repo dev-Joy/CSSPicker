@@ -1,32 +1,232 @@
+import { useState } from 'react';
 import { act } from 'react';
-import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
-import { StyleRequestInput } from './StyleRequestInput';
+import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
+import { StyleRequestInput, type StyleRequestInputProps } from './StyleRequestInput';
+
+const setTextareaValue = (textarea: HTMLTextAreaElement, value: string): void => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  setter?.call(textarea, value);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+const Controlled = (props: Omit<StyleRequestInputProps, 'value' | 'onChange'> & {
+  readonly initialValue?: string;
+  readonly onChangeSpy?: (value: string) => void;
+}) => {
+  const { initialValue = '', onChangeSpy, ...rest } = props;
+  const [value, setValue] = useState(initialValue);
+  return (
+    <StyleRequestInput
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChangeSpy?.(next);
+      }}
+      {...rest}
+    />
+  );
+};
 
 afterEach(() => {
   cleanupDom();
 });
 
-describe('StyleRequestInput', () => {
-  it('renders label, limit and helper text and forwards edits', () => {
+describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
+  it('keeps the legacy contract when preview props are not provided', () => {
     const onChange = vi.fn();
-    const { container } = render(<StyleRequestInput value="토마토" onChange={onChange} />);
-    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    const { container } = render(<StyleRequestInput value="배경색 토마토" onChange={onChange} />);
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
     expect(textarea.getAttribute('aria-label')).toBe('스타일 변경 요청');
-    expect(textarea.getAttribute('maxlength')).toBe(String(STYLE_REQUEST_MAX_LENGTH));
-    expect(textarea.getAttribute('placeholder')).toContain('배경색을 토마토색으로');
+    expect(textarea.getAttribute('maxlength')).toBe('500');
+    expect(textarea.value).toBe('배경색 토마토');
+    expect(textarea.placeholder).toBe('예: 배경색을 토마토색으로');
+    expect(textarea.maxLength).toBe(500);
     expect(container.textContent).toContain('스타일 변경 요청(자연어)');
     expect(container.textContent).toContain('선택한 요소의 스타일 변경만 요청할 수 있어요');
-    expect(container.querySelector('[data-style-request-count="true"]')?.textContent).toBe(
-      `3/${STYLE_REQUEST_MAX_LENGTH}`,
+    expect(container.querySelector('[data-style-request-count="true"]')?.textContent).toBe('7/500');
+    expect(container.querySelector('[data-style-request-preview-status="true"]')).toBeNull();
+    expect(Array.from(container.querySelectorAll('button'))).toHaveLength(0);
+
+    act(() => setTextareaValue(textarea, '글자색 흰색'));
+    expect(onChange).toHaveBeenCalledWith('글자색 흰색');
+
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => textarea.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(false);
+  });
+
+  it('applies on Enter without modifiers and preserves Shift+Enter/IME composition (AC-04)', () => {
+    const onPreviewApply = vi.fn();
+    const onChangeSpy = vi.fn();
+    const { container } = render(
+      <Controlled initialValue="배경색 토마토" onPreviewApply={onPreviewApply} onChangeSpy={onChangeSpy} />,
+    );
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => textarea.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(true);
+    expect(onPreviewApply).toHaveBeenCalledWith('배경색 토마토');
+
+    onPreviewApply.mockClear();
+    const shiftEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => textarea.dispatchEvent(shiftEnter));
+    expect(shiftEnter.defaultPrevented).toBe(false);
+    expect(onPreviewApply).not.toHaveBeenCalled();
+
+    const composingEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => textarea.dispatchEvent(composingEnter));
+    expect(composingEnter.defaultPrevented).toBe(false);
+    expect(onPreviewApply).not.toHaveBeenCalled();
+
+    act(() => setTextareaValue(textarea, '모서리 8px'));
+    expect(onChangeSpy).toHaveBeenCalledWith('모서리 8px');
+  });
+
+  it('renders preview buttons and triggers apply/cancel/confirm callbacks (AC-04·AC-08)', () => {
+    const onPreviewApply = vi.fn();
+    const onPreviewCancel = vi.fn();
+    const onPreviewConfirm = vi.fn();
+    const previewState: StyleRequestPreviewState = {
+      active: true,
+      status: 'partial',
+      appliedCount: 1,
+      failures: [
+        {
+          input: '예쁘게',
+          reason: 'relative-or-ambiguous',
+          deferredToAgent: true,
+        },
+      ],
+    };
+    const { container } = render(
+      <Controlled
+        initialValue="배경색 토마토, 예쁘게"
+        onPreviewApply={onPreviewApply}
+        onPreviewCancel={onPreviewCancel}
+        onPreviewConfirm={onPreviewConfirm}
+        previewState={previewState}
+      />,
     );
 
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-      setter?.call(textarea, '배경색 토마토로');
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(onChange).toHaveBeenCalledWith('배경색 토마토로');
+    const applyButton = container.querySelector(
+      'button[data-style-request-preview-action="apply"]',
+    ) as HTMLButtonElement;
+    const cancelButton = container.querySelector(
+      'button[data-style-request-preview-action="cancel"]',
+    ) as HTMLButtonElement;
+    const confirmButton = container.querySelector(
+      'button[data-style-request-preview-action="confirm"]',
+    ) as HTMLButtonElement;
+    expect(applyButton.textContent).toBe('미리보기 적용');
+    expect(cancelButton.textContent).toBe('미리보기 취소');
+    expect(confirmButton.textContent).toBe('확정');
+    for (const button of [applyButton, cancelButton, confirmButton]) {
+      expect(button.getAttribute('type')).toBe('button');
+    }
+    expect(cancelButton.disabled).toBe(false);
+    expect(confirmButton.disabled).toBe(false);
+
+    act(() => applyButton.click());
+    expect(onPreviewApply).toHaveBeenCalledWith('배경색 토마토, 예쁘게');
+    act(() => cancelButton.click());
+    expect(onPreviewCancel).toHaveBeenCalledTimes(1);
+    act(() => confirmButton.click());
+    expect(onPreviewConfirm).toHaveBeenCalledTimes(1);
+
+    const live = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    expect(live).not.toBeNull();
+    expect(live.textContent).toContain('부분 적용: 1개 속성 적용');
+    expect(live.textContent).toContain('예쁘게');
+    expect(live.textContent).toContain('상대·모호한 표현');
+    expect(live.textContent).toContain('에이전트 전달');
+    const failure = live.querySelector('[data-preview-failure="true"]') as HTMLElement;
+    expect(failure.getAttribute('data-failure-reason')).toBe('relative-or-ambiguous');
+    expect(failure.getAttribute('data-deferred-to-agent')).toBe('true');
+  });
+
+  it('disables cancel/confirm when preview is inactive and shows non-delegated failures', () => {
+    const previewState: StyleRequestPreviewState = {
+      active: false,
+      status: 'failed',
+      appliedCount: 0,
+      failures: [{ input: 'color: red !important', reason: 'safety-rejected', deferredToAgent: false }],
+    };
+    const { container } = render(
+      <Controlled
+        onPreviewApply={() => undefined}
+        onPreviewCancel={() => undefined}
+        onPreviewConfirm={() => undefined}
+        previewState={previewState}
+      />,
+    );
+    const cancelButton = container.querySelector(
+      'button[data-style-request-preview-action="cancel"]',
+    ) as HTMLButtonElement;
+    const confirmButton = container.querySelector(
+      'button[data-style-request-preview-action="confirm"]',
+    ) as HTMLButtonElement;
+    expect(cancelButton.disabled).toBe(true);
+    expect(confirmButton.disabled).toBe(true);
+    const live = container.querySelector('[aria-live="polite"]') as HTMLElement;
+    expect(live.textContent).toContain('안전 검증 거부');
+    expect(live.textContent).not.toContain('에이전트 전달');
+    expect(
+      live.querySelector('[data-preview-failure="true"]')?.getAttribute('data-deferred-to-agent'),
+    ).toBe('false');
+  });
+
+  it('shows detached/ambiguous status messages', () => {
+    const detached: StyleRequestPreviewState = {
+      active: false,
+      status: 'detached',
+      appliedCount: 0,
+      failures: [],
+    };
+    const view = render(
+      <StyleRequestInput
+        value="배경색 토마토"
+        onChange={() => undefined}
+        previewState={detached}
+      />,
+    );
+    expect(view.container.querySelector('[aria-live="polite"]')?.textContent).toContain(
+      '대상 요소를 찾지 못해',
+    );
+    view.rerender(
+      <StyleRequestInput
+        value="배경색 토마토"
+        onChange={() => undefined}
+        previewState={{ ...detached, status: 'ambiguous' }}
+      />,
+    );
+    expect(view.container.querySelector('[aria-live="polite"]')?.textContent).toContain(
+      '대상 요소가 1개가 아니어서',
+    );
   });
 });

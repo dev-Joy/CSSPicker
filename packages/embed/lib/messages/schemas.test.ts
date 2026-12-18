@@ -10,6 +10,9 @@ import {
   parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
+  parseInlineStylePreviewClear,
+  parseInlineStylePreviewResult,
+  parseInlineStylePreviewSet,
   parseLayerStackRequest,
   parseLayerStackResult,
   parseOverlayPickMode,
@@ -520,5 +523,122 @@ describe('dom_move FR-09 payload guards', () => {
     const undone = parseDomMoveCommitted({ ...base, undone: true });
     expect(undone.ok && undone.value.undone).toBe(true);
     expect(parseDomMoveCommitted({ ...base, undone: 'true' }).ok).toBe(false);
+  });
+
+  describe('inline style preview payloads (INT-20261218-123839)', () => {
+    const documentTarget = {
+      kind: 'single-html',
+      documentPath: '/index.html',
+      selector: '#target',
+      selectorUnique: true,
+      matchCount: 1,
+      classTokens: ['card'],
+      styleRules: [],
+    };
+
+    it('parses INLINE_STYLE_PREVIEW_SET', () => {
+      const parsed = parseInlineStylePreviewSet({
+        tabId: 7,
+        changeId: 'c1',
+        declarations: [{ property: 'background-color', value: 'tomato' }],
+        targets: { scope: 'instance', mountTokens: ['i-1'], slotSelector: ':scope > .slot' },
+        documentTarget,
+      });
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        expect(parsed.value.changeId).toBe('c1');
+        expect(parsed.value.declarations).toEqual([
+          { property: 'background-color', value: 'tomato' },
+        ]);
+        expect(parsed.value.targets.scope).toBe('instance');
+        expect(parsed.value.documentTarget?.selector).toBe('#target');
+      }
+      const minimal = parseInlineStylePreviewSet({
+        tabId: 7,
+        changeId: 'c1',
+        declarations: [],
+        targets: { scope: 'component' },
+      });
+      expect(minimal.ok && !('documentTarget' in minimal.value)).toBe(true);
+      expect(
+        parseInlineStylePreviewSet({
+          tabId: 7,
+          changeId: 'c1',
+          declarations: [{ property: 'color', value: 1 }],
+          targets: { scope: 'component' },
+        }).ok,
+      ).toBe(false);
+      expect(
+        parseInlineStylePreviewSet({
+          tabId: 7,
+          changeId: 'c1',
+          declarations: [],
+          targets: { scope: 'component' },
+          documentTarget: { ...documentTarget, selector: '' },
+        }).ok,
+      ).toBe(false);
+      expect(
+        parseInlineStylePreviewSet({
+          tabId: 7,
+          changeId: '',
+          declarations: [],
+          targets: { scope: 'component' },
+        }).ok,
+      ).toBe(false);
+    });
+
+    it('parses INLINE_STYLE_PREVIEW_CLEAR with optional changeId', () => {
+      expect(parseInlineStylePreviewClear({ tabId: 7 })).toEqual({
+        ok: true,
+        value: { tabId: 7 },
+      });
+      expect(parseInlineStylePreviewClear({ tabId: 7, changeId: 'c1' })).toEqual({
+        ok: true,
+        value: { tabId: 7, changeId: 'c1' },
+      });
+      expect(parseInlineStylePreviewClear({ tabId: 7, changeId: '' }).ok).toBe(false);
+      expect(parseInlineStylePreviewClear({ tabId: '7' }).ok).toBe(false);
+    });
+
+    it('parses INLINE_STYLE_PREVIEW_RESULT with optional tabId and reason validation', () => {
+      expect(
+        parseInlineStylePreviewResult({ changeId: 'c1', applied: true, appliedCount: 2 }),
+      ).toEqual({
+        ok: true,
+        value: { changeId: 'c1', applied: true, appliedCount: 2 },
+      });
+      expect(
+        parseInlineStylePreviewResult({
+          tabId: 7,
+          changeId: 'c1',
+          applied: false,
+          appliedCount: 0,
+          reason: 'detached',
+        }),
+      ).toEqual({
+        ok: true,
+        value: {
+          tabId: 7,
+          changeId: 'c1',
+          applied: false,
+          appliedCount: 0,
+          reason: 'detached',
+        },
+      });
+      expect(
+        parseInlineStylePreviewResult({
+          changeId: 'c1',
+          applied: false,
+          appliedCount: 0,
+          reason: 'unknown',
+        }).ok,
+      ).toBe(false);
+      expect(
+        parseInlineStylePreviewResult({ changeId: 'c1', applied: true, appliedCount: -1 }).ok,
+      ).toBe(false);
+      expect(
+        parseInlineStylePreviewResult({ changeId: 'c1', applied: 'true', appliedCount: 0 }).ok,
+      ).toBe(false);
+    });
   });
 });

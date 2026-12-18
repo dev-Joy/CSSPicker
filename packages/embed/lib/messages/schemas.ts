@@ -3,6 +3,7 @@ import {
   ChangeScopeSchema,
   ColorSchemeSchema,
   CssVariableEntrySchema,
+  DocumentTargetSchema,
   DomMoveMutationSchema,
   HoverPinModeSchema,
   LayerRectSchema,
@@ -15,6 +16,7 @@ import {
 } from '@csspicker/shared';
 import {
   EDIT_CONTEXT_ERROR_CODES,
+  INLINE_STYLE_PREVIEW_REASONS,
   PICK_STATE_REASONS,
   PREVIEW_VIEWPORTS,
   type AgentPreviewClearPayload,
@@ -37,6 +39,9 @@ import {
   type EditContextRequestPayload,
   type EditContextResult,
   type Highlight2DNodePayload,
+  type InlineStylePreviewClearPayload,
+  type InlineStylePreviewResultPayload,
+  type InlineStylePreviewSetPayload,
   type LayerStackItem,
   type LayerStackRequestPayload,
   type LayerStackResultPayload,
@@ -400,6 +405,100 @@ const parsePreviewTargets = (value: unknown): ParseResult<PreviewSetPayload['tar
     scope: scope.data,
     ...(typeof slotSelector === 'string' ? { slotSelector } : {}),
     ...(Array.isArray(mountTokens) ? { mountTokens: mountTokens as string[] } : {}),
+  });
+};
+
+const isInlineStylePreviewReason = (
+  value: unknown,
+): value is (typeof INLINE_STYLE_PREVIEW_REASONS)[number] =>
+  typeof value === 'string' && (INLINE_STYLE_PREVIEW_REASONS as readonly string[]).includes(value);
+
+export const parseInlineStylePreviewSet = (
+  value: unknown,
+): ParseResult<InlineStylePreviewSetPayload> => {
+  if (
+    !isRecord(value) ||
+    !isInteger(value['tabId']) ||
+    !isNonEmptyString(value['changeId']) ||
+    !Array.isArray(value['declarations'])
+  ) {
+    return fail();
+  }
+  const declarations: InlineStylePreviewSetPayload['declarations'][number][] = [];
+  for (const entry of value['declarations']) {
+    if (
+      !isRecord(entry) ||
+      !isNonEmptyString(entry['property']) ||
+      typeof entry['value'] !== 'string'
+    ) {
+      return fail();
+    }
+    declarations.push({ property: entry['property'], value: entry['value'] });
+  }
+  const targets = parsePreviewTargets(value['targets']);
+  if (!targets.ok) {
+    return fail();
+  }
+  const rawDocumentTarget = value['documentTarget'];
+  let documentTarget: InlineStylePreviewSetPayload['documentTarget'];
+  if (rawDocumentTarget !== undefined) {
+    const parsedDocumentTarget = DocumentTargetSchema.safeParse(rawDocumentTarget);
+    if (!parsedDocumentTarget.success) {
+      return fail();
+    }
+    documentTarget = parsedDocumentTarget.data;
+  }
+  return ok({
+    tabId: value['tabId'],
+    changeId: value['changeId'],
+    declarations,
+    targets: targets.value,
+    ...(documentTarget === undefined ? {} : { documentTarget }),
+  });
+};
+
+export const parseInlineStylePreviewClear = (
+  value: unknown,
+): ParseResult<InlineStylePreviewClearPayload> => {
+  if (!isRecord(value) || !isInteger(value['tabId'])) {
+    return fail();
+  }
+  const changeId = value['changeId'];
+  if (changeId !== undefined && !isNonEmptyString(changeId)) {
+    return fail();
+  }
+  return ok({
+    tabId: value['tabId'],
+    ...(changeId === undefined ? {} : { changeId }),
+  });
+};
+
+export const parseInlineStylePreviewResult = (
+  value: unknown,
+): ParseResult<InlineStylePreviewResultPayload> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['changeId']) ||
+    typeof value['applied'] !== 'boolean' ||
+    !isInteger(value['appliedCount']) ||
+    value['appliedCount'] < 0
+  ) {
+    return fail();
+  }
+  const tabId = value['tabId'];
+  if (!isOptionalInteger(tabId)) {
+    return fail();
+  }
+  const reason = value['reason'];
+  if (reason !== undefined && !isInlineStylePreviewReason(reason)) {
+    return fail();
+  }
+  return ok({
+    ...(isInteger(tabId) ? { tabId } : {}),
+    changeId: value['changeId'],
+    applied: value['applied'],
+    appliedCount: value['appliedCount'],
+    ...(reason === undefined ? {} : { reason }),
   });
 };
 

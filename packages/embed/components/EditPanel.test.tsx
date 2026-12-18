@@ -708,4 +708,73 @@ describe('EditPanel', () => {
       );
     });
   });
+
+  describe('natural language inline preview wiring (INT-20261218-123839)', () => {
+    it('forwards preview callbacks and state to StyleRequestInput while keeping send gating', () => {
+      const onChange = vi.fn();
+      const onPreviewApply = vi.fn();
+      const onPreviewCancel = vi.fn();
+      const onPreviewConfirm = vi.fn();
+      const previewState = {
+        active: true,
+        status: 'partial' as const,
+        appliedCount: 1,
+        failures: [
+          {
+            input: '예쁘게',
+            reason: 'relative-or-ambiguous' as const,
+            deferredToAgent: true,
+          },
+        ],
+      };
+      const { container } = render(
+        <EditPanel
+          item={createItem({ styleRequest: '배경색 토마토, 예쁘게' })}
+          onChange={onChange}
+          onPreviewToggle={() => undefined}
+          onConfirmInstance={() => undefined}
+          onSend={() => undefined}
+          onStyleRequestPreviewApply={onPreviewApply}
+          onStyleRequestPreviewCancel={onPreviewCancel}
+          onStyleRequestPreviewConfirm={onPreviewConfirm}
+          styleRequestPreview={previewState}
+        />,
+      );
+      const applyButton = container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement;
+      expect(applyButton).not.toBeNull();
+      act(() => applyButton.click());
+      expect(onPreviewApply).toHaveBeenCalledWith('배경색 토마토, 예쁘게');
+      act(() =>
+        (container.querySelector(
+          'button[data-style-request-preview-action="cancel"]',
+        ) as HTMLButtonElement).click(),
+      );
+      expect(onPreviewCancel).toHaveBeenCalledTimes(1);
+      act(() =>
+        (container.querySelector(
+          'button[data-style-request-preview-action="confirm"]',
+        ) as HTMLButtonElement).click(),
+      );
+      expect(onPreviewConfirm).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain('에이전트 전달');
+      expect(sendButtonOf(container).disabled).toBe(false);
+      expect(container.querySelector('[data-send-block="true"]')).toBeNull();
+    });
+
+    it('keeps the legacy no-preview UI when optional preview props are omitted', () => {
+      const { container } = render(
+        <EditPanel
+          item={createItem({ styleRequest: '배경색 토마토' })}
+          onChange={() => undefined}
+          onPreviewToggle={() => undefined}
+          onConfirmInstance={() => undefined}
+          onSend={() => undefined}
+        />,
+      );
+      expect(container.querySelector('[data-style-request-preview-action="apply"]')).toBeNull();
+      expect(container.querySelector('[data-style-request-preview-status="true"]')).toBeNull();
+    });
+  });
 });

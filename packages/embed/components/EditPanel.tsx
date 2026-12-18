@@ -4,6 +4,7 @@ import type { HoverPinMode, PseudoState } from '@csspicker/shared';
 import { tokenHintOf } from '../lib/diff/token-hint';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import type { EditItem, DraftPatch } from '../lib/edit-store/types';
+import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 import { selectSendBlockReason } from '../lib/edit-store/selectors';
 import { editPromptOf } from '../lib/plain-controls/generate-edit-prompt';
 import { AdvancedOptions } from './AdvancedOptions';
@@ -45,6 +46,11 @@ export type EditPanelProps = {
   readonly onHoverPinToggle?: (enabled: boolean, mode: HoverPinMode) => void;
   /** INT-20261215-140847 FR-3 — script embed 모드의 chrome.debugger CDP 미지원 분기. */
   readonly cdpAvailable?: boolean;
+  /** INT-20261218-123839 — 자연어 스타일 요청 인라인 미리보기 콜백·상태(선택적, 하위 호환). */
+  readonly onStyleRequestPreviewApply?: (value: string) => void;
+  readonly onStyleRequestPreviewCancel?: () => void;
+  readonly onStyleRequestPreviewConfirm?: () => void;
+  readonly styleRequestPreview?: StyleRequestPreviewState;
 };
 
 export function EditPanel({
@@ -62,6 +68,10 @@ export function EditPanel({
   hoverPinBlockedCount = 0,
   onHoverPinToggle,
   cdpAvailable = true,
+  onStyleRequestPreviewApply,
+  onStyleRequestPreviewCancel,
+  onStyleRequestPreviewConfirm,
+  styleRequestPreview,
 }: EditPanelProps) {
   // 같은 항목 rerender 시 펼침 유지, 항목(changeId) 전환 시(재선택 포함) 렌더 중 기본 접힘으로 초기화한다.
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -166,6 +176,16 @@ export function EditPanel({
       <StyleRequestInput
         value={item.styleRequest ?? ''}
         onChange={(styleRequest) => onChange({ styleRequest })}
+        {...(onStyleRequestPreviewApply === undefined
+          ? {}
+          : { onPreviewApply: onStyleRequestPreviewApply })}
+        {...(onStyleRequestPreviewCancel === undefined
+          ? {}
+          : { onPreviewCancel: onStyleRequestPreviewCancel })}
+        {...(onStyleRequestPreviewConfirm === undefined
+          ? {}
+          : { onPreviewConfirm: onStyleRequestPreviewConfirm })}
+        {...(styleRequestPreview === undefined ? {} : { previewState: styleRequestPreview })}
       />
       <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />
 

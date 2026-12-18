@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.211] - 2026-12-18
+
+### Added
+
+- EditPanel 자연어 스타일 요청 입력에서 로컬 규칙 파서로 CSS 선언을 해석해 선택 요소 1개의 DOM 인라인 스타일로 즉시 미리보기하는 기능 추가
+- 쉼표·줄바꿈 다중 속성 해석, 부분 실패 표시, 취소 시 원래 인라인 스타일 스냅샷 복원, 확정 시 기존 편집 큐(`edits`) 병합 및 `<style id="__csspicker_preview__">` 프리뷰 인계
+- `INLINE_STYLE_PREVIEW_SET`/`CLEAR`/`RESULT` embed 내부 메시지 및 라우팅·content 핸들러 추가
+
+### Changed
+
+- `packages/embed` inspector 번들 크기 최적화(사전 테이블 압축)로 빌드 상한 이내 유지
+
 ## [0.1.210] - 2026-12-18
 
 ### Fixed

@@ -2,6 +2,7 @@ import type {
   ChangeScope,
   ColorScheme,
   CssVariableEntry,
+  DocumentTarget,
   DomMoveMutation,
   HoverPinMode,
   LayerRect,
@@ -28,6 +29,10 @@ export const FEATURE_MESSAGE_TYPES = {
   PREVIEW_RESET_TAB: 'PREVIEW_RESET_TAB',
   PREVIEW_REKEY: 'PREVIEW_REKEY',
   PREVIEW_CLEAR: 'PREVIEW_CLEAR',
+  /** INT-20261218-123839 — EditPanel 자연어 스타일 요청 인라인 DOM 미리보기(embed 내부 전용). */
+  INLINE_STYLE_PREVIEW_SET: 'INLINE_STYLE_PREVIEW_SET',
+  INLINE_STYLE_PREVIEW_CLEAR: 'INLINE_STYLE_PREVIEW_CLEAR',
+  INLINE_STYLE_PREVIEW_RESULT: 'INLINE_STYLE_PREVIEW_RESULT',
   /** INT-20261215-143721 — 에이전트 라이브 프리뷰 적용·정리·결과 회신. */
   AGENT_PREVIEW_SET: 'AGENT_PREVIEW_SET',
   AGENT_PREVIEW_CLEAR: 'AGENT_PREVIEW_CLEAR',
@@ -179,6 +184,42 @@ export type PreviewRekeyPayload = {
 /** NFR-05 — SW→content. 탭 이동 시 이전 라우트 프리뷰·마킹·hover 강제 상태 전체 해제. */
 export type PreviewClearPayload = {
   readonly tabId: number;
+};
+
+/** INT-20261218-123839 — 인라인 미리보기 적용 실패 사유(embed 내부 전용). */
+export const INLINE_STYLE_PREVIEW_REASONS = [
+  'detached',
+  'ambiguous',
+  'safety-rejected',
+  'unsupported-target',
+] as const;
+
+export type InlineStylePreviewReason = (typeof INLINE_STYLE_PREVIEW_REASONS)[number];
+
+export type InlineStylePreviewDeclaration = {
+  readonly property: string;
+  readonly value: string;
+};
+
+export type InlineStylePreviewSetPayload = {
+  readonly tabId: number;
+  readonly changeId: string;
+  readonly declarations: readonly InlineStylePreviewDeclaration[];
+  readonly targets: PreviewTargets;
+  readonly documentTarget?: DocumentTarget;
+};
+
+export type InlineStylePreviewClearPayload = {
+  readonly tabId: number;
+  readonly changeId?: string;
+};
+
+export type InlineStylePreviewResultPayload = {
+  readonly tabId?: number;
+  readonly changeId: string;
+  readonly applied: boolean;
+  readonly appliedCount: number;
+  readonly reason?: InlineStylePreviewReason;
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */

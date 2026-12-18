@@ -75,4 +75,47 @@ describe('createEmbedSession', () => {
     session.destroy();
     expect(() => session.destroy()).not.toThrow();
   });
+
+  it('applies and clears inline style preview on the shared document (AC-10)', async () => {
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-a');
+    document.body.append(target);
+    const session = createEmbedSession({
+      win: window,
+      doc: document,
+      client: fakeClient(),
+      nonce: 'n'.repeat(32),
+    });
+    const received: unknown[] = [];
+    const unsubscribe = session.runtime.subscribe((message) => received.push(message));
+
+    await session.runtime.sendMessage({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
+      tabId: 1,
+      frameId: 0,
+      payload: {
+        tabId: 1,
+        changeId: 'change-1',
+        declarations: [{ property: 'background-color', value: 'tomato' }],
+        targets: { scope: 'instance', mountTokens: ['i-a'] },
+      },
+    });
+    expect(target.style.getPropertyValue('background-color')).toBe('tomato');
+    expect(received).toContainEqual({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+      payload: { changeId: 'change-1', applied: true, appliedCount: 1 },
+      tabId: 1,
+      frameId: 0,
+    });
+
+    await session.runtime.sendMessage({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      tabId: 1,
+      frameId: 0,
+      payload: { tabId: 1, changeId: 'change-1' },
+    });
+    expect(target.hasAttribute('style')).toBe(false);
+    unsubscribe();
+    session.destroy();
+  });
 });

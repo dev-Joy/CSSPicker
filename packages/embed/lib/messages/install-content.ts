@@ -21,6 +21,7 @@ import {
   type PreviewController,
 } from '../preview/controller';
 import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
+import { applyInlineStylePreview, clearInlineStylePreview } from '../preview/inline-style';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
@@ -37,6 +38,8 @@ import {
   parseEditContextRequest,
   parseEditContextResult,
   parseHighlight2DNode,
+  parseInlineStylePreviewClear,
+  parseInlineStylePreviewSet,
   parseLayerStackResult,
   parseOverlayPickMode,
   parsePreviewRemoveItem,
@@ -47,7 +50,11 @@ import {
   parsePreviewToggleItem,
   parseSetHoverPin,
 } from './schemas';
-import { FEATURE_MESSAGE_TYPES, type DomMoveHistoryUpdatedPayload } from './types';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type DomMoveHistoryUpdatedPayload,
+  type PreviewTargets,
+} from './types';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계.
 // top frame 에만 Overlay·프리뷰를 만들고(Overlay·프리뷰 top frame 전용), 모든 프레임이 수신한
@@ -508,9 +515,70 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   );
 
   unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, (payload) => {
+      if (!deps.isTopFrame) {
+        return;
+      }
+      const parsed = parseInlineStylePreviewSet(payload);
+      if (!parsed.ok) {
+        return;
+      }
+      const mountTokens = parsed.value.targets.mountTokens ?? lastContext.mountTokens;
+      const slotSelector = parsed.value.targets.slotSelector ?? lastContext.slotSelector;
+      const targets: PreviewTargets = {
+        scope: parsed.value.targets.scope,
+        ...(slotSelector === undefined ? {} : { slotSelector }),
+        ...(mountTokens === undefined ? {} : { mountTokens }),
+      };
+      const result = applyInlineStylePreview(deps.doc, {
+        changeId: parsed.value.changeId,
+        declarations: parsed.value.declarations,
+        target: targets,
+        ...(parsed.value.documentTarget === undefined
+          ? {}
+          : { documentTarget: parsed.value.documentTarget }),
+      });
+      fireAndForget(() =>
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+          payload: {
+            changeId: parsed.value.changeId,
+            applied: result.applied,
+            appliedCount: result.appliedCount,
+            ...(result.reason === undefined ? {} : { reason: result.reason }),
+          },
+        }),
+      );
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR, (payload) => {
+      if (!deps.isTopFrame) {
+        return;
+      }
+      const parsed = parseInlineStylePreviewClear(payload);
+      if (!parsed.ok) {
+        return;
+      }
+      if (parsed.value.changeId === undefined) {
+        clearInlineStylePreview(deps.doc);
+      } else {
+        clearInlineStylePreview(deps.doc, parsed.value.changeId);
+      }
+    }),
+  );
+
+  unregister.push(
     router.register(FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB, (payload) => {
       const parsed = parsePreviewResetTab(payload);
-      if (!parsed.ok || preview === null) {
+      if (!parsed.ok) {
+        return;
+      }
+      for (const changeId of parsed.value.changeIds) {
+        clearInlineStylePreview(deps.doc, changeId);
+      }
+      if (preview === null) {
         return;
       }
       preview.resetTab(parsed.value.changeIds);
@@ -535,6 +603,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       // NFR-05·FR-03 — 사용자 프리뷰 규칙·마킹·hover 강제 속성을 해제한다(에이전트 프리뷰 마크는 preview.clear()가 보존).
       preview?.clear();
+      clearInlineStylePreview(deps.doc);
       preview?.setHoverPinRule(null);
       clearForceHovers(deps.doc);
       domMoveController?.disable();
@@ -664,6 +733,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
       preview?.clear();
       preview?.clearAgentPreview();
+      clearInlineStylePreview(deps.doc);
       clearAllPreviewMarks(deps.doc);
       clearMountStamps(deps.doc);
       clearForceHovers(deps.doc);

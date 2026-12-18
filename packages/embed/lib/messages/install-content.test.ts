@@ -1078,4 +1078,188 @@ describe('installContentFeatures dom_move boundaries (FR-09)', () => {
       ctx.cleanup();
     }
   });
+
+  describe('inline style preview content handlers (INT-20261218-123839 AC-07·AC-10)', () => {
+    const setup = (isTopFrame = true) => {
+      const win = createBridgeWindow();
+      const target = document.createElement('div');
+      target.setAttribute('data-cp-mount', 'i-a');
+      document.body.append(target);
+      const sendRuntime = vi.fn();
+      const features = installContentFeatures({
+        win,
+        doc: document,
+        nonce: NONCE,
+        requestPick: vi.fn(),
+        sendRuntime,
+        isTopFrame,
+      });
+      return { win, target, sendRuntime, features };
+    };
+
+    const setPayload = (changeId: string, declarations: { property: string; value: string }[]) => ({
+      tabId: 1,
+      changeId,
+      declarations,
+      targets: { scope: 'instance', mountTokens: ['i-a'] },
+    });
+
+    it('applies SET on the top frame, replies with RESULT and clears via CLEAR (AC-10)', () => {
+      const { target, sendRuntime, features } = setup();
+      expect(
+        features.handleMessage({
+          type: 'INLINE_STYLE_PREVIEW_SET',
+          payload: setPayload('change-1', [{ property: 'background-color', value: 'tomato' }]),
+        }),
+      ).toBe(true);
+      expect(target.style.getPropertyValue('background-color')).toBe('tomato');
+      expect(sendRuntime).toHaveBeenCalledWith({
+        type: 'INLINE_STYLE_PREVIEW_RESULT',
+        payload: { changeId: 'change-1', applied: true, appliedCount: 1 },
+      });
+
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_CLEAR',
+        payload: { tabId: 1, changeId: 'change-1' },
+      });
+      expect(target.hasAttribute('style')).toBe(false);
+
+      // 중복 CLEAR·다른 changeId CLEAR 는 무해한 no-op.
+      expect(() =>
+        features.handleMessage({
+          type: 'INLINE_STYLE_PREVIEW_CLEAR',
+          payload: { tabId: 1, changeId: 'change-1' },
+        }),
+      ).not.toThrow();
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-2', [{ property: 'color', value: 'red' }]),
+      });
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_CLEAR',
+        payload: { tabId: 1, changeId: 'other' },
+      });
+      expect(target.style.getPropertyValue('color')).toBe('red');
+      features.destroy();
+    });
+
+    it('ignores SET/CLEAR on non-top frames without RESULT (FR-04·FR-10)', () => {
+      const { target, sendRuntime, features } = setup(false);
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-1', [{ property: 'color', value: 'red' }]),
+      });
+      expect(target.hasAttribute('style')).toBe(false);
+      expect(sendRuntime).not.toHaveBeenCalled();
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_CLEAR',
+        payload: { tabId: 1 },
+      });
+      features.destroy();
+    });
+
+    it('uses lastContext mount tokens as fallback when targets omit them', () => {
+      const { win, target, features } = setup();
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'EDIT_CONTEXT_RESULT',
+        payload: { ...editContext, targetKeySet: ['i-a'] },
+      });
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: {
+          tabId: 1,
+          changeId: 'change-1',
+          declarations: [{ property: 'border-radius', value: '8px' }],
+          targets: { scope: 'instance' },
+        },
+      });
+      expect(target.style.getPropertyValue('border-radius')).toBe('8px');
+      features.destroy();
+    });
+
+    it('rejects unsafe declarations and reports detached targets', () => {
+      const { target, sendRuntime, features } = setup();
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('bad', [{ property: 'position', value: 'absolute' }]),
+      });
+      expect(target.hasAttribute('style')).toBe(false);
+      expect(sendRuntime).toHaveBeenCalledWith({
+        type: 'INLINE_STYLE_PREVIEW_RESULT',
+        payload: {
+          changeId: 'bad',
+          applied: false,
+          appliedCount: 0,
+          reason: 'safety-rejected',
+        },
+      });
+      sendRuntime.mockClear();
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: {
+          tabId: 1,
+          changeId: 'missing',
+          declarations: [{ property: 'color', value: 'red' }],
+          targets: { scope: 'instance', mountTokens: ['i-missing'] },
+        },
+      });
+      expect(sendRuntime).toHaveBeenCalledWith({
+        type: 'INLINE_STYLE_PREVIEW_RESULT',
+        payload: {
+          changeId: 'missing',
+          applied: false,
+          appliedCount: 0,
+          reason: 'detached',
+        },
+      });
+      features.destroy();
+    });
+
+    it('does not clear inline preview on PREVIEW_REMOVE_ITEM (regression guard)', () => {
+      const { target, features } = setup();
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-1', [{ property: 'color', value: 'red' }]),
+      });
+      features.handleMessage({
+        type: 'PREVIEW_REMOVE_ITEM',
+        payload: { tabId: 1, changeId: 'change-1' },
+      });
+      expect(target.style.getPropertyValue('color')).toBe('red');
+      features.destroy();
+    });
+
+    it('clears inline preview on PREVIEW_CLEAR, PREVIEW_RESET_TAB and destroy (AC-07)', () => {
+      const clear = setup();
+      clear.features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-1', [{ property: 'color', value: 'red' }]),
+      });
+      clear.features.handleMessage({ type: 'PREVIEW_CLEAR', payload: { tabId: 1 } });
+      expect(clear.target.hasAttribute('style')).toBe(false);
+      clear.features.destroy();
+
+      const reset = setup();
+      reset.features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-1', [{ property: 'color', value: 'red' }]),
+      });
+      reset.features.handleMessage({
+        type: 'PREVIEW_RESET_TAB',
+        payload: { tabId: 1, changeIds: ['change-1'] },
+      });
+      expect(reset.target.hasAttribute('style')).toBe(false);
+      reset.features.destroy();
+
+      const destroyed = setup();
+      destroyed.features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-1', [{ property: 'color', value: 'red' }]),
+      });
+      destroyed.features.destroy();
+      expect(destroyed.target.hasAttribute('style')).toBe(false);
+    });
+  });
 });

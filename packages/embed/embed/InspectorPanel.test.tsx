@@ -294,3 +294,363 @@ describe('InspectorPanel — project root bindings section (INT-20261217-182318 
     ).not.toBeNull();
   });
 });
+
+describe('InspectorPanel — natural language inline style preview (INT-20261218-123839)', () => {
+  const okClient = (): EmbedDaemonClient => ({
+    handleDaemonRequest: vi.fn(async () => ({ kind: 'ok' as const, status: 200, data: {} })),
+    requestJson: vi.fn(async () => ({ kind: 'ok' as const, status: 200, data: {} })),
+    wsConnectInfo: vi.fn(async () => ({ url: 'ws://127.0.0.1:49152/ws', protocols: [] })),
+    refreshBootstrapToken: vi.fn(async () => true),
+  });
+
+  const setupPanel = async (
+    options: {
+      readonly authored?: readonly {
+        readonly property: string;
+        readonly before: string | null;
+        readonly beforeComputed: string;
+      }[];
+    } = {},
+  ) => {
+    const sent: Record<string, unknown>[] = [];
+    const client = okClient();
+    const runtime = createEmbedRuntime({
+      client,
+      getFeatures: () => ({
+        handleMessage(message: unknown) {
+          if (typeof message === 'object' && message !== null) {
+            sent.push(message as Record<string, unknown>);
+          }
+          return true;
+        },
+      }),
+    });
+    await act(async () => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: options.authored ?? [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+    return { sent, runtime };
+  };
+
+  const messagesOfType = (sent: Record<string, unknown>[], type: string) =>
+    sent.filter((message) => message['type'] === type);
+
+  const fireTextarea = (element: HTMLTextAreaElement, value: string): void => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    setter?.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('applies partial preview, shows failures and confirms into edits with existing preview handoff (AC-08·AC-09)', async () => {
+    const { sent } = await setupPanel();
+    const container = mounted?.container as HTMLElement;
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    const note = container.querySelector('textarea[aria-label="메모"]') as HTMLTextAreaElement;
+    await act(async () => {
+      (container.querySelector('[data-advanced-toggle="true"]') as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const rawCss = container.querySelector('textarea[aria-label="Raw CSS"]') as HTMLTextAreaElement;
+    await act(async () => {
+      fireTextarea(rawCss, 'letter-spacing: 1px;');
+      fireTextarea(note, '참고 메모 유지');
+      fireTextarea(textarea, '배경색 토마토, 예쁘게');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const sets = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET);
+    expect(sets).toHaveLength(1);
+    const setPayload = sets[0]?.['payload'] as {
+      changeId: string;
+      declarations: { property: string; value: string }[];
+      targets: { scope: string; mountTokens?: string[] };
+    };
+    expect(setPayload.declarations).toEqual([
+      { property: 'background-color', value: 'tomato' },
+    ]);
+    expect(setPayload.targets).toMatchObject({ scope: 'instance', mountTokens: ['i-a'] });
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain(
+      '부분 적용: 1개 속성 적용',
+    );
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain(
+      '에이전트 전달',
+    );
+
+    const confirm = container.querySelector(
+      'button[data-style-request-preview-action="confirm"]',
+    ) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+    await act(async () => {
+      confirm.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR)).toContainEqual({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      tabId: 1,
+      frameId: 0,
+      payload: { tabId: 1, changeId: setPayload.changeId },
+    });
+    const previewSets = messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_SET);
+    expect(previewSets.length).toBeGreaterThanOrEqual(1);
+    const lastPreviewSet = previewSets.at(-1)?.['payload'] as {
+      changeId: string;
+      cssRule: string;
+    };
+    expect(lastPreviewSet.changeId).toBe(setPayload.changeId);
+    expect(lastPreviewSet.cssRule).toContain('background-color: tomato');
+    expect(lastPreviewSet.cssRule).toContain('letter-spacing: 1px');
+    expect(container.querySelector('[aria-live="polite"]')?.textContent ?? '').not.toContain(
+      '부분 적용',
+    );
+    expect(
+      (container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement)
+        .value,
+    ).toBe('배경색 토마토, 예쁘게');
+    expect(
+      (container.querySelector('textarea[aria-label="메모"]') as HTMLTextAreaElement).value,
+    ).toBe('참고 메모 유지');
+    expect(
+      (container.querySelector('textarea[aria-label="Raw CSS"]') as HTMLTextAreaElement).value,
+    ).toBe('letter-spacing: 1px;');
+    const prompt = container.querySelector(
+      'textarea[aria-label="생성 프롬프트"]',
+    ) as HTMLTextAreaElement;
+    expect(prompt.value).toContain('배경색 토마토, 예쁘게');
+  });
+
+  it('sends CLEAR when cancelling an active preview and on Send without registering edits', async () => {
+    const { sent } = await setupPanel();
+    const container = mounted?.container as HTMLElement;
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      fireTextarea(textarea, '배경색 토마토');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const setMessage = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET)[0];
+    const changeId = (setMessage?.['payload'] as { changeId: string }).changeId;
+
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="cancel"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR)).toContainEqual({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      tabId: 1,
+      frameId: 0,
+      payload: { tabId: 1, changeId },
+    });
+
+    // 재적용 후 전송 시작 시 인라인 미리보기만 해제되고 암묵적 큐 등록은 없다.
+    sent.length = 0;
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    sent.length = 0;
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const clears = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR);
+    expect(clears.length).toBe(1);
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_SET)).toHaveLength(0);
+  });
+
+  it('clears inline preview on item remove and tab reset via panel unmount (AC-07)', async () => {
+    const removed = await setupPanel();
+    let container = mounted?.container as HTMLElement;
+    let textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      fireTextarea(textarea, '배경색 토마토');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const setMessage = messagesOfType(
+      removed.sent,
+      FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
+    )[0];
+    const changeId = (setMessage?.['payload'] as { changeId: string }).changeId;
+    const removeButton = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('section[aria-label="배치 큐"] button'),
+    ).find((button) => button.textContent?.trim() === 'Undo') as HTMLButtonElement;
+    await act(async () => {
+      removeButton.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      messagesOfType(removed.sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR),
+    ).toContainEqual({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      tabId: 1,
+      frameId: 0,
+      payload: { tabId: 1, changeId },
+    });
+    (mounted as RenderResult).unmount();
+    cleanupDom();
+
+    const reset = await setupPanel();
+    container = mounted?.container as HTMLElement;
+    textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      fireTextarea(textarea, '모서리 8px');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const resetSetMessage = messagesOfType(
+      reset.sent,
+      FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
+    )[0];
+    const resetChangeId = (resetSetMessage?.['payload'] as { changeId: string }).changeId;
+    const resetButton = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('section[aria-label="배치 큐"] button'),
+    ).find((button) => button.textContent?.trim() === '전체 Reset') as HTMLButtonElement;
+    await act(async () => {
+      resetButton.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      messagesOfType(reset.sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR),
+    ).toContainEqual({
+      type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      tabId: 1,
+      frameId: 0,
+      payload: { tabId: 1, changeId: resetChangeId },
+    });
+  });
+
+  it('honours previewEnabled=false after confirm while inline preview still applies (spec §7)', async () => {
+    const { sent } = await setupPanel();
+    const container = mounted?.container as HTMLElement;
+    const previewCheckbox = container.querySelector(
+      'input[aria-label="프리뷰"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      previewCheckbox.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      fireTextarea(textarea, '모서리 8px');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET)).toHaveLength(1);
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="confirm"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const previewSets = messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_SET);
+    expect(previewSets.at(-1)?.['payload']).toMatchObject({
+      cssRule: expect.stringContaining('border-radius: 8px'),
+    });
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM).at(-1)?.['payload'])
+      .toMatchObject({ enabled: false });
+  });
+
+  it('does not add a change when confirmed declaration matches the baseline (spec §7)', async () => {
+    const { sent } = await setupPanel({
+      authored: [
+        { property: 'background-color', before: 'tomato', beforeComputed: 'tomato' },
+      ],
+    });
+    const container = mounted?.container as HTMLElement;
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      fireTextarea(textarea, '배경색 tomato');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="apply"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    sent.length = 0;
+    await act(async () => {
+      (container.querySelector(
+        'button[data-style-request-preview-action="confirm"]',
+      ) as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_SET)).toHaveLength(0);
+    expect(
+      (container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement)
+        .value,
+    ).toBe('배경색 tomato');
+  });
+});

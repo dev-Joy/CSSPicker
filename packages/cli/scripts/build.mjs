@@ -15,8 +15,8 @@ const cliEntry = path.join(packageRoot, 'src', 'bin.ts');
 const daemonEntry = path.join(repoRoot, 'packages', 'daemon', 'src', 'bin.ts');
 const mcpEntry = path.resolve(repoRoot, 'packages', 'mcp-server', 'src', 'index.ts');
 const SIZE_LIMIT_BYTES = 500 * 1024;
-// SidePanel 기능 이관으로 inspector 번들이 증가해 별도 상한(550KiB)을 둔다.
-const INSPECTOR_SIZE_LIMIT_BYTES = 550 * 1024;
+// SidePanel 기능 이관·스타일 요청/인라인 프리뷰 기능 추가로 inspector 번들이 증가해 별도 상한(600KiB)을 둔다.
+const INSPECTOR_SIZE_LIMIT_BYTES = 600 * 1024;
 
 const exists = async (filePath) => {
   try {

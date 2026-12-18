@@ -28,6 +28,7 @@ import {
   parseSetHoverPinResult,
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
+import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
 import type { SendDraftsResult } from '../lib/edit-store/batch';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
 import { domMoveEditItemOf, originOfUrl } from '../lib/edit-store/dom-move';
@@ -149,6 +150,15 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     mode: 'stylesheet-clone',
   });
 
+  const selectedDraft =
+    store.state.items.find(
+      (item) =>
+        item.changeId === selectedId &&
+        item.status === 'draft' &&
+        item.hiddenByUndo !== true &&
+        (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
+    ) ?? null;
+
   const previewDaemon = useMemo(
     () => createDaemonAdapter({ sendMessage: (message) => runtime.sendMessage(message) }),
     [runtime],
@@ -167,6 +177,29 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   useEffect(() => {
     agentPreviewsRef.current = agentPreviews;
   }, [agentPreviews]);
+
+  const styleRequestPreview = useStyleRequestPreview({
+    changeId: selectedDraft?.changeId ?? null,
+    ...(selectedDraft === null ? {} : { targets: selectedDraft.previewTargets }),
+    ...(selectedDraft?.documentTarget === undefined
+      ? {}
+      : { documentTarget: selectedDraft.documentTarget }),
+    tabId: EMBED_TAB_ID,
+    frameId: EMBED_FRAME_ID,
+    sendMessage: runtime.sendMessage,
+    subscribe: runtime.subscribe,
+    onConfirmDeclarations: (changeId, declarations) => {
+      const target = storeRef.current.state.items.find((item) => item.changeId === changeId);
+      if (target === undefined) {
+        return;
+      }
+      const merged: Record<string, string> = { ...target.edits };
+      for (const declaration of declarations) {
+        merged[declaration.property] = declaration.value;
+      }
+      storeRef.current.updateDraft(changeId, { edits: merged });
+    },
+  });
 
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
@@ -628,15 +661,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     );
   };
 
-  const selectedDraft =
-    store.state.items.find(
-      (item) =>
-        item.changeId === selectedId &&
-        item.status === 'draft' &&
-        item.hiddenByUndo !== true &&
-        (store.state.activeTabId === null || item.tabId === store.state.activeTabId),
-    ) ?? null;
-
   const handleChainSelect = (index: number): void => {
     const current = selectionRef.current;
     if (current === null) {
@@ -709,6 +733,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   };
 
   const handleSend = async (): Promise<void> => {
+    styleRequestPreview.clearActive();
     const currentSelected = selectedId;
     const result = await store.sendPending();
     setNotice(noticeOfSend(result));
@@ -874,6 +899,12 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   onHoverPinToggle={handleHoverPinToggle}
                   hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
                   cdpAvailable={false}
+                  onStyleRequestPreviewApply={(value) => styleRequestPreview.apply(value)}
+                  onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
+                  onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
+                  {...(styleRequestPreview.state === null
+                    ? {}
+                    : { styleRequestPreview: styleRequestPreview.state })}
                 />
               )}
             </section>
