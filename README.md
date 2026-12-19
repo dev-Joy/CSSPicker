@@ -1,6 +1,6 @@
 # CSSPicker
 
-CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 대상 프로젝트에는 별도 패키지 설치가 필요 없으며, `npx csspicker` 1회 실행으로 Vite 설정의 dev 전용 스크립트 주입 패치·데몬 기동·dev 서버 실행·브라우저 열기까지 진행하는 **원스텝(스크립트 모드)** 흐름을 제공합니다. Shadow DOM 인스펙터 패널은 `<script src>` 한 줄로 로드되고, 코어 브리지(데몬·공유 계약·MCP)·DOM 이동·에이전트 라이브 프리뷰·Headless CLI 실행기·Vite `data-source` 플러그인을 함께 제공합니다. Windows/WSL 실환경 크로스 검증만 `docs/intent/planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/`에서 계획 중입니다.
+CSSPicker는 React 앱(및 비React 단일 HTML)의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 대상 프로젝트에는 별도 패키지 설치가 필요 없으며, `npx csspicker` 1회 실행으로 Vite 설정의 dev 전용 스크립트 주입 패치·데몬 기동·dev 서버 실행·브라우저 열기까지 진행하는 **원스텝(스크립트 모드)** 흐름을 제공합니다. Shadow DOM 인스펙터 패널은 `<script src>` 한 줄로 로드되고, 코어 브리지(데몬·공유 계약·MCP)·DOM 이동·에이전트 라이브 프리뷰·Headless CLI 실행기·Vite `data-source` 플러그인을 함께 제공합니다. Windows(네이티브·WSL) 실환경 Playwright E2E 크로스 검증을 완료했으며, Windows 네이티브의 단일 HTML 정적 서버 프로젝트 루트 자동 해석 1건은 알려진 제약으로 skip됩니다(`e2e/cross-os-matrix.md`·`e2e/README.md`).
 
 **게시 전 실행 안내**: `csspicker`는 아직 npm 레지스트리에 게시되지 않아 `npx csspicker`가 동작하지 않습니다(`npm view csspicker` → 404). 게시 전까지는 이 저장소에서 `pnpm install && pnpm build` 후 `node packages/cli/dist/bin.js <명령|프로젝트-경로>`로 실행하거나(저장소 루트에서는 `pnpm csspicker <프로젝트-경로>`), 아래 문서의 `npx csspicker <인자>` 명령을 `node packages/cli/dist/bin.js <인자>`로 바꿔 실행하세요. npm 게시 후에는 README의 `npx csspicker` 명령을 그대로 사용하면 됩니다.
 
@@ -11,7 +11,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 | Node.js | `>=22.12` | 루트 `package.json`·`packages/cli/package.json` `engines.node` |
 | pnpm | `10.26.1` | 루트 `package.json` `packageManager` (체크아웃 개발 기준, `npx csspicker` 실행에는 불필요) |
 | 브라우저 | 최신 Chrome·Safari·Firefox (스크립트 모드, Shadow DOM v1) | Shadow DOM 인스펙터 번들 |
-| 대상 앱 | 로컬 개발 서버의 React 앱 (`localhost`/`127.0.0.1`/`[::1]` 임의 포트) | 루프백 웹 Origin 정책 |
+| 대상 앱 | 로컬 개발 서버의 React 앱 또는 정적 단일 HTML (`localhost`/`127.0.0.1`/`[::1]` 임의 포트) | 루프백 웹 Origin 정책 |
 
 워크스페이스는 `pnpm-workspace.yaml`의 `packages/*`, `apps/*` 글롭을 사용하며, 현재 패키지는 `packages/` 아래 6개(`@csspicker/shared`, `@csspicker/embed`, `@csspicker/daemon`, `@csspicker/mcp-server`, `@csspicker/vite-plugin`, `csspicker`)입니다(`apps/` 디렉터리는 아직 없습니다). Fixture 6종(`examples/`, 이 중 단일 HTML 1종은 설치 불필요하므로 `pnpm e2e:setup` 설치 대상은 5종)과 Playwright E2E 하네스(`e2e/`)는 루트 워크스페이스 밖에 있으며 `pnpm e2e:setup`으로 별도 설치합니다(`e2e/README.md` 참조).
 
@@ -40,6 +40,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
    - 대상 `vite.config.*`에 dev 전용(`apply: 'serve'`) 인라인 플러그인을 멱등 패치합니다(`csspicker:init` 마커). `index.html`은 수정하지 않으며, 이미 패치된 프로젝트는 파일을 바꾸지 않고 `already initialized` 안내 후 다음 단계를 진행합니다.
    - 로컬 데몬을 자동 기동하거나 이미 실행 중이면 재사용합니다(기본 포트 `49152`, 포트 범위 `49152~49161`).
    - 대상 프로젝트의 dev 서버를 in-process Vite 래퍼로 실행하고 `/__csspicker/*` same-origin 프록시와 스크립트 자동 주입을 제공합니다.
+   - dev 서버가 루프백 호스트로 준비되면 대상 프로젝트 경로를 데몬 `POST /project-roots/bind`로 자동 고정합니다(실패 시 경고 1줄 후 dev 서버·브라우저는 계속 진행).
    - 준비되면 `CSSPicker ready: <url>`·`CSSPicker script: http://127.0.0.1:<daemonPort>/inspector.js`를 출력하고 OS 기본 브라우저로 대상 dev URL을 엽니다. 브라우저 열기를 생략하려면 `--no-open`을 붙입니다.
 
    ```bash
@@ -113,7 +114,7 @@ CSSPicker는 React 앱의 브라우저 화면에서 CSS를 고르고, 로컬 데
 
 ```bash
 npx csspicker init [<프로젝트-경로>] [--mode <vite|html>] [--yes] [--dry-run]
-npx csspicker dev [<프로젝트-경로>] [--yes] [--dry-run] [--no-open] [--port <n>] [--daemon-port <n>] [--target-port <n>] [-- <dev-command...>]
+npx csspicker dev [<프로젝트-경로>] [--yes] [--dry-run] [--no-mcp] [--no-open] [--port <n>] [--daemon-port <n>] [--target-port <n>] [-- <dev-command...>]
 npx csspicker uninstall [<프로젝트-경로>] [--yes] [--dry-run]
 npx csspicker mcp
 npx csspicker daemon [args...]
@@ -122,7 +123,7 @@ npx csspicker --version | -v
 ```
 
 - **`init`**: Vite 설정 또는 `index.html`에 dev 전용 스니펫을 멱등 패치합니다. `--mode <vite|html>`로 대상을 강제할 수 있고, 공통 승인 요약·`y/N`·`--yes`·`--dry-run`이 적용됩니다(환경 조건 검사 없음).
-- **`dev`**: in-process Vite 래퍼·`/__csspicker/*` same-origin 프록시·스크립트 자동 주입을 제공하는 Dev 래퍼를 실행합니다. `<프로젝트-경로>`를 지정하면 승인 후 `vite.config.*`를 자동 패치하고, 생략하면 패치 없이 래퍼만 실행합니다. `--port`(프론트 포트; generic 경로 기본값은 `3000`, Vite 래퍼는 Vite 기본값 사용)·`--daemon-port`·`--target-port`·`--no-open`·`-- <dev-command...>`를 지원합니다.
+- **`dev`**: in-process Vite 래퍼·`/__csspicker/*` same-origin 프록시·스크립트 자동 주입을 제공하는 Dev 래퍼를 실행합니다. `<프로젝트-경로>`를 지정하면 승인 후 `vite.config.*`를 자동 패치하고, 생략하면 패치 없이 래퍼만 실행합니다. `--port`(프론트 포트; generic 경로 기본값은 `3000`, Vite 래퍼는 Vite 기본값 사용)·`--daemon-port`·`--target-port`·`--no-open`·`--no-mcp`(MCP 클라이언트 자동 등록 생략)·`-- <dev-command...>`를 지원합니다. dev 서버가 루프백 호스트로 준비되면 ready 출력 전에 대상 프로젝트 경로를 데몬 `POST /project-roots/bind`로 자동 고정합니다(실패 시 경고 1줄 후 계속).
 - **비 Vite 대상(`dev -- <dev-command>`)**: Vite가 아닌 프로젝트는 `package.json`의 `dev`/`start` 스크립트를 자동 감지(lockfile 기준 `pnpm`→`yarn`→`bun`→`npm`)하거나 `npx csspicker dev -- <dev-command>`로 명령을 직접 지정해 generic 래퍼로 실행합니다. generic 래퍼는 명령을 실행하며 HTML 응답에 인스펙터 스크립트를 주입하고 `/__csspicker/*` 프록시를 제공하지만, HTML 응답을 거치지 않는 dev 서버·비표준 호스트/포트를 쓰는 프로젝트는 `--port`·`--target-port` 조정이 필요할 수 있고 정적 HTML이 아닌 스트리밍 SSR 등에서는 주입이 제한될 수 있습니다.
 - **`uninstall`**: 대상 프로젝트의 `csspicker:init` 마커 블록(Vite 설정)과 `index.html` 스니펫만 제거합니다. 실행 전 요약과 승인(`y/N` 또는 `--yes`)·`--dry-run`을 지원하고, 이미 깨끗하면 무변경을 안내합니다. 데몬·`~/.csspicker` 런타임 파일·페어링 토큰은 정리하지 않습니다. 데몬은 포그라운드(`npx csspicker daemon`·`pnpm daemon`)이면 `Ctrl+C`로, `npx csspicker`가 백그라운드로 자동 기동한 데몬이면 `~/.csspicker/runtime.json`의 `pid`를 종료해 중지하세요.
 - **`mcp`**: `npx csspicker mcp`는 번들된 MCP 서버를 stdio로 실행합니다(5.3 참조). 별도 `@csspicker/mcp-server` npm 공개 배포는 없습니다.
@@ -131,7 +132,7 @@ npx csspicker --version | -v
 ## 3. 동작 구조
 
 ```text
-브라우저 (로컬 React 앱)
+브라우저 (로컬 React 앱/단일 HTML)
   └─ 스크립트 모드 — <script src>로 로드된 Shadow DOM 인스펙터 패널
        · /auth/bootstrap 단기·Origin 귀속 토큰 자동 발급·재발급, 무페어링
        · (원스텝/Dev 래퍼) /__csspicker/* same-origin 프록시 + 서버 측 토큰 자동 첨부
@@ -146,7 +147,7 @@ npx csspicker --version | -v
 
 | 구성 요소 | 역할 |
 | :--- | :--- |
-| Shadow DOM 인스펙터(`inspector.iife.js`) | `<script src>`로 페이지에 로드되어 플로팅/도킹 패널·요소 선택·스타일 편집·DOM 이동·미리보기를 제공합니다. `/auth/bootstrap` 단기 토큰으로 데몬에 연결합니다. |
+| Shadow DOM 인스펙터(`inspector.iife.js`) | `<script src>`로 페이지에 로드되어 플로팅/도킹 패널·요소 선택·스타일 편집·DOM 이동·미리보기(자연어 즉시 미리보기·에이전트 라이브 시안·프리뷰 On/Off)를 제공합니다. `/auth/bootstrap` 단기 토큰으로 데몬에 연결합니다. |
 | CLI(`csspicker`) | 대상 프로젝트 `vite.config.*` dev 전용 플러그인 패치, 승인·환경 조건 검사, 데몬 자동 기동/재사용, 대상 dev 서버 실행, `/__csspicker/*` same-origin 프록시·스크립트 주입, 브라우저 열기, `init`·`uninstall`·`mcp`·`daemon`을 담당합니다. |
 | Daemon | `127.0.0.1`에 바인딩되어 인증, 변경 큐, Source Map 역매핑, 프로젝트 루트 확정, 인스펙터 번들 정적 서빙을 담당합니다. |
 | MCP server | stdio로 에이전트에 도구 8종을 노출하고 데몬 HTTP API를 프록시합니다(`csspicker` 패키지 빌드에 번들). |
@@ -199,7 +200,7 @@ npx csspicker mcp
 
 `npx csspicker mcp`는 `csspicker` 패키지에 번들된 MCP 서버(`dist/mcp.js`)를 stdio로 실행합니다. `@csspicker/mcp-server`는 비공개 워크스페이스 패키지이며 별도 npm 공개 배포는 없습니다. 로컬 체크아웃에서는 `pnpm build` 후 `node packages/cli/dist/bin.js mcp`로 실행할 수 있습니다.
 
-stdio 전송을 사용하며 stdout은 JSON-RPC 전용이고 로그는 stderr로 출력합니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다. 서버 이름은 `csspicker`이며 버전은 `csspicker` 패키지 버전(`0.1.189`)과 동기화됩니다.
+stdio 전송을 사용하며 stdout은 JSON-RPC 전용이고 로그는 stderr로 출력합니다. 서버는 `~/.csspicker/runtime.json`에서 데몬 포트·`pid`를, `~/.csspicker/pairing-token`에서 토큰을 자동으로 읽으므로 실행 환경에 토큰을 넣을 필요가 없습니다. 데몬이 꺼져 있거나 런타임 파일이 오래되면 `daemon-not-running`, 연결이 거부되면 `daemon-unreachable`, 토큰이 맞지 않으면 `daemon-token-mismatch` 구조화 오류를 반환합니다. 서버 이름은 `csspicker`이며 버전은 번들 빌드 시점의 루트 `package.json` 버전을 주입받습니다.
 
 `npx csspicker [<project-dir>]`·`npx csspicker dev` 실행 시 MCP 설정을 자동 등록·갱신합니다. `--no-mcp`를 붙이면 감지·계획·쓰기를 모두 생략합니다. 기존 `csspicker` 항목은 최신 명령으로 멱등 갱신하며 다른 서버 항목·최상위 키·주석·들여쓰기·줄바꿈은 보존합니다. 파싱할 수 없는 파일은 수정하지 않고 안내만 출력하며, 쓰기 실패 시에도 경고와 수동 설정 안내 후 dev 서버 기동은 계속 진행합니다.
 
@@ -267,6 +268,8 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 | `GET` | `/project-roots` | 수동 프로젝트 루트 바인딩 조회 |
 | `PUT` | `/project-roots` | 수동 프로젝트 루트 바인딩 저장 |
 | `DELETE` | `/project-roots` | 수동 프로젝트 루트 바인딩 삭제 |
+| `GET` | `/project-roots/candidates` | 루프백 Origin의 프로젝트 루트 해석 상태·후보 조회 (읽기 전용) |
+| `POST` | `/project-roots/bind` | 루프백 Origin의 프로젝트 루트 고정 (실존 허용 디렉터리, 영속 저장) |
 | `POST` | `/previews` | 미리보기 세션 생성 (MCP 전용) |
 | `GET` | `/previews` | 미리보기 세션 목록 조회 |
 | `GET` | `/previews/:id` | 미리보기 세션 단건 조회 |
@@ -281,6 +284,15 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 
 `GET /pair?code=`, `GET /inspector.js`, `POST /auth/bootstrap`을 제외한 HTTP 요청은 루프백 Host(`127.0.0.1:<port>`·`localhost:<port>`·`[::1]:<port>` 중 정확히 데몬 포트)와 `X-CSSPicker-Token` 검증이 필요하고, WS 요청은 같은 Host 검증과 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>` 검증이 필요합니다. `/inspector.js`·`/auth/bootstrap`은 공개 경로이지만 루프백 웹 Origin으로 제한되며, 부트스트랩 토큰은 15분 유효·Origin 귀속입니다. CORS는 루프백 웹 Origin에 한해 허용됩니다. 인증 헤더는 `X-CSSPicker-Token` 단일입니다.
 
+### 5.5 미리보기
+
+인스펙터 패널의 미리보기는 ① EditPanel 자연어 스타일 요청 즉시 미리보기 ② 편집 큐 프리뷰 On/Off ③ 에이전트 라이브 프리뷰(다중 시안) ④ 미리보기 배경·뷰포트 토글(스크립트 삽입 모드에서는 비활성 안내)로 구성됩니다.
+
+- **자연어 스타일 요청 즉시 미리보기**: EditPanel의 "스타일 변경 요청(자연어)" 입력란에서 Enter 또는 `미리보기 적용` 버튼을 누르면 로컬 규칙 파서가 명시적 속성·값(쉼표·줄바꿈·공백 다중 속성 포함)을 CSS 선언으로 해석해 선택한 요소 1개의 DOM 인라인 스타일에 즉시 적용합니다. 지원 범위 예시는 배경/글자/테두리 색상(한글 색상명 포함), `border-radius`, `padding`/`margin`, `width`/`height`, `border`, 글자 크기·굵기·정렬, `box-shadow`, 투명도, 숨김/표시입니다. `미리보기 취소`는 원래 인라인 스타일 스냅샷으로 복원하고, `확정`은 기존 편집 큐에 변경 아이템으로 병합합니다. 해석 실패·상대/모호 표현은 실패 사유를 표시하고 에이전트 전달 대상으로 분류되어 기존 자연어 요청(`styleRequest`) 경로로 처리됩니다. 안전 검증에 걸린 입력은 미리보기를 적용하지 않고 에이전트에도 전달하지 않습니다. 대상 요소가 1개가 아니거나 사라진 경우에는 적용하지 않고 안내를 표시합니다. 미리보기 CSS는 기존 안전 검증(`validateSafePreviewDeclaration`)을 거칩니다.
+- **편집 큐 프리뷰 On/Off**: EditPanel과 각 큐 항목의 `프리뷰` 체크박스로 탭당 단일 `<style id="__csspicker_preview__">` 규칙 적용 여부를 즉시 켜고 끌 수 있습니다.
+- **에이전트 라이브 프리뷰(다중 시안)**: 에이전트가 소스 코드를 수정하기 전에 MCP `preview_styles`로 1~5개 명명 시안을 보내면 패널의 "에이전트 라이브 프리뷰" 영역에 표시됩니다. 시안 버튼으로 전환 비교하고 `마음에 듦 → 소스 반영`(확정 상태를 데몬에 기록하며 이후 사용자가 에이전트에게 "확정한 시안 반영해줘"라고 요청), `되돌리기`(거절), `조금만 더 수정`(수정 피드백 기록), `미리보기 닫기`(프리뷰 정리)를 사용합니다. 매칭 실패·과다 매칭 경고를 표시하며, 상태 조회·정리는 `get_preview_status`·`clear_preview` MCP 도구를 사용합니다. 데몬 프리뷰 세션은 인메모리로 최대 20개·TTL 30분(`PREVIEW_SESSION_TTL_MS=1_800_000`)이며 WS 이벤트(`preview:created`·`preview:updated`·`preview:decided`·`preview:cleared`)로 실시간 동기화됩니다.
+- **미리보기 배경·뷰포트**: `Light`/`Dark`와 `Desktop`/`Mobile 390` 토글이 표시되지만, CDP를 사용할 수 없는 현재 스크립트 삽입 모드에서는 비활성 안내만 표시됩니다.
+
 ## 6. 현재 구현 범위
 
 | 구분 | 항목 |
@@ -291,15 +303,19 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 | 구현됨 | `POST /changes/claim`(읽기 전용 `GET /changes/pending`)·`claimToken` 선점 소유 검증·`POST /changes/renew`, MCP 도구 8종 |
 | 구현됨 | Source Map 역매핑, 프로젝트 루트 확정, `workspaceRoot` 격리, `definitionLocation`·앵커 검증, 변경 큐 |
 | 구현됨 | `<script src>` Shadow DOM 인스펙터 번들(`GET /inspector.js`)·`POST /auth/bootstrap`(15분 TTL·Origin 귀속)·무페어링 자동 재발급·데몬 미기동 무해화·기동 배너 스니펫 |
-| 구현됨 | `csspicker` 단일 npm 패키지(`packages/cli`, `0.1.189`) — 런타임 `dependencies` 0건, tarball에 `dist/{bin.js,daemon.js,mcp.js,inspector.iife.js}` 자체 포함, `engines.node >=22.12`, `publishConfig.access public` |
+| 구현됨 | `csspicker` 단일 npm 패키지(`packages/cli`) — 런타임 `dependencies` 0건, tarball에 `dist/{bin.js,daemon.js,mcp.js,inspector.iife.js}` 자체 포함, `engines.node >=22.12`, `publishConfig.access public` |
 | 구현됨 | 원스텝 `npx csspicker [<프로젝트-경로>]` — 승인 요약·TTY `y/N`·비TTY `--yes`·`--dry-run`, 대상 `vite.config.*` dev 전용 플러그인 멱등 패치(`index.html` 미수정), 데몬 자동 기동/재사용, in-process Vite 래퍼(`/__csspicker/*` 프록시·스크립트 주입), 브라우저 열기(`--no-open` 생략) |
 | 구현됨 | dev 경로 환경 조건 검사(dev URL 호스트 `localhost`/`127.0.0.1`/`[::1]`, `NODE_ENV !== production`, Vite serve 대상; 강제 우회 플래그 없음) |
-| 구현됨 | `npx csspicker init`·`uninstall`(마커/스니펫만 제거, 승인·`--dry-run`, 런타임·토큰 미정리)·`dev`(generic dev 감지·래핑, 비 Vite `dev -- <dev-command>`) |
+| 구현됨 | `npx csspicker init`·`uninstall`(마커/스니펫만 제거, 승인·`--dry-run`, 런타임·토큰 미정리)·`dev`(generic dev 감지·래핑, 비 Vite `dev -- <dev-command>`, dev 실행 시 대상 프로젝트 루트 자동 고정) |
 | 구현됨 | `npx csspicker mcp` stdio 통합(별도 MCP 서버 npm 공개 배포 없음), `npx csspicker daemon [args...]`, `--help`/`-h`·`--version`/`-v` |
+| 구현됨 | 원스텝·dev 실행 시 OpenCode·Claude Code·Codex·Antigravity MCP 설정 자동 감지·등록(`--no-mcp` 생략, 프로젝트 로컬 원자적 쓰기·홈 전역 백업, `uninstall` 프로젝트 로컬 정리) |
 | 구현됨 | `pnpm release <patch\|minor\|major\|X.Y.Z> [--dry-run]` — `lint`·`typecheck`·`test`·`build` 검증, 버전·`CHANGELOG.md` 갱신, 로컬 commit + tag `v<version>`, `npm publish --access public` (`git push`·자동 롤백 없음) |
 | 구현됨 | `@csspicker/embed` Shadow DOM 인스펙터 번들(`inspector.iife.js`) 및 `@csspicker/vite-plugin` — Vite serve 전용 JSX `data-source` 자동 주입(peerDependency `vite >=5`) |
+| 구현됨 | EditPanel 자연어 스타일 요청 로컬 파서(쉼표·줄바꿈·공백 다중 속성)·선택 요소 DOM 인라인 즉시 미리보기·취소 스냅샷 복원·확정 시 편집 큐 병합 |
+| 구현됨 | 에이전트 라이브 프리뷰(MCP `preview_styles`/`get_preview_status`/`clear_preview`, 데몬 인메모리 세션 스토어 최대 20개·TTL 30분, WS 이벤트, 인스펙터 `AgentPreviewPanel` 다중 시안 전환·확정·되돌리기·수정 피드백) |
+| 구현됨 | 편집 큐 프리뷰 On/Off(`<style id="__csspicker_preview__">`)·미리보기 배경(Light/Dark)·뷰포트(Desktop/Mobile 390) 토글(CDP 미지원 스크립트 모드에서는 비활성 안내) |
 | 구현됨 | Fixture 6종(`examples/`)·Playwright E2E 하네스(`e2e/`, 스크립트 주입 모드, `test:e2e:core`·`test:e2e`) |
-| 계획 (`planned`) | Windows(네이티브·WSL) 실환경 크로스 검증 (`docs/intent/planned/INT-20261211-214414-windows-wsl-e2e-cross-verify/`) |
+| 구현됨 | Windows(네이티브·WSL) 실환경 Playwright E2E 크로스 검증 완료(`e2e/cross-os-matrix.md`) — Windows 네이티브 단일 HTML 정적 서버 프로젝트 루트 자동 해석 1건은 알려진 제약으로 skip(`e2e/README.md`) |
 
 `runtime.json`에는 토큰이 기록되지 않으며, 토큰은 `~/.csspicker/pairing-token`에서만 관리합니다.
 
@@ -362,11 +378,11 @@ pnpm --filter csspicker test
 
 `pnpm release <patch|minor|major|X.Y.Z> [--dry-run]`는 저장소 루트에서 로컬 릴리스 파이프라인을 순서대로 실행합니다.
 
-1. **전제 검사**: git 저장소 내부, 작업 트리 clean, 브랜치 체크아웃 상태(detached HEAD 거부; `main`/`master`가 아니면 경고 후 진행), 현재 버전(`루트 package.json` `0.1.189`) 유효, 대상 태그 `v<next>` 미존재. `X.Y.Z`는 현재 버전보다 커야 하며 `v` 접두사·prerelease는 거부합니다.
+1. **전제 검사**: git 저장소 내부, 작업 트리 clean, 브랜치 체크아웃 상태(detached HEAD 거부; `main`/`master`가 아니면 경고 후 진행), 현재 버전(`루트 package.json`) 유효, 대상 태그 `v<next>` 미존재. `X.Y.Z`는 현재 버전보다 커야 하며 `v` 접두사·prerelease는 거부합니다.
 2. **검증**: `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build`를 순서대로 실행하며, 실패한 단계에서 즉시 중단합니다.
 3. **버전·CHANGELOG 갱신**: 루트 `package.json`·`VERSION`·`packages/cli/package.json`(`csspicker`) 버전을 다음 버전으로 동기화하고 `CHANGELOG.md`에 `## [<next>] - <YYYY-MM-DD>` 항목을 추가합니다. 세 파일의 버전이 현재 서로 다르면 경고하고 다음 버전으로 함께 맞춥니다.
 4. **로컬 git commit + tag**: `package.json`·`VERSION`·`packages/cli/package.json`·`CHANGELOG.md`를 스테이징해 `chore(release): v<next>` 커밋을 만들고 `v<next>` 태그를 생성합니다.
-5. **npm publish**: `packages/cli`에서 `npm publish --access public`을 실행합니다. `npm` 인증이 필요하며, 첫 게시 버전은 `0.1.189`를 가정합니다.
+5. **npm publish**: `packages/cli`에서 `npm publish --access public`을 실행합니다. `npm` 인증이 필요하며, 첫 게시 버전은 현재 루트 버전에서 계산된 `<next>`입니다.
 
 - `--dry-run`은 전제 검사와 검증 단계를 수행하되 파일·git commit/tag·npm 상태를 변경하지 않고 계획된 버전·파일·커밋·태그·게시 내용만 출력합니다.
 - `git push`는 포함하지 않습니다(필요 시 수동 푸시). 어느 단계든 실패하면 해당 단계에서 중단하며 자동 롤백을 수행하지 않습니다. 특히 `npm publish`가 인증 오류 등으로 실패하면 앞서 생성한 로컬 커밋·태그가 남을 수 있으므로 수동으로 정리한 뒤 인증된 환경에서 다시 실행하세요.
@@ -419,6 +435,10 @@ pnpm --filter csspicker test
 ### 대상 프로젝트를 찾지 못하거나 패치할 수 없음
 
 `npx csspicker`는 경로를 생략하면 현재 디렉터리를 대상으로 하며, 자동 패치를 위해서는 대상 디렉터리에 `vite.config.*`(`vite.config.ts`·`.js`·`.mts`·`.mjs`)가 있어야 합니다. 디렉터리 부재·`vite.config.*` 미존재·지원하지 않는 설정 형식은 파일 수정 0건·안내 출력·Exit 1이며, 알 수 없는 옵션·잘못된 인자는 Exit 2입니다. 필요하면 `npx csspicker init --mode html` 또는 2.2의 수동 삽입을 사용하세요.
+
+### Windows에서 정적 단일 HTML의 프로젝트 루트가 미확정
+
+Windows 네이티브는 다른 프로세스의 cwd를 조회할 수 없어 `node_modules` 없이 뜨는 정적 서버의 프로젝트 루트를 자동 해석하지 못합니다. 패널 UI의 프로젝트 루트 후보 고정, `POST /project-roots/bind`, 또는 `npx csspicker <프로젝트-경로>` 실행(자동 고정)으로 해결할 수 있습니다. 상세 내용은 `e2e/README.md`를 참조하세요.
 
 ### 릴리스가 중단됨
 

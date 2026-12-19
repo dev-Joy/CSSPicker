@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.215] - 2026-12-19
+
+### Changed
+
+- README 최신 상태 반영: 비React 단일 HTML·Windows/WSL E2E 완료 및 단일 HTML 제약, 미리보기(자연어 다중 속성·에이전트 라이브 시안·CDP 비활성 안내), MCP 클라이언트 자동 등록·프로젝트 루트 자동 고정, `/project-roots/candidates`·`/project-roots/bind` API, 릴리스 버전 표기 정리
+- `docs/code-asset-index/COMPONENTS.md` 코드 자산 인덱스 재생성(877건, style-request 자산 반영)
+
 ## [0.1.213] - 2026-12-18
 
 ### Fixed
