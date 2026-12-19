@@ -33,7 +33,21 @@ export type PropertyKeywordEntry = {
 };
 
 const PROPERTY_KEYWORD_GROUPS: readonly (readonly [InlinePreviewProperty, readonly string[]])[] = [
-  ['background-color', ['background color', '배경색상', '배경 색상', '배경색', '배경 색', '배경']],
+  [
+    'background-color',
+    [
+      'background color',
+      '배경색상',
+      '배경 색상',
+      '배경색',
+      '배경 색',
+      '버튼색상',
+      '버튼 색상',
+      '버튼색',
+      '버튼 색',
+      '배경',
+    ],
+  ],
   ['border-color', ['border color', '테두리색상', '테두리 색상', '테두리색', '테두리 색', '보더색', '보더 색']],
   ['border-radius', ['border radius', '모서리둥글기', '모서리 둥글기', '모서리', '둥글기', '라운드', 'radius']],
   ['text-align', ['text align', '글자정렬', '글자 정렬', '글씨 정렬', '글씨정렬', '텍스트 정렬', '텍스트정렬']],
@@ -103,11 +117,47 @@ export const DISPLAY_IMPLICIT_KEYWORDS: Readonly<Record<string, string>> = {
 
 export const OUT_OF_SCOPE_KEYWORDS: readonly string[] = 'background-image|background image|배경 이미지|배경이미지|그라데이션|position|top|left|right|bottom|transform|translate|rotate|scale|z-index|justify-content|justify content|align-items|align items|gap|row-gap|column-gap|flex|flex-direction|flex-wrap|transition|animation|cursor|overflow|pointer-events|filter|backdrop-filter|line-height|letter-spacing|text-decoration|font-family|font-style|visibility|float|clear|vertical-align|object-fit|aspect-ratio|min-width|max-width|min-height|max-height|padding-top|padding-right|padding-bottom|padding-left|margin-top|margin-right|margin-bottom|margin-left|border-top|border-right|border-bottom|border-left|border-top-width|border-left-width|border-top-color|border-left-color|border-top-style|border-left-style|위치|좌표|회전|기울기|기울이기|간격|가로 정렬|세로 정렬|요소 정렬|레이아웃|전환|애니메이션|커서|마우스|호버|포커스|클릭|줄간격|줄 간격|글꼴|폰트 종류|밑줄|취소선|hover|focus|active'.split('|');
 
+export const STATE_MODIFIER_KEYWORDS = [
+  '호버',
+  'hover',
+  '마우스 오버',
+  '마우스오버',
+  '마우스',
+  '포커스',
+  'focus',
+  'active',
+  '클릭',
+  '눌렀을 때',
+  '눌렀을때',
+  '누르면',
+  'mouseover',
+  'mouse over',
+  'on-hover',
+  'onhover',
+  'pressed',
+  'visited',
+  'disabled',
+  'checked',
+  '누를 때',
+  '누를때',
+  '터치',
+  '탭하면',
+  '오버 시',
+  '비활성',
+  '선택되면',
+  '선택 시',
+  '활성화',
+  '커서',
+] as const;
+
 export const KOREAN_COLOR_KEYWORDS: Readonly<Record<string, string>> = {
   토마토: 'tomato',
   빨강: 'red',
   빨간: 'red',
   빨간색: 'red',
+  빨갛게: 'red',
+  빨갛다: 'red',
+  빨개: 'red',
   레드: 'red',
   주황: 'orange',
   주황색: 'orange',
@@ -115,6 +165,8 @@ export const KOREAN_COLOR_KEYWORDS: Readonly<Record<string, string>> = {
   노랑: 'yellow',
   노란: 'yellow',
   노란색: 'yellow',
+  노랗게: 'yellow',
+  노랗다: 'yellow',
   옐로우: 'yellow',
   초록: 'green',
   초록색: 'green',
@@ -124,6 +176,9 @@ export const KOREAN_COLOR_KEYWORDS: Readonly<Record<string, string>> = {
   파랑: 'blue',
   파란: 'blue',
   파란색: 'blue',
+  파랗게: 'blue',
+  파랗다: 'blue',
+  파래: 'blue',
   블루: 'blue',
   보라: 'purple',
   보라색: 'purple',
@@ -137,10 +192,19 @@ export const KOREAN_COLOR_KEYWORDS: Readonly<Record<string, string>> = {
   검정색: 'black',
   까망: 'black',
   까만: 'black',
+  까만색: 'black',
+  까맣게: 'black',
+  까맣다: 'black',
+  검게: 'black',
+  검다: 'black',
   블랙: 'black',
   하양: 'white',
   흰: 'white',
   흰색: 'white',
+  하얗게: 'white',
+  하얗다: 'white',
+  하얀: 'white',
+  하얀색: 'white',
   화이트: 'white',
   회: 'gray',
   회색: 'gray',
@@ -199,6 +263,10 @@ export const BORDER_STYLE_KEYWORDS: Readonly<Record<string, string>> = keywordMa
 
 export const BORDER_WIDTH_KEYWORDS: Readonly<Record<string, string>> = keywordMap(
   'thin|medium|thick|얇은=thin|얇게=thin|보통=medium|두꺼운=thick|두껍게=thick',
+);
+
+export const BORDER_RADIUS_KEYWORDS: Readonly<Record<string, string>> = keywordMap(
+  '각지게=0px|각진=0px|각진게=0px|직각=0px',
 );
 
 export const FONT_WEIGHT_KEYWORDS: Readonly<Record<string, string>> = keywordMap(

@@ -226,4 +226,731 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
     expect(safeSpy).toHaveBeenCalledWith('background-color', 'tomato');
     expect(safeSpy).toHaveBeenCalledWith('border-radius', '8px');
   });
+
+  it('parses space-separated multi-property requests (이슈 예시)', () => {
+    const result = parseStyleRequest('글자색 흰색 버튼색 파랗게 모서리 각지게');
+    expect(result.failures).toEqual([]);
+    expect(result.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'background-color', value: 'blue', source: '버튼색 파랗게' },
+      { property: 'border-radius', value: '0px', source: '모서리 각지게' },
+    ]);
+  });
+
+  it('parses natural sentences with property particles and trailing connectors', () => {
+    const sentence = parseStyleRequest('글자색은 흰색으로 하고 버튼색은 파랗게 모서리는 각지게');
+    expect(sentence.failures).toEqual([]);
+    expect(sentence.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색은 흰색으로 하고' },
+      { property: 'background-color', value: 'blue', source: '버튼색은 파랗게' },
+      { property: 'border-radius', value: '0px', source: '모서리는 각지게' },
+    ]);
+
+    for (const input of [
+      '글자색은 흰색으로 하고 버튼색은 파랗게 모서리는 각지게',
+      '글자색은 흰색으로 하고, 버튼색은 파랗게, 모서리는 각지게',
+      '글자색을 흰색으로 버튼색을 파랗게 모서리를 각지게',
+    ]) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(
+        Object.fromEntries(result.declarations.map((entry) => [entry.property, entry.value])),
+      ).toEqual({
+        color: 'white',
+        'background-color': 'blue',
+        'border-radius': '0px',
+      });
+    }
+  });
+
+  it('supports button color keyword variants', () => {
+    for (const keyword of ['버튼색', '버튼 색', '버튼색상', '버튼 색상']) {
+      const result = parseStyleRequest(`${keyword} 파랗게`);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([
+        { property: 'background-color', value: 'blue', source: `${keyword} 파랗게` },
+      ]);
+    }
+  });
+
+  it('supports square border-radius keywords', () => {
+    for (const value of ['각지게', '각진', '각진게', '직각']) {
+      const result = parseStyleRequest(`모서리 ${value}`);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([
+        { property: 'border-radius', value: '0px', source: `모서리 ${value}` },
+      ]);
+    }
+  });
+
+  it('supports conjugated Korean color keywords', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['파랗게', 'blue'],
+      ['파랗다', 'blue'],
+      ['파래', 'blue'],
+      ['빨갛게', 'red'],
+      ['빨갛다', 'red'],
+      ['빨개', 'red'],
+      ['노랗게', 'yellow'],
+      ['노랗다', 'yellow'],
+      ['하얗게', 'white'],
+      ['하얗다', 'white'],
+      ['하얀', 'white'],
+      ['하얀색', 'white'],
+      ['까맣게', 'black'],
+      ['까맣다', 'black'],
+      ['까만색', 'black'],
+      ['검게', 'black'],
+      ['검다', 'black'],
+    ];
+    for (const [keyword, expected] of cases) {
+      const result = parseStyleRequest(`글자색 ${keyword}`);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations[0]?.value).toBe(expected);
+    }
+  });
+
+  it('strips trailing request verbs including spacing variants', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['글자색 흰색으로 바꿔줘', 'white'],
+      ['글자색 하얀색으로 바꿔 주세요', 'white'],
+      ['글자색 파랗게 바꿔', 'blue'],
+      ['배경색 토마토로 변경해줘', 'tomato'],
+      ['배경색 빨강 변경해 주세요', 'red'],
+      ['배경색 파랑으로 변경해', 'blue'],
+      ['모서리 각지게 바꿔줘', '0px'],
+      ['모서리 각진게 변경해주세요', '0px'],
+    ];
+    for (const [input, expected] of cases) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toHaveLength(1);
+      expect(result.declarations[0]?.value).toBe(expected);
+    }
+  });
+
+  it('strips trailing connectors including combined 으로/로', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['글자색 흰색으로 하고', 'white'],
+      ['글자색 흰색이고', 'white'],
+      ['글자색 흰색이며', 'white'],
+      ['글자색 흰색이랑', 'white'],
+      ['글자색 흰색와', 'white'],
+      ['글자색 흰색과', 'white'],
+      ['글자색 흰색 그리고', 'white'],
+      ['글자색 흰색 및', 'white'],
+    ];
+    for (const [input, expected] of cases) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toHaveLength(1);
+      expect(result.declarations[0]?.value).toBe(expected);
+    }
+  });
+
+  it('parses multiple properties combined with request verbs and connectors', () => {
+    const result = parseStyleRequest('글자색 흰색으로 바꿔줘 모서리 각지게 변경해주세요');
+    expect(result.failures).toEqual([]);
+    expect(result.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색으로 바꿔줘' },
+      { property: 'border-radius', value: '0px', source: '모서리 각지게 변경해주세요' },
+    ]);
+  });
+
+  it('does not split inside multi-word property keywords', () => {
+    const result = parseStyleRequest(
+      '글자 크기 16 모서리 둥글기 8px 테두리 스타일 점선 테두리 두께 3px 테두리 색 하늘색 안쪽 여백 8px 16px',
+    );
+    expect(result.failures).toEqual([]);
+    expect(result.declarations.map((entry) => [entry.property, entry.value])).toEqual([
+      ['font-size', '16px'],
+      ['border-radius', '8px'],
+      ['border-style', 'dotted'],
+      ['border-width', '3px'],
+      ['border-color', 'skyblue'],
+      ['padding', '8px 16px'],
+    ]);
+
+    const withParticles = parseStyleRequest(
+      '글자 크기는 16 테두리 스타일은 점선 테두리 두께는 3px',
+    );
+    expect(withParticles.failures).toEqual([]);
+    expect(withParticles.declarations.map((entry) => [entry.property, entry.value])).toEqual([
+      ['font-size', '16px'],
+      ['border-style', 'dotted'],
+      ['border-width', '3px'],
+    ]);
+  });
+
+  it('preserves parentheses content when splitting space-separated properties', () => {
+    const rgba = parseStyleRequest('글자색 rgba(0, 0, 0, 0.2) 모서리 각지게');
+    expect(rgba.failures).toEqual([]);
+    expect(rgba.declarations).toEqual([
+      { property: 'color', value: 'rgba(0, 0, 0, 0.2)', source: '글자색 rgba(0, 0, 0, 0.2)' },
+      { property: 'border-radius', value: '0px', source: '모서리 각지게' },
+    ]);
+
+    const shadow = parseStyleRequest('그림자 0 2px 4px rgba(0, 0, 0, 0.2) 모서리 8px');
+    expect(shadow.failures).toEqual([]);
+    expect(shadow.declarations.map((entry) => [entry.property, entry.value])).toEqual([
+      ['box-shadow', '0px 2px 4px rgba(0, 0, 0, 0.2)'],
+      ['border-radius', '8px'],
+    ]);
+  });
+
+  it('supports mixed comma, newline and space-separated requests', () => {
+    const result = parseStyleRequest('글자색 흰색, 버튼색 파랗게\n모서리 각지게, 안쪽 여백 8px');
+    expect(result.failures).toEqual([]);
+    expect(result.declarations.map((entry) => [entry.property, entry.value])).toEqual([
+      ['color', 'white'],
+      ['background-color', 'blue'],
+      ['border-radius', '0px'],
+      ['padding', '8px'],
+    ]);
+  });
+
+  it('applies last-wins across space-separated duplicate properties', () => {
+    const result = parseStyleRequest('배경색 토마토 버튼색 파랗게 모서리 각지게 모서리 4px');
+    expect(result.failures).toEqual([]);
+    expect(result.declarations).toEqual([
+      { property: 'background-color', value: 'blue', source: '버튼색 파랗게' },
+      { property: 'border-radius', value: '4px', source: '모서리 4px' },
+    ]);
+  });
+
+  it('keeps ambiguous leading tokens as a single phrase without splitting', () => {
+    const ambiguous = parseStyleRequest('예쁘게 모서리 8px');
+    expect(ambiguous.declarations).toEqual([]);
+    expect(ambiguous.failures).toEqual([
+      { input: '예쁘게 모서리 8px', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+
+    const cssNotation = parseStyleRequest('color: red 모서리 8px');
+    expect(cssNotation.declarations).toEqual([]);
+    expect(cssNotation.failures).toHaveLength(1);
+  });
+
+  it('keeps a single phrase when the first token is not a property keyword (FR-1)', () => {
+    const hover = parseStyleRequest('호버 시 배경색 빨강');
+    expect(hover.declarations).toEqual([]);
+    expect(hover.failures).toEqual([
+      { input: '호버 시 배경색 빨강', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+
+    const valueOnly = parseStyleRequest('흰색으로 바꿔줘');
+    expect(valueOnly.declarations).toEqual([]);
+    expect(valueOnly.failures).toEqual([
+      { input: '흰색으로 바꿔줘', reason: 'unresolved-value', deferredToAgent: true },
+    ]);
+  });
+
+  it('strips particles, request verbs and trailing punctuation per phrase (AC-5)', () => {
+    const single = parseStyleRequest('글자색을 흰색으로 바꿔줘.');
+    expect(single.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색을 흰색으로 바꿔줘.' },
+    ]);
+    expect(single.failures).toEqual([]);
+
+    const multi = parseStyleRequest('글자색 흰색이고 버튼색 파랗게 해줘!');
+    expect(multi.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색이고' },
+      { property: 'background-color', value: 'blue', source: '버튼색 파랗게 해줘!' },
+    ]);
+    expect(multi.failures).toEqual([]);
+
+    const subjectParticle = parseStyleRequest('글자색이 흰색');
+    expect(subjectParticle.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색이 흰색' },
+    ]);
+    expect(subjectParticle.failures).toEqual([]);
+
+    const additiveParticle = parseStyleRequest('버튼색도 파랗게');
+    expect(additiveParticle.declarations).toEqual([
+      { property: 'background-color', value: 'blue', source: '버튼색도 파랗게' },
+    ]);
+    expect(additiveParticle.failures).toEqual([]);
+  });
+
+  it('applies valid phrases and reports failing phrases with their own reasons (AC-8)', () => {
+    const invalid = parseStyleRequest('글자색 흰색 모서리 -4px');
+    expect(invalid.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+    ]);
+    expect(invalid.failures).toEqual([
+      { input: '모서리 -4px', reason: 'invalid-value', deferredToAgent: false },
+    ]);
+
+    const unresolved = parseStyleRequest('글자색 흰색 버튼색 무지개');
+    expect(unresolved.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+    ]);
+    expect(unresolved.failures).toEqual([
+      { input: '버튼색 무지개', reason: 'unresolved-value', deferredToAgent: true },
+    ]);
+  });
+
+  it('splits ambiguous, out-of-scope and implicit display candidates after valid prefixes', () => {
+    const ambiguous = parseStyleRequest('글자색 흰색 예쁘게 모서리 8px');
+    expect(ambiguous.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(ambiguous.failures).toEqual([
+      { input: '예쁘게', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+
+    const multiWordAmbiguous = parseStyleRequest('글자색 흰색 가운데 정렬 모서리 8px');
+    expect(multiWordAmbiguous.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(multiWordAmbiguous.failures).toEqual([
+      { input: '가운데 정렬', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+
+    const outOfScope = parseStyleRequest('글자색 흰색 top 10px 모서리 8px');
+    expect(outOfScope.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(outOfScope.failures).toEqual([
+      { input: 'top 10px', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+
+    const implicitDisplay = parseStyleRequest('글자색 흰색 숨기기 모서리 8px');
+    expect(implicitDisplay.failures).toEqual([]);
+    expect(implicitDisplay.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'display', value: 'none', source: '숨기기' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+  });
+
+  it('keeps multi-token ambiguous expressions intact and ignores token-end punctuation', () => {
+    const longerAmbiguous = parseStyleRequest('글자색 흰색 더 어둡게 모서리 8px');
+    expect(longerAmbiguous.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(longerAmbiguous.failures).toEqual([
+      { input: '더 어둡게', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+
+    const punctuatedAmbiguous = parseStyleRequest('글자색 흰색 예쁘게! 모서리 8px');
+    expect(punctuatedAmbiguous.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(punctuatedAmbiguous.failures).toEqual([
+      { input: '예쁘게!', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+
+    const punctuatedMultiWord = parseStyleRequest('글자색 흰색 가운데 정렬! 모서리 8px');
+    expect(punctuatedMultiWord.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(punctuatedMultiWord.failures).toEqual([
+      { input: '가운데 정렬!', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+  });
+
+  it('does not split out-of-scope values inside a valid property phrase', () => {
+    const result = parseStyleRequest('표시 방식 flex');
+    expect(result.failures).toEqual([]);
+    expect(result.declarations).toEqual([
+      { property: 'display', value: 'flex', source: '표시 방식 flex' },
+    ]);
+  });
+
+  it('ignores trailing sentence punctuation on request inputs', () => {
+    expect(parseStyleRequest('글자색 흰색.').declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색.' },
+    ]);
+    expect(parseStyleRequest('모서리 각지게!').declarations).toEqual([
+      { property: 'border-radius', value: '0px', source: '모서리 각지게!' },
+    ]);
+    expect(parseStyleRequest('글자색 흰색으로 바꿔줘.').declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색으로 바꿔줘.' },
+    ]);
+    const mixed = parseStyleRequest('글자색 흰색, 모서리 8px.');
+    expect(mixed.failures).toEqual([]);
+    expect(mixed.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px.' },
+    ]);
+    expect(parseStyleRequest('투명도 0.5.').declarations).toEqual([
+      { property: 'opacity', value: '0.5', source: '투명도 0.5.' },
+    ]);
+    expect(parseStyleRequest('숨기기?').declarations).toEqual([
+      { property: 'display', value: 'none', source: '숨기기?' },
+    ]);
+  });
+
+  it('checks dangerous syntax on the whole chunk before splitting', () => {
+    const semicolon = parseStyleRequest('글자색 흰색; 버튼색 파랗게');
+    expect(semicolon.declarations).toEqual([]);
+    expect(semicolon.failures).toEqual([
+      { input: '글자색 흰색; 버튼색 파랗게', reason: 'safety-rejected', deferredToAgent: false },
+    ]);
+
+    const url = parseStyleRequest('글자색 흰색 버튼색 파랗게 url(x)');
+    expect(url.declarations).toEqual([]);
+    expect(url.failures).toEqual([
+      {
+        input: '글자색 흰색 버튼색 파랗게 url(x)',
+        reason: 'safety-rejected',
+        deferredToAgent: false,
+      },
+    ]);
+  });
+
+  it('rejects the whole request when safe and dangerous segments are mixed', () => {
+    const mixedComma = parseStyleRequest('글자색 흰색, width: 10px;');
+    expect(mixedComma.declarations).toEqual([]);
+    expect(mixedComma.failures).toEqual([
+      { input: '글자색 흰색, width: 10px;', reason: 'safety-rejected', deferredToAgent: false },
+    ]);
+
+    const mixedSpace = parseStyleRequest('글자색 흰색 버튼색 파랗게 color: red !important');
+    expect(mixedSpace.declarations).toEqual([]);
+    expect(mixedSpace.failures).toEqual([
+      {
+        input: '글자색 흰색 버튼색 파랗게 color: red !important',
+        reason: 'safety-rejected',
+        deferredToAgent: false,
+      },
+    ]);
+
+    const mixedNewline = parseStyleRequest('모서리 각지게\nwidth: 10px { color: red }');
+    expect(mixedNewline.declarations).toEqual([]);
+    expect(mixedNewline.failures).toEqual([
+      {
+        input: '모서리 각지게\nwidth: 10px { color: red }',
+        reason: 'safety-rejected',
+        deferredToAgent: false,
+      },
+    ]);
+  });
+
+  it('validates every declaration emitted from a space-separated request', () => {
+    safeSpy.mockClear();
+    const result = parseStyleRequest('글자색 흰색 버튼색 파랗게 모서리 각지게');
+    expect(result.declarations).toHaveLength(3);
+    expect(safeSpy).toHaveBeenCalledTimes(3);
+    expect(safeSpy).toHaveBeenCalledWith('color', 'white');
+    expect(safeSpy).toHaveBeenCalledWith('background-color', 'blue');
+    expect(safeSpy).toHaveBeenCalledWith('border-radius', '0px');
+  });
+
+  it('AC-13: absorbs the state-modifier tail into one deferred failure', () => {
+    const hover = parseStyleRequest('배경색 빨강 호버 시 배경색 파랑');
+    expect(hover.declarations).toEqual([
+      { property: 'background-color', value: 'red', source: '배경색 빨강' },
+    ]);
+    expect(hover.failures).toEqual([
+      { input: '호버 시 배경색 파랑', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+
+    const english = parseStyleRequest('글자색 흰색 hover 배경색 파랑 모서리 각지게');
+    expect(english.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+    ]);
+    expect(english.failures).toEqual([
+      {
+        input: 'hover 배경색 파랑 모서리 각지게',
+        reason: 'unsupported-property',
+        deferredToAgent: true,
+      },
+    ]);
+  });
+
+  it.each([
+    '마우스 오버',
+    '마우스오버',
+    '포커스',
+    'focus',
+    'active',
+    '클릭',
+    '눌렀을 때',
+    '호버시',
+  ])('AC-13: absorbs the tail after state modifier "%s"', (modifier) => {
+    const result = parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`);
+    expect(result.declarations).toEqual([
+      { property: 'background-color', value: 'red', source: '배경색 빨강' },
+    ]);
+    expect(result.failures).toEqual([
+      {
+        input: `${modifier} 배경색 파랑`,
+        reason: 'unsupported-property',
+        deferredToAgent: true,
+      },
+    ]);
+  });
+
+  it.each([':hover', ':focus', ':active', '(hover)', 'hover-시', '눌렀을때', '누르면'])(
+    'AC-13: absorbs the tail after punctuated or compact state modifier "%s"',
+    (modifier) => {
+      const result = parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`);
+      expect(result.declarations).toEqual([
+        { property: 'background-color', value: 'red', source: '배경색 빨강' },
+      ]);
+      expect(result.failures).toEqual([
+        {
+          input: `${modifier} 배경색 파랑`,
+          reason: 'unsupported-property',
+          deferredToAgent: true,
+        },
+      ]);
+    },
+  );
+
+  it('AC-13: absorbs a parenthesized state modifier containing spaces', () => {
+    const result = parseStyleRequest('배경색 빨강 (호버 시) 글자색 흰색');
+    expect(result.declarations).toEqual([
+      { property: 'background-color', value: 'red', source: '배경색 빨강' },
+    ]);
+    expect(result.failures).toEqual([
+      { input: '(호버 시) 글자색 흰색', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+  });
+
+  it('AC-13: does not treat an ASCII word that merely starts with a state keyword as a modifier', () => {
+    const result = parseStyleRequest('글자색 흰색 hovered');
+    expect(result.declarations).toEqual([]);
+    expect(result.failures).toEqual([
+      { input: '글자색 흰색 hovered', reason: 'unresolved-value', deferredToAgent: true },
+    ]);
+  });
+
+  it('AC-13: reports a state tail without a property as unsupported-property', () => {
+    const result = parseStyleRequest('배경색 빨강 호버 시 더 밝게');
+    expect(result.failures).toEqual([
+      { input: '호버 시 더 밝게', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+  });
+
+  it('AC-13: keeps the whole chunk as one failure when the prefix cannot emit', () => {
+    const result = parseStyleRequest('배경색 호버 시 파랑');
+    expect(result.declarations).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.input).toBe('배경색 호버 시 파랑');
+  });
+
+  it('AC-14: keeps leading-state requests and other chunks unaffected', () => {
+    const leading = parseStyleRequest('호버 시 배경색 빨강');
+    expect(leading.declarations).toEqual([]);
+    expect(leading.failures).toEqual([
+      { input: '호버 시 배경색 빨강', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+
+    const chunked = parseStyleRequest('배경색 빨강 호버 시 글자색 흰색, 모서리 각지게');
+    expect(chunked.declarations).toEqual([
+      { property: 'background-color', value: 'red', source: '배경색 빨강' },
+      { property: 'border-radius', value: '0px', source: '모서리 각지게' },
+    ]);
+    expect(chunked.failures).toEqual([
+      { input: '호버 시 글자색 흰색', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+
+    const outOfScope = parseStyleRequest('글자색 흰색 top 10px 모서리 8px');
+    expect(outOfScope.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'border-radius', value: '8px', source: '모서리 8px' },
+    ]);
+    expect(outOfScope.failures).toHaveLength(1);
+    expect(outOfScope.failures[0]?.input).toBe('top 10px');
+  });
+
+  type ParsedResult = ReturnType<typeof parseStyleRequest>;
+
+  const expectNoBlueAndDeferredBlue = (result: ParsedResult): void => {
+    const backgrounds = result.declarations.filter(
+      (declaration) => declaration.property === 'background-color',
+    );
+    expect(backgrounds.length).toBeLessThanOrEqual(1);
+    for (const declaration of backgrounds) {
+      expect(declaration.value).toBe('red');
+    }
+    expect(result.declarations.some((declaration) => declaration.value === 'blue')).toBe(false);
+    expect(
+      result.failures.some((failure) => failure.input.includes('파랑') && failure.deferredToAgent),
+    ).toBe(true);
+  };
+
+  it('AC-15: defers from the first unresolved segment to the end of the chunk', () => {
+    expect(parseStyleRequest('글자색 흰색 배경색 빨강 뿅뿅 배경색 파랑')).toEqual({
+      declarations: [{ property: 'color', value: 'white', source: '글자색 흰색' }],
+      failures: [
+        {
+          input: '배경색 빨강 뿅뿅 배경색 파랑',
+          reason: 'unresolved-value',
+          deferredToAgent: true,
+        },
+      ],
+    });
+    expect(parseStyleRequest('글자색 흰색 배경색 빨강 터치하면 배경색 파랑')).toEqual({
+      declarations: [
+        { property: 'color', value: 'white', source: '글자색 흰색' },
+        { property: 'background-color', value: 'red', source: '배경색 빨강' },
+      ],
+      failures: [
+        { input: '터치하면 배경색 파랑', reason: 'unsupported-property', deferredToAgent: true },
+      ],
+    });
+    expect(parseStyleRequest('배경색 빨강 disabled 배경색 파랑')).toEqual({
+      declarations: [{ property: 'background-color', value: 'red', source: '배경색 빨강' }],
+      failures: [
+        { input: 'disabled 배경색 파랑', reason: 'unsupported-property', deferredToAgent: true },
+      ],
+    });
+    expect(parseStyleRequest('배경색 빨강 뿅뿅 배경색 파랑')).toEqual({
+      declarations: [],
+      failures: [
+        {
+          input: '배경색 빨강 뿅뿅 배경색 파랑',
+          reason: 'unresolved-value',
+          deferredToAgent: true,
+        },
+      ],
+    });
+    expect(parseStyleRequest('모서리 -4px 글자색 흰색')).toEqual({
+      declarations: [],
+      failures: [
+        { input: '모서리 -4px 글자색 흰색', reason: 'invalid-value', deferredToAgent: true },
+      ],
+    });
+  });
+
+  it.each([
+    '배경색 빨강:hover 배경색 파랑',
+    '배경색 빨강 [hover] 배경색 파랑',
+    '배경색 빨강 ：hover 배경색 파랑',
+    '배경색 빨강 ｈｏｖｅｒ 배경색 파랑',
+    '배경색 빨강 「호버」 시 배경색 파랑',
+    '배경색 빨강 mouseover 배경색 파랑',
+    '배경색 빨강 누를 때 배경색 파랑',
+  ])('AC-16: never applies the post-state value and keeps declarations safe for "%s"', (input) => {
+    const result = parseStyleRequest(input);
+    expect(result.declarations.some((declaration) => declaration.value === 'blue')).toBe(false);
+    for (const declaration of result.declarations) {
+      expect(declaration).toMatchObject({ property: 'background-color', value: 'red' });
+      expect(validateSafePreviewDeclaration(declaration.property, declaration.value).ok).toBe(true);
+    }
+    expect(
+      result.failures.some((failure) => failure.input.includes('파랑') && failure.deferredToAgent),
+    ).toBe(true);
+  });
+
+  it.each(['[hover]', '：hover', 'ｈｏｖｅｒ', '「호버」 시', 'mouseover', '누를 때'])(
+    'AC-16: absorbs the tail after normalized state modifier "%s" with original text',
+    (modifier) => {
+      expect(parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`)).toEqual({
+        declarations: [{ property: 'background-color', value: 'red', source: '배경색 빨강' }],
+        failures: [
+          {
+            input: `${modifier} 배경색 파랑`,
+            reason: 'unsupported-property',
+            deferredToAgent: true,
+          },
+        ],
+      });
+    },
+  );
+
+  it('AC-16: splits a state modifier attached to the value token', () => {
+    expect(parseStyleRequest('배경색 빨강:hover 배경색 파랑')).toEqual({
+      declarations: [{ property: 'background-color', value: 'red', source: '배경색 빨강' }],
+      failures: [
+        { input: ':hover 배경색 파랑', reason: 'unsupported-property', deferredToAgent: true },
+      ],
+    });
+  });
+
+  it.each([
+    '：hover',
+    '[hover]',
+    'ｈｏｖｅｒ',
+    'hovered',
+    'on-hover',
+    'onhover',
+    'mouseover',
+    'mouse over',
+    'pressed',
+    'visited',
+    'disabled',
+    'activated',
+    'hover2',
+    '누를 때',
+    '누를때',
+    '터치하면',
+    '탭하면',
+    '오버 시',
+    '비활성 시',
+    '선택되면',
+    '커서 올리면',
+    '빨강:hover',
+    'a:hover',
+    '&:hover',
+    '빨강(hover)',
+    '*hover*',
+    '/hover',
+    '「호버」',
+    '‘호버’',
+    '뿅뿅',
+    '무지개',
+  ])('AC-17: never applies the value after "%s"', (modifier) => {
+    const input = modifier.startsWith('빨강')
+      ? `배경색 ${modifier} 배경색 파랑`
+      : `배경색 빨강 ${modifier} 배경색 파랑`;
+    expectNoBlueAndDeferredBlue(parseStyleRequest(input));
+  });
+
+  it.each([
+    '빨강hover',
+    '빨강-hover',
+    '（hover）',
+    'ＨＯＶＥＲ',
+    '호버된',
+    '롤오버',
+    '눌렀을 경우',
+    '예쁘게 뿅뿅',
+    'top 뿅뿅',
+    '숨기기호버',
+    '/',
+    'active-color',
+  ])('AC-17: fails closed for adversarial token "%s"', (modifier) => {
+    const input = modifier.startsWith('빨강')
+      ? `배경색 ${modifier} 배경색 파랑`
+      : `배경색 빨강 ${modifier} 배경색 파랑`;
+    expectNoBlueAndDeferredBlue(parseStyleRequest(input));
+  });
+
+  it('AC-17: fails closed across multiple properties after an unknown modifier', () => {
+    const result = parseStyleRequest('글자색 흰색 배경색 빨강 롤오버 배경색 파랑 모서리 각지게');
+    expect(
+      result.declarations.some((declaration) => declaration.property === 'border-radius'),
+    ).toBe(false);
+    expect(result.declarations.some((declaration) => declaration.value === 'blue')).toBe(false);
+  });
+
+  it.each([
+    '배경색 빨강 예쁘게 constructor 배경색 파랑',
+    '배경색 빨강 예쁘게 __proto__ 배경색 파랑',
+    '배경색 빨강 예쁘게 valueOf 배경색 파랑',
+    '배경색 빨강 top hasOwnProperty 배경색 파랑',
+    '배경색 빨강 예쁘게 10hov 배경색 파랑',
+    '배경색 빨강 top 10hov 배경색 파랑',
+  ])('AC-17: does not treat prototype keys or unknown units as clean values in "%s"', (input) => {
+    expectNoBlueAndDeferredBlue(parseStyleRequest(input));
+  });
+
+  it('FR-12: rejects prototype keys as dictionary values', () => {
+    expect(parseStyleRequest('모서리 constructor')).toEqual({
+      declarations: [],
+      failures: [
+        { input: '모서리 constructor', reason: 'unresolved-value', deferredToAgent: true },
+      ],
+    });
+  });
 });

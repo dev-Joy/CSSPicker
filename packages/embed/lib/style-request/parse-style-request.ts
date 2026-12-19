@@ -1,6 +1,7 @@
 import { validateSafePreviewDeclaration } from '@csspicker/shared';
 import {
   AMBIGUOUS_EXPRESSIONS,
+  BORDER_RADIUS_KEYWORDS,
   BORDER_STYLE_KEYWORDS,
   BORDER_WIDTH_KEYWORDS,
   CSS_NAMED_COLORS,
@@ -13,12 +14,17 @@ import {
   LENGTH_UNITS_BY_PROPERTY,
   OUT_OF_SCOPE_KEYWORDS,
   PROPERTY_KEYWORDS,
+  STATE_MODIFIER_KEYWORDS,
   TEXT_ALIGN_KEYWORDS,
   type InlinePreviewProperty,
 } from './dictionary';
 
 // INT-20261218-123839 — 자연어 스타일 요청 로컬 규칙 파서(동기·결정적, D-04·D-08).
 // 명시적 속성·값만 CSS 선언으로 변환하고, 상대·모호·미해석 표현은 실패/에이전트 위임으로 분류한다.
+
+// 사전 조회는 own-property만 인정한다(`constructor`·`__proto__` 등 프로토타입 키 차단, FR-12).
+const lookupOwn = <T>(dict: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(dict, key) ? dict[key] : undefined;
 
 export const STYLE_REQUEST_FAILURE_REASONS = [
   'unsupported-property',
@@ -160,11 +166,41 @@ const stripLeadingParticles = (raw: string): string => {
   }
 };
 
+const TRAILING_REQUEST_VERB_PATTERN =
+  /\s*(?:으로|로)?\s*(?:해\s*줘|해\s*주세요|해\s*라|설정\s*해\s*줘|설정\s*해|바꿔\s*주세요|바꿔\s*줘|바꿔|변경\s*해\s*주세요|변경\s*해\s*줘|변경\s*해\s*라|변경\s*해|변경)$/u;
+
+const TRAILING_CONNECTOR_PATTERN = /\s*(?:으로|로)?\s*(?:그리고|하고|이고|이며|이랑|및|와|과)$/u;
+
+const TRAILING_SENTENCE_PUNCTUATION_PATTERN = /[.!?~]+$/u;
+
+const stripTrailingSentencePunctuation = (raw: string): string =>
+  raw.replace(TRAILING_SENTENCE_PUNCTUATION_PATTERN, '');
+
 const stripTrailingParticles = (raw: string): string => {
   let value = raw.trim();
-  value = value.replace(/\s*(?:으로|로)?\s*(?:해줘|해주세요|해라|설정해줘|설정해)$/u, '').trim();
-  value = value.replace(/(?:으로|로)$/u, '').trim();
-  return value;
+  for (;;) {
+    const withoutPunctuation = value.replace(TRAILING_SENTENCE_PUNCTUATION_PATTERN, '').trim();
+    if (withoutPunctuation !== value) {
+      value = withoutPunctuation;
+      continue;
+    }
+    const withoutVerb = value.replace(TRAILING_REQUEST_VERB_PATTERN, '').trim();
+    if (withoutVerb !== value) {
+      value = withoutVerb;
+      continue;
+    }
+    const withoutConnector = value.replace(TRAILING_CONNECTOR_PATTERN, '').trim();
+    if (withoutConnector !== value) {
+      value = withoutConnector;
+      continue;
+    }
+    const withoutParticle = value.replace(/(?:으로|로)$/u, '').trim();
+    if (withoutParticle !== value) {
+      value = withoutParticle;
+      continue;
+    }
+    return value;
+  }
 };
 
 const hasExplicitTextAlignKeyword = (phrase: string): boolean =>
@@ -219,7 +255,8 @@ const parseColorValue = (raw: string): string | null => {
   }
   const compact = value.replace(/\s+/g, '');
   const stripped = compact.replace(/(?:색상|색)$/u, '');
-  const korean = KOREAN_COLOR_KEYWORDS[stripped] ?? KOREAN_COLOR_KEYWORDS[compact];
+  const korean =
+    lookupOwn(KOREAN_COLOR_KEYWORDS, stripped) ?? lookupOwn(KOREAN_COLOR_KEYWORDS, compact);
   if (korean !== undefined) {
     return korean;
   }
@@ -252,7 +289,7 @@ const parseLengthToken = (
     return failValue('invalid-value');
   }
   if (unit.length > 0) {
-    const allowedUnits = LENGTH_UNITS_BY_PROPERTY[property];
+    const allowedUnits = lookupOwn(LENGTH_UNITS_BY_PROPERTY, property);
     if (allowedUnits === undefined || !allowedUnits.includes(unit)) {
       return failValue('invalid-value');
     }
@@ -261,29 +298,424 @@ const parseLengthToken = (
   return ok(unit.length === 0 ? `${normalizedNumber}px` : `${normalizedNumber}${unit}`);
 };
 
-const tokenizeSpaceOutsideParens = (raw: string): string[] => {
-  const tokens: string[] = [];
-  let current = '';
+type SpaceToken = {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+};
+
+const tokenizeSpaceOutsideParensWithOffsets = (raw: string): SpaceToken[] => {
+  const tokens: SpaceToken[] = [];
+  let tokenStart = -1;
   let depth = 0;
-  for (const char of raw) {
+  for (let index = 0; index < raw.length; index += 1) {
+    const char = raw.charAt(index);
     if (char === '(') {
       depth += 1;
     } else if (char === ')' && depth > 0) {
       depth -= 1;
     }
     if (depth === 0 && /\s/.test(char)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = '';
+      if (tokenStart >= 0) {
+        tokens.push({ text: raw.slice(tokenStart, index), start: tokenStart, end: index });
+        tokenStart = -1;
       }
       continue;
     }
-    current += char;
+    if (tokenStart < 0) {
+      tokenStart = index;
+    }
   }
-  if (current.length > 0) {
-    tokens.push(current);
+  if (tokenStart >= 0) {
+    tokens.push({ text: raw.slice(tokenStart), start: tokenStart, end: raw.length });
   }
   return tokens;
+};
+
+const tokenizeSpaceOutsideParens = (raw: string): string[] =>
+  tokenizeSpaceOutsideParensWithOffsets(raw).map((token) => token.text);
+
+const stripTokenTrailingPunctuation = (text: string): string =>
+  stripTrailingSentencePunctuation(text);
+
+const matchesTokenPrefix = (tokenText: string, keywordPart: string): boolean => {
+  const lowerToken = tokenText.toLowerCase();
+  const lowerKeyword = keywordPart.toLowerCase();
+  if (!lowerToken.startsWith(lowerKeyword)) {
+    return false;
+  }
+  if (!isAsciiKeyword(keywordPart)) {
+    return true;
+  }
+  const next = lowerToken.charAt(lowerKeyword.length);
+  if (next.length === 0) {
+    return true;
+  }
+  return !isAsciiWordChar(next);
+};
+
+type PropertyKeywordMatch = {
+  readonly entry: (typeof PROPERTY_KEYWORDS)[number];
+  readonly tokenCount: number;
+};
+
+const matchPropertyKeywordAt = (
+  tokens: readonly SpaceToken[],
+  index: number,
+): PropertyKeywordMatch | null => {
+  for (const entry of PROPERTY_KEYWORDS) {
+    const keywordTokens = entry.keyword.trim().split(/\s+/u);
+    const tokenCount = keywordTokens.length;
+    if (tokenCount === 0 || index + tokenCount > tokens.length) {
+      continue;
+    }
+    let matched = true;
+    for (let offset = 0; offset < tokenCount - 1; offset += 1) {
+      const token = tokens[index + offset];
+      const keywordPart = keywordTokens[offset];
+      if (
+        token === undefined ||
+        keywordPart === undefined ||
+        stripTokenTrailingPunctuation(token.text).toLowerCase() !== keywordPart.toLowerCase()
+      ) {
+        matched = false;
+        break;
+      }
+    }
+    if (!matched) {
+      continue;
+    }
+    const lastToken = tokens[index + tokenCount - 1];
+    const lastKeywordPart = keywordTokens[tokenCount - 1];
+    if (
+      lastToken === undefined ||
+      lastKeywordPart === undefined ||
+      !matchesTokenPrefix(stripTokenTrailingPunctuation(lastToken.text), lastKeywordPart)
+    ) {
+      continue;
+    }
+    return { entry, tokenCount };
+  }
+  return null;
+};
+
+type BoundaryCandidateKeyword = {
+  readonly keyword: string;
+  readonly parts: readonly string[];
+  readonly tokenCount: number;
+};
+
+const buildKeywordCandidates = (keywords: readonly string[]): readonly BoundaryCandidateKeyword[] =>
+  keywords
+    .map((keyword) => {
+      const parts = keyword
+        .trim()
+        .split(/\s+/u)
+        .filter((part) => part.length > 0);
+      return { keyword, parts, tokenCount: parts.length };
+    })
+    .filter((candidate) => candidate.tokenCount > 0)
+    .sort(
+      (left, right) =>
+        right.tokenCount - left.tokenCount || right.keyword.length - left.keyword.length,
+    );
+
+const BOUNDARY_CANDIDATE_KEYWORDS: readonly BoundaryCandidateKeyword[] = buildKeywordCandidates(
+  Array.from(
+    new Set([
+      ...AMBIGUOUS_EXPRESSIONS,
+      ...OUT_OF_SCOPE_KEYWORDS,
+      ...Object.keys(DISPLAY_IMPLICIT_KEYWORDS),
+    ]),
+  ),
+);
+
+const STATE_MODIFIER_CANDIDATES: readonly BoundaryCandidateKeyword[] =
+  buildKeywordCandidates(STATE_MODIFIER_KEYWORDS);
+
+const matchBoundaryCandidateAt = (
+  tokens: readonly SpaceToken[],
+  index: number,
+  candidates: readonly BoundaryCandidateKeyword[] = BOUNDARY_CANDIDATE_KEYWORDS,
+): BoundaryCandidateKeyword | null => {
+  for (const candidate of candidates) {
+    const { parts, tokenCount } = candidate;
+    if (index + tokenCount > tokens.length) {
+      continue;
+    }
+    let matched = true;
+    for (let offset = 0; offset < tokenCount - 1; offset += 1) {
+      const token = tokens[index + offset];
+      const keywordPart = parts[offset];
+      if (
+        token === undefined ||
+        keywordPart === undefined ||
+        stripTokenTrailingPunctuation(token.text).toLowerCase() !== keywordPart.toLowerCase()
+      ) {
+        matched = false;
+        break;
+      }
+    }
+    if (!matched) {
+      continue;
+    }
+    const lastToken = tokens[index + tokenCount - 1];
+    const lastPart = parts[tokenCount - 1];
+    if (
+      lastToken === undefined ||
+      lastPart === undefined ||
+      !matchesTokenPrefix(stripTokenTrailingPunctuation(lastToken.text), lastPart)
+    ) {
+      continue;
+    }
+    return candidate;
+  }
+  return null;
+};
+
+const normalizeStateModifierText = (text: string): string =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+
+const matchesStateModifierPrefix = (tokenText: string, keywordPart: string): boolean => {
+  const lowerToken = tokenText.toLowerCase();
+  const lowerKeyword = keywordPart.toLowerCase();
+  if (!lowerToken.startsWith(lowerKeyword)) {
+    return false;
+  }
+  if (!isAsciiKeyword(keywordPart)) {
+    return true;
+  }
+  return !/[a-z0-9]/u.test(lowerToken.charAt(lowerKeyword.length));
+};
+
+const matchStateModifierAt = (tokens: readonly SpaceToken[], index: number): boolean => {
+  for (const { parts, tokenCount } of STATE_MODIFIER_CANDIDATES) {
+    if (index + tokenCount > tokens.length) {
+      continue;
+    }
+    let matched = true;
+    for (let offset = 0; offset < tokenCount; offset += 1) {
+      const token = tokens[index + offset];
+      const keywordPart = parts[offset];
+      if (token === undefined || keywordPart === undefined) {
+        matched = false;
+        break;
+      }
+      const text = normalizeStateModifierText(token.text);
+      const partMatched =
+        offset === tokenCount - 1
+          ? matchesStateModifierPrefix(text, keywordPart)
+          : text.toLowerCase() === keywordPart.toLowerCase();
+      if (!partMatched) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const STATE_MODIFIER_ATTACH_CHARS: ReadonlySet<string> = new Set([':', '(', '：', '（']);
+
+const expandAttachedStateModifiers = (tokens: readonly SpaceToken[]): SpaceToken[] => {
+  const expanded: SpaceToken[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === undefined) {
+      continue;
+    }
+    let split = false;
+    for (let offset = 1; offset < token.text.length; offset += 1) {
+      if (!STATE_MODIFIER_ATTACH_CHARS.has(token.text.charAt(offset))) {
+        continue;
+      }
+      const head = token.text.slice(0, offset);
+      if (normalizeStateModifierText(head).length === 0) {
+        continue;
+      }
+      const tail: SpaceToken = {
+        text: token.text.slice(offset),
+        start: token.start + offset,
+        end: token.end,
+      };
+      if (matchStateModifierAt([tail, ...tokens.slice(index + 1)], 0)) {
+        expanded.push({ text: head, start: token.start, end: token.start + offset }, tail);
+        split = true;
+        break;
+      }
+    }
+    if (!split) {
+      expanded.push(token);
+    }
+  }
+  return expanded;
+};
+
+// 값형 숫자 단위는 길이 파서가 허용하는 단위 합집합으로 한정한다(임의 영문 접미 차단, FR-12).
+const NUMERIC_VALUE_UNITS: ReadonlySet<string> = new Set(
+  Object.values(LENGTH_UNITS_BY_PROPERTY).flatMap((units) => units),
+);
+const NUMERIC_VALUE_TOKEN_PATTERN = /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)([a-z]*|%)$/iu;
+
+const isNumericValueToken = (value: string): boolean => {
+  const match = NUMERIC_VALUE_TOKEN_PATTERN.exec(value);
+  if (match === null) {
+    return false;
+  }
+  const unit = (match[1] ?? '').toLowerCase();
+  return unit.length === 0 || NUMERIC_VALUE_UNITS.has(unit);
+};
+
+const isValueLikeToken = (text: string): boolean => {
+  const value = stripTrailingParticles(text);
+  if (value.length === 0) {
+    return false;
+  }
+  return isNumericValueToken(value) || parseColorValue(value) !== null;
+};
+
+const isCleanCandidateSegment = (
+  tokens: readonly SpaceToken[],
+  start: number,
+  endExclusive: number,
+): boolean => {
+  let index = start;
+  while (index < endExclusive) {
+    let advanced = 0;
+    for (const { parts, tokenCount } of BOUNDARY_CANDIDATE_KEYWORDS) {
+      if (index + tokenCount > endExclusive) {
+        continue;
+      }
+      const matched = parts.every((part, offset) => {
+        const token = tokens[index + offset];
+        return (
+          token !== undefined &&
+          stripTokenTrailingPunctuation(token.text).toLowerCase() === part.toLowerCase()
+        );
+      });
+      if (matched) {
+        advanced = tokenCount;
+        break;
+      }
+    }
+    if (advanced === 0) {
+      const token = tokens[index];
+      if (token === undefined || !isValueLikeToken(token.text)) {
+        return false;
+      }
+      advanced = 1;
+    }
+    index += advanced;
+  }
+  return true;
+};
+
+type DeferredTail = {
+  readonly input: string;
+  readonly reason: StyleRequestFailureReason;
+};
+
+type SplitPropertyPhrasesResult = {
+  readonly phrases: string[];
+  readonly deferredTail: DeferredTail | null;
+};
+
+const splitPropertyPhrases = (
+  chunk: string,
+  evaluate: (phrase: string) => SinglePhraseResult,
+): SplitPropertyPhrasesResult => {
+  const tokens = expandAttachedStateModifiers(tokenizeSpaceOutsideParensWithOffsets(chunk));
+  if (tokens.length === 0) {
+    return { phrases: [chunk], deferredTail: null };
+  }
+  if (matchPropertyKeywordAt(tokens, 0) === null) {
+    return { phrases: [chunk], deferredTail: null };
+  }
+  const phrases: string[] = [];
+  const sliceTokens = (startIndex: number, endIndex: number): string | null => {
+    const startToken = tokens[startIndex];
+    const endToken = tokens[endIndex];
+    if (startToken === undefined || endToken === undefined) {
+      return null;
+    }
+    const segment = chunk.slice(startToken.start, endToken.end).trim();
+    return segment.length > 0 ? segment : null;
+  };
+  const deferFrom = (
+    startIndex: number,
+    reason: StyleRequestFailureReason,
+  ): SplitPropertyPhrasesResult => {
+    const input = sliceTokens(startIndex, tokens.length - 1);
+    return { phrases, deferredTail: input === null ? null : { input, reason } };
+  };
+  let segmentStartIndex = 0;
+  let segmentStartsAtCandidate = false;
+  let index = 0;
+  while (index < tokens.length) {
+    if (index > 0 && matchStateModifierAt(tokens, index)) {
+      const prefix = index > segmentStartIndex ? sliceTokens(segmentStartIndex, index - 1) : null;
+      if (prefix !== null && evaluate(prefix).ok) {
+        phrases.push(prefix);
+        return deferFrom(index, 'unsupported-property');
+      }
+      return deferFrom(segmentStartIndex, 'unsupported-property');
+    }
+    const propertyMatch = matchPropertyKeywordAt(tokens, index);
+    const candidateMatch = matchBoundaryCandidateAt(tokens, index);
+    let boundaryKind: 'property' | 'candidate' | null = null;
+    let tokenCount = 0;
+    if (propertyMatch !== null) {
+      boundaryKind = 'property';
+      tokenCount = propertyMatch.tokenCount;
+    }
+    if (candidateMatch !== null && candidateMatch.tokenCount >= tokenCount) {
+      boundaryKind = 'candidate';
+      tokenCount = candidateMatch.tokenCount;
+    }
+    if (boundaryKind === 'property') {
+      if (index > segmentStartIndex) {
+        const segment = sliceTokens(segmentStartIndex, index - 1);
+        if (segment !== null) {
+          const result = evaluate(segment);
+          if (
+            !result.ok &&
+            !(segmentStartsAtCandidate && isCleanCandidateSegment(tokens, segmentStartIndex, index))
+          ) {
+            return deferFrom(segmentStartIndex, result.failure.reason);
+          }
+          phrases.push(segment);
+        }
+      }
+      segmentStartIndex = index;
+      segmentStartsAtCandidate = false;
+      index += tokenCount;
+      continue;
+    }
+    if (boundaryKind === 'candidate') {
+      if (index > segmentStartIndex) {
+        const prefix = sliceTokens(segmentStartIndex, index - 1);
+        if (prefix !== null && evaluate(prefix).ok) {
+          phrases.push(prefix);
+          segmentStartIndex = index;
+          segmentStartsAtCandidate = true;
+        }
+      }
+      index += tokenCount;
+      continue;
+    }
+    index += 1;
+  }
+  const tail = sliceTokens(segmentStartIndex, tokens.length - 1);
+  if (tail !== null) {
+    phrases.push(tail);
+  }
+  return { phrases: phrases.length > 0 ? phrases : [chunk], deferredTail: null };
 };
 
 const parseMultiLengths = (
@@ -317,7 +749,8 @@ const parseBorderValue = (raw: string): ParseOutcome<string> => {
   const colorTokens: string[] = [];
   for (const token of tokens) {
     const lowered = token.toLowerCase();
-    const styleMatch = BORDER_STYLE_KEYWORDS[lowered] ?? BORDER_STYLE_KEYWORDS[token];
+    const styleMatch =
+      lookupOwn(BORDER_STYLE_KEYWORDS, lowered) ?? lookupOwn(BORDER_STYLE_KEYWORDS, token);
     if (styleMatch !== undefined) {
       if (style !== undefined) {
         return failValue('invalid-value');
@@ -325,7 +758,8 @@ const parseBorderValue = (raw: string): ParseOutcome<string> => {
       style = styleMatch;
       continue;
     }
-    const widthKeyword = BORDER_WIDTH_KEYWORDS[lowered] ?? BORDER_WIDTH_KEYWORDS[token];
+    const widthKeyword =
+      lookupOwn(BORDER_WIDTH_KEYWORDS, lowered) ?? lookupOwn(BORDER_WIDTH_KEYWORDS, token);
     if (widthKeyword !== undefined) {
       if (width !== undefined) {
         return failValue('invalid-value');
@@ -369,7 +803,9 @@ const parseBorderWidthValue = (raw: string): ParseOutcome<string> => {
   }
   const parsed: string[] = [];
   for (const token of tokens) {
-    const keyword = BORDER_WIDTH_KEYWORDS[token.toLowerCase()] ?? BORDER_WIDTH_KEYWORDS[token];
+    const keyword =
+      lookupOwn(BORDER_WIDTH_KEYWORDS, token.toLowerCase()) ??
+      lookupOwn(BORDER_WIDTH_KEYWORDS, token);
     if (keyword !== undefined) {
       parsed.push(keyword);
       continue;
@@ -393,7 +829,9 @@ const parseBorderStyleValue = (raw: string): ParseOutcome<string> => {
   }
   const parsed: string[] = [];
   for (const token of tokens) {
-    const keyword = BORDER_STYLE_KEYWORDS[token.toLowerCase()] ?? BORDER_STYLE_KEYWORDS[token];
+    const keyword =
+      lookupOwn(BORDER_STYLE_KEYWORDS, token.toLowerCase()) ??
+      lookupOwn(BORDER_STYLE_KEYWORDS, token);
     if (keyword === undefined) {
       return failValue('unresolved-value');
     }
@@ -425,7 +863,8 @@ const parseFontSizeValue = (raw: string): ParseOutcome<string> => {
   const value = stripTrailingParticles(raw);
   const lowered = value.toLowerCase();
   const sizeKeyword =
-    FONT_SIZE_KEYWORDS[lowered] ?? FONT_SIZE_KEYWORDS[normalizeLookupKey(value)];
+    lookupOwn(FONT_SIZE_KEYWORDS, lowered) ??
+    lookupOwn(FONT_SIZE_KEYWORDS, normalizeLookupKey(value));
   if (sizeKeyword !== undefined) {
     return ok(sizeKeyword);
   }
@@ -434,7 +873,7 @@ const parseFontSizeValue = (raw: string): ParseOutcome<string> => {
 
 const parseFontWeightValue = (raw: string): ParseOutcome<string> => {
   const compact = normalizeLookupKey(raw);
-  const keyword = FONT_WEIGHT_KEYWORDS[compact];
+  const keyword = lookupOwn(FONT_WEIGHT_KEYWORDS, compact);
   if (keyword !== undefined) {
     return ok(keyword);
   }
@@ -446,7 +885,7 @@ const parseFontWeightValue = (raw: string): ParseOutcome<string> => {
 
 const parseTextAlignValue = (raw: string): ParseOutcome<string> => {
   const compact = normalizeLookupKey(raw);
-  const keyword = TEXT_ALIGN_KEYWORDS[compact];
+  const keyword = lookupOwn(TEXT_ALIGN_KEYWORDS, compact);
   if (keyword === undefined) {
     return failValue('unresolved-value');
   }
@@ -455,7 +894,7 @@ const parseTextAlignValue = (raw: string): ParseOutcome<string> => {
 
 const parseDisplayValue = (raw: string): ParseOutcome<string> => {
   const compact = normalizeLookupKey(raw);
-  const keyword = DISPLAY_KEYWORDS[compact];
+  const keyword = lookupOwn(DISPLAY_KEYWORDS, compact);
   if (keyword === undefined) {
     return failValue('unresolved-value');
   }
@@ -555,8 +994,13 @@ const parseValueForProperty = (
     }
     case 'border-color':
       return parseBorderColorValue(value);
-    case 'border-radius':
+    case 'border-radius': {
+      const keyword = lookupOwn(BORDER_RADIUS_KEYWORDS, normalizeLookupKey(value));
+      if (keyword !== undefined) {
+        return ok(keyword);
+      }
       return parseMultiLengths(value, property, { allowAuto: false, allowNegative: false });
+    }
     case 'padding':
       return parseMultiLengths(value, property, { allowAuto: false, allowNegative: false });
     case 'margin':
@@ -604,107 +1048,137 @@ const parseCssNotation = (
 };
 
 const displayImplicitValue = (phrase: string): string | null => {
-  const compact = phrase.replace(/\s+/g, '').replace(/(?:으로|로)$/u, '');
+  const compact = stripTrailingParticles(phrase).replace(/\s+/g, '');
   for (const keyword of Object.keys(DISPLAY_IMPLICIT_KEYWORDS)) {
     const compactKeyword = keyword.replace(/\s+/g, '');
     const normalizedCompact = compact.replace(/^(?:요소|이|그|해당)/u, '');
     if (normalizedCompact === compactKeyword) {
-      return DISPLAY_IMPLICIT_KEYWORDS[keyword] ?? null;
+      return lookupOwn(DISPLAY_IMPLICIT_KEYWORDS, keyword) ?? null;
     }
   }
   return null;
 };
 
+type SinglePhraseResult =
+  | { readonly ok: true; readonly declaration: ParsedStyleDeclaration }
+  | { readonly ok: false; readonly failure: StyleRequestFailure };
+
+const evaluatePhrase = (phrase: string): SinglePhraseResult => {
+  const failure = (reason: StyleRequestFailureReason, deferred: boolean): SinglePhraseResult => ({
+    ok: false,
+    failure: { input: phrase, reason, deferredToAgent: deferred },
+  });
+
+  const cssNotation = parseCssNotation(phrase);
+  if (cssNotation !== null) {
+    if (!INLINE_PREVIEW_PROPERTY_SET.has(cssNotation.property)) {
+      return failure('safety-rejected', false);
+    }
+    const property = cssNotation.property as InlinePreviewProperty;
+    const outcome = parseValueForProperty(property, cssNotation.rawValue);
+    if (!outcome.ok) {
+      return failure(outcome.reason, false);
+    }
+    const safe = validateSafePreviewDeclaration(property, outcome.value);
+    if (!safe.ok) {
+      return failure('safety-rejected', false);
+    }
+    return { ok: true, declaration: { property, value: outcome.value, source: phrase } };
+  }
+  if (isRelativeOrAmbiguous(phrase)) {
+    return failure('relative-or-ambiguous', true);
+  }
+  if (matchesOutOfScope(phrase)) {
+    return failure('unsupported-property', true);
+  }
+  const implicitDisplay = displayImplicitValue(phrase);
+  if (implicitDisplay !== null) {
+    const safe = validateSafePreviewDeclaration('display', implicitDisplay);
+    if (!safe.ok) {
+      return failure('safety-rejected', false);
+    }
+    return {
+      ok: true,
+      declaration: { property: 'display', value: implicitDisplay, source: phrase },
+    };
+  }
+  let matchedEntry: (typeof PROPERTY_KEYWORDS)[number] | undefined;
+  for (const entry of PROPERTY_KEYWORDS) {
+    if (matchesKeywordAtStart(phrase, entry.keyword)) {
+      matchedEntry = entry;
+      break;
+    }
+  }
+  if (matchedEntry !== undefined) {
+    const remainder = stripLeadingParticles(phrase.slice(matchedEntry.keyword.length));
+    if (remainder.length === 0) {
+      return failure('unresolved-value', true);
+    }
+    const outcome = parseValueForProperty(matchedEntry.property, remainder);
+    if (!outcome.ok) {
+      return failure(outcome.reason, outcome.reason === 'unresolved-value');
+    }
+    const safe = validateSafePreviewDeclaration(matchedEntry.property, outcome.value);
+    if (!safe.ok) {
+      return failure('safety-rejected', false);
+    }
+    return {
+      ok: true,
+      declaration: { property: matchedEntry.property, value: outcome.value, source: phrase },
+    };
+  }
+  const asciiToken = /^([A-Za-z][A-Za-z0-9-]*)\s+/u.exec(phrase);
+  if (asciiToken !== null) {
+    const token = (asciiToken[1] ?? '').toLowerCase();
+    if (!CSS_NAMED_COLORS.has(token) && !lookupOwn(KOREAN_COLOR_KEYWORDS, token)) {
+      return failure('unsupported-property', true);
+    }
+  }
+  return failure('unresolved-value', true);
+};
+
 export function parseStyleRequest(input: string): StyleRequestParseResult {
+  if (hasDangerousSyntax(input.replace(/[\r\n]/g, ' '))) {
+    return {
+      declarations: [],
+      failures: [{ input: input.trim(), reason: 'safety-rejected', deferredToAgent: false }],
+    };
+  }
   const declarations: ParsedStyleDeclaration[] = [];
   const failures: StyleRequestFailure[] = [];
   const candidates: ParsedStyleDeclaration[] = [];
-  const pushFailure = (text: string, reason: StyleRequestFailureReason, deferred: boolean): void => {
-    failures.push({ input: text, reason, deferredToAgent: deferred });
+  const phraseCache = new Map<string, SinglePhraseResult>();
+  const evaluateCached = (phrase: string): SinglePhraseResult => {
+    const cached = phraseCache.get(phrase);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const result = evaluatePhrase(phrase);
+    phraseCache.set(phrase, result);
+    return result;
+  };
+  const consumePhrase = (phrase: string): SinglePhraseResult => {
+    const result = evaluateCached(phrase);
+    phraseCache.delete(phrase);
+    return result;
   };
 
-  for (const phrase of splitTopLevel(input)) {
-    if (hasDangerousSyntax(phrase)) {
-      pushFailure(phrase, 'safety-rejected', false);
-      continue;
-    }
-    const cssNotation = parseCssNotation(phrase);
-    if (cssNotation !== null) {
-      if (!INLINE_PREVIEW_PROPERTY_SET.has(cssNotation.property)) {
-        pushFailure(phrase, 'safety-rejected', false);
-        continue;
-      }
-      const property = cssNotation.property as InlinePreviewProperty;
-      const outcome = parseValueForProperty(property, cssNotation.rawValue);
-      if (!outcome.ok) {
-        pushFailure(phrase, outcome.reason, false);
-        continue;
-      }
-      const safe = validateSafePreviewDeclaration(property, outcome.value);
-      if (!safe.ok) {
-        pushFailure(phrase, 'safety-rejected', false);
-        continue;
-      }
-      candidates.push({ property, value: outcome.value, source: phrase });
-      continue;
-    }
-    if (isRelativeOrAmbiguous(phrase)) {
-      pushFailure(phrase, 'relative-or-ambiguous', true);
-      continue;
-    }
-    if (matchesOutOfScope(phrase)) {
-      pushFailure(phrase, 'unsupported-property', true);
-      continue;
-    }
-    const implicitDisplay = displayImplicitValue(phrase);
-    if (implicitDisplay !== null) {
-      const safe = validateSafePreviewDeclaration('display', implicitDisplay);
-      if (!safe.ok) {
-        pushFailure(phrase, 'safety-rejected', false);
-        continue;
-      }
-      candidates.push({ property: 'display', value: implicitDisplay, source: phrase });
-      continue;
-    }
-    let matchedEntry: (typeof PROPERTY_KEYWORDS)[number] | undefined;
-    for (const entry of PROPERTY_KEYWORDS) {
-      if (matchesKeywordAtStart(phrase, entry.keyword)) {
-        matchedEntry = entry;
-        break;
+  for (const chunk of splitTopLevel(input)) {
+    const { phrases, deferredTail } =
+      parseCssNotation(chunk) === null
+        ? splitPropertyPhrases(chunk, evaluateCached)
+        : { phrases: [chunk], deferredTail: null };
+    for (const phrase of phrases) {
+      const result = consumePhrase(phrase);
+      if (result.ok) {
+        candidates.push(result.declaration);
+      } else {
+        failures.push(result.failure);
       }
     }
-    if (matchedEntry !== undefined) {
-      const remainder = stripLeadingParticles(phrase.slice(matchedEntry.keyword.length));
-      if (remainder.length === 0) {
-        pushFailure(phrase, 'unresolved-value', true);
-        continue;
-      }
-      const outcome = parseValueForProperty(matchedEntry.property, remainder);
-      if (!outcome.ok) {
-        pushFailure(phrase, outcome.reason, outcome.reason === 'unresolved-value');
-        continue;
-      }
-      const safe = validateSafePreviewDeclaration(matchedEntry.property, outcome.value);
-      if (!safe.ok) {
-        pushFailure(phrase, 'safety-rejected', false);
-        continue;
-      }
-      candidates.push({
-        property: matchedEntry.property,
-        value: outcome.value,
-        source: phrase,
-      });
-      continue;
+    if (deferredTail !== null) {
+      failures.push({ ...deferredTail, deferredToAgent: true });
     }
-    const asciiToken = /^([A-Za-z][A-Za-z0-9-]*)\s+/u.exec(phrase);
-    if (asciiToken !== null) {
-      const token = (asciiToken[1] ?? '').toLowerCase();
-      if (!CSS_NAMED_COLORS.has(token) && !KOREAN_COLOR_KEYWORDS[token]) {
-        pushFailure(phrase, 'unsupported-property', true);
-        continue;
-      }
-    }
-    pushFailure(phrase, 'unresolved-value', true);
   }
 
   const byProperty = new Map<string, ParsedStyleDeclaration>();

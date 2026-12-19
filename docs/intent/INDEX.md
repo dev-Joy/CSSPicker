@@ -1,16 +1,15 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 1 | 0 | 3 | 79 | 7 | **90** |
+| 건수 | 0 | 0 | 3 | 80 | 7 | **90** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261218-171327](planned/INT-20261218-171327-style-request-multi-attribute-preview/intent.md) | EditPanel 자연어 다중 속성 스타일 요청 미리보기 파싱 지원 | P2 | 0/3 | 2026-12-18 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -101,6 +100,7 @@
 | [INT-20261218-030506](done/INT-20261218-030506-root-candidate-selector-win-path-escape/intent.md) | project-root-candidates E2E 선택자 Windows 경로 무이스케이프로 Windows 네이티브 실패 | 2026-12-18 | 신규 `e2e/support/selector.ts` `escapeCssAttrValue`(`\`·`"` 이스케이프)를 `project-root-candidates.spec.ts` 선택자 4곳에 적용(원인: Windows 경로 백슬래시의 CSS 16진 이스케이프 해석, 테스트 코드만·`packages/**` 변경 0건)·`e2e/cross-os-matrix.md` 갱신, `pnpm typecheck:e2e`·`pnpm lint` exit 0·WSL 60 passed·Windows 네이티브 59 passed/1 failed(single-html, INT-20261218-030507 범위)·ui-shadcn 15/15, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 후속: dom-move·symlink Windows 플레이크 관찰 |
 | [INT-20261218-030507](done/INT-20261218-030507-single-html-win32-root-unresolved/intent.md) | Windows 네이티브 single-html 정적 서버(node_modules 없음) 프로젝트 루트 해석 불가 처리 | 2026-12-18 | 방침 (b) — Windows 네이티브(`isWindows()`)에서 single-html document-target 테스트 사유 명시 skip(원인: Windows 타 프로세스 cwd 조회 불가 + node_modules 없는 정적 서버 CommandLine 루트 도출 불가)·`e2e/README.md` 알려진 제약(우회 3종)·`e2e/cross-os-matrix.md` 갱신(e2e 3파일 +20/-3, 제품 코드 변경 0건), `pnpm typecheck:e2e`·`pnpm lint` exit 0·Windows 네이티브 59 passed + 1 skipped + 0 failed·WSL 60 passed, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: Windows 정적 서버 자동 루트 해석은 제품 제약(수동 바인딩 우회) |
 | [INT-20261218-123839](done/INT-20261218-123839-editpanel-natural-language-dom-preview/intent.md) | EditPanel 자연어 스타일 요청 → 선택 요소 DOM 즉시 미리보기 | 2026-12-18 | 로컬 규칙 파서·단일 요소 인라인 스타일 미리보기(적용·스냅샷 복원·확정 시 편집 큐 `edits` 병합) 구현(`packages/embed` 21파일, `packages/shared`·`lib/edit-store`·기존 preview 엔진 무변경), embed test 126 files/988 tests·typecheck·build(`inspector.iife.js` 562,057 bytes)·루트 test/typecheck/lint/build·Playwright E2E(`ui-shadcn`) 통과, 게이트 `필수(하드)` 2-pass `PASS` |
+| [INT-20261218-171327](done/INT-20261218-171327-style-request-multi-attribute-preview/intent.md) | EditPanel 자연어 다중 속성 스타일 요청 미리보기 파싱 지원 | 2026-12-19 | 공백 다중 속성 분리·`버튼색`/`각지게`/색상 활용형·조사/연결어/동사/문장부호 제거·입력 전체 위험 구문 선차단(D-09)·상태 수식어 흡수(NFKC 정규화·어휘 보강)·미지 토큰 fail-closed를 `packages/embed/lib/style-request/` 3파일로 구현(`packages/shared` diff 0, parse-style-request 125 passed·embed 1098 passed·typecheck exit 0·게이트 `필수(하드)` 2-pass 최종 PASS/PASS_WITH_NOTES; 비차단 후속 후보는 result.md 참조) |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
