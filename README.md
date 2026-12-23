@@ -19,9 +19,9 @@ Claude Code·Codex·OpenCode 같은 에이전트가 MCP로 가져가 실제 코�
 
 <br>
 
-<img src="docs/assets/hero-inspector.png" alt="예제 앱 위에 CSSPicker 인스펙터 패널이 우측에 도킹되어 있고, 선택한 버튼의 스타일 변경이 미리보기로 반영되어 대기열에 1건 전송된 화면" width="900">
+<img src="docs/assets/demo.gif" alt="CSSPicker 데모: '구독하기' 버튼을 Pick으로 선택하고 자연어로 '배경색 토마토로, 글자색 흰색으로'를 적어 토마토색 버튼을, 이어서 '모서리 0으로'를 적어 각진 모서리를 미리본 뒤 대기열로 전송하면, MCP 호출로 UpgradeButton.tsx가 수정되고 새로고침 후에도 스타일이 유지되는 과정" width="900">
 
-<sub>예제 앱(`examples/vite-react19-shadcn-tw4`)에서 <code>UpgradeButton</code>을 선택해 스타일을 바꾸고 대기열로 전송한 실제 화면</sub>
+<sub>예제 앱(<code>examples/vite-react19-shadcn-tw4</code>) 실제 녹화. 대기 시간은 줄였고, 에이전트가 할 MCP 호출과 소스 수정은 녹화 스크립트가 대신 실행했습니다.</sub>
 
 </div>
 
@@ -90,7 +90,9 @@ CSSPicker script: http://127.0.0.1:<daemonPort>/inspector.js
 
 <img src="docs/assets/style-edit.png" alt="Raw CSS에 background-color, border-radius, padding을 입력하자 '구독하기' 버튼이 주황색 둥근 버튼으로 미리보기 반영된 화면" width="820">
 
-편집을 마치면 **Pending 일괄 전송**으로 변경을 데몬 대기열에 보냅니다(위 히어로 이미지의 "1건을 전송했습니다").
+편집을 마치면 **Pending 일괄 전송**으로 변경을 데몬 대기열에 보냅니다. 전송되면 패널 아래에 "1건을 전송했습니다"가 표시됩니다.
+
+<img src="docs/assets/hero-inspector.png" alt="예제 앱 위에 CSSPicker 인스펙터 패널이 우측에 도킹되어 있고, 선택한 버튼의 스타일 변경이 미리보기로 반영되어 대기열에 1건 전송된 화면" width="820">
 
 ### 5️⃣ 에이전트에게 "반영해줘"
 
