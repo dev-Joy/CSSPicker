@@ -8,7 +8,7 @@
 - 구현 중 데몬이나 공유 계약 변경이 필요해지면 Tier 3으로 올리고 설계로 돌아간다.
 
 ## 2. 실행 순서 (Steps)
-1. **전제 확인**: 011027이 끝났는지, `parseStyleRequest`의 `failures` 형식과 spec §3 위치가 맞는지 본다. 검증: `pnpm --filter @csspicker/embed test` 통과. 되돌리기: 변경 없음.
+1. **전제 확인**: 011027이 끝났는지, `parseStyleRequest`의 `failures` 형식과 spec §3 위치가 맞는지 본다. **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 900 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다. 검증: `pnpm --filter @csspicker/embed test` 통과. 되돌리기: 변경 없음.
 2. **실패 테스트 작성**: `style-preview-flow.test.tsx`에 버튼 클릭 도우미를 넣고 spec §3.1대로 바꾼다. 자동 호출 0건, 두 번 클릭 1건, 같은 문장 Enter 유지 테스트를 추가한다. `StyleRequestInput.test.tsx`에 버튼 표시·문구·`aria-disabled` 테스트를 추가한다. 검증: `pnpm --filter @csspicker/embed exec vitest run embed/style-preview-flow.test.tsx components/StyleRequestInput.test.tsx`가 새 단언에서 실패. 되돌리기: 두 파일 복원.
 3. **훅 분리**: `apply`에서 `runLlm` 호출을 빼고 설정 조회로 바꾼다. `requestAi`와 진행 중 문장 ref를 추가하고 phase `available`을 넣는다. 검증: 단계 2 명령 중 훅 관련 통과. 되돌리기: `use-style-request-preview.ts`, `parse-style-request.ts` 복원.
 4. **화면 연결**: `StyleRequestInput` 버튼·문구, `EditPanel`·`InspectorPanel` 콜백 전달. `InspectorPanel.test.tsx` 3곳을 바꾼다. 검증: `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`. 되돌리기: 해당 파일 복원.
