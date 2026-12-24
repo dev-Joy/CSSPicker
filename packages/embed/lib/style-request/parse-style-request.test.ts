@@ -954,3 +954,207 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
     });
   });
 });
+
+describe('parseStyleRequest (INT-20261224-123629 AC-1~AC-5)', () => {
+  it('AC-1: parses the representative Korean compound sentence synchronously with zero failures', () => {
+    safeSpy.mockClear();
+    const result = parseStyleRequest('글자 하얗고 버튼 파랗고 모서리 각지게');
+    expect(result.failures).toEqual([]);
+    expect(result.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자 하얗고' },
+      { property: 'background-color', value: 'blue', source: '버튼 파랗고' },
+      { property: 'border-radius', value: '0px', source: '모서리 각지게' },
+    ]);
+    expect(safeSpy).toHaveBeenCalledWith('color', 'white');
+    expect(safeSpy).toHaveBeenCalledWith('background-color', 'blue');
+    expect(safeSpy).toHaveBeenCalledWith('border-radius', '0px');
+  });
+
+  it('AC-2: normalizes ㅎ-irregular stems and connective/adverbial/adnominal endings', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['하얗고', 'white'],
+      ['하얗며', 'white'],
+      ['하얗는데', 'white'],
+      ['하얀', 'white'],
+      ['하얘', 'white'],
+      ['하얘지게', 'white'],
+      ['빨갛고', 'red'],
+      ['빨갛며', 'red'],
+      ['빨갛는데', 'red'],
+      ['빨간', 'red'],
+      ['빨개', 'red'],
+      ['파랗고', 'blue'],
+      ['파랗며', 'blue'],
+      ['파랗는데', 'blue'],
+      ['파란', 'blue'],
+      ['파래', 'blue'],
+      ['노랗고', 'yellow'],
+      ['노랗며', 'yellow'],
+      ['노랗는데', 'yellow'],
+      ['노란', 'yellow'],
+      ['노래', 'yellow'],
+      ['까맣고', 'black'],
+      ['까맣며', 'black'],
+      ['까맣는데', 'black'],
+      ['까만', 'black'],
+      ['까매', 'black'],
+      ['검으며', 'black'],
+      ['남색으로', 'navy'],
+      ['밤색으로', 'maroon'],
+      ['파란색으로', 'blue'],
+      ['초록색로', 'green'],
+      ['투명하게', 'transparent'],
+    ];
+    for (const [token, expected] of cases) {
+      const result = parseStyleRequest(`배경색 ${token}`);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([
+        { property: 'background-color', value: expected, source: `배경색 ${token}` },
+      ]);
+    }
+  });
+
+  it('AC-3: maps element nouns to background-color and text keywords to color/font-size/font-weight', () => {
+    const elementCases: readonly (readonly [string, string])[] = [
+      ['버튼 파랗게', 'blue'],
+      ['박스 노랗게', 'yellow'],
+      ['카드 까맣게', 'black'],
+      ['영역 하얗게', 'white'],
+    ];
+    for (const [input, expected] of elementCases) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([
+        { property: 'background-color', value: expected, source: input },
+      ]);
+    }
+
+    const boxShadow = parseStyleRequest('박스 그림자 0 2px 4px rgba(0, 0, 0, 0.2)');
+    expect(boxShadow.failures).toEqual([]);
+    expect(boxShadow.declarations).toEqual([
+      {
+        property: 'box-shadow',
+        value: '0px 2px 4px rgba(0, 0, 0, 0.2)',
+        source: '박스 그림자 0 2px 4px rgba(0, 0, 0, 0.2)',
+      },
+    ]);
+
+    const textColorCases: readonly (readonly [string, string])[] = [
+      ['글자 빨갛게', 'red'],
+      ['글씨 하얗게', 'white'],
+      ['텍스트 파랗게', 'blue'],
+      ['폰트 까맣게', 'black'],
+    ];
+    for (const [input, expected] of textColorCases) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([{ property: 'color', value: expected, source: input }]);
+    }
+
+    const textMultivalueCases: readonly (readonly [string, string, string])[] = [
+      ['글자 크게', 'font-size', '1.25em'],
+      ['글씨 작게', 'font-size', '0.875em'],
+      ['텍스트 굵게', 'font-weight', 'bold'],
+      ['폰트 크게', 'font-size', '1.25em'],
+      ['글자 16px', 'font-size', '16px'],
+      ['글자 700', 'font-weight', '700'],
+    ];
+    for (const [input, property, value] of textMultivalueCases) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([{ property, value, source: input }]);
+    }
+
+    // D-02: 단독 색상이나 단독 요소명은 임의로 매핑하지 않는다.
+    for (const standalone of ['파란색', '버튼', '글자']) {
+      const result = parseStyleRequest(standalone);
+      expect(result.declarations).toEqual([]);
+      expect(result.failures).toEqual([
+        { input: standalone, reason: 'unresolved-value', deferredToAgent: true },
+      ]);
+    }
+  });
+
+  it('AC-4: supports all 6 qualitative presets in explicit, standalone and compound forms', () => {
+    const cases: readonly (readonly [string, string, string])[] = [
+      ['모서리 각지게', 'border-radius', '0px'],
+      ['각지게', 'border-radius', '0px'],
+      ['직각', 'border-radius', '0px'],
+      ['모서리 완전 둥글게', 'border-radius', '9999px'],
+      ['완전 둥글게', 'border-radius', '9999px'],
+      ['완전히 둥글게', 'border-radius', '9999px'],
+      ['알약', 'border-radius', '9999px'],
+      ['알약형', 'border-radius', '9999px'],
+      ['모서리 둥글게', 'border-radius', '8px'],
+      ['둥글게', 'border-radius', '8px'],
+      ['둥근데', 'border-radius', '8px'],
+      ['둥글기 8px', 'border-radius', '8px'],
+      ['크게', 'font-size', '1.25em'],
+      ['작게', 'font-size', '0.875em'],
+      ['굵게', 'font-weight', 'bold'],
+      ['볼드', 'font-weight', 'bold'],
+    ];
+    for (const [input, property, value] of cases) {
+      const result = parseStyleRequest(input);
+      expect(result.failures).toEqual([]);
+      expect(result.declarations).toEqual([{ property, value, source: input }]);
+    }
+
+    const compound1 = parseStyleRequest('둥글고 글자 하얗게');
+    expect(compound1.failures).toEqual([]);
+    expect(compound1.declarations).toEqual([
+      { property: 'border-radius', value: '8px', source: '둥글고' },
+      { property: 'color', value: 'white', source: '글자 하얗게' },
+    ]);
+
+    const compound2 = parseStyleRequest('크고 굵게');
+    expect(compound2.failures).toEqual([]);
+    expect(compound2.declarations).toEqual([
+      { property: 'font-size', value: '1.25em', source: '크고' },
+      { property: 'font-weight', value: 'bold', source: '굵게' },
+    ]);
+
+    const compound3 = parseStyleRequest('글자 하얗고 완전 둥글게');
+    expect(compound3.failures).toEqual([]);
+    expect(compound3.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자 하얗고' },
+      { property: 'border-radius', value: '9999px', source: '완전 둥글게' },
+    ]);
+  });
+
+  it('AC-5: continues blocking relative/ambiguous expressions and out-of-scope requests', () => {
+    for (const input of [
+      '더 크게',
+      '더 작게',
+      '적당히 둥글게',
+      '글자 더 크게',
+      '모서리 적당히 둥글게',
+      '조금 어둡게',
+      '예쁘게',
+      '가운데 정렬',
+      '중앙 정렬',
+    ]) {
+      const result = parseStyleRequest(input);
+      expect(result.declarations).toEqual([]);
+      expect(result.failures).toEqual([
+        { input, reason: 'relative-or-ambiguous', deferredToAgent: true },
+      ]);
+    }
+
+    const layout = parseStyleRequest('버튼 왼쪽으로 3*3 배열로 해줘');
+    expect(layout.declarations).toEqual([]);
+    expect(layout.failures).toEqual([
+      {
+        input: '버튼 왼쪽으로 3*3 배열로 해줘',
+        reason: 'unresolved-value',
+        deferredToAgent: true,
+      },
+    ]);
+
+    const hover = parseStyleRequest('호버 시 버튼 파랗게');
+    expect(hover.declarations).toEqual([]);
+    expect(hover.failures).toEqual([
+      { input: '호버 시 버튼 파랗게', reason: 'unsupported-property', deferredToAgent: true },
+    ]);
+  });
+});

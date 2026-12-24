@@ -14,8 +14,12 @@ import {
   LENGTH_UNITS_BY_PROPERTY,
   OUT_OF_SCOPE_KEYWORDS,
   PROPERTY_KEYWORDS,
+  QUALITATIVE_FONT_SIZE_KEYWORDS,
+  QUALITATIVE_FONT_WEIGHT_KEYWORDS,
+  QUALITATIVE_PRESET_BOUNDARY_KEYWORDS,
   STATE_MODIFIER_KEYWORDS,
   TEXT_ALIGN_KEYWORDS,
+  TEXT_MULTIVALUE_KEYWORDS,
   type InlinePreviewProperty,
 } from './dictionary';
 
@@ -25,6 +29,31 @@ import {
 // 사전 조회는 own-property만 인정한다(`constructor`·`__proto__` 등 프로토타입 키 차단, FR-12).
 const lookupOwn = <T>(dict: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(dict, key) ? dict[key] : undefined;
+
+const KOREAN_PRIMARY_ENDING_PATTERN = /(?:는데|은데|으며|으로|게|고|며|다|로|데)$/u;
+const KOREAN_DERIVED_ENDING_PATTERN = /(?:하는데|지는데|하게|하고|하며|지게|지고|지며)$/u;
+
+const lookupKoreanKeyword = (
+  dict: Readonly<Record<string, string>>,
+  raw: string,
+): string | undefined => {
+  const direct = lookupOwn(dict, raw);
+  if (direct !== undefined) {
+    return direct;
+  }
+  const primary = raw.replace(KOREAN_PRIMARY_ENDING_PATTERN, '');
+  if (primary !== raw && primary.length > 0) {
+    const matched = lookupOwn(dict, primary);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  const derived = raw.replace(KOREAN_DERIVED_ENDING_PATTERN, '');
+  if (derived !== raw && derived.length > 0) {
+    return lookupOwn(dict, derived);
+  }
+  return undefined;
+};
 
 export const STYLE_REQUEST_FAILURE_REASONS = [
   'unsupported-property',
@@ -256,7 +285,8 @@ const parseColorValue = (raw: string): string | null => {
   const compact = value.replace(/\s+/g, '');
   const stripped = compact.replace(/(?:색상|색)$/u, '');
   const korean =
-    lookupOwn(KOREAN_COLOR_KEYWORDS, stripped) ?? lookupOwn(KOREAN_COLOR_KEYWORDS, compact);
+    lookupKoreanKeyword(KOREAN_COLOR_KEYWORDS, compact) ??
+    (stripped !== compact ? lookupKoreanKeyword(KOREAN_COLOR_KEYWORDS, stripped) : undefined);
   if (korean !== undefined) {
     return korean;
   }
@@ -426,8 +456,13 @@ const BOUNDARY_CANDIDATE_KEYWORDS: readonly BoundaryCandidateKeyword[] = buildKe
       ...AMBIGUOUS_EXPRESSIONS,
       ...OUT_OF_SCOPE_KEYWORDS,
       ...Object.keys(DISPLAY_IMPLICIT_KEYWORDS),
+      ...QUALITATIVE_PRESET_BOUNDARY_KEYWORDS,
     ]),
   ),
+);
+
+const QUALITATIVE_PRESET_CANDIDATES: readonly BoundaryCandidateKeyword[] = buildKeywordCandidates(
+  QUALITATIVE_PRESET_BOUNDARY_KEYWORDS,
 );
 
 const STATE_MODIFIER_CANDIDATES: readonly BoundaryCandidateKeyword[] =
@@ -634,7 +669,10 @@ const splitPropertyPhrases = (
   if (tokens.length === 0) {
     return { phrases: [chunk], deferredTail: null };
   }
-  if (matchPropertyKeywordAt(tokens, 0) === null) {
+  if (
+    matchPropertyKeywordAt(tokens, 0) === null &&
+    matchBoundaryCandidateAt(tokens, 0, QUALITATIVE_PRESET_CANDIDATES) === null
+  ) {
     return { phrases: [chunk], deferredTail: null };
   }
   const phrases: string[] = [];
@@ -674,7 +712,13 @@ const splitPropertyPhrases = (
       boundaryKind = 'property';
       tokenCount = propertyMatch.tokenCount;
     }
-    if (candidateMatch !== null && candidateMatch.tokenCount >= tokenCount) {
+    if (
+      candidateMatch !== null &&
+      (candidateMatch.tokenCount > tokenCount ||
+        (candidateMatch.tokenCount === tokenCount &&
+          (propertyMatch === null ||
+            candidateMatch.keyword.length >= propertyMatch.entry.keyword.length)))
+    ) {
       boundaryKind = 'candidate';
       tokenCount = candidateMatch.tokenCount;
     }
@@ -863,8 +907,8 @@ const parseFontSizeValue = (raw: string): ParseOutcome<string> => {
   const value = stripTrailingParticles(raw);
   const lowered = value.toLowerCase();
   const sizeKeyword =
-    lookupOwn(FONT_SIZE_KEYWORDS, lowered) ??
-    lookupOwn(FONT_SIZE_KEYWORDS, normalizeLookupKey(value));
+    lookupKoreanKeyword(FONT_SIZE_KEYWORDS, lowered) ??
+    lookupKoreanKeyword(FONT_SIZE_KEYWORDS, normalizeLookupKey(value));
   if (sizeKeyword !== undefined) {
     return ok(sizeKeyword);
   }
@@ -873,7 +917,7 @@ const parseFontSizeValue = (raw: string): ParseOutcome<string> => {
 
 const parseFontWeightValue = (raw: string): ParseOutcome<string> => {
   const compact = normalizeLookupKey(raw);
-  const keyword = lookupOwn(FONT_WEIGHT_KEYWORDS, compact);
+  const keyword = lookupKoreanKeyword(FONT_WEIGHT_KEYWORDS, compact);
   if (keyword !== undefined) {
     return ok(keyword);
   }
@@ -995,7 +1039,7 @@ const parseValueForProperty = (
     case 'border-color':
       return parseBorderColorValue(value);
     case 'border-radius': {
-      const keyword = lookupOwn(BORDER_RADIUS_KEYWORDS, normalizeLookupKey(value));
+      const keyword = lookupKoreanKeyword(BORDER_RADIUS_KEYWORDS, normalizeLookupKey(value));
       if (keyword !== undefined) {
         return ok(keyword);
       }
@@ -1059,6 +1103,54 @@ const displayImplicitValue = (phrase: string): string | null => {
   return null;
 };
 
+const qualitativeImplicitDeclaration = (
+  phrase: string,
+): { readonly property: InlinePreviewProperty; readonly value: string } | null => {
+  const compact = normalizeLookupKey(phrase);
+  if (compact.length === 0) {
+    return null;
+  }
+  const radius = lookupKoreanKeyword(BORDER_RADIUS_KEYWORDS, compact);
+  if (radius !== undefined) {
+    return { property: 'border-radius', value: radius };
+  }
+  const fontSize = lookupKoreanKeyword(QUALITATIVE_FONT_SIZE_KEYWORDS, compact);
+  if (fontSize !== undefined) {
+    return { property: 'font-size', value: fontSize };
+  }
+  const fontWeight = lookupKoreanKeyword(QUALITATIVE_FONT_WEIGHT_KEYWORDS, compact);
+  if (fontWeight !== undefined) {
+    return { property: 'font-weight', value: fontWeight };
+  }
+  return null;
+};
+
+const parseTextMultivalueFallback = (
+  remainder: string,
+): { readonly property: InlinePreviewProperty; readonly value: string } | null => {
+  const value = stripTrailingParticles(remainder);
+  const sizeKeyword =
+    lookupKoreanKeyword(FONT_SIZE_KEYWORDS, value.toLowerCase()) ??
+    lookupKoreanKeyword(FONT_SIZE_KEYWORDS, normalizeLookupKey(value));
+  if (sizeKeyword !== undefined) {
+    return { property: 'font-size', value: sizeKeyword };
+  }
+  if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)[a-zA-Z%]+$/.test(value)) {
+    const lengthOutcome = parseLengthToken(value, 'font-size', {
+      allowAuto: false,
+      allowNegative: false,
+    });
+    if (lengthOutcome.ok) {
+      return { property: 'font-size', value: lengthOutcome.value };
+    }
+  }
+  const weightOutcome = parseFontWeightValue(value);
+  if (weightOutcome.ok) {
+    return { property: 'font-weight', value: weightOutcome.value };
+  }
+  return null;
+};
+
 type SinglePhraseResult =
   | { readonly ok: true; readonly declaration: ParsedStyleDeclaration }
   | { readonly ok: false; readonly failure: StyleRequestFailure };
@@ -1102,6 +1194,24 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
       declaration: { property: 'display', value: implicitDisplay, source: phrase },
     };
   }
+  const implicitQualitative = qualitativeImplicitDeclaration(phrase);
+  if (implicitQualitative !== null) {
+    const safe = validateSafePreviewDeclaration(
+      implicitQualitative.property,
+      implicitQualitative.value,
+    );
+    if (!safe.ok) {
+      return failure('safety-rejected', false);
+    }
+    return {
+      ok: true,
+      declaration: {
+        property: implicitQualitative.property,
+        value: implicitQualitative.value,
+        source: phrase,
+      },
+    };
+  }
   let matchedEntry: (typeof PROPERTY_KEYWORDS)[number] | undefined;
   for (const entry of PROPERTY_KEYWORDS) {
     if (matchesKeywordAtStart(phrase, entry.keyword)) {
@@ -1116,6 +1226,22 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
     }
     const outcome = parseValueForProperty(matchedEntry.property, remainder);
     if (!outcome.ok) {
+      if (
+        matchedEntry.property === 'color' &&
+        TEXT_MULTIVALUE_KEYWORDS.has(matchedEntry.keyword)
+      ) {
+        const fallback = parseTextMultivalueFallback(remainder);
+        if (fallback !== null) {
+          const safe = validateSafePreviewDeclaration(fallback.property, fallback.value);
+          if (!safe.ok) {
+            return failure('safety-rejected', false);
+          }
+          return {
+            ok: true,
+            declaration: { property: fallback.property, value: fallback.value, source: phrase },
+          };
+        }
+      }
       return failure(outcome.reason, outcome.reason === 'unresolved-value');
     }
     const safe = validateSafePreviewDeclaration(matchedEntry.property, outcome.value);

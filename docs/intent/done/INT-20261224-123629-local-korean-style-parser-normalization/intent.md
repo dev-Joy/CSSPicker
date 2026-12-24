@@ -1,7 +1,7 @@
 ---
 id: INT-20261224-123629
 title: 로컬 한국어 스타일 파서 어간·어미 정규화 및 정성 프리셋 고도화
-status: active
+status: done
 priority: P2
 created: 2026-12-24
 updated: 2026-12-24
@@ -55,8 +55,13 @@ updated_at: 2026-12-24T12:36:29+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 사전(`dictionary.ts`) 어간 축소·요소명·정성 프리셋·모호 표현 정리
-- [ ] T-02 [P2] 어간·어미 정규화 및 절 분리(`parse-style-request.ts`) 고도화 (depends: T-01)
-- [ ] T-03 [P2] 속성 매핑 분기 및 정성 프리셋 평가(`parse-style-request.ts`) 통합 (depends: T-02)
-- [ ] T-04 [P2] 회귀 테스트 케이스 추가 및 단위·타입 검증 (depends: T-03)
-- [ ] T-05 [P2] `embed`·`cli` 번들 재빌드·동기화 및 용량·통합 검증 (depends: T-04)
+- [x] T-01 [P2] 사전(`dictionary.ts`) 어간 축소·요소명·정성 프리셋·모호 표현 정리 (2026-12-24)
+- [x] T-02 [P2] 어간·어미 정규화 및 절 분리(`parse-style-request.ts`) 고도화 (depends: T-01) (2026-12-24)
+- [x] T-03 [P2] 속성 매핑 분기 및 정성 프리셋 평가(`parse-style-request.ts`) 통합 (depends: T-02) (2026-12-24)
+- [x] T-04 [P2] 회귀 테스트 케이스 추가 및 단위·타입 검증 (depends: T-03) (2026-12-24)
+- [x] T-05 [P2] `embed`·`cli` 번들 재빌드·동기화 및 용량·통합 검증 (depends: T-04) (2026-12-24)
+
+## 결과
+- 완료일: 2026-12-24 — 한국어 어간·어미 2단계 정규화(`lookupKoreanKeyword`), `groupMap` 기반 `KOREAN_COLOR_KEYWORDS` 축소, 연결어미(`-고` 등)·요소명(`버튼`/`박스`/`카드`/`영역`) 절 분리 및 `background-color` 매핑, 텍스트 키워드 다의성 분기, 정성 프리셋 6종·`AMBIGUOUS_EXPRESSIONS` 충돌 정리, `embed`/`cli` 번들 재빌드·동기화 완료(사용자 명시 승인으로 `embed` `SIZE_LIMIT_BYTES` `550 KiB → 570 KiB` 조정, `cli` `600 KiB` 이내 유지).
+- `@csspicker/embed` 126 files / 1,103 tests(`parse-style-request.test.ts` 130 passed)·`csspicker` 15 files / 180 tests·양 패키지 `typecheck` Exit 0, 양 번들 `568,041 bytes` (`554.73 KiB`) `cmp` 동일, 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`.
+- 상세: [result.md](result.md)

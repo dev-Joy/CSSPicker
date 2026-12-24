@@ -2,6 +2,19 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.217] - 2026-12-24
+
+### Added
+
+- 한국어 2단계 어미 정규화(`lookupKoreanKeyword`) 및 연결어미(`-고`, `-며`, `-는데`)·요소명(`버튼`, `박스`, `카드`, `영역`) 경계 절 분리 기능 추가
+- 정성 표현 6종(`각지게`, `완전 둥글게`/`알약`, `둥글게`, `크게`, `작게`, `굵게`) 명시·단독 암묵 프리셋 및 텍스트 키워드(`글자`/`글씨`/`텍스트`/`폰트`) `color`/`font-size`/`font-weight` 다의성 분기 추가
+- `INT-20261224-123629` AC-1~AC-5 회귀 테스트 케이스 추가
+
+### Changed
+
+- `KOREAN_COLOR_KEYWORDS`를 `groupMap` 기반 어간 사전으로 압축하고 `AMBIGUOUS_EXPRESSIONS`에서 정성 프리셋 충돌 항목 3건(`둥글게`, `크게`, `작게`) 정리
+- `packages/embed/scripts/build-embed.mjs` 번들 크기 상한을 `550 KiB`에서 `570 KiB`로 조정하고 `embed`·`cli` 번들(`inspector.iife.js`) 재빌드·동기화
+
 ## [0.1.215] - 2026-12-19
 
 ### Changed

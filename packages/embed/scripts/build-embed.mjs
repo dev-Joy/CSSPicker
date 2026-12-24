@@ -7,15 +7,15 @@ import { build } from 'vite';
 
 // INT-20261215-140847 FR-2·NFR-1 — Shadow DOM 인스펙터 단일 IIFE 번들 빌드.
 // 1) CSS pass: Tailwind v4 로 embed/styles.css 컴파일(파일 미기록)
-// 2) JS pass: React 19 + embed 엔트리 IIFE 번들(550KB 미만)로 dist/inspector.iife.js 생성
+// 2) JS pass: React 19 + embed 엔트리 IIFE 번들(570KiB 미만)로 dist/inspector.iife.js 생성
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const embedDir = path.join(packageRoot, 'embed');
 const sharedIndex = path.resolve(packageRoot, '..', 'shared', 'src', 'index.ts');
 const distDir = path.join(packageRoot, 'dist');
 const outFile = path.join(distDir, 'inspector.iife.js');
-// SidePanel 기능(DOM 이동·에이전트 프리뷰) 이관으로 번들이 증가해 550KiB 상한을 둔다.
-const SIZE_LIMIT_BYTES = 550 * 1024;
+// SidePanel 기능(DOM 이동·에이전트 프리뷰) 이관 및 로컬 한국어 파서 고도화로 570KiB 상한을 둔다.
+const SIZE_LIMIT_BYTES = 570 * 1024;
 
 const collectCss = (result) => {
   const results = Array.isArray(result) ? result : [result];
