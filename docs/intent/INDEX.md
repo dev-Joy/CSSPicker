@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 17 | 0 | 3 | 86 | 7 | **113** |
+| 건수 | 33 | 0 | 3 | 86 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -26,6 +26,22 @@
 | [INT-20261225-003527](planned/INT-20261225-003527-remaining-sync-fs-cleanup/intent.md) | 동기 FS 잔여 호출 정리와 허용 목록 축소 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-003529](planned/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-003530](planned/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011027](planned/INT-20261225-011027-style-request-misapplied-declarations/intent.md) | 테두리·상대 크기 요청이 잘못 적용되는 문제 수정 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011028](planned/INT-20261225-011028-korean-style-request-coverage/intent.md) | 한국어 스타일 요청 해석 범위 확대 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011029](planned/INT-20261225-011029-style-request-input-guidance/intent.md) | 스타일 요청 입력란 안내·실패 문구 개선 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011030](planned/INT-20261225-011030-ai-preview-explicit-trigger/intent.md) | AI 미리보기를 사용자가 요청할 때만 호출 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011031](planned/INT-20261225-011031-layout-controls-flex-grid/intent.md) | 배치 컨트롤과 로컬 배치 해석(flex·grid·gap) | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011032](planned/INT-20261225-011032-common-css-presets-and-levels/intent.md) | 자주 쓰는 CSS 추가와 정도 선택 버튼 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011033](planned/INT-20261225-011033-layout-followup-wrap-push-fill/intent.md) | 배치 후속(줄바꿈·한쪽 밀기·채우기·칸 병합) | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011034](planned/INT-20261225-011034-state-responsive-position-requests/intent.md) | 상태·화면 크기·위치 요청 처리 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011035](planned/INT-20261225-011035-applied-result-verification/intent.md) | 반영 결과 자동 확인 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011036](planned/INT-20261225-011036-unparsed-request-local-log/intent.md) | 해석 실패 문장 로컬 수집 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011037](planned/INT-20261225-011037-copy-style-from-element/intent.md) | 다른 요소 스타일 복사 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011038](planned/INT-20261225-011038-text-content-change-request/intent.md) | 글자 내용 변경 요청 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011039](planned/INT-20261225-011039-design-token-name-in-request/intent.md) | 프로젝트 색·토큰 이름 해석 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011040](planned/INT-20261225-011040-contextual-follow-up-requests/intent.md) | 앞 요청 이어받기 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011041](planned/INT-20261225-011041-style-request-autocomplete/intent.md) | 스타일 요청 입력 자동완성 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-011042](planned/INT-20261225-011042-contrast-warning/intent.md) | 낮은 대비 경고 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-003528](planned/INT-20261225-003528-loopback-unit-proxy-e2e-coverage/intent.md) | loopback 단위 테스트와 CLI 프록시 경유 E2E 보강 | P3 | 0/1 | 2026-12-25 |
 
 ## Active (작업 중)
