@@ -129,7 +129,10 @@ export function StyleRequestInput({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs font-semibold text-slate-600" htmlFor="edit-style-request">
+      <label
+        className="block text-[13px] font-semibold text-slate-700"
+        htmlFor="edit-style-request"
+      >
         스타일 변경 요청(자연어)
       </label>
       <Textarea

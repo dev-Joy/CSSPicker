@@ -16,7 +16,7 @@ export function RawCssInput({ value, onChange }: RawCssInputProps) {
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs font-semibold text-slate-600" htmlFor="raw-css">
+      <label className="block text-[13px] font-semibold text-slate-700" htmlFor="raw-css">
         Raw CSS
       </label>
       <Textarea

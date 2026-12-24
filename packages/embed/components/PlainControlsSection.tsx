@@ -132,7 +132,7 @@ export function PlainControlsSection({ item, onChange }: PlainControlsSectionPro
 
   return (
     <div data-plain-controls="" role="group" aria-label="쉬운말 스타일" className="space-y-2">
-      <h3 className="text-xs font-semibold text-slate-600">쉬운말 스타일</h3>
+      <h3 className="text-[13px] font-semibold text-slate-700">쉬운말 스타일</h3>
       {groups.length === 0 ? null : (
         <div role="group" aria-label="스타일 그룹" className="flex flex-wrap items-center gap-1.5">
           {groups.map((candidate) => (

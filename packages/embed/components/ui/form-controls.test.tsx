@@ -19,6 +19,7 @@ describe('form controls (Textarea, Select, Input)', () => {
 
     expect(ref.current).toBe(el);
     expect(el.className).toContain('w-full');
+    expect(el.className).toContain('cp-field');
     expect(el.className).toContain('p-1.5');
     expect(el.className).toContain('text-[11px]');
     expect(el.className).toContain('font-mono');
@@ -36,7 +37,7 @@ describe('form controls (Textarea, Select, Input)', () => {
     const el = container.querySelector('select') as HTMLSelectElement;
 
     expect(ref.current).toBe(el);
-    expect(el.className).toContain('border-slate-300');
+    expect(el.className).toContain('cp-field');
     expect(el.className).toContain('text-xs');
     expect(el.className).toContain('min-h-[32px]');
     expect(el.value).toBe('px');
@@ -51,7 +52,7 @@ describe('form controls (Textarea, Select, Input)', () => {
 
     expect(ref.current).toBe(el);
     expect(el.type).toBe('number');
-    expect(el.className).toContain('border-slate-300');
+    expect(el.className).toContain('cp-field');
     expect(el.className).toContain('text-xs');
     expect(el.className).toContain('min-h-[32px]');
     expect(el.className).toContain('font-mono');

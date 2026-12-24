@@ -1,16 +1,15 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-24
+> Last updated: 2026-12-25
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 0 | 3 | 85 | 7 | **104** |
+| 건수 | 8 | 0 | 3 | 86 | 7 | **104** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261224-124920](planned/INT-20261224-124920-embed-panel-visual-hierarchy/intent.md) | embed 패널 시각 위계·입력 요소 경계 개선 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-125447](planned/INT-20261224-125447-embed-page-overlay-visibility/intent.md) | 페이지 오버레이 하이라이트·레이어 메뉴 식별성 개선 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-125448](planned/INT-20261224-125448-embed-raw-controls-affordance/intent.md) | 공통 프리미티브 밖 raw 버튼·입력 컨트롤 어포던스 개선 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-125449](planned/INT-20261224-125449-embed-state-feedback-clarity/intent.md) | 빈·로딩·비활성·선택 상태 피드백 명확화 | P2 | 0/1 | 2026-12-24 |
@@ -115,6 +114,7 @@
 | [INT-20261224-123630](done/INT-20261224-123630-llm-async-layout-preview-pipeline/intent.md) | 경량 LLM 기반 2단계 비동기 복합·레이아웃 CSS 미리보기 | 2026-12-24 | 복합·레이아웃 요청을 Anthropic·Google·OpenAI 중 활성 회사 LLM으로 미리보기하는 2단계 구조 구현(T-01~T-07): 자동 실행 `700ms`, `self`·`parent`·`children` 적용·원복, `llm set/use/status/clear` 키 등록. `pnpm test` 2,626 통과·2 skip(2회 연속), `pnpm test:e2e` 69/69, 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`. 세 회사 모두 실호출 미검증 |
 | [INT-20261224-124452](done/INT-20261224-124452-embed-button-affordance-states/intent.md) | embed 공통 버튼 어포던스(hover·focus·경계선) 개선 | 2026-12-24 | 공통 `Button`에 `cp-btn` CSS를 추가해 Tailwind 없는 호스트에서도 테두리·그림자·hover·active·포커스 표시(`ToggleButton`·전 패널 반영), embed test 1,185건·e2e `ui-shadcn` 24/24·번들 `583,204B`(여유 `476B`)·AC-1~AC-9 충족, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: Panel·Input 테두리(INT-20261224-124920) |
 | [INT-20261224-124453](done/INT-20261224-124453-embed-pick-button-emphasis/intent.md) | PickToolbar 'Pick 시작' 버튼 주 동작 강조 | 2026-12-24 | Pick 버튼을 sky 채움+조준선 아이콘으로 강조하고 활성 시 ring·'선택 중' 점멸 표시 추가(모션 최소화 대응), embed test 1,186건·e2e `ui-shadcn` 24/24·번들 `583,568B`(여유 `112B`)·AC-1~AC-9 충족, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 번들 여유 부족(INT-20261224-124920·125448·130819 영향) |
+| [INT-20261224-124920](done/INT-20261224-124920-embed-panel-visual-hierarchy/intent.md) | embed 패널 시각 위계·입력 요소 경계 개선 | 2026-12-25 | Tailwind 없는 페이지에서 `none 0px`이던 Panel·입력 테두리를 `solid 1px`로 보정하고 입력 3종 공통 테두리(4.76:1)·포커스 링, 제목 17/15/13px 위계, 간격 20px, Pick 힌트 대비 `2.63 → 7.58:1` 적용(18개 파일), embed test 1,186건·e2e 69/69·번들 `565,211B`(여유 `18,469B`)·AC-1~AC-9 충족, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: `hover 고정` 포커스 링 하단 잘림·긴 프리뷰 제목 옆 배지 줄바꿈(기존 문제) |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

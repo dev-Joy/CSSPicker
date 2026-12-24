@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.223] - 2026-12-25
+
+### Changed
+
+- embed 패널 제목을 17/15/13px 3단계로 정리하고 최상위 섹션·카드 간격을 20px로 넓혀 위계를 구분 (`INT-20261224-124920`)
+- `Input`·`Select`·`Textarea`에 진한 테두리(흰 배경 대비 4.76:1)와 버튼과 같은 focus-visible 외곽선을 적용하고, 중복 스타일을 `FIELD_BASE`로 통합
+- `Panel`·패널 외곽 테두리 색과 Pick 안내 문구의 크기·대비(2.63:1 → 7.58:1) 강화
+
+### Fixed
+
+- Tailwind를 쓰지 않는 페이지에서 Shadow DOM의 `@property` 미등록으로 패널·입력 요소의 테두리가 보이지 않던 문제
+
 ## [0.1.222] - 2026-12-24
 
 ### Changed

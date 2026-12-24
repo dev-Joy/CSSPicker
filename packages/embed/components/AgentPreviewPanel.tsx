@@ -109,7 +109,7 @@ export function AgentPreviewPanel({
             data-preview-id={session.previewId}
           >
             <div className="flex items-center justify-between gap-2.5">
-              <h2 className="truncate text-[13px] font-semibold text-slate-800">{session.title}</h2>
+              <h2 className="truncate text-[15px] font-semibold text-slate-800">{session.title}</h2>
               <Badge tone={isApproved ? 'success' : 'sky'} size="sm">
                 {isApproved ? '확정됨' : '미리보기 중'}
               </Badge>

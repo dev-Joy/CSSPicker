@@ -26,7 +26,7 @@ export function AdvancedOptions({ open, onOpenChange, badges, children }: Advanc
         aria-controls={CONTENT_ID}
         data-advanced-toggle="true"
         onClick={() => onOpenChange(!open)}
-        className="flex w-full flex-wrap items-center gap-1.5 min-h-[32px] px-2.5 py-1.5 text-left text-xs font-semibold"
+        className="flex w-full flex-wrap items-center gap-1.5 min-h-[32px] px-2.5 py-1.5 text-left text-[13px] font-semibold"
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         <span>고급 옵션 (CSS 속성 편집)</span>

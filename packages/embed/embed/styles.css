@@ -20,6 +20,9 @@
 }
 
 @layer base {
+  * {
+    --tw-border-style: solid;
+  }
   .cp-btn {
     border-color: #0000;
     box-shadow: 0 1px 2px #0002;
@@ -29,13 +32,21 @@
   }
 }
 
-.cp-btn {
+.cp-btn,
+.cp-field {
   border-style: solid;
   border-width: 1px;
   &:focus-visible {
     outline: 2px solid #0ea5e9;
     outline-offset: 2px;
   }
+}
+
+.cp-field {
+  border-color: var(--color-slate-500);
+}
+
+.cp-btn {
   &:enabled:hover {
     background-image: linear-gradient(#8882 0 0);
   }
@@ -94,7 +105,7 @@
   position: fixed;
   overflow: auto;
   background: #fff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
 }
 
 .cp-embed-panel[data-dock='floating'] {

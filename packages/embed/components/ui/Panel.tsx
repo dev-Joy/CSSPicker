@@ -4,8 +4,8 @@ import { cn } from './cn';
 const BASE = 'rounded';
 
 const PANEL_TONES = {
-  default: 'border border-slate-200',
-  muted: 'border border-slate-200 bg-slate-50',
+  default: 'border border-slate-300',
+  muted: 'border border-slate-300 bg-slate-50',
   transparent: 'border border-transparent',
 } as const;
 

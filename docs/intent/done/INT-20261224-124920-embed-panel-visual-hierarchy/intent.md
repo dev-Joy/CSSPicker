@@ -1,10 +1,10 @@
 ---
 id: INT-20261224-124920
 title: embed 패널 시각 위계·입력 요소 경계 개선
-status: planned
+status: done
 priority: P2
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 updated_at: 2026-12-24T12:49:20+09:00
 ---
 
@@ -51,4 +51,12 @@ updated_at: 2026-12-24T12:49:20+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 변경 전 기준값 기록 — 번들 크기, 미등록·등록 호스트의 패널·입력·`Button` 계산 스타일 (plan Step 1) (2026-12-25)
+- [x] T-02 [P2] 테두리 보정과 입력 요소 — `styles.css`, `FIELD_BASE` 신규, 입력 3종·`Panel` 테두리·포커스, 테스트 단언 갱신 (plan Step 2) (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] 섹션 제목 위계·간격·`PickToolbar` 힌트 가독성 정리 (plan Step 3) (depends: T-02) (2026-12-25)
+- [x] T-04 [P2] 두 호스트 브라우저 실측으로 AC-1~AC-6·AC-9 확인 (plan Step 4) (depends: T-01, T-02, T-03) (2026-12-25)
+- [x] T-05 [P2] plan §4 전체 명령 재실행, 코드 변경 파일 18개 범위 확인, 임시 파일 삭제 (plan Step 5) (depends: T-04) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. Tailwind가 없는 페이지에서도 Panel·입력 테두리가 보이게 하고, 입력 포커스·제목 위계·간격·Pick 힌트를 개선했다(번들 `565,211B`, AC-1~AC-9 충족, 정합성 `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)

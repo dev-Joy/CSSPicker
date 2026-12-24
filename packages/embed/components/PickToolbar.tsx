@@ -86,7 +86,7 @@ export function PickToolbar({
         )}
         {active ? <span className="cp-live text-xs text-sky-700">선택 중</span> : null}
       </div>
-      <span className="block text-xs text-slate-400">{hint}</span>
+      <span className="block text-[13px] text-slate-600">{hint}</span>
     </div>
   );
 }

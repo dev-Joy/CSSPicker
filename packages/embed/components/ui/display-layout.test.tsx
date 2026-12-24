@@ -33,7 +33,7 @@ describe('display & layout (Badge, Panel, Banner)', () => {
     const fieldset = container.querySelector('fieldset') as HTMLFieldSetElement;
     expect(fieldset).not.toBeNull();
     expect(fieldset.classList.contains('min-w-0')).toBe(true);
-    expect(fieldset.className).toContain('border-slate-200');
+    expect(fieldset.className).toContain('border-slate-300');
     expect(fieldset.className).toContain('p-2.5');
 
     rerender(

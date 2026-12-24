@@ -1,5 +1,5 @@
 # Spec: embed 패널 시각 위계·입력 요소 경계 개선
-- Intent: [INT-20261224-124920](intent.md) | Status: planned | 작성일: 2026-12-24
+- Intent: [INT-20261224-124920](intent.md) | Status: done | 작성일: 2026-12-24
 - Intent updated_at: 2026-12-24T12:49:20+09:00
 
 > 코드 근거 기준은 HEAD `8f1b7cf`다. "미등록 호스트"는 문서 전역에 Tailwind `@property`가 등록되지 않은 페이지(Tailwind를 쓰지 않는 페이지), "등록 호스트"는 등록된 페이지를 뜻한다. `(D-n)`은 intent 결정, `(S-n)`은 이 명세의 설계 결정(§9)이다. "시제품 실측"은 이 명세의 변경을 저장소 밖 사본에 적용해 빌드·테스트·Chromium으로 잰 값이다.

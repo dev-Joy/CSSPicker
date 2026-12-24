@@ -1,8 +1,6 @@
 import type { ComponentPropsWithRef } from 'react';
 import { cn } from './cn';
-
-const BASE =
-  'rounded border border-slate-300 bg-white text-slate-700 disabled:cursor-not-allowed disabled:opacity-40';
+import { FIELD_BASE } from './field-base';
 
 const SELECT_SIZES = {
   xs: 'min-h-[32px] px-1.5 py-1 text-xs',
@@ -16,5 +14,5 @@ export type SelectProps = Omit<ComponentPropsWithRef<'select'>, 'size'> & {
 };
 
 export function Select({ size = 'sm', className, ...props }: SelectProps) {
-  return <select className={cn(BASE, SELECT_SIZES[size], className)} {...props} />;
+  return <select className={cn(FIELD_BASE, SELECT_SIZES[size], className)} {...props} />;
 }

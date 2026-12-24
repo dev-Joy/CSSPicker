@@ -90,7 +90,7 @@ export function EditPanel({
     return (
       <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="편집 패널">
         <header className="space-y-0.5">
-          <h2 className="text-xs font-semibold text-slate-600">DOM 이동 편집</h2>
+          <h2 className="text-[15px] font-semibold text-slate-800">DOM 이동 편집</h2>
           <p className="font-mono text-xs text-slate-700 [overflow-wrap:anywhere]">
             {item.domMove.movedSelector} → {item.domMove.referenceSelector} {posLabel} (
             {item.domMove.fromIndex}→{item.domMove.toIndex})
@@ -159,7 +159,7 @@ export function EditPanel({
   return (
     <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="편집 패널">
       <header className="space-y-0.5">
-        <h2 className="text-xs font-semibold text-slate-600">편집</h2>
+        <h2 className="text-[15px] font-semibold text-slate-800">편집</h2>
         <p className="text-slate-600" data-selection-summary="true">
           선택: {selectionLabel ?? chain}
           <span className="ml-1 text-slate-400 [overflow-wrap:anywhere]">

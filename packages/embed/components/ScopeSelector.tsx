@@ -70,7 +70,9 @@ export function ScopeSelector({
 
   return (
     <Panel as="fieldset" className="min-w-0 space-y-2.5 text-[13px]">
-      <legend className="px-1.5 text-xs font-semibold text-slate-600">어디까지 바꿀까요?</legend>
+      <legend className="px-1.5 text-[15px] font-semibold text-slate-800">
+        어디까지 바꿀까요?
+      </legend>
       {options.map((option) => (
         <label
           key={option.scope}

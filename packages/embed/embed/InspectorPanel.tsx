@@ -773,14 +773,14 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     <div className="cp-embed-root">
       {open ? (
         <section
-          className="cp-embed-panel space-y-3.5 p-3.5 text-[15px]"
+          className="cp-embed-panel space-y-5 p-3.5 text-[15px]"
           role="dialog"
           aria-label="CSSPicker 인스펙터"
           data-cp-embed-panel=""
           data-dock={dock}
         >
           <header className="flex items-center justify-between gap-2.5">
-            <h1 className="font-semibold">CSSPicker</h1>
+            <h1 className="text-[17px] font-semibold">CSSPicker</h1>
             <div className="flex items-center gap-1.5">
               <div role="group" aria-label="패널 위치" className="flex items-center gap-1.5">
                 {DOCKS.map((option) => (
@@ -869,7 +869,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           ) : null}
 
           {selection === null ? null : (
-            <section className="space-y-2.5" aria-label="선택한 요소">
+            <section className="space-y-5" aria-label="선택한 요소">
               {reactFiberMissing ? (
                 <Banner as="p" tone="warning" bordered={false} data-fiber-missing="" role="status">
                   React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만
@@ -962,11 +962,11 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
           {store.state.projectRoots === undefined ? null : (
             <section
-              className="space-y-2.5 rounded border border-slate-200 p-2.5 text-[13px]"
+              className="space-y-2.5 rounded border border-slate-300 p-2.5 text-[13px]"
               aria-label="프로젝트 루트 바인딩"
               data-project-root-bindings=""
             >
-              <h3 className="text-xs font-medium text-slate-700">고정된 프로젝트 루트</h3>
+              <h3 className="text-[15px] font-semibold text-slate-800">고정된 프로젝트 루트</h3>
               {store.state.projectRoots.bindingsError === undefined ? null : (
                 <p className="text-xs text-rose-700" role="status">
                   {store.state.projectRoots.bindingsError}

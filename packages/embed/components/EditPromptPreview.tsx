@@ -28,7 +28,7 @@ export function EditPromptPreview({ value, onNotice }: EditPromptPreviewProps) {
       aria-label="생성 프롬프트 미리보기"
       className="space-y-1.5 border-t border-slate-200 pt-2.5"
     >
-      <h3 className="text-xs font-semibold text-slate-600">생성된 프롬프트</h3>
+      <h3 className="text-[13px] font-semibold text-slate-700">생성된 프롬프트</h3>
       <Textarea
         ref={previewRef}
         aria-label="생성 프롬프트"
