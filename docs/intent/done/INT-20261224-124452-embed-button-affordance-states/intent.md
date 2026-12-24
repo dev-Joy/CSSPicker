@@ -1,7 +1,7 @@
 ---
 id: INT-20261224-124452
 title: embed 공통 버튼 어포던스(hover·focus·경계선) 개선
-status: planned
+status: done
 priority: P2
 created: 2026-12-24
 updated: 2026-12-24
@@ -49,4 +49,13 @@ updated_at: 2026-12-24T12:49:47+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 변경 전 기준값 기록 — 번들 크기, 미등록·등록 호스트의 테두리·outline 계산 스타일 (plan Step 1) (2026-12-24)
+- [x] T-02 [P2] `Button.tsx` 클래스와 `styles.css` `.cp-btn` CSS 추가 (plan Step 2) (depends: T-01) (2026-12-24)
+- [x] T-03 [P2] `Button.test.tsx`·`ToggleButton.test.tsx` 단언 보강 (plan Step 3) (depends: T-02) (2026-12-24)
+- [x] T-04 [P2] 두 호스트 브라우저 실측과 hover·active 오버레이 값 확정 (plan Step 4) (depends: T-01, T-02, T-03) (2026-12-24)
+- [x] T-05 [P2] 전체 명령 재실행·변경 파일 범위 확인·임시 파일 삭제 (plan Step 5) (depends: T-04) (2026-12-24) — 임시 파일은 미삭제(저장소 밖 측정 파일을 사용자 확인용으로 보존), `pnpm format:check`는 이번 변경과 무관한 기존 11개 파일로 exit 1
+
+## 결과
+- 완료일: 2026-12-24 — 공통 `Button`에 `cp-btn` CSS를 추가해 Tailwind 없는 호스트에서도 테두리·그림자·hover·active·포커스가 보인다(AC-1~AC-9 충족).
+- embed test 1,185건·e2e `ui-shadcn` 24/24 통과, 게이트 `조건부-실행` 1-pass `PASS_WITH_NOTES`.
+- 상세: [result.md](result.md)

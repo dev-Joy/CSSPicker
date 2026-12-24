@@ -14,6 +14,8 @@ describe('Button', () => {
 
     expect(button).not.toBeNull();
     expect(button.type).toBe('button');
+    expect(button.className).toContain('cp-btn');
+    expect(button.className).toContain('border border-slate-300');
     expect(button.className).toContain('bg-slate-100');
     expect(button.className).toContain('text-slate-700');
     expect(button.className).toContain('px-2.5');
@@ -50,6 +52,26 @@ describe('Button', () => {
     expect(button.className).toContain('bg-transparent');
     expect(button.className).toContain('px-2 py-1.5');
     expect(button.className).not.toContain('inline-flex');
+  });
+
+  it('keeps cp-btn on borderless variants and preserves disabled utilities', () => {
+    const { container, rerender } = render(
+      <Button variant="primary" disabled>
+        Save
+      </Button>,
+    );
+    const button = container.querySelector('button') as HTMLButtonElement;
+
+    expect(button.disabled).toBe(true);
+    expect(button.className).toContain('cp-btn');
+    expect(button.className).not.toContain('border-slate-300');
+    expect(button.className).toContain('disabled:cursor-not-allowed');
+    expect(button.className).toContain('disabled:opacity-40');
+
+    rerender(<Button variant="ghost">Save</Button>);
+    expect(button.className).toContain('cp-btn');
+    expect(button.className).toContain('bg-transparent');
+    expect(button.className).not.toContain('border-slate-300');
   });
 
   it('forwards ref, native attributes, and click handlers', () => {

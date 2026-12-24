@@ -1,11 +1,11 @@
 import type { ComponentPropsWithRef } from 'react';
 import { cn } from './cn';
 
-const BASE = 'transition-colors disabled:cursor-not-allowed disabled:opacity-40';
+const BASE = 'cp-btn transition-colors disabled:cursor-not-allowed disabled:opacity-40';
 
 const BUTTON_VARIANTS = {
   primary: 'bg-slate-900 text-white',
-  secondary: 'bg-slate-100 text-slate-700',
+  secondary: 'border border-slate-300 bg-slate-100 text-slate-700',
   outline: 'border border-slate-300 bg-white text-slate-700',
   ghost: 'bg-transparent text-slate-600',
   danger: 'bg-rose-600 text-white',

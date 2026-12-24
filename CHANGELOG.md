@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.219] - 2026-12-24
+
+### Changed
+
+- embed 공통 `Button`·`ToggleButton`에 hover·active·focus-visible 상태, `secondary` 테두리, 은은한 그림자를 추가해 전 패널 버튼에 반영 (`INT-20261224-124452`)
+- 모든 버튼 종류가 1px 테두리 영역을 갖도록 해 토글 전환 시 버튼 크기가 바뀌지 않도록 조정
+
+### Fixed
+
+- Tailwind를 쓰지 않는 페이지에서 Shadow DOM의 `@property` 미등록으로 공통 버튼의 테두리가 보이지 않던 문제
+
 ## [0.1.218] - 2026-12-24
 
 ### Added

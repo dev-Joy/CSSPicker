@@ -12,10 +12,12 @@ describe('ToggleButton', () => {
     const button = container.querySelector('button') as HTMLButtonElement;
 
     expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.className).toContain('cp-btn');
     expect(button.className).toContain('bg-slate-100');
 
     rerender(<ToggleButton pressed>On</ToggleButton>);
     expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.className).toContain('cp-btn');
     expect(button.className).toContain('bg-slate-900');
     expect(button.className).toContain('text-white');
   });
