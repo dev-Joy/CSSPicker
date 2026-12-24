@@ -37,16 +37,19 @@ export function PickToolbar({
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleButton
-          pressed={active}
-          tone="sky-outline"
+        <Button
+          variant="sky"
           size="md"
+          aria-pressed={active}
           disabled={disabled}
           onClick={onToggle}
-          className="font-medium"
+          className="cp-pick gap-1.5 font-medium"
         >
+          <svg aria-hidden="true" width={14} height={14} fill="none" stroke="currentColor">
+            <path d="M7 0v4m0 6v4M0 7h4m6 0h4M2 7a5 5 0 0 1 10 0A5 5 0 0 1 2 7" />
+          </svg>
           {active ? 'Pick 끄기' : 'Pick 시작'}
-        </ToggleButton>
+        </Button>
         {onToggleMove === undefined ? null : (
           <ToggleButton
             pressed={moveActive}
@@ -81,6 +84,7 @@ export function PickToolbar({
             Redo{redoCount > 0 ? ` (${redoCount})` : ''}
           </Button>
         )}
+        {active ? <span className="cp-live text-xs text-sky-700">선택 중</span> : null}
       </div>
       <span className="block text-xs text-slate-400">{hint}</span>
     </div>

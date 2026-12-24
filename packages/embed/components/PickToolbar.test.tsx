@@ -21,6 +21,24 @@ describe('PickToolbar', () => {
     expect(button.textContent).toBe('Pick 끄기');
   });
 
+  it('emphasizes the Pick toggle with a filled button and a decorative icon', () => {
+    const { container, rerender } = render(
+      <PickToolbar active={false} onToggle={() => undefined} onToggleMove={() => undefined} />,
+    );
+    const [pick, move] = Array.from(container.querySelectorAll('button'));
+    expect(pick?.className).toContain('cp-pick');
+    expect(pick?.className).toContain('text-white');
+    expect(pick?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(move?.className).not.toContain('cp-pick');
+    expect(move?.className).toContain('bg-white');
+    expect(container.querySelector('.cp-live')).toBeNull();
+
+    rerender(<PickToolbar active onToggle={() => undefined} onToggleMove={() => undefined} />);
+    const live = container.querySelector('.cp-live');
+    expect(live?.textContent).toBe('선택 중');
+    expect(live?.closest('button')).toBeNull();
+  });
+
   it('invokes onToggle and respects disabled', () => {
     const onToggle = vi.fn();
     const { container, rerender } = render(<PickToolbar active={false} onToggle={onToggle} />);

@@ -1,7 +1,7 @@
 ---
 id: INT-20261224-124453
 title: PickToolbar 'Pick 시작' 버튼 주 동작 강조
-status: planned
+status: done
 priority: P2
 created: 2026-12-24
 updated: 2026-12-24
@@ -47,4 +47,12 @@ updated_at: 2026-12-24T12:49:47+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] `styles.css`에 `.cp-pick`·`.cp-live`·`@keyframes cp-live` CSS와 `container` 유틸리티 제외 선언 추가 (plan Step 1) (2026-12-24)
+- [x] T-02 [P2] `PickToolbar.tsx` Pick 버튼을 채움 `Button`+조준선 SVG로 교체하고 활성 시 '선택 중' 표시 추가 (plan Step 2) (depends: T-01) (2026-12-24)
+- [x] T-03 [P2] `PickToolbar.test.tsx`에 강조·아이콘·'선택 중' 단위 테스트 1건 추가 (plan Step 3) (depends: T-02) (2026-12-24)
+- [x] T-04 [P2] 두 호스트·모션 최소화·320px 폭 브라우저 확인과 `ui-shadcn` E2E 실행 (plan Step 4) (depends: T-01, T-02, T-03) (2026-12-24)
+- [x] T-05 [P2] plan §4 전체 명령 실행과 코드 변경 파일 3개 범위 확인 (plan Step 5) (depends: T-04) (2026-12-24)
+
+## 결과
+- 완료일: 2026-12-24. 'Pick 시작'을 sky 채움+조준선 아이콘으로 강조하고, 활성 시 ring과 '선택 중' 점멸 표시를 추가했다(AC-1~AC-9 충족, 정합성 `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)

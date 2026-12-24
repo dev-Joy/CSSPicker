@@ -8,6 +8,7 @@
 @source not '../components/ValueSlider.tsx';
 @source './**/*.{ts,tsx}';
 @source not './**/*.test.{ts,tsx}';
+@source not inline('container');
 
 :host {
   all: initial;
@@ -36,6 +37,30 @@
   }
   &:enabled:active {
     background-image: linear-gradient(#8884 0 0);
+  }
+}
+
+.cp-pick {
+  background-color: var(--color-sky-700);
+  &[aria-pressed='true'] {
+    box-shadow: 0 0 0 3px #7dd3fc;
+  }
+  &[aria-pressed='true']:focus-visible {
+    outline-offset: 4px;
+  }
+}
+
+.cp-live::before {
+  content: '●';
+  margin-right: 4px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cp-live 1.6s infinite;
+  }
+}
+
+@keyframes cp-live {
+  50% {
+    opacity: 0.2;
   }
 }
 

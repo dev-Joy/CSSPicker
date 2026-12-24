@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.220] - 2026-12-24
+
+### Changed
+
+- embed 패널의 'Pick 시작' 버튼을 채움 버튼(sky-700)과 조준선 아이콘으로 강조하고, 켜진 상태에 ring과 '선택 중' 점멸 표시를 추가 (모션 최소화 설정에서는 점멸 정지) (INT-20261224-124453)
+- embed 번들에서 사용하지 않는 Tailwind `.container` 규칙 제외
+
 ## [0.1.219] - 2026-12-24
 
 ### Changed
