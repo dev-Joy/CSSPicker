@@ -1,10 +1,10 @@
 ---
 id: INT-20261224-223232
 title: Pick 중 패널 클릭이 뒤 페이지 요소를 선택하는 문제 수정
-status: planned
+status: done
 priority: P2
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 updated_at: 2026-12-24T22:32:44+09:00
 ---
 
@@ -57,4 +57,11 @@ updated_at: 2026-12-24T22:32:44+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 테스트 추가와 재현 확인 — U-1~U-10, E-1~E-7을 추가하고 수정 전 실패로 클릭·D-03 세 핸들러 재현 확인 (plan Step 1) (2026-12-25)
+- [x] T-02 [P2] 클릭 통과 — `controller.ts` `onClick`에 자기 UI 판정 적용 (plan Step 2) (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] 강조·우클릭·키 입력 — `onPointerMove`·`onContextMenu`·`onKeyDown`에 적용, Escape 취소 유지 (plan Step 3) (depends: T-02) (2026-12-25)
+- [x] T-04 [P2] 전체 검증 — plan §4 명령 실행, 코드 변경 파일 3개 범위 확인 (plan Step 4) (depends: T-03) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. Pick 중 패널 조작이 그대로 실행되고 뒤 페이지 요소가 선택되지 않게 했다(단위 1,196건·e2e 76건 통과, 번들 `565,473B`, 정합성 `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)

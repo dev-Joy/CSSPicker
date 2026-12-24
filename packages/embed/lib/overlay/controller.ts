@@ -64,6 +64,7 @@ type ChainCandidate = {
 };
 
 const MAX_LABEL_CLASSES = 2;
+const PANEL_INPUT_SELECTOR = 'input, textarea, select';
 
 const timers = globalThis as unknown as {
   setTimeout(callback: () => void, ms: number): unknown;
@@ -110,6 +111,20 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     }
   };
   const isExcluded = deps.isExcluded ?? isOwnOverlayElement;
+
+  // document 리스너의 event.target 은 Shadow DOM 호스트로 retarget 된다.
+  // composedPath 로 판정하면 페이지 자체 Shadow DOM 요소까지 자기 UI 로 오판한다.
+  const isOwnEvent = (event: Event): boolean =>
+    event.target instanceof Element && isExcluded(event.target);
+
+  const isOwnInputEvent = (event: Event): boolean => {
+    if (!isOwnEvent(event)) {
+      return false;
+    }
+    const origin = event.composedPath()[0];
+    return origin instanceof Element && origin.matches(PANEL_INPUT_SELECTOR);
+  };
+
   const now = deps.now ?? (() => performance.now());
 
   let active = false;
@@ -236,6 +251,13 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     cancel?.();
   };
 
+  const clearHover = (): void => {
+    cachedPoint = null;
+    chainCandidates = [];
+    currentChainIndex = 0;
+    deps.highlight.hide();
+  };
+
   const updateHover = (point: PickPoint): void => {
     if (layerMenu.isOpen()) {
       return;
@@ -250,10 +272,7 @@ export const createPickController = (deps: PickControllerDeps): PickController =
 
     const candidates = buildChain(point.x, point.y);
     if (candidates === null) {
-      cachedPoint = null;
-      chainCandidates = [];
-      currentChainIndex = 0;
-      deps.highlight.hide();
+      clearHover();
       return;
     }
 
@@ -334,6 +353,15 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     if (!active || !event.isTrusted || layerMenu.isOpen()) {
       return;
     }
+    if (isOwnEvent(event)) {
+      // 진입 시 1회만 정리한다. 매번 hide 하면 Breadcrumb 강조까지 지워진다.
+      if (lastPointerPoint !== null) {
+        lastPointerPoint = null;
+        cancelPendingFrame();
+        clearHover();
+      }
+      return;
+    }
     const point: PickPoint = { x: event.clientX, y: event.clientY };
     lastPointerPoint = point;
     pendingPoint = point;
@@ -366,6 +394,9 @@ export const createPickController = (deps: PickControllerDeps): PickController =
 
   const onContextMenu = (event: MouseEvent): void => {
     if (!active || !event.isTrusted) {
+      return;
+    }
+    if (isOwnEvent(event) && !layerMenu.containsEvent(event)) {
       return;
     }
     event.preventDefault();
@@ -416,6 +447,9 @@ export const createPickController = (deps: PickControllerDeps): PickController =
       event.preventDefault();
       event.stopImmediatePropagation();
       closeMenu();
+      return;
+    }
+    if (isOwnEvent(event)) {
       return;
     }
     // 페이지 클릭 동작 차단(캡처 단계). Pick 대상이 아니어도 페이지 이벤트는 막는다.
@@ -469,6 +503,9 @@ export const createPickController = (deps: PickControllerDeps): PickController =
       return;
     }
     if (layerMenu.isOpen()) {
+      return;
+    }
+    if (isOwnInputEvent(event)) {
       return;
     }
     if (event.key === 'ArrowUp') {

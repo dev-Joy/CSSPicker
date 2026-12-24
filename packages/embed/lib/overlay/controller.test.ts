@@ -1237,3 +1237,177 @@ describe('pick controller', () => {
     controller.destroy();
   });
 });
+
+describe('pick controller — own panel passthrough (INT-20261224-223232)', () => {
+  // 단언 실패 시에도 document 리스너가 다음 테스트로 새지 않도록 afterEach 에서 정리한다.
+  let destroyController: (() => void) | null = null;
+  afterEach(() => {
+    destroyController?.();
+    destroyController = null;
+  });
+
+  const setup = () => {
+    const wrapper = document.createElement('div');
+    wrapper.id = 'wrapper';
+    const pageButton = document.createElement('button');
+    pageButton.id = 'page';
+    wrapper.append(pageButton);
+    const panelHost = document.createElement('div');
+    panelHost.setAttribute('data-cp-overlay', '');
+    const panelShadow = panelHost.attachShadow({ mode: 'open' });
+    const panelButton = document.createElement('button');
+    const panelInput = document.createElement('input');
+    panelShadow.append(panelButton, panelInput);
+    document.body.append(wrapper, panelHost);
+
+    const overlay = createOverlayHost(document);
+    const highlight = createHighlightDouble();
+    const frames = createFrameQueue();
+    const onPick = vi.fn();
+    const onCancel = vi.fn();
+    const onRequestLayerStack = vi.fn();
+    const controller = createPickController({
+      doc: document,
+      overlay,
+      highlight,
+      onPick,
+      onCancel,
+      onRequestLayerStack,
+      // 패널 뒤에 페이지 요소가 있는 상황.
+      elementsAt: () => [panelHost, pageButton],
+      requestFrame: frames.requestFrame,
+      cancelFrame: frames.cancelFrame,
+    });
+    destroyController = () => controller.destroy();
+    controller.enable();
+    return {
+      pageButton,
+      panelHost,
+      panelButton,
+      panelInput,
+      overlay,
+      highlight,
+      frames,
+      onPick,
+      onCancel,
+      onRequestLayerStack,
+      controller,
+    };
+  };
+
+  const mouse = (type: string, x: number, y: number): MouseEvent =>
+    asTrusted(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true }));
+
+  const key = (name: string): KeyboardEvent =>
+    asTrusted(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, composed: true }),
+    );
+
+  it.each([
+    ['U-1 마우스 좌표', 40, 50],
+    ['U-2 키보드 합성 좌표', 0, 0],
+  ] as const)('lets a panel click through without picking (%s)', (_name, x, y) => {
+    const { panelHost, onPick, controller } = setup();
+    const onPanelClick = vi.fn();
+    panelHost.addEventListener('click', onPanelClick);
+
+    const click = mouse('click', x, y);
+    panelHost.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(false);
+    expect(onPanelClick).toHaveBeenCalledTimes(1);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(controller.isActive()).toBe(true);
+  });
+
+  it('still intercepts and picks on a page element click (U-3)', () => {
+    const { pageButton, onPick } = setup();
+    const click = mouse('click', 40, 50);
+    pageButton.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the highlight once when the pointer enters the panel (U-4)', () => {
+    const { pageButton, panelHost, highlight, frames } = setup();
+    pageButton.dispatchEvent(mouse('pointermove', 40, 50));
+    frames.flushAll();
+    expect(highlight.show).toHaveBeenCalledTimes(1);
+    const hideCount = vi.mocked(highlight.hide).mock.calls.length;
+
+    panelHost.dispatchEvent(mouse('pointermove', 60, 70));
+    panelHost.dispatchEvent(mouse('pointermove', 80, 90));
+    frames.flushAll();
+    expect(highlight.hide).toHaveBeenCalledTimes(hideCount + 1);
+    expect(highlight.show).toHaveBeenCalledTimes(1);
+
+    document.dispatchEvent(new Event('scroll', { bubbles: true }));
+    expect(frames.pendingCount()).toBe(0);
+  });
+
+  it('cancels a pending hover frame when the pointer enters the panel (U-5)', () => {
+    const { pageButton, panelHost, highlight, frames } = setup();
+    pageButton.dispatchEvent(mouse('pointermove', 40, 50));
+    expect(frames.pendingCount()).toBe(1);
+
+    panelHost.dispatchEvent(mouse('pointermove', 60, 70));
+    expect(frames.pendingCount()).toBe(0);
+    frames.flushAll();
+    expect(highlight.show).not.toHaveBeenCalled();
+  });
+
+  it('does not open the layer menu on panel contextmenu (U-6)', () => {
+    const { panelHost, overlay, onRequestLayerStack } = setup();
+    const contextMenu = mouse('contextmenu', 40, 50);
+    panelHost.dispatchEvent(contextMenu);
+
+    expect(contextMenu.defaultPrevented).toBe(false);
+    expect(overlay.shadow.querySelector('[data-cp-layer-menu]')).toBeNull();
+    expect(onRequestLayerStack).not.toHaveBeenCalled();
+  });
+
+  it('only closes the open layer menu on a panel click (U-7)', () => {
+    const { pageButton, panelHost, overlay, onPick, controller } = setup();
+    pageButton.dispatchEvent(mouse('contextmenu', 40, 50));
+    expect(overlay.shadow.querySelector('[data-cp-layer-menu]')).not.toBeNull();
+
+    const click = mouse('click', 60, 70);
+    panelHost.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(overlay.shadow.querySelector('[data-cp-layer-menu]')).toBeNull();
+    expect(onPick).not.toHaveBeenCalled();
+    expect(controller.isActive()).toBe(true);
+  });
+
+  it('keeps arrow keys native in panel inputs (U-8)', () => {
+    const { pageButton, panelInput, highlight, frames } = setup();
+    pageButton.dispatchEvent(mouse('pointermove', 40, 50));
+    frames.flushAll();
+
+    for (const name of ['ArrowUp', 'ArrowDown']) {
+      const event = key(name);
+      panelInput.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(highlight.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps layer cycling while a panel button has focus (U-9)', () => {
+    const { pageButton, panelButton, highlight, frames } = setup();
+    pageButton.dispatchEvent(mouse('pointermove', 40, 50));
+    frames.flushAll();
+
+    const event = key('ArrowUp');
+    panelButton.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(highlight.show).toHaveBeenLastCalledWith(expect.any(Object), 'div#wrapper 0×0');
+  });
+
+  it('cancels on Escape from a panel input (U-10)', () => {
+    const { panelInput, onCancel, controller } = setup();
+    panelInput.dispatchEvent(key('Escape'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(controller.isActive()).toBe(false);
+  });
+});
