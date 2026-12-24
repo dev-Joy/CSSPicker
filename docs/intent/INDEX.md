@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 9 | 1 | 3 | 84 | 7 | **104** |
+| 건수 | 9 | 0 | 3 | 85 | 7 | **104** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -23,7 +23,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261224-223231](active/INT-20261224-223231-embed-bundle-headroom/intent.md) | embed 번들 크기 여유 확보 | P1 | 0/5 | 2026-12-24 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -42,6 +41,7 @@
 | [INT-20261211-002003](done/INT-20261211-002003-edit-prompt-style-request-changed-only/intent.md) | Edit 모드 생성 프롬프트에 자연어 스타일 요청 반영 + 변경된 컨트롤만 출력 | 2026-12-11 | `generate-edit-prompt.ts`에 `■ 스타일 변경 요청(자연어)` 블록(intro → 요청 → 그룹 → 제약)·요청 해석 제약 1줄 추가, 그룹은 `item.changes` 기준 변경 컨트롤만 나열, `EditPanel`이 `item.changes`·`item.styleRequest` 전달(note 미포함, 변경 0건·요청 없음 미렌더)(커밋 `5893321`), extension test 134/1092·typecheck exit 0·E2E `edit-plain-controls` 1 passed(깨끗한 worktree)·AC-1~8 Pass·게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 루트 lint·format 실패는 커밋 diff 외 귀속(후속: 222227·235655 no-line-ref·`ComponentTreePanel.test.tsx` 포맷) |
 | [INT-20261217-193005](done/INT-20261217-193005-win32-native-port-root-unresolved/intent.md) | Windows 네이티브 데몬 포트→프로젝트 루트 해석 실패(rootResolutionSource=unresolved) | 2026-12-18 | 분기 B+C — fixture 인자 절대경로화(원인 ①)·하네스 `PSModuleAnalysisCachePath` 주입·`win32.ts` PowerShell 1회 병합 + win32 전용 `WIN32_QUERY_TIMEOUT_MS = 5_000`(원인 ②, 공개 계약 무변경, 9 files), Windows 네이티브 E2E 44/16 → 58 passed/2 failed·WSL 60/60·daemon 703 passed·typecheck/lint 0, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES(31/31); 잔여: 원인 ④ INT-20261218-030506·원인 ③ INT-20261218-030507 후속, IDEA-20261218-030506 |
 | [INT-20261217-193006](done/INT-20261217-193006-windows-pairing-token-acl-window/intent.md) | Windows에서 pairing-token ACL 적용 전 상속 ACE 노출 창 제거 | 2026-12-18 | `.csspicker` 디렉터리 소유자 전용 ACL(listen 이전)·`writePrivateFileAtomic` rename 전 tmp ACL(`aclDeps`)·pairing-token 재사용 경로 ACL(`server.ts` 기동 순서 변경, `packages/daemon/src` 7 files, 공개 계약·shared 무변경), Windows icacls 재측정 T0(422ms)부터 pairing-token·runtime.json `<HOST>\<USER>:(F)` 단독·`(I)` 0건, WSL daemon 694 passed·Windows 대상 4파일 60 passed(신규 실패 0)·typecheck/lint 0(AC-1~AC-9 Pass), 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES` |
+| [INT-20261224-223231](done/INT-20261224-223231-embed-bundle-headroom/intent.md) | embed 번들 크기 여유 확보 | 2026-12-24 | embed JS pass에서 미사용 zod JSON Schema 2개 파일을 스텁으로 교체(매칭 실패 시 빌드 실패)하고 Tailwind 유틸리티 4개를 제외해 번들 `583,568B → 565,274B`(여유 `112B → 18,406B`, 상한 불변), embed test 1,186건·e2e 69/69·`safeParse` 비교 2,546건 차이 0건·AC-1~AC-8 충족, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: INT-20261224-124920 인용 라인·번들 기준값 갱신, Windows 빌드 미확인 |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |
 | [INT-20261204-014558](done/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | 2026-12-11 | Fixture 4종·Playwright E2E 하네스·`z_skill_csspicker` 연동 계약(커밋 `e735a98`) 및 zAgentSet `csspicker` MCP 등록·`z_skill_domirror` 삭제·배포 완료, macOS `test:e2e:core` 31 passed·`test:e2e` 48 passed(2026-12-08 Step 8-2); T-07 Windows/WSL 크로스 검증은 장비 미가용으로 IDEA-20261211-213806 분리·T-08 후속 확인은 IDEA-20261211-213807 분리 |

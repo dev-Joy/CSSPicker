@@ -9,6 +9,10 @@
 @source './**/*.{ts,tsx}';
 @source not './**/*.test.{ts,tsx}';
 @source not inline('container');
+@source not inline('visible');
+@source not inline('fixed');
+@source not inline('outline');
+@source not inline('shadow');
 
 :host {
   all: initial;

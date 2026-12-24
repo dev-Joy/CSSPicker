@@ -1,7 +1,7 @@
 ---
 id: INT-20261224-223231
 title: embed 번들 크기 여유 확보
-status: active
+status: done
 priority: P1
 created: 2026-12-24
 updated: 2026-12-24
@@ -52,8 +52,12 @@ updated_at: 2026-12-24T22:32:43+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P1] 변경 전 기준값 기록 — 번들·CSS 크기, 비압축 CSS 저장, 제외 대상 클래스 4개의 미사용 재확인 (plan Step 1)
-- [ ] T-02 [P1] `build-embed.mjs` JS pass에 zod 스텁 플러그인과 매칭 실패 가드 추가, 가드 실패 경로 확인 (plan Step 2) (depends: T-01)
-- [ ] T-03 [P1] `styles.css`에 `@source not inline` 4줄 추가, 번들 571,392B 이하와 CSS 차이 확인 (plan Step 3) (depends: T-01, T-02)
-- [ ] T-04 [P1] 스텁 전후 `safeParse` 비교(정상 payload 포함)와 번들러 경고 0건 확인 (plan Step 4) (depends: T-02)
-- [ ] T-05 [P1] plan §4 전체 명령·e2e 실행, 코드 변경 파일 2개 범위 확인, 임시 파일 삭제 (plan Step 5) (depends: T-03, T-04)
+- [x] T-01 [P1] 변경 전 기준값 기록 — 번들·CSS 크기, 비압축 CSS 저장, 제외 대상 클래스 4개의 미사용 재확인 (plan Step 1) (2026-12-24)
+- [x] T-02 [P1] `build-embed.mjs` JS pass에 zod 스텁 플러그인과 매칭 실패 가드 추가, 가드 실패 경로 확인 (plan Step 2) (depends: T-01) (2026-12-24)
+- [x] T-03 [P1] `styles.css`에 `@source not inline` 4줄 추가, 번들 571,392B 이하와 CSS 차이 확인 (plan Step 3) (depends: T-01, T-02) (2026-12-24)
+- [x] T-04 [P1] 스텁 전후 `safeParse` 비교(정상 payload 포함)와 번들러 경고 0건 확인 (plan Step 4) (depends: T-02) (2026-12-24)
+- [x] T-05 [P1] plan §4 전체 명령·e2e 실행, 코드 변경 파일 2개 범위 확인, 임시 파일 삭제 (plan Step 5) (depends: T-03, T-04) (2026-12-24)
+
+## 결과
+- 완료일: 2026-12-24. zod JSON Schema 스텁과 Tailwind 유틸리티 4개 제외로 번들을 `565,274B`로 줄여 여유 `18,406B`를 확보했다(상한 불변, AC-1~AC-8 충족, 정합성 `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)

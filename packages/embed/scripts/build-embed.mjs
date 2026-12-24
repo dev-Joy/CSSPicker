@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { build } from 'vite';
@@ -16,6 +16,39 @@ const distDir = path.join(packageRoot, 'dist');
 const outFile = path.join(distDir, 'inspector.iife.js');
 // SidePanel 기능(DOM 이동·에이전트 프리뷰) 이관 및 로컬 한국어 파서 고도화로 570KiB 상한을 둔다.
 const SIZE_LIMIT_BYTES = 570 * 1024;
+
+// zod의 JSON Schema 생성 코드는 embed에서 쓰지 않는다. 호출되면 원인을 알리는 오류를 던지는 스텁으로 바꾼다.
+const ZOD_STUB_FILES = ['to-json-schema.js', 'json-schema-processors.js'];
+
+const stubZodJsonSchema = () => {
+  const matched = [];
+  return {
+    name: 'csspicker:stub-zod-json-schema',
+    enforce: 'pre',
+    async load(id) {
+      const normalizedId = id.replaceAll('\\', '/');
+      const file = ZOD_STUB_FILES.find((name) => normalizedId.endsWith(`/zod/v4/core/${name}`));
+      if (!file) {
+        return null;
+      }
+      matched.push(file);
+      // export 목록은 실제 모듈에서 읽어 zod 업그레이드 때 어긋나지 않게 한다.
+      const exports = Object.entries(await import(pathToFileURL(id).href));
+      const lines = exports.map(([name, value]) =>
+        typeof value === 'function' ? `export { stub as ${name} };` : `export const ${name} = {};`,
+      );
+      return [
+        "const stub = () => { throw new Error('[csspicker] zod JSON Schema is stubbed in the embed bundle'); };",
+        ...lines,
+      ].join('\n');
+    },
+    buildEnd(error) {
+      if (!error && matched.toSorted().join() !== ZOD_STUB_FILES.toSorted().join()) {
+        this.error(`zod stub targets must each match once: [${matched.join(', ')}]`);
+      }
+    },
+  };
+};
 
 const collectCss = (result) => {
   const results = Array.isArray(result) ? result : [result];
@@ -59,7 +92,7 @@ const buildInspector = async (css) => {
     configFile: false,
     root: packageRoot,
     logLevel: 'silent',
-    plugins: [react()],
+    plugins: [stubZodJsonSchema(), react()],
     resolve: {
       alias: [
         {

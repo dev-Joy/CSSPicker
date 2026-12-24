@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.222] - 2026-12-24
+
+### Changed
+
+- embed 번들에서 쓰지 않는 zod JSON Schema 생성 코드를 빌드 때 스텁으로 교체하고 미사용 Tailwind 유틸리티 4개를 제외 — 583,568B → 565,274B, 상한(570 KiB)까지 여유 112B → 18,406B. 스텁 대상이 매칭되지 않으면 빌드가 실패 (INT-20261224-223231)
+
 ## [0.1.220] - 2026-12-24
 
 ### Changed
