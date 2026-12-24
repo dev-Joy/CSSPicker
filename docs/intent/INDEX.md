@@ -1,19 +1,31 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-19
+> Last updated: 2026-12-24
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 0 | 0 | 3 | 80 | 7 | **90** |
+| 건수 | 11 | 1 | 3 | 80 | 7 | **102** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261224-123630](planned/INT-20261224-123630-llm-async-layout-preview-pipeline/intent.md) | 경량 LLM 기반 2단계 비동기 복합·레이아웃 CSS 미리보기 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-124452](planned/INT-20261224-124452-embed-button-affordance-states/intent.md) | embed 공통 버튼 어포던스(hover·focus·경계선) 개선 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-124453](planned/INT-20261224-124453-embed-pick-button-emphasis/intent.md) | PickToolbar 'Pick 시작' 버튼 주 동작 강조 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-124920](planned/INT-20261224-124920-embed-panel-visual-hierarchy/intent.md) | embed 패널 시각 위계·입력 요소 경계 개선 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-125447](planned/INT-20261224-125447-embed-page-overlay-visibility/intent.md) | 페이지 오버레이 하이라이트·레이어 메뉴 식별성 개선 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-125448](planned/INT-20261224-125448-embed-raw-controls-affordance/intent.md) | 공통 프리미티브 밖 raw 버튼·입력 컨트롤 어포던스 개선 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-125449](planned/INT-20261224-125449-embed-state-feedback-clarity/intent.md) | 빈·로딩·비활성·선택 상태 피드백 명확화 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-130819](planned/INT-20261224-130819-embed-plain-language-copy/intent.md) | 사용자 노출 용어·첫 사용 안내 문구 정리 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-130820](planned/INT-20261224-130820-embed-actionable-error-messages/intent.md) | 오류 메시지 사용자화·해결 행동 안내 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-130821](planned/INT-20261224-130821-embed-keyboard-a11y/intent.md) | 패널 키보드·스크린리더 접근성 보강 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-130822](planned/INT-20261224-130822-embed-narrow-panel-wrap/intent.md) | 좁은 패널 폭 대응(버튼 줄바꿈·넘침 방지) | P2 | 0/1 | 2026-12-24 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261224-123629](active/INT-20261224-123629-local-korean-style-parser-normalization/intent.md) | 로컬 한국어 스타일 파서 어간·어미 정규화 및 정성 프리셋 고도화 | P2 | 0/5 | 2026-12-24 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
