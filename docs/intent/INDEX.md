@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 0 | 3 | 84 | 7 | **102** |
+| 건수 | 9 | 1 | 3 | 84 | 7 | **104** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -18,10 +18,12 @@
 | [INT-20261224-130820](planned/INT-20261224-130820-embed-actionable-error-messages/intent.md) | 오류 메시지 사용자화·해결 행동 안내 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-130821](planned/INT-20261224-130821-embed-keyboard-a11y/intent.md) | 패널 키보드·스크린리더 접근성 보강 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-130822](planned/INT-20261224-130822-embed-narrow-panel-wrap/intent.md) | 좁은 패널 폭 대응(버튼 줄바꿈·넘침 방지) | P2 | 0/1 | 2026-12-24 |
+| [INT-20261224-223232](planned/INT-20261224-223232-embed-pick-panel-click-passthrough/intent.md) | Pick 중 패널 클릭이 뒤 페이지 요소를 선택하는 문제 수정 | P2 | 0/1 | 2026-12-24 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261224-223231](active/INT-20261224-223231-embed-bundle-headroom/intent.md) | embed 번들 크기 여유 확보 | P1 | 0/5 | 2026-12-24 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
