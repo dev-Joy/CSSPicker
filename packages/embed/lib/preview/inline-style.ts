@@ -1,10 +1,17 @@
-import { validateSafePreviewDeclaration } from '@csspicker/shared';
-import type { DocumentTarget } from '@csspicker/shared';
-import type { InlineStylePreviewReason, PreviewTargets } from '../messages/types';
+import { MAX_PREVIEW_SELECTOR_MATCHES, validateSafePreviewDeclaration } from '@csspicker/shared';
+import type { DocumentTarget, StylePreviewPatch } from '@csspicker/shared';
+import { isOwnCollectorElement } from '../main-world/install';
+import type {
+  InlineStyleLlmResult,
+  InlineStylePreviewReason,
+  PreviewTargets,
+} from '../messages/types';
 import { INLINE_PREVIEW_PROPERTY_SET } from '../style-request/dictionary';
+import { sanitizeLlmDeclarations, withoutLocallyCovered } from '../style-request/llm-declarations';
 import { resolveTargetElements } from './targets';
 
 // INT-20261218-123839 — 선택 요소 1개 인라인 스타일 즉시 미리보기·스냅샷 복원(D-04·FR-04~FR-06).
+// INT-20261224-123630 FR-15~FR-17 — LLM 패치(self·직계 parent·children)를 함께 적용하고 모두 원복한다.
 // 기존 <style id="__csspicker_preview__"> 엔진과 분리된 별도 모듈이며 문서당 활성 1건만 유지한다.
 
 export type InlineStyleDeclarationInput = {
@@ -19,27 +26,41 @@ export type InlineStyleApplyInput = {
   readonly declarations: readonly InlineStyleDeclarationInput[];
   readonly target: InlineStylePreviewTarget;
   readonly documentTarget?: DocumentTarget;
+  readonly llmPatches?: readonly StylePreviewPatch[];
 };
 
 export type InlineStyleApplyResult = {
   readonly applied: boolean;
   readonly appliedCount: number;
   readonly reason?: InlineStylePreviewReason;
+  readonly llm?: InlineStyleLlmResult;
 };
 
-type OriginalStyleValue = {
+type StyleValue = {
   readonly value: string;
   readonly priority: string;
 };
 
-type InlineStyleSnapshot = {
-  readonly changeId: string;
+type ElementSnapshot = {
   readonly element: Element;
   readonly hadStyleAttribute: boolean;
-  readonly properties: Map<string, OriginalStyleValue | undefined>;
+  readonly originalCssText: string;
+  /** 적용 직후 상태. 해제 시 페이지가 도중에 바꿨는지 판정한다. */
+  appliedCssText: string;
+  applied: ReadonlyMap<string, StyleValue>;
 };
 
-const activeByDocument = new WeakMap<Document, InlineStyleSnapshot>();
+type ActivePreview = {
+  readonly changeId: string;
+  readonly elements: readonly ElementSnapshot[];
+};
+
+type ElementPlan = {
+  readonly element: Element;
+  readonly declarations: ReadonlyMap<string, string>;
+};
+
+const activeByDocument = new WeakMap<Document, ActivePreview>();
 
 const isSafeDeclaration = (declaration: InlineStyleDeclarationInput): boolean => {
   const { property, value } = declaration;
@@ -61,7 +82,7 @@ const isSafeDeclaration = (declaration: InlineStyleDeclarationInput): boolean =>
   return validateSafePreviewDeclaration(property, value).ok;
 };
 
-const styleOf = (element: Element): CSSStyleDeclaration | null => {
+export const styleOf = (element: Element): CSSStyleDeclaration | null => {
   const style = (element as Element & { readonly style?: CSSStyleDeclaration }).style;
   if (
     style === undefined ||
@@ -76,9 +97,9 @@ const styleOf = (element: Element): CSSStyleDeclaration | null => {
   return style;
 };
 
-const resolveSingleTarget = (
+export const resolveSingleTarget = (
   doc: Document,
-  input: InlineStyleApplyInput,
+  input: Pick<InlineStyleApplyInput, 'target' | 'documentTarget'>,
 ): Element | 'detached' | 'ambiguous' => {
   const documentTarget = input.documentTarget;
   if (documentTarget !== undefined && documentTarget.selectorUnique === true) {
@@ -109,49 +130,192 @@ const resolveSingleTarget = (
   return element ?? 'detached';
 };
 
+const BLOCKED_PARENT_TAGS: ReadonlySet<string> = new Set(['HTML', 'BODY']);
+const EXCLUDED_CHILD_TAGS: ReadonlySet<string> = new Set(['SCRIPT', 'STYLE']);
+
+export type RelatedTargets = {
+  readonly parent: Element | null;
+  /** html·body 이거나 부모가 없으면 false. */
+  readonly parentAllowed: boolean;
+  readonly children: readonly Element[];
+  readonly childCount: number;
+  readonly truncatedChildren: number;
+};
+
+/** FR-16 — 직계 부모와 직계 자식만 대상으로 한다(자식은 앞에서부터 최대 50개). */
+export const resolveRelatedTargets = (self: Element): RelatedTargets => {
+  const parent = self.parentElement;
+  const eligible = Array.from(self.children).filter(
+    (child) =>
+      !EXCLUDED_CHILD_TAGS.has(child.tagName.toUpperCase()) && !isOwnCollectorElement(child),
+  );
+  const children = eligible.slice(0, MAX_PREVIEW_SELECTOR_MATCHES);
+  return {
+    parent,
+    parentAllowed: parent !== null && !BLOCKED_PARENT_TAGS.has(parent.tagName.toUpperCase()),
+    children,
+    childCount: eligible.length,
+    truncatedChildren: eligible.length - children.length,
+  };
+};
+
+const readDeclarations = (style: CSSStyleDeclaration): Map<string, StyleValue> => {
+  const declarations = new Map<string, StyleValue>();
+  for (const property of Array.from(style)) {
+    declarations.set(property, {
+      value: style.getPropertyValue(property),
+      priority: style.getPropertyPriority(property),
+    });
+  }
+  return declarations;
+};
+
+const restoreElement = (snapshot: ElementSnapshot): void => {
+  const style = styleOf(snapshot.element);
+  if (style === null) {
+    return;
+  }
+  if (style.cssText === snapshot.appliedCssText) {
+    style.cssText = snapshot.originalCssText;
+  } else {
+    // 페이지가 도중에 바꾼 값은 유지한다. 원본을 통째로 되돌린 뒤 바뀐 속성만 덮어써야
+    // longhand 로 읽히지 않는 원본 shorthand(`padding: var(--x)`)도 복원된다.
+    const current = readDeclarations(style);
+    style.cssText = snapshot.originalCssText;
+    for (const property of new Set([...snapshot.applied.keys(), ...current.keys()])) {
+      const before = snapshot.applied.get(property);
+      const after = current.get(property);
+      if (after === undefined) {
+        style.removeProperty(property);
+      } else if (after.value !== before?.value || after.priority !== before.priority) {
+        style.setProperty(property, after.value, after.priority);
+      }
+    }
+  }
+  // Chromium 은 바뀐 인라인 스타일을 속성으로 읽기 전에 removeAttribute 하면 빈 style="" 을 남긴다.
+  // 그래서 cssText 가 아니라 속성을 읽어 판정한다.
+  if (!snapshot.hadStyleAttribute && !snapshot.element.getAttribute('style')?.trim()) {
+    snapshot.element.removeAttribute('style');
+  }
+};
+
+const restoreAll = (snapshots: readonly ElementSnapshot[]): void => {
+  for (const snapshot of snapshots.toReversed()) {
+    try {
+      restoreElement(snapshot);
+    } catch {
+      // 한 요소의 복원 실패가 나머지 요소의 복원을 막지 않는다.
+    }
+  }
+};
+
+/** 모든 대상에 적용한다. 도중에 실패하면 이미 바꾼 요소를 되돌리고 null 을 반환한다. */
+const applyPlans = (plans: readonly ElementPlan[]): readonly ElementSnapshot[] | null => {
+  const snapshots: ElementSnapshot[] = [];
+  try {
+    for (const { element, declarations } of plans) {
+      const style = styleOf(element);
+      if (style === null) {
+        continue;
+      }
+      const snapshot: ElementSnapshot = {
+        element,
+        hadStyleAttribute: element.getAttribute('style') !== null,
+        originalCssText: style.cssText,
+        appliedCssText: '',
+        applied: new Map(),
+      };
+      snapshots.push(snapshot);
+      for (const [property, value] of declarations) {
+        style.setProperty(property, value, 'important');
+      }
+      snapshot.appliedCssText = style.cssText;
+      snapshot.applied = readDeclarations(style);
+    }
+    return snapshots;
+  } catch {
+    for (const snapshot of snapshots) {
+      snapshot.appliedCssText = styleOf(snapshot.element)?.cssText ?? '';
+    }
+    restoreAll(snapshots);
+    return null;
+  }
+};
+
 export function applyInlineStylePreview(
   doc: Document,
   input: InlineStyleApplyInput,
 ): InlineStyleApplyResult {
   clearInlineStylePreview(doc);
-  if (input.declarations.length === 0) {
+  const llmPatches = input.llmPatches ?? [];
+  if (input.declarations.length === 0 && llmPatches.length === 0) {
     return { applied: false, appliedCount: 0 };
   }
-  const unique = new Map<string, string>();
+  const local = new Map<string, string>();
   for (const declaration of input.declarations) {
     if (!isSafeDeclaration(declaration)) {
       return { applied: false, appliedCount: 0, reason: 'safety-rejected' };
     }
-    unique.delete(declaration.property);
-    unique.set(declaration.property, declaration.value);
+    local.delete(declaration.property);
+    local.set(declaration.property, declaration.value);
   }
-  const resolved = resolveSingleTarget(doc, input);
-  if (resolved === 'detached' || resolved === 'ambiguous') {
-    return { applied: false, appliedCount: 0, reason: resolved };
+  const element = resolveSingleTarget(doc, input);
+  if (element === 'detached' || element === 'ambiguous') {
+    return { applied: false, appliedCount: 0, reason: element };
   }
-  const element = resolved;
-  const style = styleOf(element);
-  if (style === null) {
+  if (styleOf(element) === null) {
     return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
   }
 
-  const hadStyleAttribute = element.getAttribute('style') !== null;
-  const properties = new Map<string, OriginalStyleValue | undefined>();
-  for (const property of unique.keys()) {
-    const value = style.getPropertyValue(property);
-    const priority = style.getPropertyPriority(property);
-    properties.set(property, value === '' ? undefined : { value, priority });
+  let droppedCount = 0;
+  const llmDeclarationsOf = (target: StylePreviewPatch['target']): Map<string, string> => {
+    const sanitized = sanitizeLlmDeclarations(
+      llmPatches.filter((patch) => patch.target === target).flatMap((patch) => patch.declarations),
+    );
+    droppedCount += sanitized.droppedCount;
+    const declarations =
+      target === 'self'
+        ? withoutLocallyCovered(sanitized.declarations, input.declarations)
+        : sanitized.declarations;
+    return new Map(declarations.map(({ property, value }) => [property, value]));
+  };
+  const llmSelf = llmDeclarationsOf('self');
+  const llmParent = llmDeclarationsOf('parent');
+  const llmChildren = llmDeclarationsOf('children');
+  const related = resolveRelatedTargets(element);
+
+  const plans: ElementPlan[] = [];
+  const self = new Map([...llmSelf, ...local]);
+  if (self.size > 0) {
+    plans.push({ element, declarations: self });
   }
-  for (const [property, value] of unique) {
-    style.setProperty(property, value, 'important');
+  const parent =
+    llmParent.size > 0 && related.parentAllowed && related.parent !== null ? related.parent : null;
+  if (parent !== null) {
+    plans.push({ element: parent, declarations: llmParent });
   }
-  activeByDocument.set(doc, {
-    changeId: input.changeId,
-    element,
-    hadStyleAttribute,
-    properties,
-  });
-  return { applied: true, appliedCount: unique.size };
+  const children =
+    llmChildren.size > 0 ? related.children.filter((child) => styleOf(child) !== null) : [];
+  plans.push(...children.map((child) => ({ element: child, declarations: llmChildren })));
+
+  const llm: InlineStyleLlmResult = {
+    self: llmSelf.size,
+    parent: parent === null ? 0 : llmParent.size,
+    children: children.length,
+    droppedCount,
+    truncatedChildren: llmChildren.size > 0 ? related.truncatedChildren : 0,
+    parentRejected: llmParent.size > 0 && parent === null,
+  };
+  const llmField = input.llmPatches === undefined ? {} : { llm };
+  const elements = applyPlans(plans);
+  if (elements === null) {
+    return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
+  }
+  if (elements.length === 0) {
+    return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...llmField };
+  }
+  activeByDocument.set(doc, { changeId: input.changeId, elements });
+  return { applied: true, appliedCount: self.size, ...llmField };
 }
 
 export function clearInlineStylePreview(doc: Document, changeId?: string): void {
@@ -163,21 +327,5 @@ export function clearInlineStylePreview(doc: Document, changeId?: string): void 
     return;
   }
   activeByDocument.delete(doc);
-  if (active.element.isConnected === false) {
-    return;
-  }
-  const style = styleOf(active.element);
-  if (style === null) {
-    return;
-  }
-  for (const [property, original] of active.properties) {
-    if (original === undefined) {
-      style.removeProperty(property);
-    } else {
-      style.setProperty(property, original.value, original.priority);
-    }
-  }
-  if (!active.hadStyleAttribute && (active.element.getAttribute('style') ?? '').trim() === '') {
-    active.element.removeAttribute('style');
-  }
+  restoreAll(active.elements);
 }

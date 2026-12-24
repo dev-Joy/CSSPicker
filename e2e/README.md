@@ -111,6 +111,15 @@ cd - && git worktree remove ../csspicker-baseline
 - `pairing.spec.ts` 가 주입 script 태그·`/inspector.js` 응답·비루프백 bootstrap 403·패널 connected 상태를 검증한다.
 - 페어링 토큰·bootstrap 토큰은 로그·리포트에 남기지 않는다.
 
+## AI 미리보기 (`tests/ui/style-preview-llm.spec.ts`)
+
+- LLM 호출은 모두 루프백 가짜 서버(`fixtures/fake-llm-server.ts`)로 가며 실제 회사를 호출하지 않는다.
+- `startDaemon`은 상속한 환경에서 `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`·`GOOGLE_API_KEY`·`OPENAI_API_KEY`·`CSSPICKER_LLM_*`를
+  지우고, `env`로 명시한 값만 넘긴다.
+- `startStack`의 `daemonEnv`로 가짜 서버 주소를, `llmProvider`로 기동 전에 만들 가짜 키 파일의 활성 회사를 지정한다.
+  키 파일은 요청마다 다시 읽히므로 `writeLlmConfig`로 회사를 바꿔도 데몬을 재기동하지 않는다.
+- 호출 제한(분당 20회)은 데몬 단위이고 중단한 호출도 포함된다. 한 테스트에서 이보다 많이 호출하지 않는다.
+
 ## 실행 메모
 
 - Chromium 은 headless persistent context 로 실행된다(`e2e/fixtures/browser.ts`). 실패 시 `pnpm e2e:install` 필요.

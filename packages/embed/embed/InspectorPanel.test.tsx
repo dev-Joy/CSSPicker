@@ -310,16 +310,23 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         readonly before: string | null;
         readonly beforeComputed: string;
       }[];
+      readonly client?: EmbedDaemonClient;
+      /** content 기능 회신을 흉내 낸다. */
+      readonly respond?: (message: Record<string, unknown>) => unknown;
     } = {},
   ) => {
     const sent: Record<string, unknown>[] = [];
-    const client = okClient();
+    const client = options.client ?? okClient();
     const runtime = createEmbedRuntime({
       client,
       getFeatures: () => ({
         handleMessage(message: unknown) {
           if (typeof message === 'object' && message !== null) {
             sent.push(message as Record<string, unknown>);
+            const reply = options.respond?.(message as Record<string, unknown>);
+            if (reply !== undefined) {
+              runtime.emitToPanel(reply);
+            }
           }
           return true;
         },
@@ -652,5 +659,363 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       (container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement)
         .value,
     ).toBe('배경색 tomato');
+  });
+
+  /** 대상 1개에 항상 적용되는 페이지 쪽 응답(컨텍스트 수집·인라인 미리보기). */
+  const respondPreview: NonNullable<NonNullable<Parameters<typeof setupPanel>[0]>['respond']> = (
+    message,
+  ) => {
+    const element = { tagName: 'div', width: 1, height: 1, styles: {} };
+    const payload = message['payload'] as Record<string, unknown>;
+    const base = { changeId: payload['changeId'], requestSeq: payload['requestSeq'] };
+    if (message['type'] === FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST) {
+      return {
+        type: FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_RESULT,
+        payload: {
+          ...base,
+          ok: true,
+          context: {
+            viewport: { width: 1, height: 1 },
+            self: element,
+            parent: element,
+            parentAllowed: true,
+            childCount: 1,
+            children: [element],
+          },
+        },
+      };
+    }
+    if (message['type'] === FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET) {
+      const llm =
+        payload['llmPatches'] === undefined
+          ? {}
+          : {
+              llm: {
+                self: 1,
+                parent: 1,
+                children: 1,
+                droppedCount: 0,
+                truncatedChildren: 0,
+                parentRejected: false,
+              },
+            };
+      return {
+        type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+        payload: { ...base, applied: true, appliedCount: 1, ...llm },
+      };
+    }
+    return undefined;
+  };
+
+  const previewThen = async (
+    client: EmbedDaemonClient,
+    request: string,
+  ): Promise<{
+    sent: Record<string, unknown>[];
+    runtime: EmbedRuntime;
+    container: HTMLElement;
+  }> => {
+    const { sent, runtime } = await setupPanel({ client, respond: respondPreview });
+    const container = mounted?.container as HTMLElement;
+    await act(async () => {
+      fireTextarea(
+        container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement,
+        request,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return { sent, runtime, container };
+  };
+
+  it('aborts the running generation and clears the preview when the scope changes (INT-20261224-123630 F-4)', async () => {
+    const signals: AbortSignal[] = [];
+    const answers: ((value: { kind: 'ok'; status: number; data: unknown }) => void)[] = [];
+    const client: EmbedDaemonClient = {
+      ...okClient(),
+      handleDaemonRequest: vi.fn((message: Record<string, unknown>) => {
+        if (message['path'] === '/style-previews/generate') {
+          signals.push(message['signal'] as AbortSignal);
+          return new Promise<never>((resolve) => {
+            answers.push(resolve as never);
+          });
+        }
+        const data =
+          message['path'] === '/style-previews/config'
+            ? { configured: true, provider: 'anthropic', model: 'm' }
+            : {};
+        return Promise.resolve({ kind: 'ok' as const, status: 200, data });
+      }),
+    };
+    const { sent, container } = await previewThen(client, '배경색 토마토, 3*3 배열로 해줘');
+    expect(signals).toHaveLength(1);
+    const setsBefore = messagesOfType(
+      sent,
+      FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
+    ).length;
+
+    await act(async () => {
+      (container.querySelector('input[value="component"]') as HTMLInputElement).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(signals[0]?.aborted).toBe(true);
+    expect(
+      messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      answers[0]?.({
+        kind: 'ok',
+        status: 200,
+        data: {
+          patches: [{ target: 'parent', declarations: [{ property: 'display', value: 'grid' }] }],
+          droppedCount: 0,
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET)).toHaveLength(
+      setsBefore,
+    );
+  });
+
+  it('clears the preview before requesting another layer context (INT-20261224-123630 F-5)', async () => {
+    const { sent, container } = await previewThen(okClient(), '배경색 토마토');
+    sent.length = 0;
+    await act(async () => {
+      Array.from(container.querySelectorAll('button'))
+        .find((button) => button.textContent?.includes('Layer0'))
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      sent
+        .map((message) => message['type'])
+        .filter(
+          (type) =>
+            type === FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR ||
+            type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+        ),
+    ).toEqual([
+      FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+    ]);
+  });
+
+  it('clears the preview before requesting the context of a new pick (INT-20261224-123630 F-5)', async () => {
+    const { sent, runtime } = await previewThen(okClient(), '배경색 토마토');
+    sent.length = 0;
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-2', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    expect(
+      sent
+        .map((message) => message['type'])
+        .filter(
+          (type) =>
+            type === FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR ||
+            type === FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+        ),
+    ).toEqual([
+      FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+      FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_REQUEST,
+    ]);
+  });
+
+  it('sends self edits and the original sentence but no parent/children patches (INT-20261224-123630 AC-17)', async () => {
+    const REQUEST = '배경색 토마토, 3*3 배열로 해줘';
+    const requests: { path: unknown; body: unknown }[] = [];
+    const client: EmbedDaemonClient = {
+      ...okClient(),
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        requests.push({ path: message['path'], body: message['body'] });
+        const data =
+          message['path'] === '/style-previews/config'
+            ? { configured: true, provider: 'anthropic', model: 'm' }
+            : message['path'] === '/style-previews/generate'
+              ? {
+                  patches: [
+                    { target: 'self', declarations: [{ property: 'gap', value: '4px' }] },
+                    { target: 'parent', declarations: [{ property: 'display', value: 'grid' }] },
+                    { target: 'children', declarations: [{ property: 'order', value: '7' }] },
+                  ],
+                  droppedCount: 0,
+                }
+              : {};
+        return { kind: 'ok' as const, status: 200, data };
+      }),
+    };
+    await setupPanel({ client, respond: respondPreview });
+    const container = mounted?.container as HTMLElement;
+    const press = async (selector: string): Promise<void> => {
+      await act(async () => {
+        (container.querySelector(selector) as HTMLButtonElement).click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    await act(async () => {
+      fireTextarea(
+        container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement,
+        REQUEST,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await press('button[data-style-request-preview-action="apply"]');
+    expect(
+      container.querySelector('[data-style-preview-llm]')?.getAttribute('data-style-preview-llm'),
+    ).toBe('applied');
+    await press('button[data-style-request-preview-action="confirm"]');
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const posted = requests.find(({ path }) => path === '/changes')?.body as {
+      items: { changes: { property: string; after: string }[]; styleRequest?: string }[];
+    };
+    expect(posted.items).toHaveLength(1);
+    expect(posted.items[0]?.changes.map(({ property, after }) => [property, after])).toEqual([
+      ['gap', '4px'],
+      ['background-color', 'tomato'],
+    ]);
+    expect(posted.items[0]?.styleRequest).toBe(REQUEST);
+    expect(JSON.stringify(posted)).not.toContain('"order"');
+    expect(JSON.stringify(posted)).not.toContain('"grid"');
+  });
+
+  it('sends the later confirmed property after the earlier one so it wins (INT-20261224-123630 FR-19)', async () => {
+    const requests: { path: unknown; body: unknown }[] = [];
+    const client: EmbedDaemonClient = {
+      ...okClient(),
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        requests.push({ path: message['path'], body: message['body'] });
+        const data =
+          message['path'] === '/style-previews/config'
+            ? { configured: true, provider: 'anthropic', model: 'm' }
+            : message['path'] === '/style-previews/generate'
+              ? {
+                  patches: [
+                    {
+                      target: 'self',
+                      declarations: [{ property: 'border', value: '1px solid red' }],
+                    },
+                  ],
+                  droppedCount: 0,
+                }
+              : {};
+        return { kind: 'ok' as const, status: 200, data };
+      }),
+    };
+    await setupPanel({ client, respond: respondPreview });
+    const container = mounted?.container as HTMLElement;
+    const settle = async (action: () => void): Promise<void> => {
+      await act(async () => {
+        action();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    const confirmRequest = async (request: string): Promise<void> => {
+      await settle(() =>
+        fireTextarea(
+          container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement,
+          request,
+        ),
+      );
+      for (const action of ['apply', 'confirm']) {
+        await settle(() =>
+          (
+            container.querySelector(
+              `button[data-style-request-preview-action="${action}"]`,
+            ) as HTMLButtonElement
+          ).click(),
+        );
+      }
+    };
+    await confirmRequest('테두리 색을 파란색으로');
+    await confirmRequest('테두리 색을 초록색으로, 3*3 배열로 해줘');
+    await settle(() => editPanelSend(container).click());
+
+    const posted = requests.find(({ path }) => path === '/changes')?.body as {
+      items: { changes: { property: string; after: string }[] }[];
+    };
+    expect(posted.items[0]?.changes.map(({ property, after }) => [property, after])).toEqual([
+      ['border', '1px solid red'],
+      ['border-color', 'green'],
+    ]);
+  });
+
+  it('keeps confirmed % values after a px control edit without dropping other units (INT-20261224-123630 FR-19)', async () => {
+    const requests: { path: unknown; body: unknown }[] = [];
+    const client: EmbedDaemonClient = {
+      ...okClient(),
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        requests.push({ path: message['path'], body: message['body'] });
+        return { kind: 'ok' as const, status: 200, data: {} };
+      }),
+    };
+    await setupPanel({
+      client,
+      respond: respondPreview,
+      authored: [
+        { property: 'width', before: '430px', beforeComputed: '430px' },
+        { property: 'border-radius', before: '8px', beforeComputed: '8px' },
+        { property: 'padding-top', before: '4px', beforeComputed: '4px' },
+      ],
+    });
+    const container = mounted?.container as HTMLElement;
+    const settle = async (action: () => void): Promise<void> => {
+      await act(async () => {
+        action();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    const adjust = (label: string, value: string): Promise<void> =>
+      settle(() => {
+        const input = container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await adjust('폭', '480');
+    await adjust('모서리', '12');
+    await adjust('패딩', '20');
+    await settle(() =>
+      fireTextarea(
+        container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement,
+        '너비 100%, 안쪽 여백 5%',
+      ),
+    );
+    for (const action of ['apply', 'confirm']) {
+      await settle(() =>
+        (
+          container.querySelector(
+            `button[data-style-request-preview-action="${action}"]`,
+          ) as HTMLButtonElement
+        ).click(),
+      );
+    }
+    await settle(() => editPanelSend(container).click());
+
+    const posted = requests.find(({ path }) => path === '/changes')?.body as {
+      items: { changes: { property: string; after: string; unit?: string }[] }[];
+    };
+    expect(
+      posted.items[0]?.changes.map(({ property, after, unit }) => [property, after, unit]),
+    ).toEqual([
+      ['border-radius', '12px', 'px'],
+      ['padding-top', '20px', 'px'],
+      ['width', '100%', undefined],
+      ['padding', '5%', undefined],
+    ]);
   });
 });

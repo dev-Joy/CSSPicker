@@ -48,6 +48,7 @@ export type EditPanelProps = {
   readonly cdpAvailable?: boolean;
   /** INT-20261218-123839 — 자연어 스타일 요청 인라인 미리보기 콜백·상태(선택적, 하위 호환). */
   readonly onStyleRequestPreviewApply?: (value: string) => void;
+  readonly onStyleRequestPreviewSchedule?: (value: string) => void;
   readonly onStyleRequestPreviewCancel?: () => void;
   readonly onStyleRequestPreviewConfirm?: () => void;
   readonly styleRequestPreview?: StyleRequestPreviewState;
@@ -69,6 +70,7 @@ export function EditPanel({
   onHoverPinToggle,
   cdpAvailable = true,
   onStyleRequestPreviewApply,
+  onStyleRequestPreviewSchedule,
   onStyleRequestPreviewCancel,
   onStyleRequestPreviewConfirm,
   styleRequestPreview,
@@ -179,6 +181,9 @@ export function EditPanel({
         {...(onStyleRequestPreviewApply === undefined
           ? {}
           : { onPreviewApply: onStyleRequestPreviewApply })}
+        {...(onStyleRequestPreviewSchedule === undefined
+          ? {}
+          : { onPreviewSchedule: onStyleRequestPreviewSchedule })}
         {...(onStyleRequestPreviewCancel === undefined
           ? {}
           : { onPreviewCancel: onStyleRequestPreviewCancel })}

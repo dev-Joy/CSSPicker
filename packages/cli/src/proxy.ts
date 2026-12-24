@@ -106,6 +106,30 @@ const INSPECTOR_RESPONSE_HEADERS = new Set([
   'content-length',
 ]);
 
+/** 데몬이 `Origin` 유무로 클라이언트를 구분하므로 extension 전용인 이 경로에만 루프백 Origin 을 설정한다. */
+const STYLE_PREVIEWS_PATH_PREFIX = '/style-previews/';
+
+/**
+ * 브라우저의 루프백 페이지가 보낸 근거가 있는지 본다. 헤더 없는 로컬 프로그램이 등록된 LLM 키로
+ * 비용을 쓰지 못하게 하는 확인이며, 헤더를 위조하는 비브라우저 프로그램까지 막지는 못한다.
+ */
+const isFromLoopbackPage = (req: IncomingMessage): boolean => {
+  const origin = headerValue(req.headers.origin);
+  if (origin !== undefined) {
+    return isLoopbackWebOrigin(origin);
+  }
+  // 브라우저는 same-origin GET 에만 Origin 을 생략한다.
+  if (req.method !== 'GET') {
+    return false;
+  }
+  const referer = headerValue(req.headers.referer);
+  return (
+    (referer !== undefined && isLoopbackReferer(referer)) ||
+    (headerValue(req.headers['sec-fetch-site']) === 'same-origin' &&
+      isLoopbackWebOrigin(`http://${req.headers.host ?? ''}`))
+  );
+};
+
 const isInspectorApiPath = (pathname: string): boolean =>
   pathname === EMBED_PROXY_API_PREFIX || pathname.startsWith(`${EMBED_PROXY_API_PREFIX}/`);
 
@@ -190,6 +214,9 @@ export const createCsspickerProxyHandler = (
     }
     headers.host = `${DAEMON_HOST}:${target.daemonPort}`;
     headers[TOKEN_HEADER] = target.token;
+    if (rest.startsWith(STYLE_PREVIEWS_PATH_PREFIX) && isFromLoopbackPage(req)) {
+      headers.origin = `http://${DAEMON_HOST}:${target.daemonPort}`;
+    }
 
     let upstreamReq;
     try {
@@ -222,6 +249,9 @@ export const createCsspickerProxyHandler = (
       return;
     }
     upstreamReq.on('error', () => {
+      if (res.destroyed) {
+        return;
+      }
       if (res.headersSent) {
         res.destroy();
         return;
@@ -229,8 +259,11 @@ export const createCsspickerProxyHandler = (
       log?.('proxy: api upstream error');
       sendJson(res, 502, { error: 'daemon-unreachable' });
     });
-    req.on('aborted', () => {
-      upstreamReq.destroy();
+    // 본문 전송이 끝난 뒤의 연결 종료는 req 의 aborted 로 오지 않으므로 응답의 close 로 판정한다.
+    res.once('close', () => {
+      if (!res.writableFinished) {
+        upstreamReq.destroy();
+      }
     });
     req.pipe(upstreamReq);
   };

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  LLM_CONFIG_FILE_NAME,
   PAIRING_TOKEN_FILE_NAME,
   RUNTIME_DIR_NAME,
   RUNTIME_FILE_NAME,
   RuntimeFileSchema,
+  type LlmProviderId,
   type RuntimeFile,
 } from '@csspicker/shared';
 import { isPosixLike } from '../support/paths';
@@ -29,6 +31,31 @@ export const runtimeFilePath = (home: string): string =>
   join(home, RUNTIME_DIR_NAME, RUNTIME_FILE_NAME);
 export const pairingTokenFilePath = (home: string): string =>
   join(home, RUNTIME_DIR_NAME, PAIRING_TOKEN_FILE_NAME);
+
+/** 테스트 전용 가짜 키(실제 키 아님). */
+export const FAKE_LLM_KEYS: Readonly<Record<LlmProviderId, string>> = {
+  anthropic: 'fake-anthropic-key-000001',
+  google: 'fake-google-key-000002',
+  openai: 'fake-openai-key-000003',
+};
+
+/** 세 회사의 가짜 키를 모두 등록하고 활성 회사를 정한다. 데몬이 요청마다 다시 읽으므로 전환에도 쓴다. */
+export const writeLlmConfig = async (
+  home: string,
+  activeProvider: LlmProviderId,
+): Promise<void> => {
+  const dir = join(home, RUNTIME_DIR_NAME);
+  const path = join(dir, LLM_CONFIG_FILE_NAME);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const providers = Object.fromEntries(
+    Object.entries(FAKE_LLM_KEYS).map(([id, apiKey]) => [
+      id,
+      { apiKey, consentedAt: '2026-12-24T00:00:00.000Z' },
+    ]),
+  );
+  await writeFile(path, JSON.stringify({ activeProvider, providers }), { mode: 0o600 });
+  await chmod(path, 0o600);
+};
 
 const waitForFile = async (
   path: string,

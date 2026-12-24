@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
-import type { PendingChangeDraftInput, PostChangesResponse } from '@csspicker/shared';
+import type { LlmProviderId, PendingChangeDraftInput, PostChangesResponse } from '@csspicker/shared';
 import { PostChangesResponseSchema, TOKEN_HEADER } from '@csspicker/shared';
 import { launchBrowser } from './browser';
 import { startDaemon, type TestDaemon } from './daemon';
@@ -10,7 +10,7 @@ import { fixtureRoot, FIXTURES, type FixtureName, type NextMode } from './fixtur
 import { startFixtureServer, type FixtureServer } from './fixture-server';
 import { connectMcpClient, type McpClient } from './mcp-client';
 import { allocatePort } from './ports';
-import { createTempHome, type TempHome } from './temp-home';
+import { createTempHome, writeLlmConfig, type TempHome } from './temp-home';
 import { connectWsEvents, type WsEvents } from './ws-events';
 import {
   EMBED_TAB_ID,
@@ -24,6 +24,9 @@ export type StartStackOptions = {
   readonly fixtureName: FixtureName;
   readonly nextMode?: NextMode;
   readonly label?: string;
+  readonly daemonEnv?: Readonly<Record<string, string>>;
+  /** 지정하면 데몬 기동 전에 가짜 LLM 키 파일을 만들고 이 회사를 활성으로 둔다. */
+  readonly llmProvider?: LlmProviderId;
 };
 
 export type Stack = {
@@ -76,6 +79,9 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
       throw new Error('E2E temp HOME must not be the real user home (X-06)');
     }
     cleanups.push(() => home.remove());
+    if (options.llmProvider !== undefined) {
+      await writeLlmConfig(home.dir, options.llmProvider);
+    }
 
     // 2) 일반 Chromium persistent context + 하네스 init script
     const browser = await launchBrowser({ home: home.dir });
@@ -87,6 +93,7 @@ export const startStack = async (options: StartStackOptions): Promise<Stack> => 
     const daemon = await startDaemon({
       home: home.dir,
       port: daemonPort,
+      ...(options.daemonEnv === undefined ? {} : { env: options.daemonEnv }),
     });
     cleanups.push(() => daemon.stop());
 

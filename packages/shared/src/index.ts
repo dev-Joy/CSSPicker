@@ -16,6 +16,7 @@ export {
   EMBED_SCRIPT_PATH,
   LEGACY_DEFAULT_PORT,
   LEGACY_PORT_RANGE_END,
+  LLM_CONFIG_FILE_NAME,
   MAX_CHANGES_PER_ITEM,
   MAX_DOM_MOVE_HISTORY,
   MAX_DOM_MOVE_LIST_KEY_HINT_LENGTH,
@@ -36,6 +37,9 @@ export {
   MAX_RUN_TIMEOUT_MS,
   MAX_SOURCE_PATH_HINTS,
   MAX_SOURCE_PATH_HINT_LENGTH,
+  MAX_STYLE_PREVIEW_CONTEXT_CHILDREN,
+  MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH,
+  MAX_STYLE_PREVIEW_VALUE_LENGTH,
   MIN_RUN_TIMEOUT_MS,
   ORIGIN_CACHE_TTL_MS,
   OS_QUERY_TIMEOUT_MS,
@@ -54,6 +58,10 @@ export {
   RUN_LOG_CHUNK_BYTES,
   RUN_LOG_FLUSH_MS,
   RUN_LOG_MAX_BYTES,
+  STYLE_PREVIEW_CLIENT_TIMEOUT_MS,
+  STYLE_PREVIEW_MAX_CONCURRENT,
+  STYLE_PREVIEW_MAX_PER_MINUTE,
+  STYLE_PREVIEW_UPSTREAM_TIMEOUT_MS,
   STYLE_REQUEST_MAX_LENGTH,
   TERMINAL_RETENTION_MS,
   TOKEN_HEADER,
@@ -68,6 +76,11 @@ export {
   type CssSafetyResult,
   type CssSafetyViolation,
 } from './css-safety.js';
+export {
+  STYLE_PREVIEW_PROPERTIES,
+  validateStylePreviewDeclaration,
+  type StylePreviewDeclarationResult,
+} from './style-preview-safety.js';
 export { isLoopbackHost, normalizeOriginKey } from './normalize/origin-key.js';
 export { isLoopbackReferer, isLoopbackWebOrigin } from './normalize/loopback.js';
 export { isProtectedArea } from './normalize/protected-area.js';
@@ -383,6 +396,26 @@ export {
   type RecommendedEditStrategy,
   type StyleContext,
 } from './schemas/style-context.js';
+export {
+  GetStylePreviewConfigResponseSchema,
+  LLM_PROVIDER_IDS,
+  PostStylePreviewGenerateRequestSchema,
+  PostStylePreviewGenerateResponseSchema,
+  STYLE_PREVIEW_CONTEXT_PROPERTIES,
+  STYLE_PREVIEW_ERROR_CODES,
+  STYLE_PREVIEW_PATCH_TARGETS,
+  StylePreviewErrorSchema,
+  StylePreviewPatchSchema,
+  type GetStylePreviewConfigResponse,
+  type LlmProviderId,
+  type PostStylePreviewGenerateRequest,
+  type PostStylePreviewGenerateResponse,
+  type StylePreviewContext,
+  type StylePreviewElementContext,
+  type StylePreviewErrorCode,
+  type StylePreviewPatch,
+  type StylePreviewPatchTarget,
+} from './schemas/style-preview.js';
 export {
   STYLE_PROPS_ALLOWED_KEYS,
   STYLE_PROPS_LIMITS,

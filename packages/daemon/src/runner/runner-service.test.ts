@@ -63,6 +63,9 @@ const setup = (
     onKill?: (call: SpawnCall | undefined, signal: KillSignal) => void;
     onSpawn?: (call: SpawnCall) => void;
     discoveryGate?: Promise<void>;
+    secrets?: () => readonly string[];
+    refreshSecrets?: () => Promise<void>;
+    env?: Record<string, string>;
   } = {},
 ): Harness => {
   const events: WsServerEvent[] = [];
@@ -138,8 +141,11 @@ const setup = (
       CSSPICKER_PORT: '19520',
       LEAK: `x${TOKEN}`,
       HOME: home,
+      ...options.env,
     },
-    secrets: () => [TOKEN],
+    secrets: options.secrets ?? (() => [TOKEN]),
+    envSecrets: () => [TOKEN],
+    ...(options.refreshSecrets === undefined ? {} : { refreshSecrets: options.refreshSecrets }),
     now: () => Date.parse('2026-12-16T00:00:00.000Z'),
     randomUUID: (() => {
       let n = 0;
@@ -486,6 +492,66 @@ describe('createRunnerService renew/cancel/dispose', () => {
       body: { error: 'run-not-active' },
     });
     expect(h.calls).toHaveLength(0);
+  });
+});
+
+describe('createRunnerService refreshSecrets (INT-20261224-123630 B-6)', () => {
+  it('refreshes secrets before spawn so keys registered after boot are masked', async () => {
+    const lateKey = 'fake-late-registered-key';
+    const known: string[] = [TOKEN];
+    const h = setup({
+      secrets: () => known,
+      refreshSecrets: async () => {
+        known.push(lateKey);
+      },
+    });
+    const [change] = h.add(pendingChange());
+    await h.runner.start({ changeIds: [change!.id] });
+    h.calls[0]!.child.stdout(`leaked ${lateKey}\n`);
+    h.calls[0]!.child.exit(0);
+    await waitFor(() => h.runner.activeRunId() === null);
+    const logs = JSON.stringify(h.runner.get('run-1')?.logs);
+    expect(logs).toContain('leaked [REDACTED]');
+    expect(logs).not.toContain(lateKey);
+  });
+
+  it('keeps a user-set env var equal to a registered LLM key but masks it in output', async () => {
+    const llmKey = 'fake-anthropic-key-0001';
+    const h = setup({ secrets: () => [TOKEN, llmKey], env: { ANTHROPIC_API_KEY: llmKey } });
+    const [change] = h.add(pendingChange());
+    await h.runner.start({ changeIds: [change!.id] });
+    const env = h.calls[0]!.options.env;
+    expect(env?.ANTHROPIC_API_KEY).toBe(llmKey);
+    expect(env).not.toHaveProperty('LEAK');
+    h.calls[0]!.child.stdout(`using ${llmKey}\n`);
+    h.calls[0]!.child.exit(0);
+    await waitFor(() => h.runner.activeRunId() === null);
+    const logs = JSON.stringify(h.runner.get('run-1')?.logs);
+    expect(logs).toContain('using [REDACTED]');
+    expect(logs).not.toContain(llmKey);
+  });
+
+  it('does not spawn when disposed while refreshing secrets', async () => {
+    let openGate = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let refreshing = false;
+    const h = setup({
+      refreshSecrets: () => {
+        refreshing = true;
+        return gate;
+      },
+    });
+    const [change] = h.add(pendingChange());
+    const starting = h.runner.start({ changeIds: [change!.id] });
+    await waitFor(() => refreshing);
+    const disposing = h.runner.dispose();
+    openGate();
+    const [result] = await Promise.all([starting, disposing]);
+    expect(result).toMatchObject({ ok: false, status: 409, body: { error: 'run-not-active' } });
+    expect(h.calls).toHaveLength(0);
+    expect(statusOf(h.store, change!.id)).toBe('pending');
   });
 });
 

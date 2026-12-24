@@ -1,9 +1,9 @@
 # Project Code Asset Index: csspicker-monorepo
 
-- 생성일시: 2026-12-24 11:28:42
+- 생성일시: 2026-12-24 16:58:40
 - 감지된 환경: JavaScript
 - 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/embed/components`, `packages/embed/components/ui`, `packages/embed/lib`, `packages/embed/lib/agent-preview`, `packages/embed/lib/agent-run`, `packages/embed/lib/background`, `packages/embed/lib/bridge`, `packages/embed/lib/chrome`, `packages/embed/lib/daemon-client`, `packages/embed/lib/debugger`, `packages/embed/lib/diff`, `packages/embed/lib/document-target`, `packages/embed/lib/edit-store`, `packages/embed/lib/fiber`, `packages/embed/lib/fingerprint`, `packages/embed/lib/hover-pin`, `packages/embed/lib/ids`, `packages/embed/lib/main-world`, `packages/embed/lib/messages`, `packages/embed/lib/overlay`, `packages/embed/lib/pairing`, `packages/embed/lib/pick`, `packages/embed/lib/plain-controls`, `packages/embed/lib/playground`, `packages/embed/lib/preview`, `packages/embed/lib/selector`, `packages/embed/lib/style`, `packages/embed/lib/style-request`, `packages/embed/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 877 건
+- 총 인덱싱 자산: 907 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -269,6 +269,8 @@
 | `parseSetHoverPin` | [`packages/embed/lib/messages/schemas.ts`](../../packages/embed/lib/messages/schemas.ts) | parseSetHoverPin(...) - 유틸리티 함수 |
 | `parseSetHoverPinResult` | [`packages/embed/lib/messages/schemas.ts`](../../packages/embed/lib/messages/schemas.ts) | parseSetHoverPinResult(...) - 유틸리티 함수 |
 | `parseSetPreviewEmulation` | [`packages/embed/lib/messages/schemas.ts`](../../packages/embed/lib/messages/schemas.ts) | parseSetPreviewEmulation(...) - 유틸리티 함수 |
+| `parseStylePreviewContextRequest` | [`packages/embed/lib/messages/schemas.ts`](../../packages/embed/lib/messages/schemas.ts) | parseStylePreviewContextRequest(...) - 유틸리티 함수 |
+| `parseStylePreviewContextResult` | [`packages/embed/lib/messages/schemas.ts`](../../packages/embed/lib/messages/schemas.ts) | parseStylePreviewContextResult(...) - 컨텍스트 본문은 같은 창의 수집기가 만들고 데몬이 스키마로 검증하므로 여기서는 형태만 확인한다. |
 | `createPickController` | [`packages/embed/lib/overlay/controller.ts`](../../packages/embed/lib/overlay/controller.ts) | createPickController(...) - 유틸리티 함수 |
 | `createDomMoveController` | [`packages/embed/lib/overlay/dom-move-controller.ts`](../../packages/embed/lib/overlay/dom-move-controller.ts) | createDomMoveController(...) - 유틸리티 함수 |
 | `createDomMoveHistory` | [`packages/embed/lib/overlay/dom-move-history.ts`](../../packages/embed/lib/overlay/dom-move-history.ts) | createDomMoveHistory(...) - 유틸리티 함수 |
@@ -312,6 +314,9 @@
 | `createPreviewEngine` | [`packages/embed/lib/preview/engine.ts`](../../packages/embed/lib/preview/engine.ts) | createPreviewEngine(...) - 유틸리티 함수 |
 | `applyInlineStylePreview` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | applyInlineStylePreview(...) - 공통 함수/유틸리티 |
 | `clearInlineStylePreview` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | clearInlineStylePreview(doc: Document, changeId?: string) - 공통 함수/유틸리티 |
+| `resolveRelatedTargets` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | resolveRelatedTargets(...) - FR-16 — 직계 부모와 직계 자식만 대상으로 한다(자식은 앞에서부터 최대 50개). |
+| `resolveSingleTarget` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | resolveSingleTarget(...) - 유틸리티 함수 |
+| `styleOf` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | styleOf(...) - 유틸리티 함수 |
 | `buildAgentPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildAgentPreviewRule(...) - FR-08 — 에이전트 프리뷰 규칙 직렬화. `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며, |
 | `buildPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
 | `rekeyPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | rekeyPreviewRule(...) - PREVIEW_REKEY — 규칙 문자열의 `[data-cp-preview~="<from>"]` 셀렉터를 `toId` 로 치환한다. hover 병기(`[data-cp-force-hover="true"]`)는 같은 베이스 셀렉터를 공유하므로 함께 치환된다. |
@@ -326,6 +331,10 @@
 | `resolveSafeSelectorElements` | [`packages/embed/lib/preview/targets.ts`](../../packages/embed/lib/preview/targets.ts) | resolveSafeSelectorElements(...) - FR-02·E-02 — 에이전트 프리뷰용 cssSelector 안전 해석. 루트·위험 태그 단독 셀렉터(`html`/`body`/`head`/`script`/`style`/`*`)를 차단하고, |
 | `resolveTargetElements` | [`packages/embed/lib/preview/targets.ts`](../../packages/embed/lib/preview/targets.ts) | resolveTargetElements(...) - instance: mountTokens 중 i- 토큰을 공유하는 요소 전부(호출부 전체). component: c- 토큰을 공유하는 요소 전부(동일 Fiber type). |
 | `buildSlotSelector` | [`packages/embed/lib/selector/slot-selector.ts`](../../packages/embed/lib/selector/slot-selector.ts) | buildSlotSelector(...) - hostEl 을 가리키는 셀렉터. root 가 주어지고 hostEl 의 조상(또는 자신)이면 `:scope` 기준 상대 셀렉터, 아니면 body/html 직전까지 최대 6단계 경로. |
+| `collectPreviewContext` | [`packages/embed/lib/style-request/collect-preview-context.ts`](../../packages/embed/lib/style-request/collect-preview-context.ts) | collectPreviewContext(...) - 유틸리티 함수 |
+| `sanitizeLlmDeclarations` | [`packages/embed/lib/style-request/llm-declarations.ts`](../../packages/embed/lib/style-request/llm-declarations.ts) | sanitizeLlmDeclarations(...) - 안전 규칙을 어기거나 브라우저가 모르는 선언만 버린다. 같은 속성은 마지막 값을 쓴다. |
+| `withoutLocallyCovered` | [`packages/embed/lib/style-request/llm-declarations.ts`](../../packages/embed/lib/style-request/llm-declarations.ts) | withoutLocallyCovered(...) - 로컬 선언이 덮는 LLM 선언을 제거한다. 확정한 `edits`와 전송되는 변경에 로컬 값에 가려질 선언을 남기지 않는다(AC-12). |
+| `hasStateModifier` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | hasStateModifier(...) - 호버·포커스 등 의사 상태 표현이 든 구절인지 판정한다(LLM 미리보기 대상에서 제외, FR-12). |
 | `parseStyleRequest` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | parseStyleRequest(input: string) - 공통 함수/유틸리티 |
 | `collectCssLayers` | [`packages/embed/lib/style/detect-style-system.ts`](../../packages/embed/lib/style/detect-style-system.ts) | collectCssLayers(...) - 유틸리티 함수 |
 | `detectStyleContext` | [`packages/embed/lib/style/detect-style-system.ts`](../../packages/embed/lib/style/detect-style-system.ts) | detectStyleContext(...) - 유틸리티 함수 |
@@ -381,6 +390,7 @@
 | `refineDomMoveOrder` | [`packages/shared/src/schemas/pending-change.ts`](../../packages/shared/src/schemas/pending-change.ts) | refineDomMoveOrder(...) - mutation.fromIndex !== mutation.toIndex — dom_move 공용 refine(spec §6.1.13). |
 | `refineSkipReason` | [`packages/shared/src/schemas/pending-change.ts`](../../packages/shared/src/schemas/pending-change.ts) | refineSkipReason(...) - status === 'skipped' ⇔ skipReason 존재 — PendingChangeSchema·McpPendingChangeSchema 공용 refine. |
 | `isStyleSxWithinLimits` | [`packages/shared/src/schemas/style-props.ts`](../../packages/shared/src/schemas/style-props.ts) | isStyleSxWithinLimits(...) - sx 깊이 ≤ 4 && JSON.stringify UTF-8 바이트 ≤ 4_096 이면 true. stringify 예외(순환 등)는 false. |
+| `validateStylePreviewDeclaration` | [`packages/shared/src/style-preview-safety.ts`](../../packages/shared/src/style-preview-safety.ts) | validateStylePreviewDeclaration(...) - LLM 선언 1건을 검증한다. 통과 시 반환된 정규화 값(소문자 속성명·trim 값)을 사용해야 한다. |
 | `sampleDiff` | [`packages/shared/src/testing/fixtures.ts`](../../packages/shared/src/testing/fixtures.ts) | sampleDiff(...) - 유틸리티 함수 |
 | `sampleDraftInput` | [`packages/shared/src/testing/fixtures.ts`](../../packages/shared/src/testing/fixtures.ts) | sampleDraftInput(...) - 유틸리티 함수 |
 | `samplePendingChange` | [`packages/shared/src/testing/fixtures.ts`](../../packages/shared/src/testing/fixtures.ts) | samplePendingChange(...) - 유틸리티 함수 |
@@ -539,6 +549,7 @@ _등록된 자산이 없습니다._
 | `DaemonAdapter` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type DaemonAdapter - 타입 별칭 정의 |
 | `DecidePreviewOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type DecidePreviewOutcome - 타입 별칭 정의 |
 | `DeleteProjectRootOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type DeleteProjectRootOutcome - 타입 별칭 정의 |
+| `GenerateStylePreviewOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type GenerateStylePreviewOutcome - 타입 별칭 정의 |
 | `GetAgentsOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type GetAgentsOutcome - 타입 별칭 정의 |
 | `GetPreviewsOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type GetPreviewsOutcome - 타입 별칭 정의 |
 | `GetRunOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type GetRunOutcome - 타입 별칭 정의 |
@@ -548,6 +559,7 @@ _등록된 자산이 없습니다._
 | `ProjectRootsOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type ProjectRootsOutcome - 타입 별칭 정의 |
 | `RunRouteOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type RunRouteOutcome - INT-20261215-140846 — Headless 실행기 라우트 공통 결과. 데몬 `RunErrorSchema` 본문은 `run-error` 로, 400 `invalid-request` 는 `invalid`, 403(MCP 전용 차단 등)·스키마 불일치는 `network` 로 수렴한다. |
 | `StartRunOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type StartRunOutcome - 타입 별칭 정의 |
+| `StylePreviewConfigOutcome` | [`packages/embed/lib/edit-store/daemon-adapter.ts`](../../packages/embed/lib/edit-store/daemon-adapter.ts) | type StylePreviewConfigOutcome - INT-20261224-123630 FR-14·FR-18 — 사용자 중단(aborted)은 네트워크 오류와 구분해 문구 없이 끝낸다. |
 | `MoveShortcutKey` | [`packages/embed/lib/edit-store/dom-move.ts`](../../packages/embed/lib/edit-store/dom-move.ts) | type MoveShortcutKey - 타입 별칭 정의 |
 | `Selection` | [`packages/embed/lib/edit-store/draft-from-context.ts`](../../packages/embed/lib/edit-store/draft-from-context.ts) | type Selection - 타입 별칭 정의 |
 | `EditEffects` | [`packages/embed/lib/edit-store/effects.ts`](../../packages/embed/lib/edit-store/effects.ts) | type EditEffects - 타입 별칭 정의 |
@@ -627,6 +639,7 @@ _등록된 자산이 없습니다._
 | `EditContextRequestPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type EditContextRequestPayload - ISOLATED → MAIN 편집 컨텍스트 수집 지시(envelope.payload). |
 | `EditContextResult` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type EditContextResult - MAIN → ISOLATED → SW → SidePanel 편집 컨텍스트 결과. |
 | `Highlight2DNodePayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type Highlight2DNodePayload - 타입 별칭 정의 |
+| `InlineStyleLlmResult` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type InlineStyleLlmResult - LLM 패치 적용 결과. self·parent 는 선언 수, children 은 요소 수다. |
 | `InlineStylePreviewClearPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type InlineStylePreviewClearPayload - 타입 별칭 정의 |
 | `InlineStylePreviewDeclaration` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type InlineStylePreviewDeclaration - 타입 별칭 정의 |
 | `InlineStylePreviewReason` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type InlineStylePreviewReason - 타입 별칭 정의 |
@@ -652,6 +665,8 @@ _등록된 자산이 없습니다._
 | `SetHoverPinPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type SetHoverPinPayload - 타입 별칭 정의 |
 | `SetHoverPinResult` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type SetHoverPinResult - 타입 별칭 정의 |
 | `SetPreviewEmulationPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type SetPreviewEmulationPayload - 타입 별칭 정의 |
+| `StylePreviewContextRequestPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type StylePreviewContextRequestPayload - 타입 별칭 정의 |
+| `StylePreviewContextResultPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type StylePreviewContextResultPayload - 타입 별칭 정의 |
 | `TabNavigatedPayload` | [`packages/embed/lib/messages/types.ts`](../../packages/embed/lib/messages/types.ts) | type TabNavigatedPayload - NFR-05 — SW→SidePanel. 탭 이동으로 서버 미전송 draft 목록을 무효화한다(tabId 는 SW 생성). |
 | `PickController` | [`packages/embed/lib/overlay/controller.ts`](../../packages/embed/lib/overlay/controller.ts) | type PickController - 타입 별칭 정의 |
 | `PickControllerDeps` | [`packages/embed/lib/overlay/controller.ts`](../../packages/embed/lib/overlay/controller.ts) | type PickControllerDeps - 타입 별칭 정의 |
@@ -729,6 +744,7 @@ _등록된 자산이 없습니다._
 | `InlineStyleApplyResult` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStyleApplyResult - 타입 별칭 정의 |
 | `InlineStyleDeclarationInput` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStyleDeclarationInput - 타입 별칭 정의 |
 | `InlineStylePreviewTarget` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStylePreviewTarget - 타입 별칭 정의 |
+| `RelatedTargets` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type RelatedTargets - 타입 별칭 정의 |
 | `AgentPreviewRuleInput` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type AgentPreviewRuleInput - 타입 별칭 정의 |
 | `PreviewRuleChange` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type PreviewRuleChange - 타입 별칭 정의 |
 | `PreviewRuleInput` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type PreviewRuleInput - 타입 별칭 정의 |
@@ -736,9 +752,13 @@ _등록된 자산이 없습니다._
 | `TargetOptions` | [`packages/embed/lib/preview/targets.ts`](../../packages/embed/lib/preview/targets.ts) | type TargetOptions - 타입 별칭 정의 |
 | `InlinePreviewProperty` | [`packages/embed/lib/style-request/dictionary.ts`](../../packages/embed/lib/style-request/dictionary.ts) | type InlinePreviewProperty - 타입 별칭 정의 |
 | `PropertyKeywordEntry` | [`packages/embed/lib/style-request/dictionary.ts`](../../packages/embed/lib/style-request/dictionary.ts) | type PropertyKeywordEntry - 타입 별칭 정의 |
+| `SanitizedLlmDeclarations` | [`packages/embed/lib/style-request/llm-declarations.ts`](../../packages/embed/lib/style-request/llm-declarations.ts) | type SanitizedLlmDeclarations - 타입 별칭 정의 |
+| `StyleDeclarationLike` | [`packages/embed/lib/style-request/llm-declarations.ts`](../../packages/embed/lib/style-request/llm-declarations.ts) | type StyleDeclarationLike - 타입 별칭 정의 |
 | `ParsedStyleDeclaration` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type ParsedStyleDeclaration - 타입 별칭 정의 |
 | `StyleRequestFailure` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestFailure - 타입 별칭 정의 |
 | `StyleRequestFailureReason` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestFailureReason - 타입 별칭 정의 |
+| `StyleRequestLlmFailureReason` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestLlmFailureReason - INT-20261224-123630 FR-18 — LLM 2단계 진행 상태(로컬 결과 status 와 별개). |
+| `StyleRequestLlmState` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestLlmState - 타입 별칭 정의 |
 | `StyleRequestParseResult` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestParseResult - 타입 별칭 정의 |
 | `StyleRequestPreviewState` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestPreviewState - 타입 별칭 정의 |
 | `StyleRequestPreviewStatus` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | type StyleRequestPreviewStatus - 타입 별칭 정의 |
@@ -897,6 +917,15 @@ _등록된 자산이 없습니다._
 | `PseudoState` | [`packages/shared/src/schemas/style-context.ts`](../../packages/shared/src/schemas/style-context.ts) | type PseudoState - 타입 별칭 정의 |
 | `RecommendedEditStrategy` | [`packages/shared/src/schemas/style-context.ts`](../../packages/shared/src/schemas/style-context.ts) | type RecommendedEditStrategy - 타입 별칭 정의 |
 | `StyleContext` | [`packages/shared/src/schemas/style-context.ts`](../../packages/shared/src/schemas/style-context.ts) | type StyleContext - 타입 별칭 정의 |
+| `GetStylePreviewConfigResponse` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type GetStylePreviewConfigResponse - 타입 별칭 정의 |
+| `LlmProviderId` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type LlmProviderId - 타입 별칭 정의 |
+| `PostStylePreviewGenerateRequest` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type PostStylePreviewGenerateRequest - 타입 별칭 정의 |
+| `PostStylePreviewGenerateResponse` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type PostStylePreviewGenerateResponse - 타입 별칭 정의 |
+| `StylePreviewContext` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type StylePreviewContext - 타입 별칭 정의 |
+| `StylePreviewElementContext` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type StylePreviewElementContext - 타입 별칭 정의 |
+| `StylePreviewErrorCode` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type StylePreviewErrorCode - 타입 별칭 정의 |
+| `StylePreviewPatch` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type StylePreviewPatch - 타입 별칭 정의 |
+| `StylePreviewPatchTarget` | [`packages/shared/src/schemas/style-preview.ts`](../../packages/shared/src/schemas/style-preview.ts) | type StylePreviewPatchTarget - 타입 별칭 정의 |
 | `StyleProps` | [`packages/shared/src/schemas/style-props.ts`](../../packages/shared/src/schemas/style-props.ts) | type StyleProps - 타입 별칭 정의 |
 | `StylePropsAllowedKey` | [`packages/shared/src/schemas/style-props.ts`](../../packages/shared/src/schemas/style-props.ts) | type StylePropsAllowedKey - 타입 별칭 정의 |
 | `ProjectRootBinding` | [`packages/shared/src/schemas/verification.ts`](../../packages/shared/src/schemas/verification.ts) | type ProjectRootBinding - 타입 별칭 정의 |
@@ -909,5 +938,6 @@ _등록된 자산이 없습니다._
 | `ChangeRevalidatedPayload` | [`packages/shared/src/schemas/ws-events.ts`](../../packages/shared/src/schemas/ws-events.ts) | type ChangeRevalidatedPayload - 타입 별칭 정의 |
 | `WsServerEvent` | [`packages/shared/src/schemas/ws-events.ts`](../../packages/shared/src/schemas/ws-events.ts) | type WsServerEvent - 타입 별칭 정의 |
 | `WsServerEventType` | [`packages/shared/src/schemas/ws-events.ts`](../../packages/shared/src/schemas/ws-events.ts) | type WsServerEventType - 타입 별칭 정의 |
+| `StylePreviewDeclarationResult` | [`packages/shared/src/style-preview-safety.ts`](../../packages/shared/src/style-preview-safety.ts) | type StylePreviewDeclarationResult - 타입 별칭 정의 |
 | `FuzzConfig` | [`packages/shared/src/testing/fuzz.ts`](../../packages/shared/src/testing/fuzz.ts) | type FuzzConfig - 타입 별칭 정의 |
 

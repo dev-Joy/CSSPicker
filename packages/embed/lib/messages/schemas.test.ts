@@ -13,6 +13,8 @@ import {
   parseInlineStylePreviewClear,
   parseInlineStylePreviewResult,
   parseInlineStylePreviewSet,
+  parseStylePreviewContextRequest,
+  parseStylePreviewContextResult,
   parseLayerStackRequest,
   parseLayerStackResult,
   parseOverlayPickMode,
@@ -640,5 +642,44 @@ describe('dom_move FR-09 payload guards', () => {
         parseInlineStylePreviewResult({ changeId: 'c1', applied: 'true', appliedCount: 0 }).ok,
       ).toBe(false);
     });
+  });
+});
+
+describe('style preview LLM messages (INT-20261224-123630)', () => {
+  const targets = { scope: 'instance' };
+  const llm = {
+    self: 0,
+    parent: 1,
+    children: 0,
+    droppedCount: 0,
+    truncatedChildren: 0,
+    parentRejected: false,
+  };
+
+  it('parses optional llmPatches/requestSeq/llm fields and rejects malformed ones', () => {
+    const set = { tabId: 1, changeId: 'c1', declarations: [], targets };
+    const llmPatches = [{ target: 'parent', declarations: [{ property: 'gap', value: '1px' }] }];
+    expect(parseInlineStylePreviewSet({ ...set, llmPatches, requestSeq: 2 })).toEqual({
+      ok: true,
+      value: { ...set, llmPatches, requestSeq: 2 },
+    });
+    expect(
+      parseInlineStylePreviewSet({ ...set, llmPatches: [{ target: 'page', declarations: [] }] }).ok,
+    ).toBe(false);
+    expect(parseInlineStylePreviewSet({ ...set, requestSeq: '2' }).ok).toBe(false);
+
+    const result = { changeId: 'c1', applied: true, appliedCount: 0, requestSeq: 2, llm };
+    expect(parseInlineStylePreviewResult(result)).toEqual({ ok: true, value: result });
+    expect(parseInlineStylePreviewResult({ ...result, llm: { self: 1 } }).ok).toBe(false);
+  });
+
+  it('parses context request and result', () => {
+    const request = { tabId: 1, changeId: 'c1', requestSeq: 2, targets };
+    expect(parseStylePreviewContextRequest(request)).toEqual({ ok: true, value: request });
+    expect(parseStylePreviewContextRequest({ ...request, requestSeq: undefined }).ok).toBe(false);
+    const failed = { changeId: 'c1', requestSeq: 2, ok: false, reason: 'ambiguous' };
+    expect(parseStylePreviewContextResult(failed)).toEqual({ ok: true, value: failed });
+    expect(parseStylePreviewContextResult({ ...failed, reason: 'other' }).ok).toBe(false);
+    expect(parseStylePreviewContextResult({ ...failed, ok: true }).ok).toBe(false);
   });
 });

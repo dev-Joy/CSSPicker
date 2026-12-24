@@ -1,4 +1,6 @@
 import { validateSafePreviewDeclaration } from '@csspicker/shared';
+import type { LlmProviderId, StylePreviewErrorCode } from '@csspicker/shared';
+import type { InlineStyleLlmResult } from '../messages/types';
 import {
   AMBIGUOUS_EXPRESSIONS,
   BORDER_RADIUS_KEYWORDS,
@@ -93,11 +95,27 @@ export const STYLE_REQUEST_PREVIEW_STATUSES = [
 
 export type StyleRequestPreviewStatus = (typeof STYLE_REQUEST_PREVIEW_STATUSES)[number];
 
+/** INT-20261224-123630 FR-18 — LLM 2단계 진행 상태(로컬 결과 status 와 별개). */
+export type StyleRequestLlmFailureReason =
+  | StylePreviewErrorCode
+  | 'invalid-request'
+  | 'rate-limited'
+  | 'timeout'
+  | 'network';
+
+export type StyleRequestLlmState = {
+  readonly phase: 'generating' | 'applied' | 'failed' | 'not-configured';
+  readonly provider?: LlmProviderId | null;
+  readonly reason?: StyleRequestLlmFailureReason;
+  readonly counts?: InlineStyleLlmResult;
+};
+
 export type StyleRequestPreviewState = {
   readonly active: boolean;
   readonly status: StyleRequestPreviewStatus;
   readonly appliedCount: number;
   readonly failures: readonly StyleRequestFailure[];
+  readonly llm?: StyleRequestLlmState;
 };
 
 type ParseOutcome<T> =
@@ -590,6 +608,12 @@ const expandAttachedStateModifiers = (tokens: readonly SpaceToken[]): SpaceToken
     }
   }
   return expanded;
+};
+
+/** 호버·포커스 등 의사 상태 표현이 든 구절인지 판정한다(LLM 미리보기 대상에서 제외, FR-12). */
+export const hasStateModifier = (phrase: string): boolean => {
+  const tokens = expandAttachedStateModifiers(tokenizeSpaceOutsideParensWithOffsets(phrase));
+  return tokens.some((_token, index) => matchStateModifierAt(tokens, index));
 };
 
 // 값형 숫자 단위는 길이 파서가 허용하는 단위 합집합으로 한정한다(임의 영문 접미 차단, FR-12).

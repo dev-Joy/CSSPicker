@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import type { PostStylePreviewGenerateRequest } from '@csspicker/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonAdapter } from './daemon-adapter';
 import type { RuntimeSend } from '../messages/runtime';
 
@@ -309,5 +310,92 @@ describe('createDaemonAdapter project root routes', () => {
     await expect(createDaemonAdapter(unauthorizedBodyRuntime).getProjectRoots()).resolves.toEqual({
       kind: 'pairing-required',
     });
+  });
+});
+
+describe('createDaemonAdapter style preview routes (INT-20261224-123630 FR-14·FR-18)', () => {
+  const ELEMENT = { tagName: 'button', width: 10, height: 10, styles: {} };
+  const REQUEST: PostStylePreviewGenerateRequest = {
+    request: '3*3 배열',
+    appliedDeclarations: [],
+    context: {
+      viewport: { width: 100, height: 100 },
+      self: ELEMENT,
+      parent: null,
+      parentAllowed: false,
+      childCount: 0,
+      children: [],
+    },
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads the config and maps lookup failures', async () => {
+    const config = { configured: true, provider: 'google', model: 'm' };
+    await expect(
+      createDaemonAdapter(
+        runtimeWith({ kind: 'ok', status: 200, data: config }),
+      ).getStylePreviewConfig(),
+    ).resolves.toEqual({ kind: 'ok', config });
+    await expect(
+      createDaemonAdapter(runtimeWith({ kind: 'error', status: 0 })).getStylePreviewConfig(),
+    ).resolves.toEqual({ kind: 'network' });
+    await expect(
+      createDaemonAdapter(runtimeWith({ kind: 'pairing-required' })).getStylePreviewConfig(),
+    ).resolves.toEqual({ kind: 'pairing-required' });
+  });
+
+  it.each([
+    [409, { error: 'llm-not-configured' }, { kind: 'failed', code: 'llm-not-configured' }],
+    [422, { error: 'model-refused' }, { kind: 'failed', code: 'model-refused' }],
+    [502, { error: 'upstream-auth-failed' }, { kind: 'failed', code: 'upstream-auth-failed' }],
+    [504, { error: 'upstream-timeout' }, { kind: 'failed', code: 'upstream-timeout' }],
+    [
+      429,
+      { error: 'too-many-requests', reason: 'rate-limit', retryAfterMs: 1_000 },
+      { kind: 'rate_limited', reason: 'rate-limit', retryAfterMs: 1_000 },
+    ],
+    [400, { error: 'invalid-request', issues: [] }, { kind: 'invalid' }],
+    [500, undefined, { kind: 'network' }],
+    [0, undefined, { kind: 'network' }],
+  ])('maps generate status %i to a distinct outcome (AC-16)', async (status, data, expected) => {
+    const adapter = createDaemonAdapter(runtimeWith({ kind: 'error', status, data }));
+    await expect(adapter.generateStylePreview(REQUEST)).resolves.toEqual(expected);
+  });
+
+  it('forwards abort to the transport and reports aborted instead of network (AC-5)', async () => {
+    let received: AbortSignal | undefined;
+    const adapter = createDaemonAdapter({
+      sendMessage: (message) =>
+        new Promise((resolve) => {
+          received = (message as { signal: AbortSignal }).signal;
+          received.addEventListener('abort', () => resolve({ kind: 'error', status: 0 }));
+        }),
+    });
+    const controller = new AbortController();
+    const pending = adapter.generateStylePreview(REQUEST, controller.signal);
+    controller.abort();
+    await expect(pending).resolves.toEqual({ kind: 'aborted' });
+    expect(received?.aborted).toBe(true);
+    await expect(adapter.generateStylePreview(REQUEST, controller.signal)).resolves.toEqual({
+      kind: 'aborted',
+    });
+  });
+
+  it('aborts the transport after the 10s client limit', async () => {
+    vi.useFakeTimers();
+    let received: AbortSignal | undefined;
+    const adapter = createDaemonAdapter({
+      sendMessage: (message) => {
+        received = (message as { signal: AbortSignal }).signal;
+        return new Promise(() => undefined);
+      },
+    });
+    const pending = adapter.generateStylePreview(REQUEST);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(pending).resolves.toEqual({ kind: 'timeout' });
+    expect(received?.aborted).toBe(true);
   });
 });

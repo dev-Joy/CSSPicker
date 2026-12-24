@@ -24,7 +24,16 @@ export type StartDaemonOptions = {
   readonly home: string;
   readonly port: number;
   readonly claimTimeoutMs?: number;
+  /** 데몬에 명시적으로 넘길 환경변수. 상속분에서 LLM 관련 변수를 지운 뒤 적용한다. */
+  readonly env?: Readonly<Record<string, string>>;
 };
+
+const LLM_ENV_NAME_RE =
+  /^(?:ANTHROPIC_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|OPENAI_API_KEY|CSSPICKER_LLM_.*)$/i;
+
+/** 개발자의 API 키·LLM 설정이 테스트 프로세스로 넘어가지 않게 한다(INT-20261224-123630 AC-18). */
+export const withoutLlmEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !LLM_ENV_NAME_RE.test(name)));
 
 const daemonUrl = (port: number): string => `http://127.0.0.1:${port}`;
 
@@ -41,7 +50,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<TestDaem
         }
       : {};
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...withoutLlmEnv(process.env),
     HOME: options.home,
     USERPROFILE: options.home,
     CSSPICKER_PORT: String(options.port),
@@ -49,7 +58,13 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<TestDaem
       ? {}
       : { CSSPICKER_CLAIM_TIMEOUT_MS: String(options.claimTimeoutMs) }),
     ...psModuleCacheEnv,
+    ...options.env,
   };
+  assert.deepEqual(
+    Object.keys(env).filter((name) => LLM_ENV_NAME_RE.test(name)),
+    Object.keys(options.env ?? {}).filter((name) => LLM_ENV_NAME_RE.test(name)),
+    'daemon env must contain only explicitly passed LLM variables (AC-18)',
+  );
 
   const managed = spawnManaged({
     command: process.execPath,

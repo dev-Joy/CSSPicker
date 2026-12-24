@@ -79,3 +79,18 @@ describe('createEmbedRuntime', () => {
     expect(received).toHaveLength(1);
   });
 });
+
+describe('createEmbedRuntime abort signal (INT-20261224-123630 FR-14)', () => {
+  it('hands the same signal instance to the daemon client', async () => {
+    const client = fakeClient();
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    const { signal } = new AbortController();
+    await runtime.sendMessage({
+      type: RUNTIME_MESSAGE_TYPES.DAEMON_REQUEST,
+      path: '/style-previews/config',
+      method: 'GET',
+      signal,
+    });
+    expect(vi.mocked(client.handleDaemonRequest).mock.calls[0]?.[0]['signal']).toBe(signal);
+  });
+});

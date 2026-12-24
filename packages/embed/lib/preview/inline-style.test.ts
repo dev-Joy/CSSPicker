@@ -171,7 +171,7 @@ describe('inline-style preview (INT-20261218-123839 AC-05~AC-07)', () => {
     expect(element.hasAttribute('style')).toBe(false);
   });
 
-  it('ignores mismatched or duplicate clears and discards disconnected snapshots (spec §7)', () => {
+  it('ignores mismatched or duplicate clears and restores disconnected nodes (spec §7)', () => {
     const element = createMountElement('i-1');
     apply(['i-1'], [{ property: 'color', value: 'red' }], { changeId: 'a' });
     clearInlineStylePreview(document, 'other');
@@ -183,7 +183,8 @@ describe('inline-style preview (INT-20261218-123839 AC-05~AC-07)', () => {
     const removed = createMountElement('i-2');
     apply(['i-2'], [{ property: 'color', value: 'green' }], { changeId: 'c' });
     removed.remove();
-    expect(() => clearInlineStylePreview(document)).not.toThrow();
+    clearInlineStylePreview(document);
+    expect(removed.hasAttribute('style')).toBe(false);
     expect(() => clearInlineStylePreview(document)).not.toThrow();
   });
 
@@ -211,5 +212,191 @@ describe('inline-style preview (INT-20261218-123839 AC-05~AC-07)', () => {
     expect(second.style.getPropertyValue('color')).toBe('blue');
     clearInlineStylePreview(document);
     expect(second.hasAttribute('style')).toBe(false);
+  });
+
+  it('restores an original longhand after a shorthand preview (AC-10 shorthand loss)', () => {
+    const element = createMountElement('i-1');
+    element.style.cssText = 'padding-top: 3px; color: red;';
+    const before = element.style.cssText;
+    apply(['i-1'], [{ property: 'padding', value: '10px' }]);
+    expect(element.style.getPropertyValue('padding-top')).toBe('10px');
+    clearInlineStylePreview(document);
+    expect(element.style.cssText).toBe(before);
+  });
+
+  it('keeps page changes made during a shorthand preview and restores the rest (AC-10)', () => {
+    const element = createMountElement('i-1');
+    element.style.cssText = 'padding-top: 3px; color: red; margin: 1px;';
+    apply(['i-1'], [{ property: 'padding', value: '10px' }]);
+    element.style.setProperty('padding-left', '1px');
+    element.style.setProperty('width', '5px');
+    element.style.removeProperty('color');
+    clearInlineStylePreview(document);
+    expect(element.style.getPropertyValue('padding-top')).toBe('3px');
+    expect(element.style.getPropertyValue('padding-bottom')).toBe('');
+    expect(element.style.getPropertyValue('padding-left')).toBe('1px');
+    expect(element.style.getPropertyPriority('padding-left')).toBe('');
+    expect(element.style.getPropertyValue('width')).toBe('5px');
+    expect(element.style.getPropertyValue('color')).toBe('');
+    expect(element.style.getPropertyValue('margin')).toBe('1px');
+  });
+
+  it('restores an original var() shorthand even when the page changed other values (B-3)', () => {
+    const element = createMountElement('i-1');
+    element.style.cssText = 'padding: var(--x);';
+    const original = element.style.cssText;
+    apply(['i-1'], [{ property: 'padding', value: '10px' }]);
+    element.style.setProperty('width', '5px');
+    clearInlineStylePreview(document);
+    expect(element.style.getPropertyValue('width')).toBe('5px');
+    element.style.removeProperty('width');
+    expect(element.style.cssText).toBe(original);
+  });
+});
+
+describe('LLM patches (INT-20261224-123630 FR-15~FR-17)', () => {
+  const setupFamily = (childCount: number) => {
+    const parent = document.createElement('section');
+    const target = document.createElement('div');
+    target.setAttribute('data-cp-mount', 'i-1');
+    const sibling = document.createElement('p');
+    parent.append(target, sibling);
+    const children = Array.from({ length: childCount }, () => {
+      const child = document.createElement('button');
+      child.append(document.createElement('i'));
+      return child;
+    });
+    target.append(...children);
+    document.body.append(parent);
+    return { parent, target, sibling, children };
+  };
+
+  const GRID = [
+    { property: 'display', value: 'grid' },
+    { property: 'grid-template-columns', value: 'repeat(3, 1fr)' },
+  ];
+
+  it('applies a parent grid without local declarations and restores on clear (AC-1)', () => {
+    const { parent, target } = setupFamily(0);
+    const nodes = document.querySelectorAll('*').length;
+    const result = apply(['i-1'], [], { llmPatches: [{ target: 'parent', declarations: GRID }] });
+    expect(result).toEqual({
+      applied: true,
+      appliedCount: 0,
+      llm: {
+        self: 0,
+        parent: 2,
+        children: 0,
+        droppedCount: 0,
+        truncatedChildren: 0,
+        parentRejected: false,
+      },
+    });
+    expect(parent.style.getPropertyValue('display')).toBe('grid');
+    expect(parent.style.getPropertyValue('grid-template-columns')).toBe('repeat(3, 1fr)');
+    expect(target.hasAttribute('style')).toBe(false);
+    expect(document.querySelectorAll('*').length).toBe(nodes);
+    clearInlineStylePreview(document);
+    expect(parent.hasAttribute('style')).toBe(false);
+  });
+
+  it('restores self, parent and children together, including detached nodes (AC-10)', () => {
+    const { parent, target, children } = setupFamily(2);
+    parent.style.cssText = 'display: flex !important; gap: 1px;';
+    target.style.cssText = 'padding-left: 3px;';
+    (children[1] as HTMLElement).setAttribute('style', 'color: red;');
+    const all = [parent, target, ...children];
+    const before = all.map((el) => [el.style.cssText, el.hasAttribute('style')]);
+    apply(['i-1'], [{ property: 'padding', value: '9px' }], {
+      llmPatches: [
+        { target: 'self', declarations: [{ property: 'gap', value: '2px' }] },
+        { target: 'parent', declarations: GRID },
+        { target: 'children', declarations: [{ property: 'color', value: 'blue' }] },
+      ],
+    });
+    expect(all.map((el) => el.style.cssText)).not.toEqual(before.map(([text]) => text));
+    children[0]?.remove();
+    clearInlineStylePreview(document);
+    expect(all.map((el) => [el.style.cssText, el.hasAttribute('style')])).toEqual(before);
+  });
+
+  it('rejects a body parent, caps children at 50 and leaves grandchildren alone (AC-11)', () => {
+    const { target, children } = setupFamily(51);
+    document.body.append(target);
+    const result = apply(['i-1'], [], {
+      llmPatches: [
+        { target: 'parent', declarations: GRID },
+        { target: 'children', declarations: [{ property: 'width', value: '10px' }] },
+      ],
+    });
+    expect(result.llm).toMatchObject({
+      parent: 0,
+      parentRejected: true,
+      children: 50,
+      truncatedChildren: 1,
+    });
+    expect(document.body.hasAttribute('style')).toBe(false);
+    expect(children.filter((child) => child.hasAttribute('style'))).toHaveLength(50);
+    expect(children[50]?.hasAttribute('style')).toBe(false);
+    expect(target.querySelectorAll('i[style]')).toHaveLength(0);
+  });
+
+  it('lets local declarations win over LLM self declarations (AC-12)', () => {
+    const { target } = setupFamily(0);
+    const result = apply(
+      ['i-1'],
+      [
+        { property: 'padding', value: '10px' },
+        { property: 'color', value: 'white' },
+      ],
+      {
+        llmPatches: [
+          {
+            target: 'self',
+            declarations: [
+              { property: 'color', value: 'red' },
+              { property: 'padding-top', value: '1px' },
+              { property: 'gap', value: '2px' },
+            ],
+          },
+        ],
+      },
+    );
+    expect(result).toMatchObject({ applied: true, appliedCount: 3, llm: { self: 1 } });
+    expect(target.style.getPropertyValue('padding-top')).toBe('10px');
+    expect(target.style.getPropertyValue('color')).toBe('white');
+    expect(target.style.getPropertyValue('gap')).toBe('2px');
+  });
+
+  it('drops only unsafe LLM declarations and reports nothing-applied when none remain', () => {
+    const { parent, target } = setupFamily(0);
+    const unsafe = { property: 'position', value: 'fixed' };
+    expect(
+      apply(['i-1'], [], { llmPatches: [{ target: 'self', declarations: [unsafe] }] }),
+    ).toMatchObject({ applied: false, reason: 'nothing-applied', llm: { droppedCount: 1 } });
+    expect(target.hasAttribute('style')).toBe(false);
+    const partial = apply(['i-1'], [], {
+      llmPatches: [{ target: 'parent', declarations: [unsafe, ...GRID] }],
+    });
+    expect(partial).toMatchObject({ applied: true, llm: { parent: 2, droppedCount: 1 } });
+    expect(parent.style.getPropertyValue('position')).toBe('');
+  });
+
+  it('rolls back already changed elements when applying throws (FR-17)', () => {
+    const { parent, target, children } = setupFamily(1);
+    target.style.cssText = 'padding-top: 3px;';
+    const before = target.style.cssText;
+    (children[0] as HTMLElement).style.setProperty = () => {
+      throw new Error('boom');
+    };
+    const result = apply(['i-1'], [{ property: 'padding', value: '9px' }], {
+      llmPatches: [
+        { target: 'parent', declarations: GRID },
+        { target: 'children', declarations: [{ property: 'color', value: 'blue' }] },
+      ],
+    });
+    expect(result).toEqual({ applied: false, appliedCount: 0, reason: 'unsupported-target' });
+    expect(target.style.cssText).toBe(before);
+    expect(parent.hasAttribute('style')).toBe(false);
   });
 });

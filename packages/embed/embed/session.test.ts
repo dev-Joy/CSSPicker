@@ -119,3 +119,65 @@ describe('createEmbedSession', () => {
     session.destroy();
   });
 });
+
+describe('style preview messages on the shared document (INT-20261224-123630)', () => {
+  it('collects context and applies/clears LLM patches with the request sequence', async () => {
+    document.body.innerHTML =
+      '<section><button data-cp-mount="i-a">표식</button><button></button></section>';
+    const parent = document.querySelector('section') as HTMLElement;
+    const session = createEmbedSession({
+      win: window,
+      doc: document,
+      client: fakeClient(),
+      nonce: 'n'.repeat(32),
+    });
+    const received: { type?: string; payload?: Record<string, unknown> }[] = [];
+    session.runtime.subscribe((message) => received.push(message as never));
+    const send = (type: string, payload: Record<string, unknown>) =>
+      session.runtime.sendMessage({ type, tabId: 1, frameId: 0, payload: { tabId: 1, ...payload } });
+    const base = {
+      changeId: 'change-1',
+      requestSeq: 3,
+      targets: { scope: 'instance', mountTokens: ['i-a'] },
+    };
+
+    await send(FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST, base);
+    expect(received.at(-1)).toMatchObject({
+      type: FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_RESULT,
+      payload: {
+        changeId: 'change-1',
+        requestSeq: 3,
+        ok: true,
+        context: { self: { tagName: 'button' }, parentAllowed: true, childCount: 0 },
+      },
+    });
+    await send(FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST, {
+      ...base,
+      targets: { scope: 'instance', mountTokens: ['i-missing'] },
+    });
+    expect(received.at(-1)?.payload).toMatchObject({ ok: false, reason: 'detached' });
+
+    const setPayload = {
+      ...base,
+      declarations: [],
+      llmPatches: [{ target: 'parent', declarations: [{ property: 'display', value: 'grid' }] }],
+    };
+    await send(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, setPayload);
+    expect(parent.style.getPropertyValue('display')).toBe('grid');
+    expect(received.at(-1)?.payload).toMatchObject({
+      applied: true,
+      requestSeq: 3,
+      llm: { parent: 1 },
+    });
+
+    // 기존 해제 경로도 여러 요소를 함께 되돌린다.
+    await send(FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB, { changeIds: ['change-1'] });
+    expect(parent.hasAttribute('style')).toBe(false);
+    await send(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, setPayload);
+    await send(FEATURE_MESSAGE_TYPES.PREVIEW_CLEAR, {});
+    expect(parent.hasAttribute('style')).toBe(false);
+    await send(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, setPayload);
+    session.destroy();
+    expect(parent.hasAttribute('style')).toBe(false);
+  });
+});

@@ -120,7 +120,8 @@ describe('POST /changes schemas', () => {
 });
 
 describe('429 Too Many Requests schema (INT-20261206-130548 §6.4.4)', () => {
-  it('accepts both queue-full and concurrency-limit reasons', () => {
+  it('accepts queue-full, concurrency-limit and rate-limit reasons', () => {
+    expect(TOO_MANY_REQUESTS_REASONS).toEqual(['queue-full', 'concurrency-limit', 'rate-limit']);
     for (const reason of TOO_MANY_REQUESTS_REASONS) {
       expect(
         TooManyRequestsErrorSchema.safeParse({

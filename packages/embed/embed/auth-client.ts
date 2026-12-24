@@ -22,7 +22,7 @@ export type EmbedDaemonClient = {
   handleDaemonRequest(message: Record<string, unknown>): Promise<DaemonEnvelope>;
   requestJson(
     path: string,
-    init?: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown },
+    init?: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; signal?: AbortSignal },
   ): Promise<DaemonEnvelope>;
   wsConnectInfo(): Promise<{ url: string; protocols: string[] }>;
   refreshBootstrapToken(): Promise<boolean>;
@@ -58,13 +58,18 @@ type FetchInitLike = {
   readonly body?: string;
   readonly cache: 'no-store';
   readonly credentials: 'omit';
+  readonly signal?: AbortSignal;
 };
 
 type FetchLike = (url: string, init: FetchInitLike) => Promise<FetchResponseLike>;
 
+/** 매번 다시 읽는다(await 사이에 바뀌는 값이라 타입 좁히기를 피한다). */
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
 type RequestInitOptions = {
   readonly method?: Method;
   readonly body?: unknown;
+  readonly signal?: AbortSignal;
 };
 
 export const createEmbedDaemonClient = (
@@ -186,6 +191,7 @@ export const createEmbedDaemonClient = (
       cache: 'no-store',
       credentials: 'omit',
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      ...(init.signal === undefined ? {} : { signal: init.signal }),
     };
     try {
       const response = await fetchImpl(`${config.apiBase}${path}`, requestInit);
@@ -237,7 +243,7 @@ export const createEmbedDaemonClient = (
     }
 
     const token = await ensureToken();
-    if (token === null) {
+    if (token === null || isAborted(init.signal)) {
       return { kind: 'error', status: 0 };
     }
     const first = await requestOnce(path, init, token);
@@ -248,7 +254,11 @@ export const createEmbedDaemonClient = (
       return toEnvelope(first.response);
     }
 
+    // 토큰 갱신은 다른 요청과 공유하므로 중단하지 않고, 중단된 요청의 재시도만 건너뛴다.
     await refreshBootstrapToken();
+    if (isAborted(init.signal)) {
+      return { kind: 'error', status: 0 };
+    }
     const refreshedToken = bootstrapToken;
     if (refreshedToken === null) {
       notifyUnauthorized();
@@ -273,9 +283,11 @@ export const createEmbedDaemonClient = (
         return { kind: 'error', status: 0 };
       }
       const body = message['body'];
+      const signal = message['signal'];
       return requestJson(path, {
         ...(method === undefined ? {} : { method }),
         ...(body === undefined ? {} : { body }),
+        ...(signal instanceof AbortSignal ? { signal } : {}),
       });
     },
     requestJson,

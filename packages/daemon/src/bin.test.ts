@@ -17,6 +17,10 @@ describe('bin argv parsing (AC-04)', () => {
       rotateToken: true,
     });
     expect(parseCliArgs(['pair'])).toEqual({ kind: 'pair' });
+    expect(parseCliArgs(['llm', 'use', 'google'])).toEqual({
+      kind: 'llm',
+      args: ['use', 'google'],
+    });
   });
 
   it('dispatches pair to runPairCli without starting the daemon', async () => {
@@ -41,6 +45,74 @@ describe('bin argv parsing (AC-04)', () => {
     );
     expect(startDaemonFn).not.toHaveBeenCalled();
     expect(exitCode).toBe(0);
+  });
+
+  it('dispatches llm before resolving the daemon config and without starting the daemon', async () => {
+    const runLlmCliFn = vi.fn(async () => 1);
+    const startDaemonFn = vi.fn();
+    let exitCode: number | undefined;
+    await runMain({
+      argv: ['llm', 'set', 'openai'],
+      homeDir: '/tmp/csspicker-home',
+      isTTY: true,
+      stdinIsTTY: false,
+      env: { CSSPICKER_PORT: 'invalid' },
+      stdout: nullStream,
+      stderr: nullStream,
+      logger: quietLogger(),
+      runLlmCliFn,
+      startDaemonFn: startDaemonFn as never,
+      setExitCode: (code) => {
+        exitCode = code;
+      },
+    });
+    expect(runLlmCliFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: ['set', 'openai'],
+        homeDir: '/tmp/csspicker-home',
+        stdinIsTTY: false,
+        stdoutIsTTY: true,
+      }),
+    );
+    expect(startDaemonFn).not.toHaveBeenCalled();
+    expect(exitCode).toBe(1);
+  });
+
+  it('passes CSSPICKER_LLM_BASE_URL to startDaemon and refuses to start on a non-loopback value (AC-18)', async () => {
+    const handle: DaemonHandle = {
+      port: 49152,
+      token: 'secret-token',
+      issuePairCode: () => ({ code: 'pair-code', expiresAt: new Date(0).toISOString() }),
+      close: async () => {},
+    };
+    const startDaemonFn = vi.fn(async () => handle);
+    let exitCode: number | undefined;
+    const run = (baseUrl: string): Promise<void> =>
+      runMain({
+        argv: [],
+        homeDir: '/tmp/csspicker-home',
+        isTTY: false,
+        env: { CSSPICKER_LLM_BASE_URL: baseUrl },
+        stdout: nullStream,
+        stderr: nullStream,
+        logger: quietLogger(),
+        startDaemonFn: startDaemonFn as never,
+        bundleExists: async () => true,
+        registerSignal: () => {},
+        setExitCode: (code) => {
+          exitCode = code;
+        },
+      });
+    await run('http://127.0.0.1:4010');
+    expect(startDaemonFn).toHaveBeenCalledWith(
+      expect.objectContaining({ llmBaseUrl: 'http://127.0.0.1:4010' }),
+    );
+    expect(exitCode).toBeUndefined();
+
+    startDaemonFn.mockClear();
+    await run('https://api.example.com');
+    expect(startDaemonFn).not.toHaveBeenCalled();
+    expect(exitCode).toBe(1);
   });
 
   it('passes rotateToken to startDaemon and treats unknown args as a no-op', async () => {

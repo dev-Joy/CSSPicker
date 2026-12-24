@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { request as httpRequest } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import {
   EMBED_PROXY_API_PREFIX,
@@ -43,6 +44,32 @@ const startDaemon = async (): Promise<FakeDaemon> => {
   cleanups.push(() => daemon.close());
   return daemon;
 };
+
+/** fetch 는 Host·Sec-Fetch-Site 를 바꿀 수 없으므로 node:http 로 보낸다. */
+const requestStatus = (
+  port: number,
+  method: string,
+  path: string,
+  headers: Record<string, string>,
+): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port,
+        method,
+        path: `${EMBED_PROXY_API_PREFIX}${path}`,
+        headers,
+        agent: false,
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      },
+    );
+    req.on('error', reject);
+    req.end(method === 'POST' ? '{}' : undefined);
+  });
 
 describe('createCsspickerProxyHandler', () => {
   it('proxies inspector.js without exposing or attaching the master token', async () => {
@@ -157,6 +184,124 @@ describe('createCsspickerProxyHandler', () => {
     const fallback = await fetch(`${base}/other`);
     expect(fallback.status).toBe(200);
     expect(await fallback.text()).toBe('fallback');
+  });
+
+  it('sets a loopback Origin only for /style-previews/ requests (AC-15)', async () => {
+    const daemon = await startDaemon();
+    const front = await startFront(
+      createCsspickerProxyHandler({ daemonPort: daemon.port, token: daemon.token }),
+    );
+    const paths = [
+      '/style-previews/generate',
+      '/style-previews/config',
+      '/style-previews-other',
+      '/previews',
+      '/changes',
+    ];
+    for (const path of paths) {
+      const response = await fetch(
+        `http://127.0.0.1:${front.port}${EMBED_PROXY_API_PREFIX}${path}`,
+        { headers: { origin: 'http://localhost:3000' } },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    const loopbackOrigin = `http://127.0.0.1:${daemon.port}`;
+    expect(daemon.requests.map(({ url, headers }) => [url, headers.origin])).toEqual([
+      ['/style-previews/generate', loopbackOrigin],
+      ['/style-previews/config', loopbackOrigin],
+      ['/style-previews-other', undefined],
+      ['/previews', undefined],
+      ['/changes', undefined],
+    ]);
+
+    const denied = await fetch(
+      `http://127.0.0.1:${front.port}${EMBED_PROXY_API_PREFIX}/style-previews/config`,
+      { headers: { origin: 'https://evil.example' } },
+    );
+    expect(denied.status).toBe(403);
+    expect(daemon.requests).toHaveLength(paths.length);
+  });
+
+  it.each<[string, string, string, Record<string, string>, boolean]>([
+    ['POST without headers', 'POST', 'generate', {}, false],
+    ['POST with a LAN Host', 'POST', 'generate', { host: '192.168.0.5:5173' }, false],
+    [
+      'POST with only a loopback Referer',
+      'POST',
+      'generate',
+      { referer: 'http://localhost:3000/', 'sec-fetch-site': 'same-origin' },
+      false,
+    ],
+    ['POST with a loopback Origin', 'POST', 'generate', { origin: 'http://localhost:3000' }, true],
+    ['GET without headers', 'GET', 'config', {}, false],
+    [
+      'same-origin GET with a LAN Host',
+      'GET',
+      'config',
+      { host: '192.168.0.5:5173', 'sec-fetch-site': 'same-origin' },
+      false,
+    ],
+    ['GET with a loopback Origin', 'GET', 'config', { origin: 'http://127.0.0.1:3000' }, true],
+    ['GET with a loopback Referer', 'GET', 'config', { referer: 'http://localhost:3000/a' }, true],
+    ['same-origin GET', 'GET', 'config', { 'sec-fetch-site': 'same-origin' }, true],
+  ])(
+    'promotes /style-previews/ only with loopback page evidence: %s (AC-15)',
+    async (_name, method, route, headers, promoted) => {
+      const daemon = await startDaemon();
+      const front = await startFront(
+        createCsspickerProxyHandler({ daemonPort: daemon.port, token: daemon.token }),
+      );
+      const status = await requestStatus(front.port, method, `/style-previews/${route}`, headers);
+      expect(status).toBe(200);
+      expect(daemon.requests).toHaveLength(1);
+      expect(daemon.requests[0]?.headers.origin).toBe(
+        promoted ? `http://127.0.0.1:${daemon.port}` : undefined,
+      );
+    },
+  );
+
+  it('rejects a LAN Origin on /style-previews/ before reaching the daemon (AC-15)', async () => {
+    const daemon = await startDaemon();
+    const front = await startFront(
+      createCsspickerProxyHandler({ daemonPort: daemon.port, token: daemon.token }),
+    );
+    const lan = { host: '192.168.0.5:5173', origin: 'http://192.168.0.5:5173' };
+    expect(await requestStatus(front.port, 'POST', '/style-previews/generate', lan)).toBe(403);
+    expect(daemon.requests).toHaveLength(0);
+  });
+
+  it('closes the daemon connection when the client disconnects after sending the body (AC-6)', async () => {
+    let received = false;
+    let upstreamClosed = false;
+    const upstream = await listenHttp((req, res) => {
+      res.on('close', () => {
+        upstreamClosed = true;
+      });
+      req.resume();
+      req.on('end', () => {
+        received = true; // 응답하지 않고 대기한다.
+      });
+    });
+    cleanups.push(() => upstream.close());
+    const logs: string[] = [];
+    const front = await startFront(
+      createCsspickerProxyHandler(
+        { daemonPort: upstream.port, token: 'a'.repeat(64) },
+        { log: (line) => logs.push(line) },
+      ),
+    );
+    const controller = new AbortController();
+    const pending = fetch(
+      `http://127.0.0.1:${front.port}${EMBED_PROXY_API_PREFIX}/style-previews/generate`,
+      { method: 'POST', body: '{}', signal: controller.signal },
+    ).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(received).toBe(true));
+    expect(upstreamClosed).toBe(false);
+    controller.abort();
+    await pending;
+    await vi.waitFor(() => expect(upstreamClosed).toBe(true));
+    expect(logs).toEqual([]);
   });
 
   it('validates loopback proxy request headers', () => {

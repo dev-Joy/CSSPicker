@@ -72,3 +72,12 @@ export const RUN_LOG_FLUSH_MS = 100 as const;
 export const RUN_LOG_CHUNK_BYTES = 4_096 as const;
 export const RUN_LOG_MAX_BYTES = 262_144 as const;
 export const MAX_RUN_CHANGE_IDS = MAX_ITEMS_PER_REQUEST;
+// INT-20261224-123630 §6.1 — LLM 기반 스타일 미리보기 생성 상한·설정 파일 상수.
+export const LLM_CONFIG_FILE_NAME = 'llm-config.json' as const;
+export const STYLE_PREVIEW_UPSTREAM_TIMEOUT_MS = 8_000 as const;
+export const STYLE_PREVIEW_CLIENT_TIMEOUT_MS = 10_000 as const;
+export const STYLE_PREVIEW_MAX_CONCURRENT = 2 as const;
+export const STYLE_PREVIEW_MAX_PER_MINUTE = 20 as const;
+export const MAX_STYLE_PREVIEW_CONTEXT_CHILDREN = 12 as const;
+export const MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH = 20 as const;
+export const MAX_STYLE_PREVIEW_VALUE_LENGTH = 200 as const;

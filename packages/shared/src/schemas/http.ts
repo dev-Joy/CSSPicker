@@ -249,7 +249,7 @@ export const ClaimTokenMismatchErrorSchema = z.object({
 });
 
 /** INT-20261206-130548 §6.4.4 — 과부하·큐 초과 429(400 스키마 오류와 분리). */
-export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit'] as const;
+export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit', 'rate-limit'] as const;
 export const TooManyRequestsErrorSchema = z.object({
   error: z.literal('too-many-requests'),
   reason: z.enum(TOO_MANY_REQUESTS_REASONS),

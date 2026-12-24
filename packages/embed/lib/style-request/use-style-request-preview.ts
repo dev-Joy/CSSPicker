@@ -1,18 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DocumentTarget } from '@csspicker/shared';
+import { MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH } from '@csspicker/shared';
+import type {
+  DocumentTarget,
+  LlmProviderId,
+  StylePreviewPatch,
+} from '@csspicker/shared';
+import type { DaemonAdapter, GenerateStylePreviewOutcome } from '../edit-store/daemon-adapter';
 import { isRecord } from '../is-record';
-import { parseInlineStylePreviewResult } from '../messages/schemas';
-import { FEATURE_MESSAGE_TYPES, type PreviewTargets } from '../messages/types';
+import { defaultTimers, type TimerApi } from '../messages/runtime';
 import {
+  parseInlineStylePreviewResult,
+  parseStylePreviewContextResult,
+} from '../messages/schemas';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type PreviewTargets,
+  type StylePreviewContextResultPayload,
+} from '../messages/types';
+import { sanitizeLlmDeclarations, withoutLocallyCovered } from './llm-declarations';
+import {
+  hasStateModifier,
   parseStyleRequest,
   type ParsedStyleDeclaration,
   type StyleRequestFailure,
+  type StyleRequestLlmFailureReason,
+  type StyleRequestLlmState,
+  type StyleRequestParseResult,
   type StyleRequestPreviewState,
   type StyleRequestPreviewStatus,
 } from './parse-style-request';
 
 // INT-20261218-123839 — EditPanel 자연어 스타일 요청 인라인 미리보기 상태·메시지 컨트롤러(FR-03~FR-07).
 // 확장 SidePanel·스크립트 embed 모두 같은 embed 내부 메시지 경로를 사용한다.
+// INT-20261224-123630 FR-11~FR-19 — 입력이 멈추면 로컬 결과를 자동 적용하고, 해석하지 못한 표현이 남으면
+// 데몬 경유 LLM 결과를 더한다. 입력·취소·확정·전환 즉시 순번을 올려 이전 요청의 늦은 응답을 버린다.
+
+export const STYLE_REQUEST_DEBOUNCE_MS = 700;
 
 export type StyleRequestPreviewMessage = {
   readonly type: string;
@@ -37,11 +60,17 @@ export type UseStyleRequestPreviewOptions = {
     changeId: string,
     declarations: readonly ParsedStyleDeclaration[],
   ) => void;
+  /** 미지정이면 로컬 파서 결과만 미리보기한다. */
+  readonly daemon?: Pick<DaemonAdapter, 'getStylePreviewConfig' | 'generateStylePreview'>;
+  readonly timers?: TimerApi;
 };
 
 export type StyleRequestPreviewController = {
   readonly state: StyleRequestPreviewState | null;
+  /** 디바운스 없이 즉시 실행한다(Enter·버튼). */
   apply(value: string): void;
+  /** 입력이 멈춘 뒤 실행하도록 예약한다. */
+  schedule(value: string): void;
   cancel(): void;
   confirm(): void;
   clearActive(): void;
@@ -49,8 +78,67 @@ export type StyleRequestPreviewController = {
 
 type ActivePreview = {
   readonly changeId: string;
+  readonly requestSeq: number;
   readonly declarations: readonly ParsedStyleDeclaration[];
   readonly failures: readonly StyleRequestFailure[];
+  /** LLM 패치까지 적용한 미리보기에만 있다. */
+  readonly llm?: {
+    readonly provider: LlmProviderId | null;
+    readonly self: readonly ParsedStyleDeclaration[];
+    readonly droppedCount: number;
+  };
+};
+
+type PendingContext = {
+  readonly changeId: string;
+  readonly requestSeq: number;
+  readonly resolve: (result: StylePreviewContextResultPayload | null) => void;
+};
+
+type LlmRun = {
+  readonly value: string;
+  readonly parsed: StyleRequestParseResult;
+  readonly changeId: string;
+  readonly requestSeq: number;
+};
+
+/** FR-12 — 안전 거부·잘못된 값과 의사 상태 표현은 LLM 에 보내지 않는다. */
+const isLlmCandidate = (failure: StyleRequestFailure): boolean =>
+  failure.deferredToAgent && !hasStateModifier(failure.input);
+
+const withLlm = (
+  state: StyleRequestPreviewState | null,
+  llm: StyleRequestLlmState | undefined,
+): StyleRequestPreviewState | null => {
+  if (state === null) {
+    return null;
+  }
+  const { llm: _previous, ...rest } = state;
+  return llm === undefined ? rest : { ...rest, llm };
+};
+
+/** 생성 중 표시를 지운다. 로컬 결과도 없으면 남길 상태가 없다. */
+const withoutGenerating = (
+  state: StyleRequestPreviewState | null,
+): StyleRequestPreviewState | null =>
+  state?.llm?.phase !== 'generating' ? state : state.active ? withLlm(state, undefined) : null;
+
+const failureReasonOf = (
+  outcome: Exclude<
+    GenerateStylePreviewOutcome,
+    { readonly kind: 'ok' | 'aborted' | 'pairing-required' }
+  >,
+): StyleRequestLlmFailureReason => {
+  switch (outcome.kind) {
+    case 'failed':
+      return outcome.code;
+    case 'rate_limited':
+      return 'rate-limited';
+    case 'invalid':
+      return 'invalid-request';
+    default:
+      return outcome.kind;
+  }
 };
 
 export const useStyleRequestPreview = (
@@ -60,14 +148,21 @@ export const useStyleRequestPreview = (
   const activeRef = useRef<ActivePreview | null>(null);
   const optionsRef = useRef(options);
   const lastChangeIdRef = useRef(options.changeId);
+  const requestSeqRef = useRef(0);
+  const timerRef = useRef<{ readonly timers: TimerApi; readonly handle: unknown } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const pendingContextRef = useRef<PendingContext | null>(null);
 
   useEffect(() => {
     optionsRef.current = options;
   });
 
-  const dispatchMessage = useCallback((message: StyleRequestPreviewMessage): void => {
+  const dispatchMessage = useCallback((type: string, payload: Record<string, unknown>): void => {
+    const { tabId, frameId, sendMessage } = optionsRef.current;
     try {
-      void Promise.resolve(optionsRef.current.sendMessage(message)).catch(() => undefined);
+      void Promise.resolve(
+        sendMessage({ type, tabId, frameId, payload: { tabId, ...payload } }),
+      ).catch(() => undefined);
     } catch {
       // 확장 컨텍스트 종료 등 — 메시지 전송 실패가 UI 를 막지 않는다.
     }
@@ -75,19 +170,27 @@ export const useStyleRequestPreview = (
 
   const sendClear = useCallback(
     (changeId?: string): void => {
-      const current = optionsRef.current;
-      dispatchMessage({
-        type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
-        tabId: current.tabId,
-        frameId: current.frameId,
-        payload: {
-          tabId: current.tabId,
-          ...(changeId === undefined ? {} : { changeId }),
-        },
-      });
+      dispatchMessage(
+        FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR,
+        changeId === undefined ? {} : { changeId },
+      );
     },
     [dispatchMessage],
   );
+
+  /** 예약·진행 중 요청을 중단하고 순번을 올린다. 적용된 미리보기는 건드리지 않는다. */
+  const invalidate = useCallback((): void => {
+    requestSeqRef.current += 1;
+    if (timerRef.current !== null) {
+      timerRef.current.timers.clearTimeout(timerRef.current.handle);
+      timerRef.current = null;
+    }
+    abortRef.current?.abort();
+    abortRef.current = null;
+    pendingContextRef.current?.resolve(null);
+    pendingContextRef.current = null;
+    setState(withoutGenerating);
+  }, []);
 
   const releaseActive = useCallback((): void => {
     const active = activeRef.current;
@@ -97,146 +200,357 @@ export const useStyleRequestPreview = (
     }
   }, [sendClear]);
 
-  const apply = useCallback(
-    (value: string): void => {
-      if (value.trim().length === 0) {
+  /** 미리보기와 컨텍스트 수집이 같은 대상을 보도록 대상 필드를 한 곳에서 만든다. */
+  const dispatchForTarget = useCallback(
+    (type: string, payload: Record<string, unknown>): void => {
+      const { targets, documentTarget } = optionsRef.current;
+      dispatchMessage(type, {
+        ...payload,
+        targets,
+        ...(documentTarget === undefined ? {} : { documentTarget }),
+      });
+    },
+    [dispatchMessage],
+  );
+
+  const sendSet = useCallback(
+    (active: ActivePreview, llmPatches?: readonly StylePreviewPatch[]): void => {
+      // 같은 페이지 런타임은 dispatch 안에서 RESULT 를 동기로 회신하므로 ref 를 먼저 갱신한다.
+      activeRef.current = active;
+      dispatchForTarget(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, {
+        changeId: active.changeId,
+        requestSeq: active.requestSeq,
+        declarations: active.declarations.map(({ property, value }) => ({ property, value })),
+        ...(llmPatches === undefined ? {} : { llmPatches }),
+      });
+    },
+    [dispatchForTarget],
+  );
+
+  const requestContext = useCallback(
+    (changeId: string, requestSeq: number): Promise<StylePreviewContextResultPayload | null> =>
+      new Promise((resolve) => {
+        pendingContextRef.current = { changeId, requestSeq, resolve };
+        dispatchForTarget(FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST, {
+          changeId,
+          requestSeq,
+        });
+      }),
+    [dispatchForTarget],
+  );
+
+  const runLlm = useCallback(
+    async ({ value, parsed, changeId, requestSeq }: LlmRun): Promise<void> => {
+      const { daemon } = optionsRef.current;
+      if (daemon === undefined) {
         return;
       }
-      const parsed = parseStyleRequest(value);
-      if (parsed.declarations.length === 0) {
-        if (parsed.failures.length === 0) {
-          return;
-        }
-        const previous = activeRef.current;
-        activeRef.current = null;
-        sendClear(previous?.changeId);
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const { signal } = controller;
+      const isStale = (): boolean =>
+        signal.aborted ||
+        requestSeqRef.current !== requestSeq ||
+        optionsRef.current.changeId !== changeId;
+      const setLlm = (llm: StyleRequestLlmState | undefined): void =>
+        setState((previous) => withLlm(previous, llm));
+
+      // 키 등록·회사 전환이 바로 반영되고 표시한 회사와 실제 호출 회사가 같도록 매번 조회한다.
+      const lookup = await daemon.getStylePreviewConfig(signal);
+      if (isStale()) {
+        return;
+      }
+      if (lookup.kind !== 'ok') {
+        // 인증 실패(pairing-required)는 패널 배너가 이미 안내한다.
+        setLlm(lookup.kind === 'network' ? { phase: 'failed', reason: 'network' } : undefined);
+        return;
+      }
+      const { config } = lookup;
+      if (!config.configured) {
+        setLlm({ phase: 'not-configured' });
+        return;
+      }
+
+      const collected = await requestContext(changeId, requestSeq);
+      if (collected === null || isStale()) {
+        return;
+      }
+      if (!collected.ok) {
+        releaseActive();
         setState({
           active: false,
-          status: 'failed',
+          status: collected.reason === 'unsupported-target' ? 'failed' : collected.reason,
           appliedCount: 0,
           failures: parsed.failures,
         });
         return;
       }
-      const current = optionsRef.current;
-      if (current.changeId === null || current.targets === undefined) {
+
+      const provider = config.provider;
+      setLlm({ phase: 'generating', provider });
+      const outcome = await daemon.generateStylePreview(
+        {
+          request: value.trim(),
+          appliedDeclarations: parsed.declarations
+            .slice(0, MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH)
+            .map((declaration) => ({ property: declaration.property, value: declaration.value })),
+          context: collected.context,
+        },
+        signal,
+      );
+      if (isStale()) {
         return;
       }
-      const changeId = current.changeId;
-      activeRef.current = {
-        changeId,
-        declarations: parsed.declarations,
-        failures: parsed.failures,
-      };
-      dispatchMessage({
-        type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
-        tabId: current.tabId,
-        frameId: current.frameId,
-        payload: {
-          tabId: current.tabId,
+      if (outcome.kind === 'aborted' || outcome.kind === 'pairing-required') {
+        setState(withoutGenerating);
+        return;
+      }
+      if (outcome.kind !== 'ok') {
+        const reason = failureReasonOf(outcome);
+        if (reason === 'llm-not-configured') {
+          setLlm({ phase: 'not-configured' });
+          return;
+        }
+        setLlm({ phase: 'failed', reason, provider });
+        return;
+      }
+
+      let droppedCount = outcome.response.droppedCount;
+      let self: readonly ParsedStyleDeclaration[] = [];
+      const patches: StylePreviewPatch[] = [];
+      for (const patch of outcome.response.patches) {
+        const sanitized = sanitizeLlmDeclarations(patch.declarations);
+        droppedCount += sanitized.droppedCount;
+        const declarations =
+          patch.target === 'self'
+            ? withoutLocallyCovered(sanitized.declarations, parsed.declarations)
+            : sanitized.declarations;
+        if (declarations.length === 0) {
+          continue;
+        }
+        patches.push({ target: patch.target, declarations: [...declarations] });
+        if (patch.target === 'self') {
+          self = declarations.map((entry) => ({ ...entry, source: value.trim() }));
+        }
+      }
+      if (patches.length === 0) {
+        setLlm({ phase: 'failed', reason: 'no-applicable-declarations', provider });
+        return;
+      }
+      sendSet(
+        {
           changeId,
-          declarations: parsed.declarations.map((declaration) => ({
-            property: declaration.property,
-            value: declaration.value,
-          })),
-          targets: current.targets,
-          ...(current.documentTarget === undefined
-            ? {}
-            : { documentTarget: current.documentTarget }),
+          requestSeq,
+          declarations: parsed.declarations,
+          failures: parsed.failures,
+          llm: { provider, self, droppedCount },
         },
-      });
-      setState({
-        active: true,
-        status: parsed.failures.length > 0 ? 'partial' : 'applied',
-        appliedCount: parsed.declarations.length,
-        failures: parsed.failures,
-      });
+        patches,
+      );
     },
-    [dispatchMessage, sendClear],
+    [releaseActive, requestContext, sendSet],
+  );
+
+  const apply = useCallback(
+    (value: string): void => {
+      invalidate();
+      if (value.trim().length === 0) {
+        return;
+      }
+      const parsed = parseStyleRequest(value);
+      const { declarations, failures } = parsed;
+      const { changeId, targets, daemon } = optionsRef.current;
+      const requestSeq = requestSeqRef.current;
+      const needsLlm =
+        daemon !== undefined &&
+        changeId !== null &&
+        targets !== undefined &&
+        failures.some(isLlmCandidate);
+      // 미설정 안내는 다시 조회하는 동안 유지해 같은 문구를 반복해 알리지 않는다(NFR-8).
+      const showLocal = (next: StyleRequestPreviewState): void =>
+        setState((previous) =>
+          needsLlm && previous?.llm?.phase === 'not-configured'
+            ? withLlm(next, previous.llm)
+            : next,
+        );
+
+      if (declarations.length === 0) {
+        if (failures.length === 0) {
+          return;
+        }
+        const previous = activeRef.current;
+        activeRef.current = null;
+        sendClear(previous?.changeId);
+        showLocal({ active: false, status: 'failed', appliedCount: 0, failures });
+      } else {
+        if (changeId === null || targets === undefined) {
+          return;
+        }
+        showLocal({
+          active: true,
+          status: failures.length > 0 ? 'partial' : 'applied',
+          appliedCount: declarations.length,
+          failures,
+        });
+        sendSet({ changeId, requestSeq, declarations, failures });
+        if (activeRef.current === null) {
+          // 대상을 찾지 못했다는 회신을 이미 받았다.
+          return;
+        }
+      }
+      if (needsLlm && changeId !== null) {
+        void runLlm({ value, parsed, changeId, requestSeq });
+      }
+    },
+    [invalidate, runLlm, sendClear, sendSet],
   );
 
   const clearActive = useCallback((): void => {
+    invalidate();
     releaseActive();
     setState(null);
-  }, [releaseActive]);
+  }, [invalidate, releaseActive]);
+
+  const schedule = useCallback(
+    (value: string): void => {
+      if (value.trim().length === 0) {
+        clearActive();
+        return;
+      }
+      invalidate();
+      const timers = optionsRef.current.timers ?? defaultTimers;
+      const handle = timers.setTimeout(() => {
+        timerRef.current = null;
+        apply(value);
+      }, STYLE_REQUEST_DEBOUNCE_MS);
+      timerRef.current = { timers, handle };
+    },
+    [apply, clearActive, invalidate],
+  );
 
   const cancel = useCallback((): void => {
+    invalidate();
     const current = optionsRef.current;
     const active = activeRef.current;
     activeRef.current = null;
     sendClear(active?.changeId ?? current.changeId ?? undefined);
     setState(null);
-  }, [sendClear]);
+  }, [invalidate, sendClear]);
 
   const confirm = useCallback((): void => {
     const active = activeRef.current;
-    if (active === null || active.declarations.length === 0) {
+    if (active === null) {
       return;
     }
+    // FR-19 — self 선언만 저장한다. parent·children 은 styleRequest 원문으로 에이전트에 전달된다.
+    const declarations = [...(active.llm?.self ?? []), ...active.declarations];
+    invalidate();
     activeRef.current = null;
     sendClear(active.changeId);
     setState(null);
-    optionsRef.current.onConfirmDeclarations(active.changeId, active.declarations);
-  }, [sendClear]);
+    if (declarations.length > 0) {
+      optionsRef.current.onConfirmDeclarations(active.changeId, declarations);
+    }
+  }, [invalidate, sendClear]);
 
   useEffect(() => {
     if (lastChangeIdRef.current === options.changeId) {
       return;
     }
     lastChangeIdRef.current = options.changeId;
-    releaseActive();
-    setState(null);
-  }, [options.changeId, releaseActive]);
+    clearActive();
+  }, [options.changeId, clearActive]);
 
   useEffect(
     () => () => {
+      invalidate();
       releaseActive();
     },
-    [releaseActive],
+    [invalidate, releaseActive],
   );
 
   const subscribe = options.subscribe;
   useEffect(() => {
     const unsubscribe = subscribe((message) => {
-      if (
-        !isRecord(message) ||
-        message['type'] !== FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT
-      ) {
+      if (!isRecord(message)) {
+        return;
+      }
+      if (message['type'] === FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_RESULT) {
+        const context = parseStylePreviewContextResult(message['payload']);
+        const pending = pendingContextRef.current;
+        if (
+          context.ok &&
+          pending !== null &&
+          pending.changeId === context.value.changeId &&
+          pending.requestSeq === context.value.requestSeq
+        ) {
+          pendingContextRef.current = null;
+          pending.resolve(context.value);
+        }
+        return;
+      }
+      if (message['type'] !== FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT) {
         return;
       }
       const parsed = parseInlineStylePreviewResult(message['payload']);
       if (!parsed.ok) {
         return;
       }
+      const result = parsed.value;
       const active = activeRef.current;
-      if (active === null || active.changeId !== parsed.value.changeId) {
+      if (
+        active === null ||
+        active.changeId !== result.changeId ||
+        (result.requestSeq !== undefined && result.requestSeq !== active.requestSeq)
+      ) {
         return;
       }
-      if (parsed.value.applied) {
-        setState({
-          active: true,
-          status: active.failures.length > 0 ? 'partial' : 'applied',
-          appliedCount: parsed.value.appliedCount,
-          failures: active.failures,
-        });
+      const provider = active.llm?.provider ?? null;
+      const llmFailed: StyleRequestLlmState = {
+        phase: 'failed',
+        reason: 'no-applicable-declarations',
+        provider,
+      };
+      if (result.applied) {
+        const { llm } = result;
+        const llmApplied = llm !== undefined && llm.self + llm.parent + llm.children > 0;
+        // LLM 이 문장 전체를 처리했으므로 LLM 대상이 아니었던 항목만 미적용으로 남긴다.
+        const failures = llmApplied
+          ? active.failures.filter((failure) => !isLlmCandidate(failure))
+          : active.failures;
+        const droppedCount = (active.llm?.droppedCount ?? 0) + (llm?.droppedCount ?? 0);
+        setState((previous) =>
+          withLlm(
+            {
+              active: true,
+              status: failures.length > 0 ? 'partial' : 'applied',
+              appliedCount: result.appliedCount,
+              failures,
+            },
+            active.llm === undefined
+              ? previous?.llm
+              : llmApplied
+                ? { phase: 'applied', counts: { ...llm, droppedCount }, provider }
+                : llmFailed,
+          ),
+        );
         return;
       }
       activeRef.current = null;
       const status: StyleRequestPreviewStatus =
-        parsed.value.reason === 'detached'
-          ? 'detached'
-          : parsed.value.reason === 'ambiguous'
-            ? 'ambiguous'
-            : 'failed';
+        result.reason === 'detached' || result.reason === 'ambiguous' ? result.reason : 'failed';
       setState({
         active: false,
         status,
         appliedCount: 0,
         failures: active.failures,
+        ...(result.reason === 'nothing-applied' && active.llm !== undefined
+          ? { llm: llmFailed }
+          : {}),
       });
     });
     return unsubscribe;
   }, [subscribe]);
 
-  return { state, apply, cancel, confirm, clearActive };
+  return { state, apply, schedule, cancel, confirm, clearActive };
 };

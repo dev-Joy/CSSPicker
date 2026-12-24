@@ -2,6 +2,28 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.218] - 2026-12-24
+
+### Added
+
+- 복합·레이아웃 자연어 스타일 요청의 AI 미리보기: 로컬 파서가 해석하지 못한 요청을 데몬이 경량 LLM(Anthropic·Google·OpenAI 중 선택)으로 변환해 선택 요소와 직계 부모·자식에 적용하고, 취소 시 원복 (`INT-20261224-123630`)
+- 데몬 라우트 `POST /style-previews/generate`·`GET /style-previews/config`, 429 사유 `rate-limit`, 호출 제한(동시 2건·분당 20회)
+- 데몬 CLI `llm set|use|status|clear`: 회사별 API 키 등록(전송 정보 고지·동의, 파일 권한 `0600`)·전환·조회·삭제
+- `@csspicker/shared` 스타일 미리보기 스키마와 허용 속성 기반 검증기 `validateStylePreviewDeclaration`
+- 가짜 LLM 서버를 사용하는 E2E `style-preview-llm.spec.ts`
+
+### Changed
+
+- 스타일 요청 입력을 0.7초 멈추면 미리보기를 자동 적용(한글 조합 중 포함)
+- CLI 프록시가 `/style-previews/` 요청을 루프백 페이지에서 온 근거가 있을 때만 확장 클라이언트로 전달
+- `mcp-server` stdio 테스트 제한 시간을 5초에서 20초로 조정
+
+### Fixed
+
+- 미리보기 취소 시 원래 인라인 스타일 일부(longhand)가 사라지거나 분리된 요소가 원복되지 않던 문제
+- 확정한 `%` 값이 이전 컨트롤 단위 때문에 `px`로 바뀌어 전송되던 문제와, 연속 확정 시 속성 순서가 뒤집히던 문제
+- 범위 변경·상위 요소 선택·새 Pick 시 이전 미리보기가 남던 문제
+
 ## [0.1.217] - 2026-12-24
 
 ### Added

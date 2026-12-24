@@ -19,6 +19,8 @@ export type DaemonConfig = {
   readonly runTimeoutMs: number;
   /** INT-20261215-140847 — inspector.iife.js 번들 경로(CSSPICKER_INSPECTOR_BUNDLE, 미설정 시 null). */
   readonly inspectorBundlePath: string | null;
+  /** INT-20261224-123630 — 세 LLM 회사 주소를 함께 대체하는 루프백 http 주소(CSSPICKER_LLM_BASE_URL, 테스트용). */
+  readonly llmBaseUrl: string | null;
 };
 
 export type DaemonEnv = Readonly<Record<string, string | undefined>>;
@@ -65,6 +67,31 @@ const parseInspectorBundlePath = (raw: string | undefined): string | null => {
   return trimmed.length === 0 ? null : trimmed;
 };
 
+const LLM_BASE_URL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+
+/** API 키가 외부로 나가지 않도록 루프백 http 주소만 허용한다. 값은 오류 문구에 넣지 않는다. */
+const parseLlmBaseUrl = (raw: string | undefined): string | null => {
+  const trimmed = raw?.trim() ?? '';
+  if (trimmed === '') {
+    return null;
+  }
+  const url = URL.canParse(trimmed) ? new URL(trimmed) : null;
+  if (
+    url === null ||
+    url.protocol !== 'http:' ||
+    !LLM_BASE_URL_HOSTS.includes(url.hostname) ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    throw new DaemonConfigError(
+      'CSSPICKER_LLM_BASE_URL must be an http URL on 127.0.0.1, localhost or [::1]',
+    );
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+};
+
 /**
  * 환경변수에서 데몬 설정을 산출한다.
  * - 시작 포트가 기본 범위(49152~49161) 안이면 그 범위 끝까지 자동 할당, 범위 밖이면 지정 포트 1개만 시도한다.
@@ -102,5 +129,6 @@ export const resolveDaemonConfig = (env: DaemonEnv, homeDir: string): DaemonConf
     homeDir,
     runTimeoutMs,
     inspectorBundlePath: parseInspectorBundlePath(env.CSSPICKER_INSPECTOR_BUNDLE),
+    llmBaseUrl: parseLlmBaseUrl(env.CSSPICKER_LLM_BASE_URL),
   };
 };

@@ -29,7 +29,7 @@ const baselineRawOf = (property: string, baseline: Baseline): string | null => {
  * "단위 없음"으로 보고 값 원문을 그대로 쓴다(`reducer.ts:14-19`·`baseline.ts:74-80`).
  * `DraftPatch['units']` 가 삭제 표기를 모델링하지 않아 좁은 캐스트 1회로 표현한다(§6.4).
  */
-const clearedUnitsOf = (property: string): DraftPatch['units'] =>
+export const clearedUnitsOf = (property: string): DraftPatch['units'] =>
   ({ [property]: undefined }) as unknown as DraftPatch['units'];
 
 /** 다른 px 수치 컨트롤과 같은 CSS 속성을 쓰는지 — 이전 px 단위가 잔존할 수 있는 유일한 경우다. */

@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DaemonConfigError, resolveDaemonConfig } from './config.js';
+import { createTerminalPrompts, runLlmCli } from './llm-cli.js';
 import { createLogger, type Logger } from './logger.js';
 import { runPairCli } from './pair-cli.js';
 import { PortRangeExhaustedError } from './port-allocator.js';
@@ -10,16 +11,22 @@ import { defaultInspectorBundlePath } from './routes/static-inspector.js';
 import { DaemonAlreadyRunningError, startDaemon, type DaemonHandle } from './server.js';
 import { formatAlreadyRunningNotice, formatStartupBanner } from './startup-banner.js';
 
-// 데몬 실행 진입점: csspicker-daemon [--rotate-token] | csspicker-daemon pair
+// 데몬 실행 진입점: csspicker-daemon [--rotate-token] | csspicker-daemon pair | csspicker-daemon llm …
 export type CliCommand =
   | { readonly kind: 'pair' }
+  | { readonly kind: 'llm'; readonly args: readonly string[] }
   | { readonly kind: 'start'; readonly rotateToken: boolean };
 
-/** 기존 동작 유지: 첫 인자가 `pair` 면 서브커맨드, 그 외는 시작. 미지 인자는 무시한다. */
-export const parseCliArgs = (argv: readonly string[]): CliCommand =>
-  argv[0] === 'pair'
-    ? { kind: 'pair' }
-    : { kind: 'start', rotateToken: argv.includes('--rotate-token') };
+/** 기존 동작 유지: 첫 인자가 `pair`·`llm` 이면 서브커맨드, 그 외는 시작. 미지 인자는 무시한다. */
+export const parseCliArgs = (argv: readonly string[]): CliCommand => {
+  if (argv[0] === 'pair') {
+    return { kind: 'pair' };
+  }
+  if (argv[0] === 'llm') {
+    return { kind: 'llm', args: argv.slice(1) };
+  }
+  return { kind: 'start', rotateToken: argv.includes('--rotate-token') };
+};
 
 type WriteStreamLike = { write(chunk: string): unknown };
 
@@ -28,12 +35,14 @@ export type MainDeps = {
   readonly argv?: readonly string[];
   readonly homeDir?: string;
   readonly isTTY?: boolean;
+  readonly stdinIsTTY?: boolean;
   readonly env?: NodeJS.ProcessEnv;
   readonly stdout?: WriteStreamLike;
   readonly stderr?: WriteStreamLike;
   readonly logger?: Logger;
   readonly startDaemonFn?: typeof startDaemon;
   readonly runPairCliFn?: typeof runPairCli;
+  readonly runLlmCliFn?: typeof runLlmCli;
   readonly setExitCode?: (code: number) => void;
   readonly registerSignal?: (signal: 'SIGINT' | 'SIGTERM', handler: () => void) => void;
   readonly exit?: (code: number) => void;
@@ -89,6 +98,25 @@ export const runMain = async (deps: MainDeps = {}): Promise<void> => {
         writeErr: (text) => {
           stderr.write(text);
         },
+      }),
+    );
+    return;
+  }
+
+  if (command.kind === 'llm') {
+    setExitCode(
+      await (deps.runLlmCliFn ?? runLlmCli)({
+        args: command.args,
+        homeDir,
+        stdinIsTTY: deps.stdinIsTTY ?? process.stdin.isTTY === true,
+        stdoutIsTTY: isTTY,
+        write: (text) => {
+          stdout.write(text);
+        },
+        writeErr: (text) => {
+          stderr.write(text);
+        },
+        ...createTerminalPrompts(process.stdin, process.stdout),
       }),
     );
     return;

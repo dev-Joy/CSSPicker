@@ -6,16 +6,20 @@ import {
   GetAgentsResponseSchema,
   GetPreviewsResponseSchema,
   GetRunResponseSchema,
+  GetStylePreviewConfigResponseSchema,
   InvalidRequestErrorSchema,
   PostChangesResponseSchema,
   PostPreviewDecisionResponseSchema,
   PostPreviewsClearResponseSchema,
   PostRunResponseSchema,
+  PostStylePreviewGenerateResponseSchema,
   ProjectRootCandidatesResponseSchema,
   ProjectRootsResponseSchema,
   PutAgentConfigResponseSchema,
   ReleaseResponseSchema,
   RunErrorSchema,
+  STYLE_PREVIEW_CLIENT_TIMEOUT_MS,
+  StylePreviewErrorSchema,
   TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
 } from '@csspicker/shared';
@@ -23,9 +27,12 @@ import type {
   AgentPreference,
   GetAgentsResponse,
   GetRunResponse,
+  GetStylePreviewConfigResponse,
   PendingChangeDraftInput,
   PostPreviewDecisionRequest,
   PostRunRequest,
+  PostStylePreviewGenerateRequest,
+  PostStylePreviewGenerateResponse,
   PreviewSession,
   ProjectRootBinding,
   ProjectRootCandidate,
@@ -33,9 +40,11 @@ import type {
   PutAgentConfigResponse,
   RunError,
   RunSummary,
+  StylePreviewErrorCode,
+  TooManyRequestsReason,
 } from '@csspicker/shared';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
-import type { RuntimeSend } from '../messages/runtime';
+import { withTimeout, type RuntimeSend } from '../messages/runtime';
 import type { DeleteOutcome, PostOutcome, ReleaseOutcome } from './batch';
 import { isRecord } from '../is-record';
 
@@ -204,6 +213,27 @@ const classifyProjectRoot = <T>(
   return isUnauthorized(envelope.data) ? { kind: 'pairing-required' } : { kind: 'network' };
 };
 
+/** INT-20261224-123630 FR-14·FR-18 — 사용자 중단(aborted)은 네트워크 오류와 구분해 문구 없이 끝낸다. */
+export type StylePreviewConfigOutcome =
+  | { readonly kind: 'ok'; readonly config: GetStylePreviewConfigResponse }
+  | { readonly kind: 'pairing-required' }
+  | { readonly kind: 'aborted' }
+  | { readonly kind: 'network' };
+
+export type GenerateStylePreviewOutcome =
+  | { readonly kind: 'ok'; readonly response: PostStylePreviewGenerateResponse }
+  | { readonly kind: 'failed'; readonly code: StylePreviewErrorCode }
+  | {
+      readonly kind: 'rate_limited';
+      readonly reason: TooManyRequestsReason;
+      readonly retryAfterMs: number;
+    }
+  | { readonly kind: 'invalid' }
+  | { readonly kind: 'timeout' }
+  | { readonly kind: 'aborted' }
+  | { readonly kind: 'pairing-required' }
+  | { readonly kind: 'network' };
+
 export type DaemonAdapter = {
   postChanges(items: readonly PendingChangeDraftInput[]): Promise<PostOutcome>;
   deleteChange(serverId: string): Promise<DeleteOutcome>;
@@ -220,6 +250,11 @@ export type DaemonAdapter = {
   getProjectRootCandidates(origin: string): Promise<ProjectRootCandidatesOutcome>;
   bindProjectRoot(origin: string, projectRoot: string): Promise<BindProjectRootOutcome>;
   deleteProjectRoot(origin: string): Promise<DeleteProjectRootOutcome>;
+  getStylePreviewConfig(signal?: AbortSignal): Promise<StylePreviewConfigOutcome>;
+  generateStylePreview(
+    req: PostStylePreviewGenerateRequest,
+    signal?: AbortSignal,
+  ): Promise<GenerateStylePreviewOutcome>;
 };
 
 export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
@@ -227,6 +262,7 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
     path: string,
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<DaemonEnvelope | null> => {
     try {
       const response = await runtime.sendMessage({
@@ -234,11 +270,45 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
         path,
         method,
         ...(body === undefined ? {} : { body }),
+        ...(signal === undefined ? {} : { signal }),
       });
       return readEnvelope(response);
     } catch {
       return null;
     }
+  };
+
+  const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
+  /** 상한 시간과 호출자 중단을 합친다. 중단된 요청도 봉투는 status 0/200 오류로 오므로 signal 을 먼저 본다. */
+  const requestWithDeadline = async (
+    path: string,
+    method: 'GET' | 'POST',
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<DaemonEnvelope | { readonly kind: 'aborted' | 'timeout' | 'network' }> => {
+    if (isAborted(signal)) {
+      return { kind: 'aborted' };
+    }
+    const controller = new AbortController();
+    const forwardAbort = (): void => controller.abort();
+    signal?.addEventListener('abort', forwardAbort, { once: true });
+    const outcome = await withTimeout(
+      request(path, method, body, controller.signal),
+      STYLE_PREVIEW_CLIENT_TIMEOUT_MS,
+    );
+    signal?.removeEventListener('abort', forwardAbort);
+    if (isAborted(signal)) {
+      return { kind: 'aborted' };
+    }
+    if (!outcome.ok) {
+      controller.abort();
+      return { kind: 'timeout' };
+    }
+    const envelope = outcome.value;
+    return envelope?.kind === 'error' && envelope.status === 401
+      ? { kind: 'pairing-required' }
+      : (envelope ?? { kind: 'network' });
   };
 
   return {
@@ -482,6 +552,38 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
         const parsed = DeleteProjectRootResponseSchema.safeParse(data);
         return parsed.success ? { deleted: parsed.data.deleted } : null;
       });
+    },
+
+    async getStylePreviewConfig(signal) {
+      const result = await requestWithDeadline('/style-previews/config', 'GET', undefined, signal);
+      if (result.kind === 'aborted' || result.kind === 'pairing-required') {
+        return { kind: result.kind };
+      }
+      const parsed = GetStylePreviewConfigResponseSchema.safeParse(
+        result.kind === 'ok' ? result.data : undefined,
+      );
+      return parsed.success ? { kind: 'ok', config: parsed.data } : { kind: 'network' };
+    },
+
+    async generateStylePreview(req, signal) {
+      const result = await requestWithDeadline('/style-previews/generate', 'POST', req, signal);
+      if (result.kind === 'ok') {
+        const parsed = PostStylePreviewGenerateResponseSchema.safeParse(result.data);
+        return parsed.success ? { kind: 'ok', response: parsed.data } : { kind: 'network' };
+      }
+      if (result.kind !== 'error') {
+        return result;
+      }
+      const failed = StylePreviewErrorSchema.safeParse(result.data);
+      if (failed.success) {
+        return { kind: 'failed', code: failed.data.error };
+      }
+      const limited = TooManyRequestsErrorSchema.safeParse(result.data);
+      if (limited.success) {
+        const { reason, retryAfterMs } = limited.data;
+        return { kind: 'rate_limited', reason, retryAfterMs };
+      }
+      return { kind: result.status === 400 ? 'invalid' : 'network' };
     },
   };
 };

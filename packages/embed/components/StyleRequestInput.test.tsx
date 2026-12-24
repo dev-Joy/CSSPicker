@@ -230,3 +230,119 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
     );
   });
 });
+
+describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () => {
+  const textareaOf = (container: HTMLElement): HTMLTextAreaElement =>
+    container.querySelector('textarea') as HTMLTextAreaElement;
+  const composition = (type: string): Event => new Event(type, { bubbles: true });
+
+  it('schedules every input even while composing and ignores Enter until it ends (AC-3)', () => {
+    const onPreviewSchedule = vi.fn();
+    const onPreviewApply = vi.fn();
+    const { container } = render(
+      <Controlled onPreviewSchedule={onPreviewSchedule} onPreviewApply={onPreviewApply} />,
+    );
+    const textarea = textareaOf(container);
+    act(() => textarea.dispatchEvent(composition('compositionstart')));
+    act(() => setTextareaValue(textarea, '배경색 토'));
+    act(() => setTextareaValue(textarea, '배경색 토마'));
+    expect(onPreviewSchedule.mock.calls).toEqual([['배경색 토'], ['배경색 토마']]);
+    act(() =>
+      textarea.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }),
+      ),
+    );
+    expect(onPreviewApply).not.toHaveBeenCalled();
+    act(() => textarea.dispatchEvent(composition('compositionend')));
+    expect(onPreviewSchedule).toHaveBeenCalledTimes(2);
+  });
+
+  const base: StyleRequestPreviewState = {
+    active: false,
+    status: 'failed',
+    appliedCount: 0,
+    failures: [],
+  };
+  const renderState = (previewState: StyleRequestPreviewState) => {
+    const { container } = render(
+      <Controlled
+        onPreviewCancel={() => undefined}
+        onPreviewConfirm={() => undefined}
+        previewState={previewState}
+      />,
+    );
+    const button = (action: string): HTMLButtonElement =>
+      container.querySelector(
+        `button[data-style-request-preview-action="${action}"]`,
+      ) as HTMLButtonElement;
+    return {
+      text: container.querySelector('[aria-live="polite"]')?.textContent ?? '',
+      llm: container.querySelector('[data-style-preview-llm]') as HTMLElement,
+      cancelDisabled: button('cancel').disabled,
+      confirmDisabled: button('confirm').disabled,
+    };
+  };
+
+  it('shows the provider while generating and allows cancel only (AC-16)', () => {
+    const view = renderState({ ...base, llm: { phase: 'generating', provider: 'openai' } });
+    expect(view.text).toBe('OpenAI AI로 미리보기를 만드는 중입니다…');
+    expect(view.cancelDisabled).toBe(false);
+    expect(view.confirmDisabled).toBe(true);
+  });
+
+  it('allows confirming a parent-only result and explains the hand-off (AC-17)', () => {
+    const view = renderState({
+      ...base,
+      active: true,
+      status: 'applied',
+      llm: {
+        phase: 'applied',
+        provider: 'google',
+        counts: {
+          self: 0,
+          parent: 2,
+          children: 50,
+          droppedCount: 1,
+          truncatedChildren: 3,
+          parentRejected: false,
+        },
+      },
+    });
+    expect(view.confirmDisabled).toBe(false);
+    expect(view.text).toContain(
+      'AI 미리보기 적용됨: 부모 2개 속성, 자식 50개 요소 (제외: 자식 3개, 허용되지 않는 값 1개)',
+    );
+    expect(view.text).toContain('요청 문장으로 에이전트에 전달됩니다');
+    expect(view.text).not.toContain('0개 속성');
+  });
+
+  it.each([
+    ['upstream-auth-failed', 'API 키를 거부했습니다'],
+    ['upstream-rate-limited', '사용 한도를 넘었습니다'],
+    ['upstream-timeout', '응답이 늦어'],
+    ['timeout', '응답이 늦어'],
+    ['upstream-error', '서비스 오류'],
+    ['invalid-model-output', '해석하지 못했습니다'],
+    ['model-refused', '거절했습니다'],
+    ['no-applicable-declarations', '스타일을 찾지 못했습니다'],
+    ['rate-limited', '요청이 너무 많습니다'],
+    ['network', '데몬에 연결할 수 없어'],
+  ] as const)('keeps the local result and explains %s (AC-16)', (reason, expected) => {
+    const view = renderState({
+      ...base,
+      active: true,
+      status: 'partial',
+      appliedCount: 1,
+      llm: { phase: 'failed', reason, provider: 'google' },
+    });
+    expect(view.text).toContain('1개 속성 적용');
+    expect(view.llm.textContent).toContain(expected);
+    expect(view.llm.getAttribute('data-llm-reason')).toBe(reason);
+    expect(view.confirmDisabled).toBe(false);
+  });
+
+  it('shows the registration command when no provider is configured (AC-16)', () => {
+    const view = renderState({ ...base, llm: { phase: 'not-configured' } });
+    expect(view.llm.textContent).toContain('npx csspicker daemon llm set');
+  });
+});

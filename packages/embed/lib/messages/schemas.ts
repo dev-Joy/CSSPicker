@@ -1,4 +1,4 @@
-import type { ColorScheme } from '@csspicker/shared';
+import type { ColorScheme, StylePreviewContext } from '@csspicker/shared';
 import {
   ChangeScopeSchema,
   ColorSchemeSchema,
@@ -12,6 +12,7 @@ import {
   PreviewPatchSchema,
   ReactTargetSchema,
   SourceLocationSchema,
+  StylePreviewPatchSchema,
   StylePropsSchema,
 } from '@csspicker/shared';
 import {
@@ -39,6 +40,7 @@ import {
   type EditContextRequestPayload,
   type EditContextResult,
   type Highlight2DNodePayload,
+  type InlineStyleLlmResult,
   type InlineStylePreviewClearPayload,
   type InlineStylePreviewResultPayload,
   type InlineStylePreviewSetPayload,
@@ -58,6 +60,8 @@ import {
   type PreviewToggleItemPayload,
   type PreviewViewport,
   type SetHoverPinPayload,
+  type StylePreviewContextRequestPayload,
+  type StylePreviewContextResultPayload,
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
   type TabNavigatedPayload,
@@ -413,15 +417,34 @@ const isInlineStylePreviewReason = (
 ): value is (typeof INLINE_STYLE_PREVIEW_REASONS)[number] =>
   typeof value === 'string' && (INLINE_STYLE_PREVIEW_REASONS as readonly string[]).includes(value);
 
+const parseInlineTargetFields = (
+  value: Record<string, unknown>,
+): ParseResult<Omit<InlineStylePreviewSetPayload, 'declarations' | 'llmPatches'>> => {
+  const { tabId, changeId, requestSeq } = value;
+  const targets = parsePreviewTargets(value['targets']);
+  const documentTarget = DocumentTargetSchema.optional().safeParse(value['documentTarget']);
+  if (
+    !isInteger(tabId) ||
+    !isNonEmptyString(changeId) ||
+    !isOptionalInteger(requestSeq) ||
+    !targets.ok ||
+    !documentTarget.success
+  ) {
+    return fail();
+  }
+  return ok({
+    tabId,
+    changeId,
+    targets: targets.value,
+    ...(documentTarget.data === undefined ? {} : { documentTarget: documentTarget.data }),
+    ...(requestSeq === undefined ? {} : { requestSeq }),
+  });
+};
+
 export const parseInlineStylePreviewSet = (
   value: unknown,
 ): ParseResult<InlineStylePreviewSetPayload> => {
-  if (
-    !isRecord(value) ||
-    !isInteger(value['tabId']) ||
-    !isNonEmptyString(value['changeId']) ||
-    !Array.isArray(value['declarations'])
-  ) {
+  if (!isRecord(value) || !Array.isArray(value['declarations'])) {
     return fail();
   }
   const declarations: InlineStylePreviewSetPayload['declarations'][number][] = [];
@@ -435,26 +458,51 @@ export const parseInlineStylePreviewSet = (
     }
     declarations.push({ property: entry['property'], value: entry['value'] });
   }
-  const targets = parsePreviewTargets(value['targets']);
-  if (!targets.ok) {
+  const fields = parseInlineTargetFields(value);
+  const llmPatches = StylePreviewPatchSchema.array().optional().safeParse(value['llmPatches']);
+  if (!fields.ok || !llmPatches.success) {
     return fail();
   }
-  const rawDocumentTarget = value['documentTarget'];
-  let documentTarget: InlineStylePreviewSetPayload['documentTarget'];
-  if (rawDocumentTarget !== undefined) {
-    const parsedDocumentTarget = DocumentTargetSchema.safeParse(rawDocumentTarget);
-    if (!parsedDocumentTarget.success) {
-      return fail();
-    }
-    documentTarget = parsedDocumentTarget.data;
-  }
   return ok({
-    tabId: value['tabId'],
-    changeId: value['changeId'],
+    ...fields.value,
     declarations,
-    targets: targets.value,
-    ...(documentTarget === undefined ? {} : { documentTarget }),
+    ...(llmPatches.data === undefined ? {} : { llmPatches: llmPatches.data }),
   });
+};
+
+export const parseStylePreviewContextRequest = (
+  value: unknown,
+): ParseResult<StylePreviewContextRequestPayload> => {
+  if (!isRecord(value) || !isInteger(value['requestSeq'])) {
+    return fail();
+  }
+  const fields = parseInlineTargetFields(value);
+  return fields.ok ? ok({ ...fields.value, requestSeq: value['requestSeq'] }) : fail();
+};
+
+/** 컨텍스트 본문은 같은 창의 수집기가 만들고 데몬이 스키마로 검증하므로 여기서는 형태만 확인한다. */
+export const parseStylePreviewContextResult = (
+  value: unknown,
+): ParseResult<StylePreviewContextResultPayload> => {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['changeId']) ||
+    !isInteger(value['requestSeq'])
+  ) {
+    return fail();
+  }
+  const base = { changeId: value['changeId'], requestSeq: value['requestSeq'] };
+  if (value['ok'] === true && isRecord(value['context'])) {
+    return ok({ ...base, ok: true, context: value['context'] as StylePreviewContext });
+  }
+  const reason = value['reason'];
+  if (
+    value['ok'] === false &&
+    (reason === 'detached' || reason === 'ambiguous' || reason === 'unsupported-target')
+  ) {
+    return ok({ ...base, ok: false, reason });
+  }
+  return fail();
 };
 
 export const parseInlineStylePreviewClear = (
@@ -472,6 +520,13 @@ export const parseInlineStylePreviewClear = (
     ...(changeId === undefined ? {} : { changeId }),
   });
 };
+
+const LLM_RESULT_COUNTS = ['self', 'parent', 'children', 'droppedCount', 'truncatedChildren'];
+
+const isInlineStyleLlmResult = (value: unknown): value is InlineStyleLlmResult =>
+  isRecord(value) &&
+  typeof value['parentRejected'] === 'boolean' &&
+  LLM_RESULT_COUNTS.every((key) => isInteger(value[key]));
 
 export const parseInlineStylePreviewResult = (
   value: unknown,
@@ -493,12 +548,19 @@ export const parseInlineStylePreviewResult = (
   if (reason !== undefined && !isInlineStylePreviewReason(reason)) {
     return fail();
   }
+  const requestSeq = value['requestSeq'];
+  const llm = value['llm'];
+  if (!isOptionalInteger(requestSeq) || (llm !== undefined && !isInlineStyleLlmResult(llm))) {
+    return fail();
+  }
   return ok({
     ...(isInteger(tabId) ? { tabId } : {}),
     changeId: value['changeId'],
     applied: value['applied'],
     appliedCount: value['appliedCount'],
     ...(reason === undefined ? {} : { reason }),
+    ...(requestSeq === undefined ? {} : { requestSeq }),
+    ...(llm === undefined ? {} : { llm }),
   });
 };
 

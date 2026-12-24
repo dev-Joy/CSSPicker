@@ -145,6 +145,8 @@ export type SendPair = {
 /** 편집 패널 입력 변경 patch. edits/units 가 있으면 changes 를 기준선과 대조해 재계산한다. */
 export type DraftPatch = {
   readonly edits?: Readonly<Record<string, string>>;
+  /** true 면 edits 를 기존 값에 병합하지 않고 속성 순서까지 통째로 바꾼다. */
+  readonly replaceEdits?: boolean;
   readonly units?: Readonly<Record<string, CssValueUnit>>;
   readonly rawCss?: string;
   readonly note?: string;

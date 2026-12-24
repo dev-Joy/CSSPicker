@@ -146,7 +146,13 @@ export const startTestDaemon = async (
   const logs: string[] = [];
   const logger = options.logger ?? createLogger({ sink: (line) => logs.push(line) });
   // 실제 OS 조회(lsof 등)·외부 fetch 금지: 기본은 null cwd 조회(테스트가 필요 시 deps 로 주입)
-  const deps = { cwdQuery: async () => null, ...options.deps };
+  const deps = {
+    cwdQuery: async () => null,
+    llmFetch: async () => {
+      throw new Error('unexpected LLM call in test');
+    },
+    ...options.deps,
+  };
   const handle = await startDaemonOnFreePort({ ...options, homeDir, logger, deps });
   const request = (requestOptions: Omit<RawRequestOptions, 'port'>): Promise<RawResponse> =>
     rawRequest({

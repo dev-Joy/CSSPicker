@@ -21,7 +21,13 @@ import {
   type PreviewController,
 } from '../preview/controller';
 import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
-import { applyInlineStylePreview, clearInlineStylePreview } from '../preview/inline-style';
+import {
+  applyInlineStylePreview,
+  clearInlineStylePreview,
+  resolveSingleTarget,
+  styleOf,
+} from '../preview/inline-style';
+import { collectPreviewContext } from '../style-request/collect-preview-context';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
@@ -49,11 +55,13 @@ import {
   parsePreviewSet,
   parsePreviewToggleItem,
   parseSetHoverPin,
+  parseStylePreviewContextRequest,
 } from './schemas';
 import {
   FEATURE_MESSAGE_TYPES,
   type DomMoveHistoryUpdatedPayload,
   type PreviewTargets,
+  type StylePreviewContextResultPayload,
 } from './types';
 
 // FR-02 — ISOLATED(content) 기능 묶음: Overlay Pick + MAIN 편집 컨텍스트 중계.
@@ -514,6 +522,17 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     }),
   );
 
+  /** 요청에 빠진 토큰·슬롯은 마지막 편집 컨텍스트로 채운다(미리보기와 컨텍스트 수집이 같은 대상을 본다). */
+  const inlineTargetsOf = (requested: PreviewTargets): PreviewTargets => {
+    const mountTokens = requested.mountTokens ?? lastContext.mountTokens;
+    const slotSelector = requested.slotSelector ?? lastContext.slotSelector;
+    return {
+      scope: requested.scope,
+      ...(slotSelector === undefined ? {} : { slotSelector }),
+      ...(mountTokens === undefined ? {} : { mountTokens }),
+    };
+  };
+
   unregister.push(
     router.register(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, (payload) => {
       if (!deps.isTopFrame) {
@@ -523,20 +542,15 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
-      const mountTokens = parsed.value.targets.mountTokens ?? lastContext.mountTokens;
-      const slotSelector = parsed.value.targets.slotSelector ?? lastContext.slotSelector;
-      const targets: PreviewTargets = {
-        scope: parsed.value.targets.scope,
-        ...(slotSelector === undefined ? {} : { slotSelector }),
-        ...(mountTokens === undefined ? {} : { mountTokens }),
-      };
+      const { requestSeq, llmPatches } = parsed.value;
       const result = applyInlineStylePreview(deps.doc, {
         changeId: parsed.value.changeId,
         declarations: parsed.value.declarations,
-        target: targets,
+        target: inlineTargetsOf(parsed.value.targets),
         ...(parsed.value.documentTarget === undefined
           ? {}
           : { documentTarget: parsed.value.documentTarget }),
+        ...(llmPatches === undefined ? {} : { llmPatches }),
       });
       fireAndForget(() =>
         deps.sendRuntime({
@@ -546,7 +560,43 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
             applied: result.applied,
             appliedCount: result.appliedCount,
             ...(result.reason === undefined ? {} : { reason: result.reason }),
+            ...(requestSeq === undefined ? {} : { requestSeq }),
+            ...(result.llm === undefined ? {} : { llm: result.llm }),
           },
+        }),
+      );
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST, (payload) => {
+      if (!deps.isTopFrame) {
+        return;
+      }
+      const parsed = parseStylePreviewContextRequest(payload);
+      if (!parsed.ok) {
+        return;
+      }
+      const { changeId, requestSeq, targets, documentTarget } = parsed.value;
+      const element = resolveSingleTarget(deps.doc, {
+        target: inlineTargetsOf(targets),
+        ...(documentTarget === undefined ? {} : { documentTarget }),
+      });
+      const result: StylePreviewContextResultPayload =
+        typeof element === 'string'
+          ? { changeId, requestSeq, ok: false, reason: element }
+          : styleOf(element) === null
+            ? { changeId, requestSeq, ok: false, reason: 'unsupported-target' }
+            : {
+                changeId,
+                requestSeq,
+                ok: true,
+                context: collectPreviewContext(deps.doc, element),
+              };
+      fireAndForget(() =>
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_RESULT,
+          payload: result,
         }),
       );
     }),

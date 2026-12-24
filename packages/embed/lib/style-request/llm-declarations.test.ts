@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { sanitizeLlmDeclarations, withoutLocallyCovered } from './llm-declarations';
+
+describe('llm declarations (INT-20261224-123630 FR-15·FR-16)', () => {
+  it('drops only unsafe declarations and keeps normalized last-wins values', () => {
+    expect(
+      sanitizeLlmDeclarations([
+        { property: 'Display', value: ' grid ' },
+        { property: 'gap', value: '4px' },
+        { property: 'gap', value: '8px' },
+        { property: 'position', value: 'fixed' },
+        { property: 'color', value: 'var(--x)' },
+      ]),
+    ).toEqual({
+      declarations: [
+        { property: 'display', value: 'grid' },
+        { property: 'gap', value: '8px' },
+      ],
+      droppedCount: 2,
+    });
+  });
+
+  it('removes declarations covered by a local property but keeps border-radius (AC-12)', () => {
+    const llm = [
+      { property: 'padding-top', value: '1px' },
+      { property: 'color', value: 'red' },
+      { property: 'border-width', value: '2px' },
+      { property: 'border-radius', value: '3px' },
+      { property: 'gap', value: '4px' },
+    ];
+    const local = [
+      { property: 'padding', value: '10px' },
+      { property: 'color', value: 'blue' },
+      { property: 'border', value: '1px solid red' },
+    ];
+    expect(withoutLocallyCovered(llm, local).map(({ property }) => property)).toEqual([
+      'border-radius',
+      'gap',
+    ]);
+  });
+});

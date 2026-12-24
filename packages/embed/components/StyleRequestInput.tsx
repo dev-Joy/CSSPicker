@@ -1,6 +1,9 @@
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
+import type { LlmProviderId } from '@csspicker/shared';
 import type {
   StyleRequestFailureReason,
+  StyleRequestLlmFailureReason,
+  StyleRequestLlmState,
   StyleRequestPreviewState,
 } from '../lib/style-request/parse-style-request';
 import { Button, Textarea } from './ui';
@@ -8,6 +11,7 @@ import { Button, Textarea } from './ui';
 // INT-20261206-005538 FR — 자연어 스타일 변경 요청(styleRequest). 예: "배경색을 토마토색으로".
 // 메모(note)와 달리 단독 전송이 가능하며, 에이전트는 선택 요소의 스타일 변경으로만 해석한다(D-04·D-06).
 // INT-20261218-123839 — 선택적 미리보기 콜백·상태 props 를 하위 호환으로 추가한다(미지정 시 기존 동작).
+// INT-20261224-123630 FR-11·FR-18 — 입력 멈춤 자동 실행 예약(IME 조합 중 포함), AI 미리보기 상태 문구.
 
 export type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 
@@ -15,6 +19,8 @@ export type StyleRequestInputProps = {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly onPreviewApply?: (value: string) => void;
+  /** 입력이 바뀔 때마다 호출한다(자동 실행 예약). IME 조합 중에도 호출한다. */
+  readonly onPreviewSchedule?: (value: string) => void;
   readonly onPreviewCancel?: () => void;
   readonly onPreviewConfirm?: () => void;
   readonly previewState?: StyleRequestPreviewState;
@@ -26,6 +32,58 @@ const FAILURE_REASON_LABELS: Readonly<Record<StyleRequestFailureReason, string>>
   'relative-or-ambiguous': '상대·모호한 표현',
   'invalid-value': '잘못된 값',
   'safety-rejected': '안전 검증 거부',
+};
+
+const PROVIDER_LABELS: Readonly<Record<LlmProviderId, string>> = {
+  anthropic: 'Anthropic',
+  google: 'Google',
+  openai: 'OpenAI',
+};
+
+const TIMEOUT_TEXT = 'AI 응답이 늦어 중단했습니다';
+const UPSTREAM_TEXT = 'AI 서비스 오류로 미리보기를 만들지 못했습니다';
+
+const LLM_FAILURE_LABELS: Readonly<Record<StyleRequestLlmFailureReason, string>> = {
+  'llm-not-configured': UPSTREAM_TEXT,
+  'upstream-auth-failed': 'AI 서비스가 API 키를 거부했습니다. 키를 확인하세요',
+  'upstream-rate-limited': 'AI 서비스 사용 한도를 넘었습니다. 잠시 후 다시 시도하세요',
+  'upstream-timeout': TIMEOUT_TEXT,
+  'upstream-error': UPSTREAM_TEXT,
+  'invalid-model-output': 'AI 응답을 해석하지 못했습니다',
+  'model-refused': 'AI가 이 요청을 거절했습니다',
+  'no-applicable-declarations': 'AI가 적용할 스타일을 찾지 못했습니다',
+  'invalid-request': 'AI 미리보기 요청 형식이 맞지 않습니다',
+  'rate-limited': 'AI 미리보기 요청이 너무 많습니다. 잠시 후 다시 시도하세요',
+  timeout: TIMEOUT_TEXT,
+  network: '데몬에 연결할 수 없어 AI 미리보기를 만들지 못했습니다',
+};
+
+const llmTextOf = (llm: StyleRequestLlmState): string => {
+  if (llm.phase === 'generating') {
+    const provider = llm.provider ? `${PROVIDER_LABELS[llm.provider]} AI` : 'AI';
+    return `${provider}로 미리보기를 만드는 중입니다…`;
+  }
+  if (llm.phase === 'not-configured') {
+    return 'AI 미리보기를 쓰려면 터미널에서 `npx csspicker daemon llm set`을 실행해 API 키를 등록하세요';
+  }
+  if (llm.phase === 'failed') {
+    return llm.reason === undefined ? UPSTREAM_TEXT : LLM_FAILURE_LABELS[llm.reason];
+  }
+  const { counts } = llm;
+  if (counts === undefined) {
+    return '';
+  }
+  const applied = [
+    ...(counts.self > 0 ? [`선택 요소 ${counts.self}개 속성`] : []),
+    ...(counts.parent > 0 ? [`부모 ${counts.parent}개 속성`] : []),
+    ...(counts.children > 0 ? [`자식 ${counts.children}개 요소`] : []),
+  ].join(', ');
+  const excluded = [
+    ...(counts.parentRejected ? ['부모 요소'] : []),
+    ...(counts.truncatedChildren > 0 ? [`자식 ${counts.truncatedChildren}개`] : []),
+    ...(counts.droppedCount > 0 ? [`허용되지 않는 값 ${counts.droppedCount}개`] : []),
+  ].join(', ');
+  return `AI 미리보기 적용됨: ${applied}${excluded === '' ? '' : ` (제외: ${excluded})`}`;
 };
 
 const statusTextOf = (previewState: StyleRequestPreviewState): string => {
@@ -49,6 +107,7 @@ export function StyleRequestInput({
   value,
   onChange,
   onPreviewApply,
+  onPreviewSchedule,
   onPreviewCancel,
   onPreviewConfirm,
   previewState,
@@ -58,8 +117,15 @@ export function StyleRequestInput({
     onPreviewCancel !== undefined ||
     onPreviewConfirm !== undefined ||
     previewState !== undefined;
-  const cancelDisabled = previewState?.active !== true;
-  const confirmDisabled = previewState?.active !== true || previewState.appliedCount <= 0;
+  const llm = previewState?.llm;
+  const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
+  const cancelDisabled = previewState?.active !== true && llm?.phase !== 'generating';
+  const confirmDisabled =
+    previewState?.active !== true || (previewState.appliedCount <= 0 && relatedCount <= 0);
+  // 선택 요소에 적용된 것이 없으면 AI 문구만 보여 준다("0개 속성"·"실패"와 겹치지 않게).
+  const showStatusText =
+    previewState !== undefined &&
+    (previewState.appliedCount > 0 || (llm?.phase !== 'generating' && llm?.phase !== 'applied'));
 
   return (
     <div className="space-y-1.5">
@@ -72,7 +138,10 @@ export function StyleRequestInput({
         value={value}
         rows={2}
         maxLength={STYLE_REQUEST_MAX_LENGTH}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          onChange(event.target.value);
+          onPreviewSchedule?.(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (onPreviewApply === undefined || event.key !== 'Enter') {
             return;
@@ -132,9 +201,23 @@ export function StyleRequestInput({
       ) : null}
       {hasPreviewUi ? (
         <div aria-live="polite" data-style-request-preview-status="true" className="space-y-1">
-          {previewState === undefined ? null : (
+          {previewState === undefined || !showStatusText ? null : (
             <p className="text-xs text-slate-600">{statusTextOf(previewState)}</p>
           )}
+          {llm === undefined ? null : (
+            <p
+              className="text-xs text-slate-600"
+              data-style-preview-llm={llm.phase}
+              data-llm-reason={llm.reason}
+            >
+              {llmTextOf(llm)}
+            </p>
+          )}
+          {relatedCount > 0 ? (
+            <p className="text-xs text-slate-500" data-style-preview-related="true">
+              부모·자식 변경은 확정해도 저장되지 않고, 요청 문장으로 에이전트에 전달됩니다
+            </p>
+          ) : null}
           {previewState !== undefined && previewState.failures.length > 0 ? (
             <ul className="space-y-0.5 text-xs text-amber-700" data-preview-failures="true">
               {previewState.failures.map((failure, index) => (

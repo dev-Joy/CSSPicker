@@ -124,6 +124,7 @@ describe('useStyleRequestPreview (INT-20261218-123839 FR-03~FR-07)', () => {
         declarations: [{ property: 'background-color', value: 'tomato' }],
         targets: TARGETS,
         documentTarget: DOCUMENT_TARGET,
+        requestSeq: 1,
       },
     });
     expect(latest?.state).toMatchObject({
@@ -301,5 +302,20 @@ describe('useStyleRequestPreview (INT-20261218-123839 FR-03~FR-07)', () => {
     expect(latest?.state).toBeNull();
     view.unmount();
     expect(bus.size()).toBe(0);
+  });
+
+  it('keeps a RESULT emitted synchronously inside sendMessage (B-1)', () => {
+    const { bus, sendMessage } = setup();
+    sendMessage.mockImplementation((message) => {
+      if (message.type === FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET) {
+        bus.emit({
+          type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+          payload: { changeId: 'change-1', applied: false, appliedCount: 0, reason: 'detached' },
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    act(() => latest?.apply('배경색 토마토'));
+    expect(latest?.state).toMatchObject({ active: false, status: 'detached', appliedCount: 0 });
   });
 });

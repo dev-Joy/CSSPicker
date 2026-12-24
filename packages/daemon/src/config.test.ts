@@ -13,6 +13,7 @@ describe('resolveDaemonConfig', () => {
       homeDir: HOME,
       runTimeoutMs: 120_000,
       inspectorBundlePath: null,
+      llmBaseUrl: null,
     });
   });
 
@@ -69,6 +70,35 @@ describe('resolveDaemonConfig', () => {
     expect(
       resolveDaemonConfig({ CSSPICKER_INSPECTOR_BUNDLE: '   ' }, HOME).inspectorBundlePath,
     ).toBeNull();
+  });
+
+  it.each([
+    [' http://127.0.0.1:4010/ ', 'http://127.0.0.1:4010'],
+    ['http://localhost:4010', 'http://localhost:4010'],
+    ['http://[::1]:4010/mock/', 'http://[::1]:4010/mock'],
+    ['  ', null],
+  ])('accepts loopback CSSPICKER_LLM_BASE_URL=%s (AC-18)', (value, expected) => {
+    expect(resolveDaemonConfig({ CSSPICKER_LLM_BASE_URL: value }, HOME).llmBaseUrl).toBe(expected);
+  });
+
+  it.each([
+    'https://127.0.0.1:4010',
+    'http://api.example.com',
+    'http://127.0.0.1.example.com',
+    'http://0.0.0.0:4010',
+    'http://user:pass@127.0.0.1:4010',
+    'http://127.0.0.1:4010/?a=1',
+    'ftp://127.0.0.1',
+    'not-a-url',
+  ])('rejects CSSPICKER_LLM_BASE_URL=%s without echoing it (AC-18)', (value) => {
+    let caught: unknown;
+    try {
+      resolveDaemonConfig({ CSSPICKER_LLM_BASE_URL: value }, HOME);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(DaemonConfigError);
+    expect((caught as Error).message).not.toContain(value);
   });
 
   it('parses comma separated CSSPICKER_EXTENSION_IDS', () => {

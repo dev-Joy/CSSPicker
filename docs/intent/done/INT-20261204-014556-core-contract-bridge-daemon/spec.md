@@ -576,6 +576,89 @@ export type BootstrapTokenResponse = z.infer<typeof BootstrapTokenResponseSchema
 ```
 - 포트 상수: `DEFAULT_PORT = 49152`, `PORT_RANGE_END = 49161`, 전환기 호환 `LEGACY_DEFAULT_PORT = 19520`, `LEGACY_PORT_RANGE_END = 19529`.
 
+#### 6.1.16 스타일 미리보기 생성 스키마 (`schemas/style-preview.ts` · `style-preview-safety.ts`) — [확정: INT-20261224-123630 D-03·D-06 (2026-12-24) / 초안: 수치]
+```typescript
+// constants.ts
+export const LLM_CONFIG_FILE_NAME = 'llm-config.json';
+export const STYLE_PREVIEW_UPSTREAM_TIMEOUT_MS = 8_000;
+export const STYLE_PREVIEW_CLIENT_TIMEOUT_MS = 10_000;
+export const STYLE_PREVIEW_MAX_CONCURRENT = 2;
+export const STYLE_PREVIEW_MAX_PER_MINUTE = 20;
+export const MAX_STYLE_PREVIEW_CONTEXT_CHILDREN = 12;
+export const MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH = 20;
+export const MAX_STYLE_PREVIEW_VALUE_LENGTH = 200;
+
+// schemas/style-preview.ts
+export const LLM_PROVIDER_IDS = ['anthropic', 'google', 'openai'] as const;
+export const STYLE_PREVIEW_PATCH_TARGETS = ['self', 'parent', 'children'] as const;
+export const STYLE_PREVIEW_CONTEXT_PROPERTIES = [
+  'display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'gap',
+  'grid-template-columns', 'grid-template-rows', 'width', 'height', 'padding', 'margin',
+  'box-sizing', 'text-align',
+] as const;
+
+export const StylePreviewPatchSchema = z.object({
+  target: z.enum(STYLE_PREVIEW_PATCH_TARGETS),
+  declarations: z.array(PreviewDeclarationSchema).min(1).max(MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH),
+}).strict();
+
+const StylePreviewElementContextSchema = z.object({
+  tagName: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+  styles: z.partialRecord(z.enum(STYLE_PREVIEW_CONTEXT_PROPERTIES), z.string().max(MAX_STYLE_PREVIEW_VALUE_LENGTH)), // 일부 키만 허용, 미지 키 거부
+}).strict();
+
+const StylePreviewContextSchema = z.object({
+  viewport: z.object({ width: z.number().positive(), height: z.number().positive() }).strict(),
+  self: StylePreviewElementContextSchema,
+  parent: StylePreviewElementContextSchema.nullable(),
+  parentAllowed: z.boolean(),                  // html·body·부재면 false
+  childCount: z.number().int().nonnegative(),  // 전체 직계 자식 수
+  children: z.array(StylePreviewElementContextSchema).max(MAX_STYLE_PREVIEW_CONTEXT_CHILDREN),
+}).strict();
+
+export const PostStylePreviewGenerateRequestSchema = z.object({
+  request: z.string().trim().min(1).max(STYLE_REQUEST_MAX_LENGTH),
+  appliedDeclarations: z.array(PreviewDeclarationSchema).max(MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH),
+  context: StylePreviewContextSchema,
+}).strict();
+
+export const PostStylePreviewGenerateResponseSchema = z.object({
+  patches: z.array(StylePreviewPatchSchema).min(1).max(3), // target 중복 금지(refine)
+  droppedCount: z.number().int().nonnegative(),
+}).strict();
+
+export const GetStylePreviewConfigResponseSchema = z.object({
+  configured: z.boolean(),
+  provider: z.enum(LLM_PROVIDER_IDS).nullable(), // 활성 회사
+  model: z.string().nullable(),
+}).strict();
+
+export const STYLE_PREVIEW_ERROR_CODES = [
+  'llm-not-configured', 'upstream-auth-failed', 'upstream-rate-limited', 'upstream-timeout',
+  'upstream-error', 'invalid-model-output', 'model-refused', 'no-applicable-declarations',
+] as const;
+export const StylePreviewErrorSchema = z.object({ error: z.enum(STYLE_PREVIEW_ERROR_CODES) }).strict();
+
+// style-preview-safety.ts
+export const STYLE_PREVIEW_PROPERTIES: readonly string[];
+export type StylePreviewDeclarationResult =
+  | { readonly ok: true; readonly property: string; readonly value: string } // 소문자·trim 속성명, trim 값
+  | { readonly ok: false };
+export const validateStylePreviewDeclaration: (property: string, value: string) => StylePreviewDeclarationResult;
+```
+- **`StylePreviewPatch.target`은 §6.1의 `PreviewTarget`(change/selector)과 별개**다. `self`=선택 요소, `parent`=직계 부모, `children`=직계 자식.
+- **속성 allowlist(`STYLE_PREVIEW_PROPERTIES`)**:
+  - 기본: `background-color`, `color`, `border-color`, `border-radius`, `padding`, `margin`, `width`, `height`, `border`, `border-width`, `border-style`, `font-size`, `font-weight`, `text-align`, `box-shadow`, `opacity`, `display`
+  - 그리드: `grid-template-columns`, `grid-template-rows`, `grid-auto-flow`, `grid-auto-columns`, `grid-auto-rows`, `grid-column`, `grid-row`
+  - 플렉스·정렬: `flex`, `flex-direction`, `flex-wrap`, `flex-grow`, `flex-shrink`, `flex-basis`, `order`, `justify-content`, `justify-items`, `justify-self`, `align-content`, `align-items`, `align-self`, `place-content`, `place-items`, `place-self`, `gap`, `row-gap`, `column-gap`
+  - 크기·간격: `min-width`, `max-width`, `min-height`, `max-height`, `box-sizing`, `aspect-ratio`, `padding-top|right|bottom|left`, `margin-top|right|bottom|left`
+  - 글자: `line-height`, `letter-spacing`, `white-space`
+- **`validateStylePreviewDeclaration` 규칙(모두 충족 시 통과)**: ① 소문자·trim 속성명이 allowlist에 있다. ② trim한 값이 1~200자이고 원본 값에 `;`, `{`, `}`, `<`, `>`, 따옴표, 백슬래시, `/*`, 제어문자(탭·개행 포함), `!`가 없다. ③ 함수는 `calc`, `min`, `max`, `clamp`, `repeat`, `minmax`, `fit-content`, `rgb`, `rgba`, `hsl`, `hsla`만 허용한다. ④ `repeat()`의 첫 인자는 `1`~`24` 정수 또는 `auto-fit`·`auto-fill`이다. ⑤ 기존 `validateSafePreviewDeclaration`을 통과한다. 소비자는 원본이 아니라 반환된 `property`·`value`를 사용한다.
+- 모델 원시 출력은 이 스키마로 바로 검증하지 않는다. 데몬이 위반 선언만 버리고 정리한 결과가 `PostStylePreviewGenerateResponseSchema`를 만족해야 한다(버린 수는 `droppedCount`).
+- `~/.csspicker/llm-config.json`(`0600`)의 파일 스키마는 API 키를 담으므로 `packages/daemon` 내부에만 두고 `@csspicker/shared`에서 export하지 않는다.
+
 ### 6.2 공통 명명 · 정규화 규칙 (`packages/shared/src/normalize/`) — [확정]
 1. **바인딩·Origin 키**: 데몬 바인딩 호스트는 `127.0.0.1` 고정(`localhost`·`0.0.0.0` 바인딩 금지). `normalizeOriginKey(input: string): string | null` — `http(s)://localhost:<port>`·`http(s)://127.0.0.1:<port>`·`http(s)://[::1]:<port>`를 `http://127.0.0.1:<port>`로 정규화, 포트 생략 시 스킴 기본 포트, 비루프백 호스트는 소문자 `scheme://host:port` 그대로 반환(포트별 독립 키 유지), 파싱 불가 시 `null`.
 2. **소스 위치 표기**: `formatSourceLocation({ file, line, column }): string` → `file:line:column`(1-based, `column` 미상 시 `1`); `parseSourceLocation(text)`는 Windows 드라이브 문자 콜론(`C:\…`)을 오인하지 않는다. `ownerFile:line` 등 2항 표기 금지.
@@ -669,13 +752,16 @@ export const BridgeEnvelopeSchema = z.object({
 | `POST /runs` | `PostRunRequest` `{ changeIds(1~100), agentId?, projectRoot? }`(strict) | `202 { run: RunSummary }` / `400 invalid-request\|project-root-unresolved\|no-available-agent` / `403` / `404 changes-not-found` / `409 run-already-active\|changes-already-claimed\|run-not-active`(데몬 종료 중) | **[확정: INT-20261215-140846]** `'extension'` 전용. 동시 활성 실행 1개. 대상이 모두 `pending`일 때만 원자적 claim(부분 선점 시 즉시 release 후 `409`). `spawn(절대경로, 고정 인자, { cwd: 검증 projectRoot, shell: false, windowsHide: true })` |
 | `GET /runs/:runId` | — | `{ run, logs: RunLogEntry[] }` / `404 run-not-found` | **[확정: INT-20261215-140846]** `'mcp' \| 'extension'` 허용. 종료 run은 최근 20건 메모리 보관 |
 | `POST /runs/:runId/cancel` | — | `{ run }` / `403` / `404 run-not-found` / `409 run-not-active` | **[확정: INT-20261215-140846]** `'extension'` 전용. SIGTERM → 5초 후 SIGKILL, claim release |
+| `POST /style-previews/generate` | `PostStylePreviewGenerateRequest`(§6.1.16, 본문 32 KiB 이하) | `200 PostStylePreviewGenerateResponse` / `400 invalid-request` / `403` / `409 llm-not-configured` / `422 no-applicable-declarations\|model-refused` / `429 TooManyRequestsError` / `502 upstream-auth-failed\|upstream-rate-limited\|upstream-error\|invalid-model-output` / `504 upstream-timeout` | **[확정: INT-20261224-123630]** `'extension'` 전용(MCP → `403`). 활성 LLM 회사 1곳만 호출(상한 8초, 재시도 0회). 저장·WS 이벤트 없음. 상위 인증 실패를 `401`로 전달하지 않는다(`401`은 재페어링 신호). 응답 완료 전에 클라이언트 연결이 닫히면 상위 호출을 중단한다 |
+| `GET /style-previews/config` | — | `200 GetStylePreviewConfigResponse` / `403` | **[확정: INT-20261224-123630]** `'extension'` 전용(MCP → `403`). 키 값·키 일부·파일 경로는 포함하지 않는다. `GET /agents`에는 이 정보를 넣지 않는다 |
 | `WS /ws` | §6.4.5 | — | 장수명 |
-- 토큰 인증 라우트(`/changes*`·`/project-roots`·`/screenshot*`·`/previews*`·`/agents*`·`/runs*`·`/health`)는 루프백 웹 Origin과 마스터 토큰 또는 Origin 일치 부트스트랩 토큰을 허용하며, 루프백 웹 Origin 요청에만 루프백 CORS 헤더(`Access-Control-Allow-Origin`·`Vary: Origin`)를 발행한다(Extension Origin 비발행). 위 `OPTIONS` preflight 계약은 모든 경로에 공통 적용된다.
+- 토큰 인증 라우트(`/changes*`·`/project-roots`·`/screenshot*`·`/previews*`·`/style-previews*`·`/agents*`·`/runs*`·`/health`)는 루프백 웹 Origin과 마스터 토큰 또는 Origin 일치 부트스트랩 토큰을 허용하며, 루프백 웹 Origin 요청에만 루프백 CORS 헤더(`Access-Control-Allow-Origin`·`Vary: Origin`)를 발행한다(Extension Origin 비발행). 위 `OPTIONS` preflight 계약은 모든 경로에 공통 적용된다.
+- **CLI 프록시 `Origin` 예외 [확정: INT-20261224-123630]**: `csspicker` CLI 프록시는 상위 요청에서 `Origin`을 제거하지만, `/style-previews/` 하위 경로에 한해 루프백 `Origin`·`Referer` 검증을 통과하고 원 요청이 브라우저의 루프백 페이지에서 왔다는 근거가 있을 때만 `Origin: http://127.0.0.1:<daemonPort>`를 설정해 `'extension'`으로 분류되게 한다. 근거는 `POST`면 루프백 `Origin`, `GET`이면 루프백 `Origin`, 루프백 `Referer`, `Sec-Fetch-Site: same-origin`이면서 루프백 `Host` 중 하나다. 근거가 없으면 설정하지 않아 `403`이 된다. 다른 경로의 `Origin` 처리는 바꾸지 않는다.
 - 모든 요청·응답 본문은 §6.1 스키마로 `zod` 검증하며 실패 시 `400 { error: 'invalid-request', issues }`.
 - **`claimToken` 소유 검증 [확정: INT-20261206-185959 Q3]**: `renew`·`applied`·`release`에서 `claimed` 항목의 `claimToken`이 불일치·누락이면 `409 { error: 'claim-token-mismatch', message }`. 다건 요청 중 1건이라도 불일치면 요청 전체를 원자적으로 거부한다(상태 변경 0건). 비교는 상수 시간(`tokensEqual`)이며 토큰 원문은 응답·로그·WS에 반향하지 않는다.
 - **과부하·큐 초과 응답 (`429 Too Many Requests`) [확정: INT-20261206-130548 — 2026-12-07]**:
   ```typescript
-  export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit'] as const;
+  export const TOO_MANY_REQUESTS_REASONS = ['queue-full', 'concurrency-limit', 'rate-limit'] as const; // rate-limit: INT-20261224-123630
   export type TooManyRequestsReason = (typeof TOO_MANY_REQUESTS_REASONS)[number];
 
   export const TooManyRequestsErrorSchema = z.object({
@@ -685,8 +771,8 @@ export const BridgeEnvelopeSchema = z.object({
   });
   export type TooManyRequestsError = z.infer<typeof TooManyRequestsErrorSchema>;
   ```
-  - 대상: `POST /changes`(큐 상한 1000 = `MAX_PENDING_QUEUE_SIZE` — `pending`+`claimed` 합산, `POST /changes/renew`는 항목 수 불변으로 상한 영향 없음 — INT-20261206-185959 FR-06), `POST /changes`·`GET /changes/pending`·`POST /changes/claim`(전역 in-flight 16 = `MAX_GLOBAL_INFLIGHT_REQUESTS`).
-  - HTTP 헤더 `Retry-After: Math.ceil(retryAfterMs / 1000)`를 함께 반환한다. 기본 `retryAfterMs`는 `concurrency-limit` = `1_000`, `queue-full` = `5_000`.
+  - 대상: `POST /changes`(큐 상한 1000 = `MAX_PENDING_QUEUE_SIZE` — `pending`+`claimed` 합산, `POST /changes/renew`는 항목 수 불변으로 상한 영향 없음 — INT-20261206-185959 FR-06), `POST /changes`·`GET /changes/pending`·`POST /changes/claim`(전역 in-flight 16 = `MAX_GLOBAL_INFLIGHT_REQUESTS`), `POST /style-previews/generate`(동시 2 = `STYLE_PREVIEW_MAX_CONCURRENT` 초과 → `concurrency-limit`, 최근 60초 20회 = `STYLE_PREVIEW_MAX_PER_MINUTE` 초과 → `rate-limit` — INT-20261224-123630).
+  - HTTP 헤더 `Retry-After: Math.ceil(retryAfterMs / 1000)`를 함께 반환한다. 기본 `retryAfterMs`는 `concurrency-limit` = `1_000`, `queue-full` = `5_000`이며, `rate-limit`은 이동 구간에서 다음 호출이 가능해질 때까지 남은 시간(최소 1ms)이다.
   - `429`는 스키마 위반(`400`)·인증(`401`/`403`)과 분리된 분류이며 소비자(`extension`·`mcp-server`)는 자동 재시도하지 않고 전용 상태로 안내한다(§6.5).
 #### 6.4.5 WS `/ws` — [확정: 이벤트명·에코 규칙 / 초안: 토큰 서브프로토콜 형식]
 - 인증: 핸드셰이크 시 `Host`·`Origin` 검증 + 서브프로토콜 `Sec-WebSocket-Protocol: csspicker, csspicker.token.<token>`(`WS_PROTOCOL`·`WS_TOKEN_PROTOCOL_PREFIX` — `constants.ts:14-15`) — 불일치 시 업그레이드 거부(`401`/`403`). `Origin`은 `chrome-extension://<id>` 또는 루프백 웹 Origin(`http(s)://localhost|127.0.0.1|[::1][:port]`)을 허용하고, 토큰은 마스터 페어링 토큰 또는 요청 `Origin`의 `originKey`와 일치하는 미만료 부트스트랩 토큰(둘 다 `tokensEqual` 비교)을 허용한다(INT-20261215-140847). 서버 `handleProtocols`는 `'csspicker'`만 에코하고 토큰 서브프로토콜은 검증에만 쓰며 응답 헤더에 에코하지 않는다(구현 기충족 — `ws-hub.ts:57,80-90`, intent D-10).

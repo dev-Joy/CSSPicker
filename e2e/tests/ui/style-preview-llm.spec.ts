@@ -1,0 +1,476 @@
+// INT-20261224-123630 Step 12 — AI 미리보기 E2E. LLM 호출은 모두 루프백 가짜 서버로 간다.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import {
+  isDomMovePendingChange,
+  LLM_PROVIDER_IDS,
+  type LlmProviderId,
+  type McpListPendingResult,
+  type StylePreviewPatch,
+} from '@csspicker/shared';
+import { startDaemon, withoutLlmEnv } from '../../fixtures/daemon';
+import { startFakeLlmServer, type FakeLlmServer } from '../../fixtures/fake-llm-server';
+import { FIXTURES } from '../../fixtures/fixture-registry';
+import { allocatePort, waitForHttp } from '../../fixtures/ports';
+import { spawnManaged } from '../../fixtures/process-group';
+import { expect, startStack, test as base, type Stack } from '../../fixtures/stack';
+import { createTempHome, FAKE_LLM_KEYS, writeLlmConfig } from '../../fixtures/temp-home';
+import { waitForInspectorReady } from '../../support/inspector';
+import { repoRoot } from '../../support/paths';
+import {
+  domClickSelector,
+  openSidePanel,
+  panelText,
+  pickFromSidePanel,
+  sendPending,
+  setTextValue,
+} from '../../support/ui';
+
+const LAYOUT_REQUEST = '버튼 왼쪽으로 3*3 배열로 해줘';
+/** 배경색은 로컬 파서가, 배열은 LLM 이 처리한다. */
+const MIXED_REQUEST = '배경색을 토마토색으로, 3*3 배열로 해줘';
+const LOCAL_REQUEST = '글자 하얗고 버튼 파랗고 모서리 각지게';
+const TOMATO = 'rgb(255, 99, 71)';
+
+const INPUT = 'textarea[aria-label="스타일 변경 요청"]';
+const APPLY = 'button[data-style-request-preview-action="apply"]';
+const CANCEL = 'button[data-style-request-preview-action="cancel"]';
+const CONFIRM = 'button[data-style-request-preview-action="confirm"]';
+
+const gridPatch = (columns: number): StylePreviewPatch => ({
+  target: 'parent',
+  declarations: [
+    { property: 'display', value: 'grid' },
+    { property: 'grid-template-columns', value: `repeat(${columns}, 1fr)` },
+  ],
+});
+
+type LlmFixtures = {
+  readonly initialProvider: LlmProviderId | null;
+  readonly llm: FakeLlmServer;
+};
+
+const test = base.extend<LlmFixtures>({
+  initialProvider: ['openai', { option: true }],
+  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture 는 첫 인자의 구조 분해가 필수다
+  llm: async ({}, provide) => {
+    const llm = await startFakeLlmServer();
+    try {
+      await provide(llm);
+    } finally {
+      await llm.close();
+    }
+  },
+  stack: async ({ fixtureName, nextMode, llm, initialProvider }, provide) => {
+    const stack = await startStack({
+      fixtureName,
+      nextMode,
+      daemonEnv: { CSSPICKER_LLM_BASE_URL: llm.baseUrl },
+      ...(initialProvider === null ? {} : { llmProvider: initialProvider }),
+    });
+    try {
+      await provide(stack);
+      // AC-13 — 어떤 시나리오에서도 데몬 출력에 키가 없고, 가짜 서버가 모르는 경로를 부르지 않는다.
+      expect(Object.values(FAKE_LLM_KEYS).some((key) => stack.daemon.process.output().includes(key)))
+        .toBe(false);
+      expect(llm.unexpected).toEqual([]);
+    } finally {
+      await stack.stop();
+    }
+  },
+});
+
+const llmStatus = (page: Page, phase: string): Locator =>
+  page.locator(`[data-style-preview-llm="${phase}"]`);
+
+const pickButton = async (stack: Stack): Promise<{ button: Locator; parent: Locator }> => {
+  const button = stack.page.getByRole('button', { name: '구독하기' });
+  await openSidePanel(stack);
+  await pickFromSidePanel(stack, stack.page, button);
+  return { button, parent: button.locator('xpath=..') };
+};
+
+const gridColumnCount = (parent: Locator): Promise<number> =>
+  parent.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return style.display === 'grid' ? style.gridTemplateColumns.split(' ').length : 0;
+  });
+
+const backgroundOf = (element: Locator): Promise<string> =>
+  element.evaluate((node) => getComputedStyle(node).backgroundColor);
+
+const appNodeCount = (page: Page): Promise<number> => page.locator('main *').count();
+
+/** 의도한 실패 응답이 Chromium 에 남기는 네트워크 로그만 허용한다. */
+const unexpectedConsoleErrors = (stack: Stack, statuses: readonly number[] = []): string[] =>
+  stack.consoleErrors.filter(
+    (entry) =>
+      !(
+        entry.startsWith('console: Failed to load resource:') &&
+        statuses.some((status) => entry.includes(`status of ${status}`))
+      ),
+  );
+
+test('대표 요청이 회사 3곳 각각에서 부모에 적용되고 취소하면 원복되며, 화면 텍스트·URL은 전송되지 않는다', async ({
+  stack,
+  llm,
+}) => {
+  const MARKER = 'e2e-private-marker';
+  const target = stack.page.getByRole('button', { name: '구독하기' });
+  await target.evaluate((element, marker) => {
+    for (const node of [element, element.parentElement, element.nextElementSibling]) {
+      node?.classList.add(`${marker}-class`);
+      node?.setAttribute('data-note', `${marker}-data`);
+      node?.setAttribute('title', `${marker}-title`);
+    }
+    element.id = `${marker}-id`;
+    const link = document.createElement('a');
+    link.href = `https://${marker}.example/path`;
+    link.textContent = `${marker}-text`;
+    element.append(link);
+  }, MARKER);
+  const { button, parent } = await pickButton(stack);
+  const nodesBefore = await appNodeCount(stack.page);
+  const columnsBefore = await gridColumnCount(parent);
+  expect(await parent.getAttribute('style')).toBeNull();
+  llm.reply({ kind: 'patches', patches: [gridPatch(3)] });
+
+  for (const [index, provider] of LLM_PROVIDER_IDS.entries()) {
+    // 데몬 재기동 없이 회사를 바꾼다.
+    await writeLlmConfig(stack.home.dir, provider);
+    await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+    await domClickSelector(stack.page, APPLY);
+
+    await expect(llmStatus(stack.page, 'applied')).toContainText('부모 2개 속성');
+    expect(await gridColumnCount(parent)).toBe(3);
+    await expect(stack.page.locator('[data-style-preview-related="true"]')).toBeVisible();
+    expect(await appNodeCount(stack.page)).toBe(nodesBefore);
+
+    await domClickSelector(stack.page, CANCEL);
+    await expect.poll(() => parent.getAttribute('style')).toBeNull();
+    expect(await button.getAttribute('style')).toBeNull();
+    expect(await gridColumnCount(parent)).toBe(columnsBefore);
+
+    expect(llm.requests.map((request) => request.provider)).toEqual(
+      LLM_PROVIDER_IDS.slice(0, index + 1),
+    );
+  }
+
+  const pageTexts = ['구독하기', '플랜 비교', 'CSSPicker Fixture'];
+  for (const request of llm.requests) {
+    expect(request.body).toContain(LAYOUT_REQUEST);
+    for (const secret of [
+      MARKER,
+      ...pageTexts,
+      stack.webOrigin,
+      new URL(stack.url).host,
+      stack.workspaceRoot,
+      'UpgradeButton',
+      stack.daemon.token,
+    ]) {
+      expect(request.body.includes(secret), `${request.provider} body leaks page data`).toBe(false);
+    }
+    // 각 회사 요청에는 그 회사의 키만 들어간다.
+    const headerText = JSON.stringify(request.headers);
+    for (const id of LLM_PROVIDER_IDS) {
+      expect(headerText.includes(FAKE_LLM_KEYS[id])).toBe(id === request.provider);
+      expect(request.body.includes(FAKE_LLM_KEYS[id])).toBe(false);
+    }
+  }
+  expect(unexpectedConsoleErrors(stack)).toEqual([]);
+});
+
+test('로컬 규칙만으로 끝나는 요청은 입력이 멈추면 자동 적용되고 LLM을 호출하지 않는다', async ({
+  stack,
+  llm,
+}) => {
+  const { button } = await pickButton(stack);
+  await setTextValue(stack.page, INPUT, LOCAL_REQUEST);
+  // 버튼·Enter 없이 자동 적용된다.
+  await expect.poll(() => button.evaluate((node) => getComputedStyle(node).borderRadius)).toBe('0px');
+  expect(await button.evaluate((node) => getComputedStyle(node).color)).toBe('rgb(255, 255, 255)');
+  await expect(stack.page.locator('[data-style-request-preview-status]')).toContainText(
+    '미리보기 적용됨: 3개 속성',
+  );
+  await expect(stack.page.locator('[data-style-preview-llm]')).toHaveCount(0);
+
+  await domClickSelector(stack.page, CANCEL);
+  await expect.poll(() => button.getAttribute('style')).toBeNull();
+  expect(llm.requests).toHaveLength(0);
+  expect(unexpectedConsoleErrors(stack)).toEqual([]);
+});
+
+test('생성 중에 다시 입력하면 이전 요청이 중단되고 마지막 결과만 적용된다', async ({ stack, llm }) => {
+  const { parent } = await pickButton(stack);
+  llm.reply({ kind: 'hang' });
+  await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+  await expect(llmStatus(stack.page, 'generating')).toContainText('OpenAI AI로 미리보기를 만드는 중');
+  await expect.poll(() => llm.requests.length).toBe(1);
+  expect(llm.requests[0]?.aborted()).toBe(false);
+
+  llm.reply({ kind: 'patches', patches: [gridPatch(2)] });
+  await setTextValue(stack.page, INPUT, '버튼 왼쪽으로 2*2 배열로 해줘');
+  await expect.poll(() => llm.requests[0]?.aborted()).toBe(true);
+  await expect(llmStatus(stack.page, 'applied')).toBeVisible();
+  expect(await gridColumnCount(parent)).toBe(2);
+  expect(llm.requests).toHaveLength(2);
+  expect(unexpectedConsoleErrors(stack)).toEqual([]);
+});
+
+test('llm use로 회사를 바꾸면 Enter 없이 다음 자동 실행부터 바뀐 회사로 호출하고 표시한다', async ({
+  stack,
+  llm,
+}) => {
+  await pickButton(stack);
+  llm.reply({ kind: 'hang' });
+  const generating = llmStatus(stack.page, 'generating');
+  await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+  await expect(generating).toContainText('OpenAI AI로');
+  await expect.poll(() => llm.requests.length).toBe(1);
+
+  await writeLlmConfig(stack.home.dir, 'google');
+  await setTextValue(stack.page, INPUT, '버튼 왼쪽으로 2*2 배열로 해줘');
+  await expect(generating).toContainText('Google AI로');
+  await expect
+    .poll(() => llm.requests.map((request) => request.provider))
+    .toEqual(['openai', 'google']);
+  expect(unexpectedConsoleErrors(stack)).toEqual([]);
+});
+
+test.describe('키 미등록', () => {
+  test.use({ initialProvider: null });
+
+  test('로컬 결과를 유지하고 등록 안내를 보여 주며, 키를 등록하면 재기동 없이 동작한다', async ({
+    stack,
+    llm,
+  }) => {
+    const { button, parent } = await pickButton(stack);
+    await setTextValue(stack.page, INPUT, MIXED_REQUEST);
+    await expect(llmStatus(stack.page, 'not-configured')).toContainText(
+      'npx csspicker daemon llm set',
+    );
+    expect(await backgroundOf(button)).toBe(TOMATO);
+    expect(llm.requests).toHaveLength(0);
+
+    await writeLlmConfig(stack.home.dir, 'google');
+    llm.reply({ kind: 'patches', patches: [gridPatch(3)] });
+    // 버튼·Enter 없이 다음 자동 실행에서 새 키를 쓴다.
+    await setTextValue(stack.page, INPUT, `${MIXED_REQUEST}.`);
+    await expect(llmStatus(stack.page, 'applied')).toBeVisible();
+    expect(await gridColumnCount(parent)).toBe(3);
+    expect(await backgroundOf(button)).toBe(TOMATO);
+    expect(unexpectedConsoleErrors(stack)).toEqual([]);
+  });
+});
+
+test('시간 초과·인증 실패·적용 불가 응답에서 원인을 안내하고 로컬 결과를 유지하며 재요청하지 않는다', async ({
+  stack,
+  llm,
+}) => {
+  const { button, parent } = await pickButton(stack);
+  const failed = llmStatus(stack.page, 'failed');
+
+  llm.reply({ kind: 'hang' });
+  await setTextValue(stack.page, INPUT, MIXED_REQUEST);
+  await expect(llmStatus(stack.page, 'generating')).toBeVisible();
+  await expect(failed).toHaveText('AI 응답이 늦어 중단했습니다', { timeout: 12_000 });
+  await expect(failed).toHaveAttribute('data-llm-reason', 'upstream-timeout');
+  await expect.poll(() => llm.requests[0]?.aborted()).toBe(true);
+  expect(await backgroundOf(button)).toBe(TOMATO);
+  expect(llm.requests).toHaveLength(1);
+
+  // 상위 오류 본문에 키가 섞여 있어도 화면에 나오지 않고, 재페어링 화면도 뜨지 않는다.
+  llm.reply({ kind: 'status', status: 401, body: JSON.stringify({ error: FAKE_LLM_KEYS.openai }) });
+  await domClickSelector(stack.page, APPLY);
+  await expect(failed).toHaveAttribute('data-llm-reason', 'upstream-auth-failed');
+  await expect(failed).toContainText('API 키를 거부했습니다');
+  await expect(stack.page.locator('[data-connection="connected"]').first()).toBeVisible();
+  expect((await panelText(stack.page)).includes(FAKE_LLM_KEYS.openai)).toBe(false);
+
+  llm.reply({
+    kind: 'patches',
+    patches: [{ target: 'parent', declarations: [{ property: 'position', value: 'fixed' }] }],
+  });
+  await domClickSelector(stack.page, APPLY);
+  await expect(failed).toHaveAttribute('data-llm-reason', 'no-applicable-declarations');
+
+  expect(await backgroundOf(button)).toBe(TOMATO);
+  expect(await parent.getAttribute('style')).toBeNull();
+  expect(llm.requests).toHaveLength(3);
+  expect(unexpectedConsoleErrors(stack, [422, 502, 504])).toEqual([]);
+});
+
+test('확정하면 선택 요소의 변경만 저장되고 부모 변경은 요청 문장으로만 전달된다', async ({
+  stack,
+  llm,
+}) => {
+  const { button, parent } = await pickButton(stack);
+  llm.reply({
+    kind: 'patches',
+    patches: [
+      { target: 'self', declarations: [{ property: 'margin-right', value: '12px' }] },
+      gridPatch(3),
+    ],
+  });
+  await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+  await expect(llmStatus(stack.page, 'applied')).toContainText('선택 요소 1개 속성, 부모 2개 속성');
+  expect(await button.evaluate((node) => getComputedStyle(node).marginRight)).toBe('12px');
+
+  await domClickSelector(stack.page, CONFIRM);
+  // 적용 중 style 속성을 읽지 않은 상태의 원복 — Chromium 은 이때 빈 style="" 을 남길 수 있다.
+  await expect.poll(() => parent.getAttribute('style')).toBeNull();
+  await sendPending(stack.page);
+  await expect
+    .poll(() => panelText(stack.page), { timeout: 15_000 })
+    .toContain('1건을 전송했습니다.');
+
+  const listed = await stack.mcp.callTool<McpListPendingResult>('list_pending_changes', {
+    workspaceRoot: stack.workspaceRoot,
+    claim: false,
+  });
+  assert.equal(listed.changes.length, 1);
+  const item = listed.changes[0];
+  assert.ok(item !== undefined && !isDomMovePendingChange(item));
+  expect(item.changes.map(({ property, after }) => [property, after])).toEqual([
+    ['margin-right', '12px'],
+  ]);
+  expect(item.rawCss).toBeUndefined();
+  expect(item.userDesiredVisualResult?.text).toBe(LAYOUT_REQUEST);
+  expect(unexpectedConsoleErrors(stack)).toEqual([]);
+});
+
+test('csspicker 래퍼의 프록시를 거쳐도 설정 조회·적용이 되고, 중단하면 LLM 연결이 끊긴다', async ({
+  stack,
+  llm,
+}) => {
+  const frontPort = await allocatePort();
+  const targetPort = await allocatePort();
+  const fixture = FIXTURES['single-html-static'];
+  // 같은 임시 홈의 실행 중인 데몬을 재사용한다.
+  const wrapper = spawnManaged({
+    command: process.execPath,
+    args: [
+      join(repoRoot, 'packages/cli/dist/bin.js'),
+      'dev',
+      '--no-open',
+      '--no-mcp',
+      '--port',
+      String(frontPort),
+      '--target-port',
+      String(targetPort),
+      '--',
+      process.execPath,
+      ...fixture.args(targetPort, 'turbopack'),
+    ],
+    cwd: fixture.cwd,
+    env: { ...withoutLlmEnv(process.env), HOME: stack.home.dir, USERPROFILE: stack.home.dir },
+    label: 'csspicker-dev',
+  });
+  try {
+    const url = `http://127.0.0.1:${frontPort}/`;
+    await waitForHttp(url, { timeoutMs: 30_000 });
+    const page = await stack.context.newPage();
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') {
+        errors.push(message.text());
+      }
+    });
+    page.on('pageerror', (error) => errors.push(error.message));
+    const configResponse = page.waitForResponse((response) =>
+      response.url().endsWith('/__csspicker/api/style-previews/config'),
+    );
+    await page.goto(url);
+    await waitForInspectorReady(page);
+
+    const button = page.getByRole('button', { name: '구독하기' });
+    const parent = button.locator('xpath=..');
+    await pickFromSidePanel({ ...stack, page }, page, button);
+
+    llm.reply({ kind: 'hang' });
+    await setTextValue(page, INPUT, LAYOUT_REQUEST);
+    expect((await configResponse).status()).toBe(200);
+    await expect.poll(() => llm.requests.length).toBe(1);
+    expect(llm.requests[0]?.aborted()).toBe(false);
+    await domClickSelector(page, CANCEL);
+    await expect.poll(() => llm.requests[0]?.aborted()).toBe(true);
+
+    llm.reply({ kind: 'patches', patches: [gridPatch(3)] });
+    await domClickSelector(page, APPLY);
+    await expect(llmStatus(page, 'applied')).toBeVisible();
+    expect(await gridColumnCount(parent)).toBe(3);
+    await domClickSelector(page, CANCEL);
+    await expect.poll(() => parent.getAttribute('style')).toBeNull();
+    expect(errors).toEqual([]);
+  } finally {
+    await wrapper.stop();
+  }
+});
+
+test('개발자 환경의 API 키는 데몬에 전달되지 않고, 외부 LLM 주소로는 데몬이 기동하지 않는다', async () => {
+  const names = ['ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENAI_API_KEY'];
+  const previous = names.map((name) => process.env[name]);
+  for (const name of names) {
+    process.env[name] = 'e2e-developer-key';
+  }
+  const home = await createTempHome();
+  try {
+    const cleaned = withoutLlmEnv({ ...process.env, CSSPICKER_LLM_BASE_URL: 'http://127.0.0.1:1' });
+    expect(Object.keys(cleaned).filter((name) => names.includes(name))).toEqual([]);
+    expect('CSSPICKER_LLM_BASE_URL' in cleaned).toBe(false);
+
+    if (process.platform === 'linux') {
+      const running = await startDaemon({
+        home: home.dir,
+        port: await allocatePort(),
+        env: { CSSPICKER_LLM_BASE_URL: 'http://127.0.0.1:1' },
+      });
+      try {
+        const environ = await readFile(`/proc/${running.process.pid}/environ`, 'utf8');
+        // 실패 메시지에 값이 나오지 않도록 이름만 비교한다.
+        const actual = environ.split('\0').map((entry) => entry.split('=')[0] ?? '');
+        expect(actual.filter((name) => names.includes(name))).toEqual([]);
+        expect(actual.filter((name) => name.startsWith('CSSPICKER_LLM_'))).toEqual([
+          'CSSPICKER_LLM_BASE_URL',
+        ]);
+      } finally {
+        await running.stop();
+      }
+    }
+
+    for (const address of ['https://127.0.0.1:1', 'http://llm.example']) {
+      const daemon = spawnManaged({
+        command: process.execPath,
+        args: [join(repoRoot, 'packages/daemon/dist/bin.js')],
+        cwd: repoRoot,
+        env: {
+          ...cleaned,
+          HOME: home.dir,
+          USERPROFILE: home.dir,
+          CSSPICKER_PORT: String(await allocatePort()),
+          CSSPICKER_LLM_BASE_URL: address,
+        },
+        label: 'daemon:external-llm',
+      });
+      try {
+        await expect.poll(() => daemon.exited(), { timeout: 15_000 }).toBe(true);
+        expect(daemon.child.exitCode).toBe(1);
+        expect(daemon.output()).toContain('CSSPICKER_LLM_BASE_URL must be');
+      } finally {
+        await daemon.stop();
+      }
+    }
+  } finally {
+    names.forEach((name, index) => {
+      const value = previous[index];
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    });
+    await home.remove();
+  }
+});

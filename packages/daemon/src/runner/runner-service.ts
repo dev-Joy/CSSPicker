@@ -53,8 +53,12 @@ export type RunnerServiceDeps = {
   readonly spawn: SpawnFn;
   readonly killTree: KillTreeFn;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** 마스킹·env 제거 대상 비밀(페어링 토큰). */
+  /** 출력 마스킹 대상 비밀(페어링 토큰·등록된 LLM API 키). */
   readonly secrets: () => readonly string[];
+  /** env 제거 대상 비밀(페어링 토큰). 사용자가 직접 설정한 LLM 키 변수는 에이전트 인증에 필요해 제거하지 않는다. */
+  readonly envSecrets: () => readonly string[];
+  /** 실행 시작 전에 `secrets` 를 최신으로 만든다(데몬 기동 뒤 CLI 로 등록한 키 반영). */
+  readonly refreshSecrets?: () => Promise<void>;
   readonly now: () => number;
   readonly randomUUID: () => string;
   readonly runTimeoutMs: number;
@@ -371,7 +375,7 @@ export const createRunnerService = (deps: RunnerServiceDeps): RunnerService => {
         shell: false,
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: sanitizeEnv(deps.env, deps.secrets()),
+        env: sanitizeEnv(deps.env, deps.envSecrets()),
         detached: deps.platform !== 'win32',
       });
     } catch (error) {
@@ -476,6 +480,7 @@ export const createRunnerService = (deps: RunnerServiceDeps): RunnerService => {
       };
     }
     const agent = await selectAgent(request.agentId);
+    await deps.refreshSecrets?.();
     // claim → spawn 은 이 지점 이후 동기 구간이므로 마지막 await 직후 확인으로 충분하다.
     if (disposed) {
       return shuttingDown();

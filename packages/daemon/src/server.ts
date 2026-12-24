@@ -53,6 +53,7 @@ import { createProjectRootResolver } from './root/project-root-resolver.js';
 import { createProjectRootsRoutes } from './routes/project-roots.js';
 import { createAgentsRoutes } from './routes/agents.js';
 import { createRunsRoutes } from './routes/runs.js';
+import { createStylePreviewsRoutes } from './routes/style-previews.js';
 import { createAgentConfigStore } from './runner/agent-config-store.js';
 import { createAgentDiscovery } from './runner/discovery.js';
 import { createKillTree, type KillTreeFn } from './runner/process-control.js';
@@ -77,6 +78,8 @@ import {
 } from './security.js';
 import { createNextLocalSourceMapResolver } from './sourcemap/next-eval-sourcemap-resolver.js';
 import { createSourceMapResolver, type FetchFn } from './sourcemap/sourcemap-resolver.js';
+import { createLlmConfigStore } from './style-preview/llm-config-store.js';
+import { createStylePreviewService, type LlmFetchFn } from './style-preview/service.js';
 import { createPairCodeStore } from './pair-code.js';
 import { loadOrCreatePairingToken, pairingTokenFilePath, readPairingToken } from './token.js';
 import { attachWsHub, type WsHub } from './ws-hub.js';
@@ -99,6 +102,8 @@ export type DaemonDeps = {
   readonly cwdQuery: CwdQuery;
   /** Source Map 번들·맵 조회용 fetch(루프백만). */
   readonly sourceMapFetch: FetchFn;
+  /** INT-20261224-123630 — 활성 LLM 회사 호출용 fetch(데몬의 유일한 외부 호출). */
+  readonly llmFetch: LlmFetchFn;
   /** INT-20261215-140846 — Headless CLI 실행(shell: false 고정). 테스트는 모의 spawn 주입. */
   readonly agentSpawn: SpawnFn;
   /** CLI `--version` 프로브(shell: false · 5초). */
@@ -123,6 +128,8 @@ export type StartDaemonOptions = {
   readonly extensionIds?: readonly string[] | null;
   /** INT-20261215-140847 — inspector.iife.js 번들 경로(미지정 시 모노레포 기본 경로). */
   readonly inspectorBundlePath?: string;
+  /** INT-20261224-123630 — CSSPICKER_LLM_BASE_URL(루프백 http, 검증은 resolveDaemonConfig). */
+  readonly llmBaseUrl?: string | null;
   /** `--rotate-token` — 기동 시 영속 토큰을 새로 발급한다. */
   readonly rotateToken?: boolean;
   readonly logger?: Logger;
@@ -192,6 +199,7 @@ const resolveDeps = (claimTimeoutMs: number, overrides: Partial<DaemonDeps> = {}
     wslDistro: runtime === 'wsl' && distro !== undefined && distro !== '' ? distro : undefined,
     cwdQuery: overrides.cwdQuery ?? createCwdQuery({ runtime, execFile: createNodeExecFile(), fs }),
     sourceMapFetch: (input, init) => fetch(input, init),
+    llmFetch: (input, init) => fetch(input, init),
     agentSpawn: (command, args, spawnOptions) => nodeSpawn(command, [...args], spawnOptions),
     agentExecFile,
     agentEnv: process.env,
@@ -301,6 +309,16 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     homeDir,
   });
   const agentConfig = await createAgentConfigStore({ homeDir, fs: deps.fs, logger, now: deps.now });
+  const llmConfig = createLlmConfigStore({ homeDir, fs: deps.fs, logger, now: deps.now });
+  // 기동 직후 실행되는 에이전트 출력에서도 키가 가려지도록 등록된 키를 미리 읽는다.
+  await llmConfig.readActive();
+  const stylePreviews = createStylePreviewService({
+    config: llmConfig,
+    fetchFn: deps.llmFetch,
+    now: deps.now,
+    logger,
+    baseUrlOverride: options.llmBaseUrl ?? null,
+  });
   const runner = createRunnerService({
     store,
     discovery: agentDiscovery,
@@ -314,7 +332,11 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     spawn: deps.agentSpawn,
     killTree: deps.killTree,
     env: deps.agentEnv,
-    secrets: () => [token],
+    secrets: () => [token, ...llmConfig.knownSecrets()],
+    envSecrets: () => [token],
+    refreshSecrets: async () => {
+      await llmConfig.readActive();
+    },
     now: deps.now,
     randomUUID: deps.randomUUID,
     runTimeoutMs: options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS,
@@ -372,6 +394,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     ...createPreviewsRoutes({ previewStore }),
     ...createAgentsRoutes({ discovery: agentDiscovery, config: agentConfig }),
     ...createRunsRoutes({ runner }),
+    ...createStylePreviewsRoutes({ service: stylePreviews }),
   ]);
   const authOptions = (): AuthOptions => ({
     port,

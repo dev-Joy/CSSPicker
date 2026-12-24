@@ -447,3 +447,64 @@ describe('createEmbedDaemonClient request validation', () => {
     expect(result).toEqual({ kind: 'error', status: 200 });
   });
 });
+
+describe('createEmbedDaemonClient abort (INT-20261224-123630 FR-14)', () => {
+  it('passes the signal to daemon requests only and never to the bootstrap request', async () => {
+    const { fetchFn, calls } = setupFetch((url) =>
+      url.endsWith(AUTH_BOOTSTRAP_PATH)
+        ? { status: 200, body: bootstrapBody(TOKEN_1, NOW) }
+        : { status: 200, body: {} },
+    );
+    const client = createClient(fetchFn);
+    const { signal } = new AbortController();
+    await client.handleDaemonRequest({ path: '/style-previews/config', signal });
+    await client.handleDaemonRequest({ path: '/health', signal: 'not-a-signal' });
+    const inits = calls.map(({ init }) => init as { readonly signal?: AbortSignal });
+    expect(inits).toHaveLength(3);
+    expect('signal' in (inits[0] as object)).toBe(false);
+    expect(inits[1]?.signal).toBe(signal);
+    expect('signal' in (inits[2] as object)).toBe(false);
+  });
+
+  it('refreshes the shared token but skips the 401 retry once aborted (AC-5)', async () => {
+    const controller = new AbortController();
+    const { fetchFn, calls } = setupFetch((url) => {
+      if (url.endsWith(AUTH_BOOTSTRAP_PATH)) {
+        return { status: 200, body: bootstrapBody(TOKEN_1, NOW) };
+      }
+      controller.abort();
+      return { status: 401, body: { error: 'unauthorized' } };
+    });
+    const client = createClient(fetchFn);
+    const onUnauthorized = vi.fn();
+    client.onUnauthorized = onUnauthorized;
+    await expect(
+      client.requestJson('/style-previews/generate', {
+        method: 'POST',
+        body: {},
+        signal: controller.signal,
+      }),
+    ).resolves.toEqual({ kind: 'error', status: 0 });
+    expect(calls.filter((call) => call.url.endsWith('/generate'))).toHaveLength(1);
+    expect(calls.filter((call) => call.url.endsWith(AUTH_BOOTSTRAP_PATH))).toHaveLength(2);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe('createEmbedDaemonClient upstream errors (INT-20261224-123630 AC-16)', () => {
+  it('does not treat a 502 upstream auth failure as an expired pairing token', async () => {
+    const { fetchFn, calls } = setupFetch((url) =>
+      url.endsWith(AUTH_BOOTSTRAP_PATH)
+        ? { status: 200, body: bootstrapBody(TOKEN_1, NOW) }
+        : { status: 502, body: { error: 'upstream-auth-failed' } },
+    );
+    const client = createClient(fetchFn);
+    const onUnauthorized = vi.fn();
+    client.onUnauthorized = onUnauthorized;
+    await expect(
+      client.requestJson('/style-previews/generate', { method: 'POST', body: {} }),
+    ).resolves.toEqual({ kind: 'error', status: 502, data: { error: 'upstream-auth-failed' } });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(2);
+  });
+});

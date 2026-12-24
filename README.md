@@ -127,7 +127,7 @@ npx csspicker --version | -v
 - **비 Vite 대상(`dev -- <dev-command>`)**: Vite가 아닌 프로젝트는 `package.json`의 `dev`/`start` 스크립트를 자동 감지(lockfile 기준 `pnpm`→`yarn`→`bun`→`npm`)하거나 `npx csspicker dev -- <dev-command>`로 명령을 직접 지정해 generic 래퍼로 실행합니다. generic 래퍼는 명령을 실행하며 HTML 응답에 인스펙터 스크립트를 주입하고 `/__csspicker/*` 프록시를 제공하지만, HTML 응답을 거치지 않는 dev 서버·비표준 호스트/포트를 쓰는 프로젝트는 `--port`·`--target-port` 조정이 필요할 수 있고 정적 HTML이 아닌 스트리밍 SSR 등에서는 주입이 제한될 수 있습니다.
 - **`uninstall`**: 대상 프로젝트의 `csspicker:init` 마커 블록(Vite 설정)과 `index.html` 스니펫만 제거합니다. 실행 전 요약과 승인(`y/N` 또는 `--yes`)·`--dry-run`을 지원하고, 이미 깨끗하면 무변경을 안내합니다. 데몬·`~/.csspicker` 런타임 파일·페어링 토큰은 정리하지 않습니다. 데몬은 포그라운드(`npx csspicker daemon`·`pnpm daemon`)이면 `Ctrl+C`로, `npx csspicker`가 백그라운드로 자동 기동한 데몬이면 `~/.csspicker/runtime.json`의 `pid`를 종료해 중지하세요.
 - **`mcp`**: `npx csspicker mcp`는 번들된 MCP 서버를 stdio로 실행합니다(5.3 참조). 별도 `@csspicker/mcp-server` npm 공개 배포는 없습니다.
-- **`daemon`**: 내부/디버그용으로 번들된 데몬을 실행합니다. `npx csspicker daemon --rotate-token`·`npx csspicker daemon pair`처럼 데몬 인자를 전달할 수 있습니다.
+- **`daemon`**: 내부/디버그용으로 번들된 데몬을 실행합니다. `npx csspicker daemon --rotate-token`·`npx csspicker daemon pair`·`npx csspicker daemon llm status`처럼 데몬 인자를 전달할 수 있습니다(`llm`은 5.6 참조).
 
 ## 3. 동작 구조
 
@@ -177,6 +177,7 @@ npx csspicker --version | -v
 | `CSSPICKER_CLAIM_TIMEOUT_MS` | `7200000` | `claimed` 변경의 선점 만료 시간(ms, `1~2147483647`). |
 | `CSSPICKER_RUN_TIMEOUT_MS` | `120000` | Headless CLI 실행 타임아웃(ms, `10000~600000`). |
 | `CSSPICKER_INSPECTOR_BUNDLE` | 미지정 | Shadow DOM 인스펙터 번들 경로의 선택적 override(빈 값·미지정 시 기본 번들 경로 사용). |
+| `CSSPICKER_LLM_BASE_URL` | 미지정 | **테스트 전용**. AI 미리보기가 호출할 세 회사 주소를 한꺼번에 대체합니다. 루프백 `http` 주소만 허용하며, 그 외 값이면 데몬이 기동하지 않습니다. API 키는 환경변수로 받지 않습니다. |
 
 - 페어링 토큰은 32바이트 CSPRNG(hex)로 생성해 `~/.csspicker/pairing-token`(`0600`)에 영속 저장하며 재기동해도 유지됩니다. 재발급은 `npx csspicker daemon --rotate-token`(로컬 체크아웃: `node packages/daemon/dist/bin.js --rotate-token`)으로 수행합니다(이전 토큰 사용 세션은 `401`). 스크립트 모드는 페어링이 필요하지 않습니다.
 - 기동 배너는 리슨 주소, `<head>`에 붙여넣을 `<script src="http://127.0.0.1:<실제포트>/inspector.js"></script>` 스니펫(기본형, `defer`·`onerror` 없음), 붙여넣기 안내를 먼저 출력합니다. TTY에서는 선택적 60초 1회용 코드 URL(`http://127.0.0.1:<port>/pair?code=<one-time>`)이 스니펫 뒤 보조 위치에 1회 출력되고, 비TTY에서는 포트·스니펫과 `npx csspicker daemon pair` 안내만 stderr에 출력하며 토큰·코드는 출력하지 않습니다.
@@ -275,6 +276,8 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 | `GET` | `/previews/:id` | 미리보기 세션 단건 조회 |
 | `POST` | `/previews/:id/decision` | 미리보기 시안 확정·거절·수정 피드백 (인스펙터 전용) |
 | `POST` | `/previews/clear` | 미리보기 세션 정리 |
+| `GET` | `/style-previews/config` | AI 미리보기 설정 여부·사용 중인 회사·모델 조회 (인스펙터 전용, 키 미포함) |
+| `POST` | `/style-previews/generate` | 요청 문장을 CSS 선언으로 변환 (인스펙터 전용, 5.6 참조) |
 | `GET` | `/agents` | 감지된 Headless 에이전트 목록·설정 조회 |
 | `PUT` | `/agents/config` | 에이전트 실행 모드 설정 저장 (인스펙터 전용) |
 | `POST` | `/runs` | Headless 에이전트 실행 시작 (인스펙터 전용) |
@@ -288,10 +291,71 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 
 인스펙터 패널의 미리보기는 ① EditPanel 자연어 스타일 요청 즉시 미리보기 ② 편집 큐 프리뷰 On/Off ③ 에이전트 라이브 프리뷰(다중 시안) ④ 미리보기 배경·뷰포트 토글(스크립트 삽입 모드에서는 비활성 안내)로 구성됩니다.
 
-- **자연어 스타일 요청 즉시 미리보기**: EditPanel의 "스타일 변경 요청(자연어)" 입력란에서 Enter 또는 `미리보기 적용` 버튼을 누르면 로컬 규칙 파서가 명시적 속성·값(쉼표·줄바꿈·공백 다중 속성 포함)을 CSS 선언으로 해석해 선택한 요소 1개의 DOM 인라인 스타일에 즉시 적용합니다. 지원 범위 예시는 배경/글자/테두리 색상(한글 색상명 포함), `border-radius`, `padding`/`margin`, `width`/`height`, `border`, 글자 크기·굵기·정렬, `box-shadow`, 투명도, 숨김/표시입니다. `미리보기 취소`는 원래 인라인 스타일 스냅샷으로 복원하고, `확정`은 기존 편집 큐에 변경 아이템으로 병합합니다. 해석 실패·상대/모호 표현은 실패 사유를 표시하고 에이전트 전달 대상으로 분류되어 기존 자연어 요청(`styleRequest`) 경로로 처리됩니다. 안전 검증에 걸린 입력은 미리보기를 적용하지 않고 에이전트에도 전달하지 않습니다. 대상 요소가 1개가 아니거나 사라진 경우에는 적용하지 않고 안내를 표시합니다. 미리보기 CSS는 기존 안전 검증(`validateSafePreviewDeclaration`)을 거칩니다.
+- **자연어 스타일 요청 즉시 미리보기**: EditPanel의 "스타일 변경 요청(자연어)" 입력란에 입력하고 0.7초 멈추면(한글 조합 중 포함) 자동으로, Enter 또는 `미리보기 적용` 버튼을 누르면 즉시 로컬 규칙 파서가 명시적 속성·값(쉼표·줄바꿈·공백 다중 속성 포함)을 CSS 선언으로 해석해 선택한 요소 1개의 DOM 인라인 스타일에 즉시 적용합니다. 지원 범위 예시는 배경/글자/테두리 색상(한글 색상명 포함), `border-radius`, `padding`/`margin`, `width`/`height`, `border`, 글자 크기·굵기·정렬, `box-shadow`, 투명도, 숨김/표시입니다. `미리보기 취소`는 원래 인라인 스타일 스냅샷으로 복원하고, `확정`은 기존 편집 큐에 변경 아이템으로 병합합니다. 해석 실패·상대/모호 표현은 실패 사유를 표시하고 에이전트 전달 대상으로 분류되어 기존 자연어 요청(`styleRequest`) 경로로 처리됩니다. 이런 표현은 API 키를 등록했다면 AI 미리보기(5.6)로도 보여 줍니다. 안전 검증에 걸린 입력은 미리보기를 적용하지 않고 에이전트에도 전달하지 않습니다. 대상 요소가 1개가 아니거나 사라진 경우에는 적용하지 않고 안내를 표시합니다. 미리보기 CSS는 기존 안전 검증(`validateSafePreviewDeclaration`)을 거칩니다.
 - **편집 큐 프리뷰 On/Off**: EditPanel과 각 큐 항목의 `프리뷰` 체크박스로 탭당 단일 `<style id="__csspicker_preview__">` 규칙 적용 여부를 즉시 켜고 끌 수 있습니다.
 - **에이전트 라이브 프리뷰(다중 시안)**: 에이전트가 소스 코드를 수정하기 전에 MCP `preview_styles`로 1~5개 명명 시안을 보내면 패널의 "에이전트 라이브 프리뷰" 영역에 표시됩니다. 시안 버튼으로 전환 비교하고 `마음에 듦 → 소스 반영`(확정 상태를 데몬에 기록하며 이후 사용자가 에이전트에게 "확정한 시안 반영해줘"라고 요청), `되돌리기`(거절), `조금만 더 수정`(수정 피드백 기록), `미리보기 닫기`(프리뷰 정리)를 사용합니다. 매칭 실패·과다 매칭 경고를 표시하며, 상태 조회·정리는 `get_preview_status`·`clear_preview` MCP 도구를 사용합니다. 데몬 프리뷰 세션은 인메모리로 최대 20개·TTL 30분(`PREVIEW_SESSION_TTL_MS=1_800_000`)이며 WS 이벤트(`preview:created`·`preview:updated`·`preview:decided`·`preview:cleared`)로 실시간 동기화됩니다.
 - **미리보기 배경·뷰포트**: `Light`/`Dark`와 `Desktop`/`Mobile 390` 토글이 표시되지만, CDP를 사용할 수 없는 현재 스크립트 삽입 모드에서는 비활성 안내만 표시됩니다.
+
+### 5.6 AI 미리보기 (선택)
+
+`버튼 왼쪽으로 3*3 배열로 해줘`처럼 로컬 규칙이 해석하지 못한 요청을 LLM이 CSS로 바꿔 미리보기로 보여 줍니다. Anthropic·Google·OpenAI 중 한 곳의 API 키를 등록해야 동작하며, 등록하지 않으면 외부로 아무것도 보내지 않고 로컬 규칙만 사용합니다.
+
+#### 키 등록·전환·삭제
+
+키는 터미널에서만 입력받으며 화면에 표시되지 않습니다. 명령 인자·환경변수·인스펙터 패널로는 받지 않습니다.
+
+| 목적 | npm 게시 후 | 게시 전(저장소 루트, `pnpm build` 후) |
+| :--- | :--- | :--- |
+| 등록 | `npx csspicker daemon llm set [anthropic\|google\|openai]` | `pnpm daemon llm set [anthropic\|google\|openai]` |
+| 회사 전환 | `npx csspicker daemon llm use <회사>` | `pnpm daemon llm use <회사>` |
+| 상태 확인 | `npx csspicker daemon llm status` | `pnpm daemon llm status` |
+| 삭제(회사 생략 시 전부) | `npx csspicker daemon llm clear [<회사>]` | `pnpm daemon llm clear [<회사>]` |
+
+- `csspicker`는 아직 npm에 게시되지 않아 패널이 안내하는 `npx csspicker daemon llm set`은 지금 동작하지 않습니다. 오른쪽 명령을 사용하세요. 저장소 밖에서는 `node <저장소-절대경로>/packages/cli/dist/bin.js daemon llm set`으로 실행합니다.
+- 마지막에 등록한 회사가 사용 회사가 되고, 먼저 등록한 회사의 키는 남습니다. 호출이 실패해도 다른 회사로 자동 전환하지 않습니다.
+- 사용 중인 회사의 키를 삭제하면 AI 미리보기가 꺼집니다. 다른 회사를 쓰려면 `llm use`를 실행하세요.
+- 데몬을 재시작할 필요는 없습니다. 이미 열린 패널에도 다음 AI 미리보기부터 반영됩니다.
+- **Anthropic은 워크스페이스 범위 키만 지원합니다.** 조직 범위 키는 호출이 실패합니다.
+
+| 회사 | 모델 |
+| :--- | :--- |
+| Anthropic | `claude-haiku-5-5` |
+| Google | `gemini-3.5-flash-lite` |
+| OpenAI | `gpt-6-luna` |
+
+#### 동작
+
+- 부모·선택 요소·직계 자식(최대 50개)의 스타일만 바꾸며 요소를 추가·삭제하지 않습니다. `미리보기 취소`를 누르면 모두 원래대로 돌아갑니다.
+- `확정`하면 **선택 요소의 변경만** 편집 큐에 저장됩니다. 부모·자식 변경은 저장되지 않고 요청 문장으로 에이전트에 전달됩니다.
+- 생성 중에 다시 입력하거나 취소하면 진행 중인 호출을 중단합니다. 응답이 8초를 넘거나 실패하면 원인을 표시하고 로컬 결과를 유지하며, 자동으로 재시도하지 않습니다.
+
+#### 전송되는 정보
+
+키를 등록할 때 아래 내용을 안내하고 동의를 받습니다. 정보는 사용 중인 회사 한 곳에만 전송됩니다.
+
+| 전송함 | 전송하지 않음 |
+| :--- | :--- |
+| 입력한 요청 문장(그대로), 이미 적용한 CSS 선언 | 화면 텍스트 |
+| 선택 요소·직계 부모·직계 자식(최대 12개)의 태그 이름과 크기 | 페이지 URL·링크 주소 |
+| 위 요소의 배치 관련 스타일 값(`display`·`gap`·`padding` 등 14종) | `id`·`class`·`data-*` 등 속성값 |
+| 브라우저 화면 크기, 직계 자식 수 | 소스 코드·파일 경로, 스크린샷 |
+
+- 요청 문장은 입력한 그대로 전송되므로 개인정보나 비밀 값을 적지 마세요.
+- **회사 자체 보관 정책**: Google·OpenAI 요청에는 저장하지 않도록 `store: false`를 넣습니다. Anthropic 요청에는 이런 설정을 넣지 않습니다. 어느 회사든 자체 정책에 따라 요청을 일정 기간 보관할 수 있으므로 사용할 회사의 정책을 확인하세요.
+
+#### 비용
+
+호출마다 등록한 키의 계정에 API 요금이 발생할 수 있습니다. 로컬 규칙만으로 끝나는 요청은 호출하지 않습니다. 데몬은 분당 20회·동시 2건까지만 호출하며, 중단하거나 실패한 호출도 횟수에 포함됩니다.
+
+#### 실제 호출 수동 확인
+
+자동 테스트는 가짜 서버만 사용하므로 회사별 실제 호출은 검증되지 않았습니다. 키가 있다면 회사마다 다음을 확인하세요(요금이 발생할 수 있습니다).
+
+1. `pnpm daemon llm set <회사>`로 키를 등록하고 `pnpm daemon llm status`에 `사용 중`으로 나오는지 확인합니다.
+2. 대상 페이지에서 버튼을 선택하고 `버튼 왼쪽으로 3*3 배열로 해줘`를 입력한 뒤 Enter를 누릅니다.
+3. `AI 미리보기 적용됨`이 표시되고 부모 요소의 배치가 바뀌는지, `미리보기 취소`로 원래대로 돌아오는지 확인합니다.
+4. 실패하면 패널 문구를 확인합니다. `API 키를 거부했습니다`는 키 문제이고, `AI 서비스 오류`는 회사 측 오류나 지원하지 않는 키 종류(Anthropic 조직 범위 키 등)일 수 있습니다. 데몬 로그에는 회사·오류 코드·HTTP 상태만 남고 키와 응답 본문은 남지 않습니다.
+5. 확인이 끝나면 필요에 따라 `pnpm daemon llm clear <회사>`로 키를 삭제합니다.
 
 ## 6. 현재 구현 범위
 
@@ -312,6 +376,7 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 | 구현됨 | `pnpm release <patch\|minor\|major\|X.Y.Z> [--dry-run]` — `lint`·`typecheck`·`test`·`build` 검증, 버전·`CHANGELOG.md` 갱신, 로컬 commit + tag `v<version>`, `npm publish --access public` (`git push`·자동 롤백 없음) |
 | 구현됨 | `@csspicker/embed` Shadow DOM 인스펙터 번들(`inspector.iife.js`) 및 `@csspicker/vite-plugin` — Vite serve 전용 JSX `data-source` 자동 주입(peerDependency `vite >=5`) |
 | 구현됨 | EditPanel 자연어 스타일 요청 로컬 파서(쉼표·줄바꿈·공백 다중 속성)·선택 요소 DOM 인라인 즉시 미리보기·취소 스냅샷 복원·확정 시 편집 큐 병합 |
+| 구현됨 | AI 미리보기(Anthropic·Google·OpenAI) — 터미널 키 등록·전환, 부모·선택 요소·직계 자식 적용과 원복, 로컬 결과 폴백(5.6). 회사별 실제 호출은 미검증 |
 | 구현됨 | 에이전트 라이브 프리뷰(MCP `preview_styles`/`get_preview_status`/`clear_preview`, 데몬 인메모리 세션 스토어 최대 20개·TTL 30분, WS 이벤트, 인스펙터 `AgentPreviewPanel` 다중 시안 전환·확정·되돌리기·수정 피드백) |
 | 구현됨 | 편집 큐 프리뷰 On/Off(`<style id="__csspicker_preview__">`)·미리보기 배경(Light/Dark)·뷰포트(Desktop/Mobile 390) 토글(CDP 미지원 스크립트 모드에서는 비활성 안내) |
 | 구현됨 | Fixture 6종(`examples/`)·Playwright E2E 하네스(`e2e/`, 스크립트 주입 모드, `test:e2e:core`·`test:e2e`) |
@@ -449,10 +514,12 @@ Windows 네이티브는 다른 프로세스의 cwd를 조회할 수 없어 `node
 - **루프백 신뢰 모델**: 데몬은 `127.0.0.1`에만 바인딩되며 외부 인터페이스에 노출되지 않습니다. 로컬 개발 머신의 루프백 Origin(`localhost`/`127.0.0.1`/`[::1]` 임의 포트)은 개발 도구를 신뢰하는 경계로 간주합니다. 같은 머신의 다른 로컬 앱도 단기 토큰을 요청할 수 있으므로, 신뢰할 수 없는 웹 페이지나 앱이 함께 실행되는 환경에서는 데몬을 꺼 두세요.
 - **DNS rebinding 방어**: `Host` 헤더는 루프백 이름 3종(`127.0.0.1`·`localhost`·`[::1]`) + 정확한 데몬 포트만 허용합니다. 그 외 Host·포트 불일치·포트 생략은 `403`이며, 토큰이 없거나 틀리면 `401`입니다. 리슨은 `127.0.0.1` 고정입니다.
 - **부트스트랩 토큰**: `POST /auth/bootstrap`은 루프백 웹 Origin 요청에만 15분 TTL·해당 Origin 귀속(`originKey`) 단기 토큰을 발급하며, 브라우저는 이를 클로저 메모리에만 보관하고 만료 시 자동 재발급합니다. 마스터 페어링 토큰은 HTML·JS·응답 바디·콘솔·`window`·스토리지·기동 배너·로그에 노출되지 않습니다. 비루프백 Origin·`Referer`·외부 `cross-site` 요청은 `403`입니다.
-- **same-origin 프록시**: CLI 래퍼의 `/__csspicker/*` 프록시는 서버 측에서 토큰을 자동 첨부하며 루프백 요청만 허용합니다.
+- **same-origin 프록시**: CLI 래퍼의 `/__csspicker/*` 프록시는 서버 측에서 토큰을 자동 첨부합니다. `Origin`·`Referer`가 루프백이 아니면 `403`으로 거부하지만, 두 헤더가 모두 없는 요청은 외부 `cross-site` 표시가 없는 한 통과시킵니다. 브라우저가 아닌 프로그램은 헤더를 생략하거나 위조할 수 있으므로, 래퍼 실행 중에는 dev 서버를 LAN에 공개하지 마세요(`--host` 등).
 - **페어링 토큰**: 로그·stdout·커밋·MCP 클라이언트 설정에 평문으로 남기지 않습니다. TTY에서도 토큰 원문은 출력하지 않으며, 선택적 60초 1회용 페어링 코드 URL만 스니펫 뒤 보조 위치에 1회 출력합니다.
-- **파일 권한**: `~/.csspicker/`는 `0700`, `runtime.json`·`pairing-token`은 `0600`으로 생성됩니다. `pairing-token`에는 토큰이 들어 있으므로 내용을 출력·공유하지 마세요.
-- **원복 범위**: `npx csspicker uninstall`은 `csspicker:init` 마커 블록·HTML 스니펫만 제거하며 데몬·`~/.csspicker` 런타임 파일·페어링 토큰을 정리하지 않습니다.
+- **파일 권한**: `~/.csspicker/`는 `0700`, `runtime.json`·`pairing-token`·`llm-config.json`은 `0600`으로 생성됩니다. `pairing-token`에는 토큰이, `llm-config.json`에는 등록한 LLM API 키가 암호화되지 않은 채 들어 있으므로 내용을 출력·공유하지 마세요.
+- **외부 전송(AI 미리보기)**: API 키를 등록한 경우에만 데몬이 사용 중인 회사로 요청을 보냅니다. 화면 텍스트·URL·속성값·소스 경로는 보내지 않습니다(5.6). 키는 HTTP 응답·로그·패널에 나타나지 않습니다.
+- **AI 미리보기 비용 남용 위험**: 키를 등록해 두면 작업 중인 페이지뿐 아니라 **다른 루프백 페이지의 스크립트도 등록된 키로 AI 미리보기를 호출해 비용을 쓸 수 있습니다**. CLI 래퍼 프록시는 루프백 페이지에서 온 근거(`Origin` 등)가 없는 호출을 `403`으로 거부하지만, 같은 PC의 프로그램이나 dev 서버를 LAN에 공개한 경우의 LAN 기기는 헤더를 위조할 수 있어 완전히 막지는 못합니다. 데몬은 분당 20회·동시 2건까지만 호출합니다. 위험을 줄이려면 쓰지 않을 때 `llm clear`로 키를 삭제하고, 회사 콘솔에서 사용 한도를 설정하세요.
+- **원복 범위**: `npx csspicker uninstall`은 `csspicker:init` 마커 블록·HTML 스니펫만 제거하며 데몬·`~/.csspicker` 런타임 파일·페어링 토큰·LLM API 키를 정리하지 않습니다. 키는 `llm clear`로 삭제하세요.
 - `GET /inspector.js`·`POST /auth/bootstrap`은 공개 경로이지만 루프백 웹 Origin 요청으로 제한되며, CORS도 루프백 웹 Origin에 한해 허용됩니다.
 
 ## 10. 라이선스·고지

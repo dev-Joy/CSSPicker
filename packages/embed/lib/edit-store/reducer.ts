@@ -34,7 +34,7 @@ const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: nu
 const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   let next = item;
   if (patch.edits !== undefined || patch.units !== undefined) {
-    const edits = { ...item.edits, ...patch.edits };
+    const edits = { ...(patch.replaceEdits === true ? {} : item.edits), ...patch.edits };
     const units = { ...item.units, ...patch.units };
     const rootFontSizePx = item.rootFontSizePx ?? EDIT_ROOT_FONT_SIZE_PX;
     const afterByProperty = new Map<string, string>();

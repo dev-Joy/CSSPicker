@@ -22,7 +22,7 @@ export type SendOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly reason: 'timeout' | 'error' };
 
-const defaultTimers: TimerApi = {
+export const defaultTimers: TimerApi = {
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 };

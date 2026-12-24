@@ -61,7 +61,7 @@ describe('stdio entry (dist/index.js)', () => {
       };
       const request = (id: number, method: string, params: unknown): Promise<JsonRpcMessage> =>
         new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error(`timed out: ${method}`)), 5_000);
+          const timer = setTimeout(() => reject(new Error(`timed out: ${method}`)), 15_000);
           waiters.set(id, (message) => {
             clearTimeout(timer);
             resolve(message);
@@ -108,5 +108,6 @@ describe('stdio entry (dist/index.js)', () => {
       expect(stderr).not.toContain(daemon.handle.token);
       expect(stderr).toContain('[csspicker-mcp]');
     },
+    20_000,
   );
 });

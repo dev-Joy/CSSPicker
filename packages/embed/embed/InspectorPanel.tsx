@@ -35,6 +35,8 @@ import { domMoveEditItemOf, originOfUrl } from '../lib/edit-store/dom-move';
 import { selectMoveEditLocked, selectMoveHistory } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
+import type { DraftPatch } from '../lib/edit-store/types';
+import { clearedUnitsOf } from '../lib/plain-controls/draft-patch';
 import type { EmbedDaemonClient } from './auth-client';
 import { createEmbedConnection, type EmbedConnectionSnapshot } from './connection';
 import { EMBED_DOCK_DEFAULT, type EmbedDock, type InspectorEmbedConfig } from './config';
@@ -188,18 +190,26 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     frameId: EMBED_FRAME_ID,
     sendMessage: runtime.sendMessage,
     subscribe: runtime.subscribe,
+    daemon: previewDaemon,
     onConfirmDeclarations: (changeId, declarations) => {
       const target = storeRef.current.state.items.find((item) => item.changeId === changeId);
       if (target === undefined) {
         return;
       }
       const merged: Record<string, string> = { ...target.edits };
-      for (const declaration of declarations) {
-        merged[declaration.property] = declaration.value;
+      let units: DraftPatch['units'] = {};
+      for (const { property, value } of declarations) {
+        // 나중에 확정한 속성이 뒤에 와야 shorthand 와 겹칠 때 이긴다.
+        delete merged[property];
+        merged[property] = value;
+        // 컨트롤이 남긴 px 단위가 확정값(100% 등)을 다시 변환하지 않게 한다.
+        units = { ...units, ...clearedUnitsOf(property) };
       }
-      storeRef.current.updateDraft(changeId, { edits: merged });
+      storeRef.current.updateDraft(changeId, { edits: merged, units, replaceEdits: true });
     },
   });
+
+  const { clearActive } = styleRequestPreview;
 
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
@@ -360,6 +370,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         contextPickRef.current = null;
         layerRequestRef.current = null;
         storeRef.current.setActiveTab(EMBED_TAB_ID);
+        // 새 선택의 computed 기준값에 미리보기 값이 섞이지 않도록 먼저 원복한다.
+        clearActive();
         void requestEditContext(next).then((sent) => {
           if (!sent) {
             setNotice('편집 컨텍스트를 요청하지 못했습니다.');
@@ -588,7 +600,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       destroyed = true;
       unsubscribe();
     };
-  }, [runtime]);
+  }, [runtime, clearActive]);
 
   const togglePick = async (): Promise<void> => {
     const next = !pickActive;
@@ -670,6 +682,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     if (node === undefined || node.location === undefined) {
       return;
     }
+    // 새 층의 computed 기준값에 미리보기 값이 섞이지 않도록 먼저 원복한다.
+    styleRequestPreview.clearActive();
     layerRequestRef.current = index;
     setActiveChainIndex(index);
     void runtime
@@ -686,6 +700,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   };
 
   const handleScopeChange = (next: ChangeScope): void => {
+    // changeId 가 그대로라 훅이 전환을 알 수 없다. 이전 범위로 만든 결과가 적용되지 않게 중단한다.
+    styleRequestPreview.clearActive();
     scopeRef.current = next;
     setScope(next);
     if (selectedDraft !== null) {
@@ -900,6 +916,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
                   cdpAvailable={false}
                   onStyleRequestPreviewApply={(value) => styleRequestPreview.apply(value)}
+                  onStyleRequestPreviewSchedule={(value) => styleRequestPreview.schedule(value)}
                   onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
                   onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
                   {...(styleRequestPreview.state === null

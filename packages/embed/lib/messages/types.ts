@@ -9,6 +9,8 @@ import type {
   PreviewPatch,
   ReactTarget,
   SourceLocation,
+  StylePreviewContext,
+  StylePreviewPatch,
   StyleProps,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
@@ -33,6 +35,9 @@ export const FEATURE_MESSAGE_TYPES = {
   INLINE_STYLE_PREVIEW_SET: 'INLINE_STYLE_PREVIEW_SET',
   INLINE_STYLE_PREVIEW_CLEAR: 'INLINE_STYLE_PREVIEW_CLEAR',
   INLINE_STYLE_PREVIEW_RESULT: 'INLINE_STYLE_PREVIEW_RESULT',
+  /** INT-20261224-123630 FR-13 — LLM 미리보기용 구조·스타일 컨텍스트 수집(embed 내부 전용). */
+  STYLE_PREVIEW_CONTEXT_REQUEST: 'STYLE_PREVIEW_CONTEXT_REQUEST',
+  STYLE_PREVIEW_CONTEXT_RESULT: 'STYLE_PREVIEW_CONTEXT_RESULT',
   /** INT-20261215-143721 — 에이전트 라이브 프리뷰 적용·정리·결과 회신. */
   AGENT_PREVIEW_SET: 'AGENT_PREVIEW_SET',
   AGENT_PREVIEW_CLEAR: 'AGENT_PREVIEW_CLEAR',
@@ -192,6 +197,7 @@ export const INLINE_STYLE_PREVIEW_REASONS = [
   'ambiguous',
   'safety-rejected',
   'unsupported-target',
+  'nothing-applied',
 ] as const;
 
 export type InlineStylePreviewReason = (typeof INLINE_STYLE_PREVIEW_REASONS)[number];
@@ -207,7 +213,38 @@ export type InlineStylePreviewSetPayload = {
   readonly declarations: readonly InlineStylePreviewDeclaration[];
   readonly targets: PreviewTargets;
   readonly documentTarget?: DocumentTarget;
+  readonly llmPatches?: readonly StylePreviewPatch[];
+  readonly requestSeq?: number;
 };
+
+/** LLM 패치 적용 결과. self·parent 는 선언 수, children 은 요소 수다. */
+export type InlineStyleLlmResult = {
+  readonly self: number;
+  readonly parent: number;
+  readonly children: number;
+  readonly droppedCount: number;
+  readonly truncatedChildren: number;
+  readonly parentRejected: boolean;
+};
+
+export type StylePreviewContextRequestPayload = {
+  readonly tabId: number;
+  readonly changeId: string;
+  readonly requestSeq: number;
+  readonly targets: PreviewTargets;
+  readonly documentTarget?: DocumentTarget;
+};
+
+export type StylePreviewContextResultPayload = {
+  readonly changeId: string;
+  readonly requestSeq: number;
+} & (
+  | { readonly ok: true; readonly context: StylePreviewContext }
+  | {
+      readonly ok: false;
+      readonly reason: 'detached' | 'ambiguous' | 'unsupported-target';
+    }
+);
 
 export type InlineStylePreviewClearPayload = {
   readonly tabId: number;
@@ -220,6 +257,8 @@ export type InlineStylePreviewResultPayload = {
   readonly applied: boolean;
   readonly appliedCount: number;
   readonly reason?: InlineStylePreviewReason;
+  readonly requestSeq?: number;
+  readonly llm?: InlineStyleLlmResult;
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */
