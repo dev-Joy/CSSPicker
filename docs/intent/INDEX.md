@@ -5,11 +5,13 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 8 | 0 | 3 | 86 | 7 | **104** |
+| 건수 | 17 | 0 | 3 | 86 | 7 | **113** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261225-003523](planned/INT-20261225-003523-cli-proxy-host-origin-ws-hardening/intent.md) | CLI 프록시 Host 검증·요청 출처 권한·WS 상한과 종료 정리 | P1 | 0/1 | 2026-12-25 |
+| [INT-20261225-003524](planned/INT-20261225-003524-embed-unreachable-legacy-cleanup/intent.md) | embed 미도달 레거시 코드 정리 | P1 | 0/1 | 2026-12-25 |
 | [INT-20261224-125447](planned/INT-20261224-125447-embed-page-overlay-visibility/intent.md) | 페이지 오버레이 하이라이트·레이어 메뉴 식별성 개선 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-125448](planned/INT-20261224-125448-embed-raw-controls-affordance/intent.md) | 공통 프리미티브 밖 raw 버튼·입력 컨트롤 어포던스 개선 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-125449](planned/INT-20261224-125449-embed-state-feedback-clarity/intent.md) | 빈·로딩·비활성·선택 상태 피드백 명확화 | P2 | 0/1 | 2026-12-24 |
@@ -18,6 +20,13 @@
 | [INT-20261224-130821](planned/INT-20261224-130821-embed-keyboard-a11y/intent.md) | 패널 키보드·스크린리더 접근성 보강 | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-130822](planned/INT-20261224-130822-embed-narrow-panel-wrap/intent.md) | 좁은 패널 폭 대응(버튼 줄바꿈·넘침 방지) | P2 | 0/1 | 2026-12-24 |
 | [INT-20261224-223232](planned/INT-20261224-223232-embed-pick-panel-click-passthrough/intent.md) | Pick 중 패널 클릭이 뒤 페이지 요소를 선택하는 문제 수정 | P2 | 0/1 | 2026-12-24 |
+| [INT-20261225-003522](planned/INT-20261225-003522-win32-npx-cache-root-misderivation/intent.md) | npx 캐시 실행 서버의 프로젝트 루트 오도출 방어(Windows) | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-003525](planned/INT-20261225-003525-infra-util-ssot/intent.md) | daemon·mcp-server·cli 중복 인프라 유틸 단일화 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-003526](planned/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-003527](planned/INT-20261225-003527-remaining-sync-fs-cleanup/intent.md) | 동기 FS 잔여 호출 정리와 허용 목록 축소 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-003529](planned/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-003530](planned/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | P2 | 0/1 | 2026-12-25 |
+| [INT-20261225-003528](planned/INT-20261225-003528-loopback-unit-proxy-e2e-coverage/intent.md) | loopback 단위 테스트와 CLI 프록시 경유 E2E 보강 | P3 | 0/1 | 2026-12-25 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
