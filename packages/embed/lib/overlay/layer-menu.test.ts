@@ -105,4 +105,38 @@ describe('createLayerMenu', () => {
 
     host.destroy();
   });
+
+  it('shows a focus outline that coexists with the hover background (U-4)', () => {
+    const host = createOverlayHost(document);
+    const menu = createLayerMenu({
+      doc: document,
+      shadow: host.shadow,
+      onHover: vi.fn(),
+      onSelect: vi.fn(),
+    });
+    menu.open({ x: 20, y: 30 }, [
+      { index: 0, label: 'span 10×10' },
+      { index: 1, label: 'div 50×50' },
+    ]);
+    const [first, second] = Array.from(
+      host.shadow.querySelectorAll<HTMLButtonElement>('[data-cp-layer-item]'),
+    ) as [HTMLButtonElement, HTMLButtonElement];
+    expect(first.style.outline).toContain('none');
+
+    first.dispatchEvent(new FocusEvent('focus'));
+    second.dispatchEvent(asTrusted(new MouseEvent('pointerenter')));
+    expect(first.style.outline.split(' ').sort()).toEqual(['#93c5fd', '2px', 'solid']);
+    expect(first.style.outlineOffset).toBe('-2px');
+    expect(second.style.background).toContain('rgba(37, 99, 235, 0.35)');
+    expect(second.style.outline).toContain('none');
+
+    first.dispatchEvent(asTrusted(new MouseEvent('pointerenter')));
+    first.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(first.style.outline.split(' ').sort()).toEqual(['#93c5fd', '2px', 'solid']);
+
+    first.dispatchEvent(new FocusEvent('blur'));
+    expect(first.style.outline).toContain('none');
+    menu.destroy();
+    host.destroy();
+  });
 });

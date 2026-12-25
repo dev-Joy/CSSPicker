@@ -786,6 +786,52 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     );
   });
 
+  it('clears the selection highlight when the panel collapses (INT-20261224-125447 U-7)', async () => {
+    const { sent } = await setupPanel();
+    const highlights = () => messagesOfType(sent, FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE);
+    expect(highlights()).toHaveLength(0);
+    await act(async () => {
+      mounted?.container
+        .querySelector<HTMLButtonElement>('button[aria-label="CSSPicker 패널 접기"]')
+        ?.click();
+    });
+    expect(highlights().map((message) => message['payload'])).toEqual([
+      { tabId: expect.any(Number), nodeId: null },
+    ]);
+  });
+
+  it.each([
+    ['visible', 10, 'Layer0'],
+    ['off-screen', -500, null],
+  ])('sends the %s layer highlight (INT-20261224-125447 U-7)', async (_name, y, nodeId) => {
+    const { sent, runtime } = await setupPanel();
+    await act(async () => {
+      Array.from(mounted?.container.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent?.includes('Layer0'))
+        ?.click();
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+        reactTarget,
+        rect: { x: 10, y, width: 100, height: 30 },
+      },
+    });
+    const last = messagesOfType(sent, FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE).at(-1);
+    expect(last?.['payload']).toMatchObject({ nodeId });
+  });
+
   it('clears the preview before requesting another layer context (INT-20261224-123630 F-5)', async () => {
     const { sent, container } = await previewThen(okClient(), '배경색 토마토');
     sent.length = 0;

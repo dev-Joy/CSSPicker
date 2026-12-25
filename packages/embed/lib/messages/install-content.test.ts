@@ -533,7 +533,8 @@ describe('installContentFeatures', () => {
       isTopFrame: true,
     });
     const overlay = document.getElementById(OVERLAY_HOST_ID);
-    const box = overlay?.shadowRoot?.querySelector<HTMLElement>('[data-cp-highlight]') ?? null;
+    const box =
+      overlay?.shadowRoot?.querySelector<HTMLElement>('[data-cp-highlight="selected"]') ?? null;
 
     features.handleMessage({
       type: 'HIGHLIGHT_2D_NODE',
@@ -860,6 +861,131 @@ describe('installContentFeatures', () => {
       document.elementFromPoint = previousElementFromPoint;
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('installContentFeatures selection highlight (INT-20261224-125447)', () => {
+  const setup = (pickOk = true) => {
+    const button = document.createElement('button');
+    button.getBoundingClientRect = () => new DOMRect(10, 40, 100, 30);
+    document.body.append(button);
+    const panel = document.createElement('div');
+    panel.setAttribute('data-cp-overlay', '');
+    document.body.append(panel);
+    const previousElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => button;
+    const features = installContentFeatures({
+      win: createBridgeWindow(),
+      doc: document,
+      nonce: NONCE,
+      requestPick({ requestId }) {
+        features.onPickResult(
+          pickOk
+            ? { requestId, ok: true, reactTarget, styleContext, warnings: [] }
+            : { requestId, ok: false, error: 'element-not-found' },
+        );
+      },
+      sendRuntime: vi.fn(),
+      isTopFrame: true,
+    });
+    const shadow = document.getElementById(OVERLAY_HOST_ID)?.shadowRoot;
+    const display = (variant: 'hover' | 'selected'): string | undefined =>
+      shadow?.querySelector<HTMLElement>(`[data-cp-highlight="${variant}"]`)?.style.display;
+    const startPick = (): void => {
+      features.handleMessage({ type: 'OVERLAY_PICK_MODE', payload: { tabId: 1, enabled: true } });
+    };
+    const hover = async (target: EventTarget = document): Promise<void> => {
+      target.dispatchEvent(
+        asTrusted(new MouseEvent('pointermove', { clientX: 20, clientY: 50, bubbles: true })),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    };
+    const click = (): void => {
+      document.dispatchEvent(
+        asTrusted(
+          new MouseEvent('click', { clientX: 20, clientY: 50, bubbles: true, cancelable: true }),
+        ),
+      );
+    };
+    return {
+      button,
+      panel,
+      features,
+      display,
+      startPick,
+      hover,
+      click,
+      cleanup() {
+        features.destroy();
+        document.elementFromPoint = previousElementFromPoint;
+      },
+    };
+  };
+
+  it('keeps the selected box after a pick, through a new hover, panel entry and Escape', async () => {
+    const ctx = setup();
+    ctx.startPick();
+    await ctx.hover();
+    expect(ctx.display('hover')).toBe('block');
+    expect(ctx.display('selected')).toBe('none');
+    ctx.click();
+    expect(ctx.display('hover')).toBe('none');
+    expect(ctx.display('selected')).toBe('block');
+
+    ctx.startPick();
+    await ctx.hover();
+    expect(ctx.display('hover')).toBe('block');
+    expect(ctx.display('selected')).toBe('block');
+    await ctx.hover(ctx.panel);
+    expect(ctx.display('hover')).toBe('none');
+    expect(ctx.display('selected')).toBe('block');
+
+    document.dispatchEvent(
+      asTrusted(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    );
+    expect(ctx.display('selected')).toBe('block');
+    ctx.cleanup();
+  });
+
+  it('hides the selected box when the pick fails', () => {
+    const ctx = setup(false);
+    ctx.startPick();
+    ctx.click();
+    expect(ctx.display('selected')).toBe('none');
+    ctx.cleanup();
+  });
+
+  it('hides the selected box after element removal and on PREVIEW_CLEAR', async () => {
+    const ctx = setup();
+    ctx.startPick();
+    ctx.click();
+    ctx.features.handleMessage({ type: 'PREVIEW_CLEAR', payload: { tabId: 1 } });
+    expect(ctx.display('selected')).toBe('none');
+
+    ctx.startPick();
+    ctx.click();
+    expect(ctx.display('selected')).toBe('block');
+    ctx.button.remove();
+    ctx.features.handleMessage({
+      type: 'OVERLAY_PICK_MODE',
+      payload: { tabId: 1, enabled: false },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(ctx.display('selected')).toBe('none');
+    ctx.cleanup();
+  });
+
+  it('removes the overlay and stops tracking on destroy', async () => {
+    const ctx = setup();
+    ctx.startPick();
+    ctx.click();
+    const measure = vi.spyOn(ctx.button, 'getBoundingClientRect');
+    ctx.cleanup();
+    expect(document.getElementById(OVERLAY_HOST_ID)).toBeNull();
+    document.dispatchEvent(new Event('scroll'));
+    // 재측정은 다음 프레임에 일어난다.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(measure).not.toHaveBeenCalled();
   });
 });
 

@@ -1,9 +1,12 @@
 import { type ReactTarget } from '@csspicker/shared';
 import type { LayerSelection, PickRequestPayload, PickResultPayload } from '../pick/run-pick';
+import { resolveLayerTarget } from '../pick/layer-selection';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap } from '../pick/lru-map';
 import { applyForceHover, clearForceHovers, cloneHoverRules } from '../hover-pin/stylesheet-clone';
 import { createOverlayHost, type OverlayHost } from '../overlay/host';
-import { createHighlight, type Highlight } from '../overlay/highlight';
+import { createHighlight } from '../overlay/highlight';
+import { isOwnOverlayElement } from '../overlay/pick-guard';
+import { createSelectionHighlight, type SelectionHighlight } from '../overlay/selection-highlight';
 import { createPickController, type PickController } from '../overlay/controller';
 import { createDropIndicator, type DropIndicator } from '../overlay/drop-indicator';
 import { createDomMoveHistory, type DomMoveHistory } from '../overlay/dom-move-history';
@@ -147,7 +150,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let preview: PreviewController | null = null;
   let previewEngine: PreviewEngine | null = null;
   let overlayHost: OverlayHost | null = null;
-  let highlight: Highlight | null = null;
+  let selectionHighlight: SelectionHighlight | null = null;
   let postLayerStackRequest:
     | ((requestId: string, point: { readonly x: number; readonly y: number }) => void)
     | null = null;
@@ -197,8 +200,12 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   if (deps.isTopFrame) {
     const host = createOverlayHost(deps.doc);
     overlayHost = host;
-    const activeHighlight = createHighlight(deps.doc, host.shadow);
-    highlight = activeHighlight;
+    const hoverHighlight = createHighlight(deps.doc, host.shadow);
+    const activeSelection = createSelectionHighlight(
+      deps.doc,
+      createHighlight(deps.doc, host.shadow, 'selected'),
+    );
+    selectionHighlight = activeSelection;
     dropIndicator = createDropIndicator(deps.doc, host.shadow);
     domMoveHistory = createDomMoveHistory({ doc: deps.doc });
     domMoveController = createDomMoveController({
@@ -207,6 +214,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       history: domMoveHistory,
       resolveSources: resolveDomMoveSources,
       onCommit(event) {
+        activeSelection.refresh();
         fireAndForget(() =>
           deps.sendRuntime({
             type: FEATURE_MESSAGE_TYPES.DOM_MOVE_COMMITTED,
@@ -228,7 +236,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
     controller = createPickController({
       doc: deps.doc,
       overlay: host,
-      highlight: activeHighlight,
+      highlight: hoverHighlight,
       onRequestLayerStack(requestId, point) {
         postLayerStackRequest?.(requestId, point);
       },
@@ -239,6 +247,16 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
           ...(selection === undefined ? {} : { layerSelection: selection }),
         });
         sendPickState(deps, false);
+        // 실패 결과는 requestPick 안에서 동기로 도착해 숨기므로, 먼저 표시한다.
+        const target = resolveLayerTarget(
+          { selection: selection ?? { source: 'chain', index: 0 }, point },
+          { doc: deps.doc, isExcluded: isOwnOverlayElement },
+        );
+        if (target.ok) {
+          activeSelection.track(target.element);
+        } else {
+          activeSelection.hide();
+        }
         deps.requestPick({
           requestId,
           x: point.x,
@@ -659,6 +677,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       domMoveController?.disable();
       domMoveHistory?.clear();
       clearPendingMoveResolves();
+      selectionHighlight?.hide();
       picks.clear();
       lastContext.mountTokens = undefined;
       lastContext.slotSelector = undefined;
@@ -750,23 +769,27 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   unregister.push(
     router.register(FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE, (payload) => {
       const parsed = parseHighlight2DNode(payload);
-      if (!parsed.ok || highlight === null) {
+      if (!parsed.ok || selectionHighlight === null) {
         return;
       }
       if (parsed.value.nodeId === null || parsed.value.rect === undefined) {
-        highlight.hide();
+        selectionHighlight.hide();
         return;
       }
-      highlight.show(parsed.value.rect, parsed.value.nodeId);
+      selectionHighlight.showRect(parsed.value.rect, parsed.value.nodeId);
     }),
   );
 
   return {
     handleMessage(message) {
-      return router.dispatch(message);
+      const handled = router.dispatch(message);
+      // 프리뷰·DOM 이동 등으로 선택 요소의 위치·크기가 바뀌었을 수 있다.
+      selectionHighlight?.refresh();
+      return handled;
     },
     onPickResult(payload) {
       if (!payload.ok) {
+        selectionHighlight?.hide();
         return;
       }
       const cached = picks.get(payload.requestId);
@@ -787,6 +810,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       clearAllPreviewMarks(deps.doc);
       clearMountStamps(deps.doc);
       clearForceHovers(deps.doc);
+      selectionHighlight?.destroy();
       controller?.destroy();
       domMoveController?.destroy();
       dropIndicator?.destroy();
@@ -795,7 +819,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       previewEngine?.destroy();
       overlayHost?.destroy();
       overlayHost = null;
-      highlight = null;
+      selectionHighlight = null;
       dropIndicator = null;
       domMoveController = null;
       domMoveHistory = null;

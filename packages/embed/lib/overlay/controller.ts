@@ -81,7 +81,7 @@ const chainRectOf = (candidate: ChainCandidate): HighlightRect => {
   return candidate.rect;
 };
 
-const defaultLabelOf = (element: Element, rect: HighlightRect): string => {
+export const defaultLabelOf = (element: Element, rect: HighlightRect): string => {
   const tag = element.tagName.toLowerCase();
   const id = element.id.length > 0 ? `#${element.id}` : '';
   const classes = Array.from(element.classList)
@@ -354,7 +354,7 @@ export const createPickController = (deps: PickControllerDeps): PickController =
       return;
     }
     if (isOwnEvent(event)) {
-      // 진입 시 1회만 정리한다. 매번 hide 하면 Breadcrumb 강조까지 지워진다.
+      // 진입 시 1회만 정리한다. 선택 박스는 별도 인스턴스라 영향받지 않는다.
       if (lastPointerPoint !== null) {
         lastPointerPoint = null;
         cancelPendingFrame();

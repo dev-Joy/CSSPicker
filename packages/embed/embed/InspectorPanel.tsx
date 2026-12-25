@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeOriginKey } from '@csspicker/shared';
 import type { ChangeScope, HoverPinMode, LayerRect, ReactTarget } from '@csspicker/shared';
 import { AgentPreviewPanel } from '../components/AgentPreviewPanel';
@@ -296,6 +296,30 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     };
   }, [client]);
 
+  const sendHighlight2D = useCallback(
+    (node: { readonly nodeId: string; readonly rect: LayerRect } | null): void => {
+      fireAndForget(() =>
+        runtime.sendMessage({
+          type: FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
+          tabId: EMBED_TAB_ID,
+          frameId: EMBED_FRAME_ID,
+          payload:
+            node === null
+              ? { tabId: EMBED_TAB_ID, nodeId: null }
+              : { tabId: EMBED_TAB_ID, nodeId: node.nodeId, rect: node.rect },
+        }),
+      );
+    },
+    [runtime],
+  );
+
+  useEffect(() => {
+    // 패널을 접으면 선택 박스를 지운다. 다시 열어도 복원하지 않는다.
+    if (!open) {
+      sendHighlight2D(null);
+    }
+  }, [open, sendHighlight2D]);
+
   useEffect(() => {
     const requestEditContext = async (target: Selection, layerIndex?: number): Promise<boolean> => {
       try {
@@ -312,22 +336,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       } catch {
         return false;
       }
-    };
-
-    const sendHighlight2D = (
-      node: { readonly nodeId: string; readonly rect: LayerRect } | null,
-    ): void => {
-      fireAndForget(() =>
-        runtime.sendMessage({
-          type: FEATURE_MESSAGE_TYPES.HIGHLIGHT_2D_NODE,
-          tabId: EMBED_TAB_ID,
-          frameId: EMBED_FRAME_ID,
-          payload:
-            node === null
-              ? { tabId: EMBED_TAB_ID, nodeId: null }
-              : { tabId: EMBED_TAB_ID, nodeId: node.nodeId, rect: node.rect },
-        }),
-      );
     };
 
     let destroyed = false;
@@ -425,6 +433,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             const highlightLabel =
               clicked?.name ?? nextSelection.reactTarget.componentChain[0]?.name ?? 'layer';
             sendHighlight2D({ nodeId: highlightLabel, rect: parsed.value.rect });
+          } else {
+            sendHighlight2D(null);
           }
           selectionRef.current = nextSelection;
           setSelection(nextSelection);
@@ -600,7 +610,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       destroyed = true;
       unsubscribe();
     };
-  }, [runtime, clearActive]);
+  }, [runtime, clearActive, sendHighlight2D]);
 
   const togglePick = async (): Promise<void> => {
     const next = !pickActive;

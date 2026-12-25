@@ -1,10 +1,10 @@
 ---
 id: INT-20261224-125447
 title: 페이지 오버레이 하이라이트·레이어 메뉴 식별성 개선
-status: planned
+status: done
 priority: P2
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 updated_at: 2026-12-24T12:54:47+09:00
 ---
 
@@ -53,4 +53,13 @@ updated_at: 2026-12-24T12:54:47+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 하이라이트 모양과 라벨 — `highlight.ts`에 hover·선택 구분, 대비 외곽선, 라벨 줄바꿈·화면 안 배치 (plan Step 1) (2026-12-25)
+- [x] T-02 [P2] 층 메뉴 focus 표시 — `layer-menu.ts` focus·blur 외곽선 (plan Step 2) (2026-12-25)
+- [x] T-03 [P2] 선택 박스 추적 모듈 — `selection-highlight.ts` 신규, `controller.ts` `defaultLabelOf` export (plan Step 3) (depends: T-01) (2026-12-25)
+- [x] T-04 [P2] 연결 — `install-content.ts`·`InspectorPanel.tsx`에서 표시·해제 (plan Step 4) (depends: T-03) (2026-12-25)
+- [x] T-05 [P2] e2e 수정과 추가 — `layer-cycling.spec.ts`·`pick-panel-passthrough.spec.ts` (plan Step 5) (depends: T-04) (2026-12-25)
+- [x] T-06 [P2] 브라우저 실측과 전체 검증 — plan §4 명령·실측, 코드 변경 파일 13개 범위 확인 (plan Step 6) (depends: T-02, T-05) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. 하이라이트가 배경과 무관하게 보이도록 외곽선을 더하고 hover·선택 구분, 선택 박스 추적, 라벨 전체 표시, 층 메뉴 focus 표시를 구현했다(단위 1,216건·e2e 77건 통과, 번들 `567,325B`, 정합성 `PASS_WITH_NOTES`).
+- 상세: [result.md](result.md)

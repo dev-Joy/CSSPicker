@@ -77,7 +77,7 @@ test('포인터가 패널로 들어가면 페이지 강조가 사라진다 (E-4)
   await startPick(page);
   await hoverLeaf(page);
   await pickOff(page).hover();
-  await expect(page.locator('[data-cp-highlight]')).toBeHidden();
+  await expect(page.locator('[data-cp-highlight="hover"]')).toBeHidden();
 });
 
 test('Pick 시작 버튼에 포커스가 남아도 층 순환과 페이지 선택이 된다 (E-5·E-6)', async ({

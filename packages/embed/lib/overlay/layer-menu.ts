@@ -66,6 +66,8 @@ const ITEM_STYLE = [
   'text-overflow: ellipsis',
   'white-space: nowrap',
   'font: inherit',
+  'outline: none',
+  'outline-offset: -2px',
 ].join(';');
 
 const formatItemText = (label: string, componentName?: string): string =>
@@ -140,6 +142,13 @@ export const createLayerMenu = (deps: LayerMenuDeps): LayerMenu => {
         });
         button.addEventListener('pointerleave', () => {
           button.style.background = 'transparent';
+        });
+        // 인라인 스타일로는 :focus-visible 을 쓸 수 없어 리스너로 표시한다.
+        button.addEventListener('focus', () => {
+          button.style.outline = '2px solid #93c5fd';
+        });
+        button.addEventListener('blur', () => {
+          button.style.outline = 'none';
         });
         button.addEventListener('click', (event) => {
           if (!event.isTrusted) {
