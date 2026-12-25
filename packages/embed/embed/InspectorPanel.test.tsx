@@ -464,6 +464,143 @@ describe('InspectorPanel — project root bindings section (INT-20261217-182318 
       ),
     ).not.toBeNull();
   });
+
+  it('hides the empty-list text while the list failed to load (INT-20261224-130820)', async () => {
+    const renderWith = async (outcome: ProjectRootsOutcome) => {
+      const client = stubClient();
+      const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+      const batch = {
+        ...createRootBatch({ kind: 'ok', deleted: true }),
+        getProjectRoots: vi.fn(async (): Promise<ProjectRootsOutcome> => outcome),
+      };
+      let view: RenderResult | undefined;
+      await act(async () => {
+        view = render(
+          <EditStoreProvider runtime={runtime} batch={batch}>
+            <InspectorPanel
+              config={CONFIG}
+              runtime={runtime}
+              client={client}
+              pageUrl="http://localhost:5173/"
+            />
+          </EditStoreProvider>,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      const text = view?.container.querySelector('[data-project-root-bindings]')?.textContent;
+      view?.unmount();
+      return text;
+    };
+    const failed = await renderWith({ kind: 'network' });
+    expect(failed).toContain('고정된 폴더 목록을 불러오지 못했습니다.');
+    expect(failed).not.toContain('고정된 프로젝트 폴더가 없습니다');
+    expect(await renderWith({ kind: 'ok', bindings: [] })).toContain(
+      '고정된 프로젝트 폴더가 없습니다.',
+    );
+  });
+});
+
+describe('InspectorPanel — send result notices (INT-20261224-130820)', () => {
+  const sendWith = async (response: unknown): Promise<string> => {
+    const client: EmbedDaemonClient = {
+      ...hangingClient([]),
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) =>
+        message['path'] === '/changes' && message['method'] === 'POST'
+          ? response
+          : { kind: 'ok' as const, status: 200, data: {} },
+      ) as EmbedDaemonClient['handleDaemonRequest'],
+    };
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    const { container } = mounted;
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(textarea, '배경색 토마토로');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return container.textContent ?? '';
+  };
+
+  const rejectedWith = (issue: Record<string, unknown>) => ({
+    kind: 'error',
+    status: 400,
+    data: { error: 'invalid-request', issues: [issue] },
+  });
+
+  it.each([
+    [
+      'too many items',
+      rejectedWith({ code: 'too_big', path: ['items'], message: 'Too many items' }),
+      '한 번에 100건까지 전송할 수 있습니다. 대기열에서 초안을 줄인 뒤 다시 전송하세요.',
+    ],
+    [
+      'an oversized body',
+      rejectedWith({ code: 'too_big', message: 'request body exceeds 1048576 bytes' }),
+      '자세한 원인은 브라우저 콘솔에 있습니다.',
+    ],
+    [
+      'an invalid field inside an item',
+      rejectedWith({ code: 'custom', path: ['items', 0, 'note'], message: 'Too long note' }),
+      '자세한 원인은 브라우저 콘솔에 있습니다.',
+    ],
+    [
+      'a network failure',
+      { kind: 'error', status: 500, data: {} },
+      "패널 위쪽 연결 상태가 '연결됨'인지 확인한 뒤 다시 전송하세요. 초안은 그대로 있습니다.",
+    ],
+    [
+      'an authentication failure',
+      { kind: 'pairing-required' },
+      '로컬 서버(데몬) 인증에 실패했습니다. 페이지를 새로고침하세요.',
+    ],
+    [
+      'an unconfirmed item',
+      { kind: 'ok', status: 200, data: { changes: [] } },
+      '1건은 전송 여부를 확인하지 못했습니다. 대기열에 초안으로 남은 항목을 다시 전송하세요.',
+    ],
+  ])('explains %s without the daemon text', async (_name, response, expected) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const text = await sendWith(response);
+    warn.mockRestore();
+    expect(text).toContain(expected);
+    expect(text).not.toMatch(/Too many items|request body exceeds|Too long note/);
+  });
 });
 
 describe('InspectorPanel — natural language inline style preview (INT-20261218-123839)', () => {

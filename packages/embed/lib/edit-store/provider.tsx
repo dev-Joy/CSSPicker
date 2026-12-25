@@ -10,7 +10,9 @@ import { selectVisibleItems } from './selectors';
 import { EditStoreContext, type EditStore, type ProjectRootActionOutcome } from './store-context';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem } from './types';
 import type { BatchDeps } from './batch';
+import { AUTH_FAILED_MESSAGE, CHECK_CONNECTION, RELOAD_LOSES_DRAFTS } from '../error-messages';
 import { newChangeId } from '../ids/uuid';
+import { UI_TERMS } from '../ui-terms';
 
 // spec §6.2 — 편집 스토어 Provider. useReducer(editReducer) + dispatchWithEffects 로
 // 상태 변경과 프리뷰·전송 부수효과를 같은 경로에 묶고, 데몬 WS·탭 수명주기 콜백을 노출한다.
@@ -68,19 +70,29 @@ const hasProjectRootDeps = (
   typeof value.bindProjectRoot === 'function' &&
   typeof value.deleteProjectRoot === 'function';
 
+const ROOT_PATH_REJECTED = `이 폴더로 고정할 수 없습니다. 실제로 있는 ${UI_TERMS.projectFolder}의 전체 경로를 입력하세요. 홈 폴더와 최상위 폴더는 쓸 수 없습니다.`;
+const ROOT_ORIGIN_REJECTED =
+  '이 페이지 주소에서는 폴더를 고정할 수 없습니다. localhost 또는 127.0.0.1 주소로 페이지를 열고 다시 시도하세요.';
+const ROOT_REQUEST_REJECTED =
+  '데몬이 요청을 받지 않았습니다. 입력한 경로를 확인한 뒤 다시 시도하세요. 자세한 원인은 브라우저 콘솔에 있습니다.';
+const ROOT_NETWORK_FAILED = `로컬 서버(데몬)와 통신하지 못했습니다. ${CHECK_CONNECTION} 다시 시도하세요.`;
+const ROOT_LIST_FAILED = `고정된 폴더 목록을 불러오지 못했습니다. ${CHECK_CONNECTION} 페이지를 새로고침하세요. ${RELOAD_LOSES_DRAFTS}`;
+
 const rootOutcomeMessage = (outcome: {
   readonly kind: 'pairing-required' | 'invalid' | 'network';
   readonly issues?: readonly string[];
 }): string => {
   switch (outcome.kind) {
     case 'pairing-required':
-      return '데몬 인증이 필요합니다.';
-    case 'invalid':
-      return outcome.issues !== undefined && outcome.issues.length > 0
-        ? outcome.issues.join(' / ')
-        : '요청 형식이 올바르지 않습니다.';
+      return AUTH_FAILED_MESSAGE;
+    case 'invalid': {
+      const issues = outcome.issues ?? [];
+      if (issues.some((issue) => issue.startsWith('projectRoot:'))) return ROOT_PATH_REJECTED;
+      if (issues.some((issue) => issue.startsWith('origin:'))) return ROOT_ORIGIN_REJECTED;
+      return ROOT_REQUEST_REJECTED;
+    }
     default:
-      return '데몬에 연결할 수 없습니다.';
+      return ROOT_NETWORK_FAILED;
   }
 };
 
@@ -273,7 +285,10 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       dispatch({ type: 'projectRoots/loaded', bindings: outcome.bindings });
       return;
     }
-    dispatch({ type: 'projectRoots/loadFailed', message: rootOutcomeMessage(outcome) });
+    dispatch({
+      type: 'projectRoots/loadFailed',
+      message: outcome.kind === 'pairing-required' ? AUTH_FAILED_MESSAGE : ROOT_LIST_FAILED,
+    });
   }, [dispatch, rootDeps]);
 
   const loadRootCandidates = useCallback(
@@ -322,7 +337,10 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       }
       if (!outcome.deleted) {
         // E-07: deleted:false 는 성공으로 삼키지 않고 UI 오류 안내만 한다(상태 왜곡 금지).
-        return { kind: 'error', message: '고정 해제할 폴더가 없습니다.' };
+        return {
+          kind: 'error',
+          message: `고정 해제할 폴더가 없습니다. 이미 해제되었을 수 있으니 페이지를 새로고침해 목록을 확인하세요. ${RELOAD_LOSES_DRAFTS}`,
+        };
       }
       await refreshProjectRoots();
       await loadRootCandidates(key);

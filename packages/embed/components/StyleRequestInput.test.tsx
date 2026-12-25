@@ -224,7 +224,7 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
       />,
     );
     expect(view.container.querySelector('[aria-live="polite"]')?.textContent).toContain(
-      '대상 요소를 찾지 못해',
+      '대상 요소를 찾지 못해 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요',
     );
     view.rerender(
       <StyleRequestInput
@@ -234,7 +234,7 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
       />,
     );
     expect(view.container.querySelector('[aria-live="polite"]')?.textContent).toContain(
-      '대상 요소가 1개가 아니어서',
+      '대상 요소가 1개가 아니어서 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요',
     );
   });
 });
@@ -325,17 +325,22 @@ describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () =
   });
 
   it.each([
-    ['upstream-auth-failed', 'API 키를 거부했습니다'],
-    ['upstream-rate-limited', '사용 한도를 넘었습니다'],
-    ['upstream-timeout', '응답이 늦어'],
-    ['timeout', '응답이 늦어'],
-    ['upstream-error', '서비스 오류'],
-    ['invalid-model-output', '해석하지 못했습니다'],
-    ['model-refused', '거절했습니다'],
-    ['no-applicable-declarations', '스타일을 찾지 못했습니다'],
-    ['rate-limited', '요청이 너무 많습니다'],
-    ['network', '데몬에 연결할 수 없어'],
-  ] as const)('keeps the local result and explains %s (AC-16)', (reason, expected) => {
+    [
+      'upstream-auth-failed',
+      'API 키를 거부했습니다',
+      '`pnpm daemon llm set`을 실행해 키를 다시 등록하세요',
+    ],
+    ['upstream-rate-limited', '사용 한도를 넘었습니다', '잠시 후 다시 시도하세요'],
+    ['upstream-timeout', '응답이 늦어', '다시 시도하세요'],
+    ['timeout', '응답이 늦어', '다시 시도하세요'],
+    ['upstream-error', '서비스 오류', '계속되면 API 키를 확인하세요'],
+    ['invalid-model-output', '해석하지 못했습니다', '문장을 바꿔 보세요'],
+    ['model-refused', '거절했습니다', '문장을 바꿔 다시 시도하세요'],
+    ['no-applicable-declarations', '스타일을 찾지 못했습니다', '더 구체적으로 적어 보세요'],
+    ['rate-limited', '요청이 너무 많습니다', '잠시 후 다시 시도하세요'],
+    ['invalid-request', '요청을 보내지 못했습니다', '요소를 다시 선택하세요'],
+    ['network', '데몬에 연결할 수 없어', '연결 상태를 확인한 뒤 다시 시도하세요'],
+  ] as const)('keeps the local result and explains %s (AC-16)', (reason, expected, action) => {
     const view = renderState({
       ...base,
       active: true,
@@ -345,6 +350,7 @@ describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () =
     });
     expect(view.text).toContain('1개 속성 적용');
     expect(view.llm.textContent).toContain(expected);
+    expect(view.llm.textContent).toContain(action);
     expect(view.llm.getAttribute('data-llm-reason')).toBe(reason);
     expect(view.confirmDisabled).toBe(false);
   });

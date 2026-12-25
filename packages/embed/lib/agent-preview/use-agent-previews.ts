@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MAX_PREVIEW_FEEDBACK_LENGTH } from '@csspicker/shared';
 import type { PreviewPatch, PreviewSession, WsServerEvent } from '@csspicker/shared';
 import type { DaemonAdapter } from '../edit-store/daemon-adapter';
 import type { EditItem } from '../edit-store/types';
+import { AUTH_FAILED_MESSAGE, CHECK_CONNECTION } from '../error-messages';
 import {
   FEATURE_MESSAGE_TYPES,
   type AgentPreviewPatch,
   type AgentPreviewResultPayload,
 } from '../messages/types';
+import { UI_TERMS } from '../ui-terms';
 
 // INT-20261215-143721 — SidePanel 에이전트 라이브 프리뷰 상태 관리 훅.
 // WS 이벤트·재동기화로 세션을 복원하고, 다중 시안 전환은 낙관적(NFR-01)으로 Content 에 즉시 반영한다.
@@ -46,6 +49,16 @@ export type AgentPreviewsController = {
   revise(previewId: string, feedback: string): Promise<void>;
   clearPreview(previewId: string): Promise<void>;
 };
+
+// 시안은 데몬 메모리에만 있어 데몬을 재시작하면 버튼까지 사라진다.
+const PREVIEW_GONE_HINT = '시안이 사라졌으면 에이전트에게 미리보기를 다시 요청하세요.';
+
+const failureMessage = (
+  kind: 'pairing-required' | 'invalid' | 'network',
+  failed: string,
+  retry: string,
+): string =>
+  kind === 'pairing-required' ? AUTH_FAILED_MESSAGE : `${failed} ${CHECK_CONNECTION} ${retry}`;
 
 const isVisibleSession = (session: PreviewSession): boolean =>
   session.status === 'active' || session.status === 'approved';
@@ -265,7 +278,13 @@ export const useAgentPreviews = (options: UseAgentPreviewsOptions): AgentPreview
         await refreshFromDaemon();
         return;
       }
-      setError('시안 전환을 데몬에 동기화하지 못했습니다.');
+      setError(
+        failureMessage(
+          outcome.kind,
+          '바꾼 시안을 저장하지 못했습니다.',
+          `시안을 다시 누르세요. ${PREVIEW_GONE_HINT}`,
+        ),
+      );
     },
     [pushVariantToContent, refreshFromDaemon],
   );
@@ -293,7 +312,13 @@ export const useAgentPreviews = (options: UseAgentPreviewsOptions): AgentPreview
           await refreshFromDaemon();
           return;
         }
-        setError('시안 확정에 실패했습니다.');
+        setError(
+          failureMessage(
+            outcome.kind,
+            '시안을 확정하지 못했습니다.',
+            `'마음에 듦 → 소스 반영'을 다시 누르세요. ${PREVIEW_GONE_HINT}`,
+          ),
+        );
       } finally {
         setBusyId(null);
       }
@@ -333,7 +358,13 @@ export const useAgentPreviews = (options: UseAgentPreviewsOptions): AgentPreview
           await refreshFromDaemon();
           return;
         }
-        setError('되돌리기 요청에 실패했습니다.');
+        setError(
+          failureMessage(
+            outcome.kind,
+            '시안을 되돌리지 못했습니다.',
+            `'${UI_TERMS.undo}'를 다시 누르세요.`,
+          ),
+        );
       } finally {
         setBusyId(null);
       }
@@ -370,7 +401,15 @@ export const useAgentPreviews = (options: UseAgentPreviewsOptions): AgentPreview
           await refreshFromDaemon();
           return;
         }
-        setError('수정 피드백 전송에 실패했습니다.');
+        setError(
+          outcome.kind === 'invalid'
+            ? `수정 피드백을 보내지 못했습니다. ${MAX_PREVIEW_FEEDBACK_LENGTH.toLocaleString('en-US')}자 이하로 줄여 '조금만 더 수정'에 다시 입력하세요.`
+            : failureMessage(
+                outcome.kind,
+                '수정 피드백을 보내지 못했습니다.',
+                `'조금만 더 수정'을 눌러 내용을 다시 입력하세요. ${PREVIEW_GONE_HINT}`,
+              ),
+        );
       } finally {
         setBusyId(null);
       }
@@ -390,7 +429,13 @@ export const useAgentPreviews = (options: UseAgentPreviewsOptions): AgentPreview
           removeSessionLocally(previewId);
           return;
         }
-        setError('미리보기 정리에 실패했습니다.');
+        setError(
+          failureMessage(
+            outcome.kind,
+            `${UI_TERMS.preview}를 닫지 못했습니다.`,
+            `'${UI_TERMS.preview} 닫기'를 다시 누르세요.`,
+          ),
+        );
       } finally {
         setBusyId(null);
       }

@@ -144,7 +144,8 @@ export function AgentPreviewPanel({
                 role="status"
                 data-preview-unmatched=""
               >
-                대상 요소를 찾지 못했습니다: {applyResult.unmatchedTargets.join(', ')}
+                대상 요소를 찾지 못했습니다. 에이전트에게 {UI_TERMS.preview}를 다시 요청하세요:{' '}
+                {applyResult.unmatchedTargets.join(', ')}
               </Banner>
             ) : null}
 

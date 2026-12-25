@@ -93,6 +93,15 @@ const issueSummaries = (data: unknown): string[] => {
   });
 };
 
+/** 원문은 화면 대신 콘솔에 남긴다. e2e 가 console error 0건을 보므로 warn 을 쓴다. */
+const rejectedIssues = (data: unknown): string[] => {
+  const issues = issueSummaries(data);
+  if (issues.length > 0) {
+    console.warn('[CSSPicker] 데몬이 요청을 거부했습니다:', issues);
+  }
+  return issues;
+};
+
 export type GetPreviewsOutcome =
   | { readonly kind: 'ok'; readonly previews: PreviewSession[] }
   | { readonly kind: 'pairing-required' }
@@ -147,7 +156,7 @@ const classifyRunRoute = <T>(
       return { kind: 'run-error', error: runError.data };
     }
     if (envelope.status === 400) {
-      return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+      return { kind: 'invalid', issues: rejectedIssues(envelope.data) };
     }
     return { kind: 'network' };
   }
@@ -202,7 +211,7 @@ const classifyProjectRoot = <T>(
       return { kind: 'pairing-required' };
     }
     if (envelope.status === 400) {
-      return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+      return { kind: 'invalid', issues: rejectedIssues(envelope.data) };
     }
     return isUnauthorized(envelope.data) ? { kind: 'pairing-required' } : { kind: 'network' };
   }
@@ -325,7 +334,7 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
           return { kind: 'pairing-required' };
         }
         if (envelope.status === 400) {
-          return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+          return { kind: 'invalid', issues: rejectedIssues(envelope.data) };
         }
         if (envelope.status === 429) {
           // spec §6.4 — 구조화 429 본문만 rate_limited 로 승격, 그 외는 기존 network 유지.
@@ -431,7 +440,7 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
           return { kind: 'not-found' };
         }
         if (envelope.status === 400) {
-          return { kind: 'invalid', issues: issueSummaries(envelope.data) };
+          return { kind: 'invalid', issues: rejectedIssues(envelope.data) };
         }
         return { kind: 'network' };
       }
@@ -583,7 +592,11 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
         const { reason, retryAfterMs } = limited.data;
         return { kind: 'rate_limited', reason, retryAfterMs };
       }
-      return { kind: result.status === 400 ? 'invalid' : 'network' };
+      if (result.status === 400) {
+        rejectedIssues(result.data);
+        return { kind: 'invalid' };
+      }
+      return { kind: 'network' };
     },
   };
 };

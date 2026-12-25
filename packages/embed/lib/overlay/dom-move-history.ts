@@ -1,11 +1,12 @@
 import { MAX_DOM_MOVE_HISTORY, type DomMoveMutation } from '@csspicker/shared';
+import { RELOAD_LOSES_DRAFTS } from '../error-messages';
 
 // FR-04·§7.1 — Content Script DOM 이동 Undo/Redo 히스토리 스택.
 // React reconciliation 으로 DOM 노드가 분리(!isConnected)되면 안전 재조회 1회 후
 // 실패 시 DOM 조작을 중단하고 경고를 반환한다(예외 throw 금지).
 
 export const DOM_MOVE_DETACHED_WARNING =
-  '페이지가 다시 그려져 화면 순서를 바꾸지 못했습니다' as const;
+  `페이지가 다시 그려져 화면 순서를 바꾸지 못했습니다. 화면 순서가 다르면 페이지를 새로고침하세요. ${RELOAD_LOSES_DRAFTS}` as const;
 
 export const DOM_MOVE_REVERT_BLOCKED_WARNING =
   '이후에 순서를 더 바꿔 화면을 자동으로 되돌릴 수 없습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;

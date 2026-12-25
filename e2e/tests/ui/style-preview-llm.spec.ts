@@ -275,7 +275,7 @@ test('시간 초과·인증 실패·적용 불가 응답에서 원인을 안내�
   llm.reply({ kind: 'hang' });
   await setTextValue(stack.page, INPUT, MIXED_REQUEST);
   await expect(llmStatus(stack.page, 'generating')).toBeVisible();
-  await expect(failed).toHaveText('AI 응답이 늦어 중단했습니다', { timeout: 12_000 });
+  await expect(failed).toHaveText('AI 응답이 늦어 중단했습니다. 다시 시도하세요', { timeout: 12_000 });
   await expect(failed).toHaveAttribute('data-llm-reason', 'upstream-timeout');
   await expect.poll(() => llm.requests[0]?.aborted()).toBe(true);
   expect(await backgroundOf(button)).toBe(TOMATO);

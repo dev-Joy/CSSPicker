@@ -27,6 +27,15 @@ describe('validateRawCss — E-08 single boundary table', () => {
     }
   });
 
+  it.each([
+    ['color: <b', '지우세요'],
+    ['color: red; /* open', '붙이세요'],
+    ['content: "open;', '닫으세요'],
+  ])('tells how to fix %s', (input, action) => {
+    const result = validateRawCss(input);
+    expect(!result.ok && result.message).toContain(action);
+  });
+
   it('allows escaped quotes and closed comments', () => {
     expect(validateRawCss('content: "a\\"b"; /* closed */').ok).toBe(true);
   });

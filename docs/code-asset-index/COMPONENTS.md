@@ -3,7 +3,7 @@
 - 생성일시: 2026-12-24 16:58:40
 - 감지된 환경: JavaScript
 - 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/embed/components`, `packages/embed/components/ui`, `packages/embed/lib`, `packages/embed/lib/agent-preview`, `packages/embed/lib/agent-run`, `packages/embed/lib/background`, `packages/embed/lib/bridge`, `packages/embed/lib/chrome`, `packages/embed/lib/daemon-client`, `packages/embed/lib/debugger`, `packages/embed/lib/diff`, `packages/embed/lib/document-target`, `packages/embed/lib/edit-store`, `packages/embed/lib/fiber`, `packages/embed/lib/fingerprint`, `packages/embed/lib/hover-pin`, `packages/embed/lib/ids`, `packages/embed/lib/main-world`, `packages/embed/lib/messages`, `packages/embed/lib/overlay`, `packages/embed/lib/pairing`, `packages/embed/lib/pick`, `packages/embed/lib/plain-controls`, `packages/embed/lib/playground`, `packages/embed/lib/preview`, `packages/embed/lib/selector`, `packages/embed/lib/style`, `packages/embed/lib/style-request`, `packages/embed/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 908 건
+- 총 인덱싱 자산: 911 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -159,6 +159,9 @@
 | `selectSendable` | [`packages/embed/lib/edit-store/selectors.ts`](../../packages/embed/lib/edit-store/selectors.ts) | selectSendable(...) - 유틸리티 함수 |
 | `selectVisibleItems` | [`packages/embed/lib/edit-store/selectors.ts`](../../packages/embed/lib/edit-store/selectors.ts) | selectVisibleItems(...) - 유틸리티 함수 |
 | `draftInputOf` | [`packages/embed/lib/edit-store/types.ts`](../../packages/embed/lib/edit-store/types.ts) | draftInputOf(...) - EditItem → POST /changes 요청 항목. clientChangeId 는 로컬 changeId 를 그대로 싣는다. |
+| `AUTH_FAILED_MESSAGE` | [`packages/embed/lib/error-messages.ts`](../../packages/embed/lib/error-messages.ts) | AUTH_FAILED_MESSAGE - 데몬 인증 실패 안내 문장(다음 행동·초안 손실 포함). |
+| `CHECK_CONNECTION` | [`packages/embed/lib/error-messages.ts`](../../packages/embed/lib/error-messages.ts) | CHECK_CONNECTION - "패널 위쪽 연결 상태가 '연결됨'인지 확인한 뒤". 다시 할 행동 앞에 붙인다. |
+| `RELOAD_LOSES_DRAFTS` | [`packages/embed/lib/error-messages.ts`](../../packages/embed/lib/error-messages.ts) | RELOAD_LOSES_DRAFTS - 새로고침을 권하는 문구에 붙이는 초안 손실 안내. |
 | `parseStack` | [`packages/embed/lib/fiber/debug-stack-parser.ts`](../../packages/embed/lib/fiber/debug-stack-parser.ts) | parseStack(...) - 유틸리티 함수 |
 | `pickClientUserFrame` | [`packages/embed/lib/fiber/debug-stack-parser.ts`](../../packages/embed/lib/fiber/debug-stack-parser.ts) | pickClientUserFrame(...) - react-dom·jsx-dev-runtime·node_modules·프레임워크 청크·RSC 서버 프레임을 제외한 첫 클라이언트 사용자 프레임. |
 | `pickUserFrame` | [`packages/embed/lib/fiber/debug-stack-parser.ts`](../../packages/embed/lib/fiber/debug-stack-parser.ts) | pickUserFrame(...) - 첫 사용자 프레임 — 클라이언트 사용자 프레임 우선(E-07), 없으면 래퍼 내부가 라이브러리가 아닌 첫 RSC 서버 프레임(FR-03). 서버 프레임의 url 은 원문(`about://React/Server/...`) 그대로 반환한다(데몬 역매핑 입력). |

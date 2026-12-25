@@ -41,22 +41,25 @@ const PROVIDER_LABELS: Readonly<Record<LlmProviderId, string>> = {
   openai: 'OpenAI',
 };
 
-const TIMEOUT_TEXT = 'AI 응답이 늦어 중단했습니다';
-const UPSTREAM_TEXT = 'AI 서비스 오류로 미리보기를 만들지 못했습니다';
+const TIMEOUT_TEXT = 'AI 응답이 늦어 중단했습니다. 다시 시도하세요';
+const UPSTREAM_TEXT =
+  'AI 서비스 오류로 미리보기를 만들지 못했습니다. 잠시 후 다시 시도하고, 계속되면 API 키를 확인하세요';
 
 const LLM_FAILURE_LABELS: Readonly<Record<StyleRequestLlmFailureReason, string>> = {
   'llm-not-configured': UPSTREAM_TEXT,
-  'upstream-auth-failed': 'AI 서비스가 API 키를 거부했습니다. 키를 확인하세요',
+  'upstream-auth-failed': `AI 서비스가 API 키를 거부했습니다. CSSPicker 폴더에서 \`${UI_TERMS.daemonCommand} llm set\`을 실행해 키를 다시 등록하세요`,
   'upstream-rate-limited': 'AI 서비스 사용 한도를 넘었습니다. 잠시 후 다시 시도하세요',
   'upstream-timeout': TIMEOUT_TEXT,
   'upstream-error': UPSTREAM_TEXT,
-  'invalid-model-output': 'AI 응답을 해석하지 못했습니다',
-  'model-refused': 'AI가 이 요청을 거절했습니다',
-  'no-applicable-declarations': 'AI가 적용할 스타일을 찾지 못했습니다',
-  'invalid-request': 'AI 미리보기 요청 형식이 맞지 않습니다',
+  'invalid-model-output': 'AI 응답을 해석하지 못했습니다. 다시 시도하거나 문장을 바꿔 보세요',
+  'model-refused': 'AI가 이 요청을 거절했습니다. 문장을 바꿔 다시 시도하세요',
+  'no-applicable-declarations':
+    'AI가 적용할 스타일을 찾지 못했습니다. 원하는 모양을 더 구체적으로 적어 보세요',
+  'invalid-request': 'AI 미리보기 요청을 보내지 못했습니다. 문장을 줄이거나 요소를 다시 선택하세요',
   'rate-limited': 'AI 미리보기 요청이 너무 많습니다. 잠시 후 다시 시도하세요',
   timeout: TIMEOUT_TEXT,
-  network: '데몬에 연결할 수 없어 AI 미리보기를 만들지 못했습니다',
+  network:
+    '데몬에 연결할 수 없어 AI 미리보기를 만들지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요',
 };
 
 const llmTextOf = (llm: StyleRequestLlmState): string => {
@@ -96,9 +99,9 @@ const statusTextOf = (previewState: StyleRequestPreviewState): string => {
     case 'failed':
       return '미리보기 실패: 적용 가능한 속성이 없습니다';
     case 'detached':
-      return '대상 요소를 찾지 못해 미리보기를 적용하지 않았습니다';
+      return '대상 요소를 찾지 못해 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요';
     case 'ambiguous':
-      return '대상 요소가 1개가 아니어서 미리보기를 적용하지 않았습니다';
+      return '대상 요소가 1개가 아니어서 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요';
     default:
       return '';
   }

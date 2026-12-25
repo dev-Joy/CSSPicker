@@ -111,7 +111,7 @@ describe('edit-store selectors (FR-05·FR-08·§6.6)', () => {
     });
 
     expect(selectSendBlockReason(atRuleOnly)).toBe(
-      '전송할 수 있는 CSS가 없습니다 — @로 시작하는 규칙만으로는 미리보기·전송을 할 수 없습니다',
+      "전송할 수 있는 CSS가 없습니다 — '속성: 값;' 형식으로 입력하세요. @로 시작하는 규칙만으로는 전송할 수 없습니다",
     );
     expect(selectSendable(stateOf([atRuleOnly]), 101)).toEqual([]);
     expect(selectSendable(stateOf([declarationOnly]), 101)).toEqual([declarationOnly]);

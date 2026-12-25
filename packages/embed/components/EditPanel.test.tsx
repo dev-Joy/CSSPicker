@@ -135,7 +135,7 @@ describe('EditPanel', () => {
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     expect(container.textContent).toContain(
-      '전송 불가: 속성 변경, 직접 CSS 입력 또는 스타일 요청이 1개 이상 필요',
+      '전송 불가: 속성 변경, 직접 CSS 입력, 스타일 요청 중 하나를 입력하세요',
     );
   });
 

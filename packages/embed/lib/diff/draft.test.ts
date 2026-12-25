@@ -1,5 +1,10 @@
 import { STYLE_REQUEST_MAX_LENGTH, isDomMovePendingChangeDraftInput } from '@csspicker/shared';
-import type { ReactTarget, StyleContext, StylePendingChangeDraftInput } from '@csspicker/shared';
+import type {
+  PendingChangeDraftInput,
+  ReactTarget,
+  StyleContext,
+  StylePendingChangeDraftInput,
+} from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_DRAFT_MESSAGE, STYLE_REQUEST_TOO_LONG_MESSAGE, buildDraft } from './draft';
 
@@ -61,7 +66,9 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues[0]).toBe(EMPTY_DRAFT_MESSAGE);
-      expect(EMPTY_DRAFT_MESSAGE).toBe('속성 변경, 직접 CSS 입력 또는 스타일 요청이 1개 이상 필요');
+      expect(EMPTY_DRAFT_MESSAGE).toBe(
+        '속성 변경, 직접 CSS 입력, 스타일 요청 중 하나를 입력하세요',
+      );
     }
   });
 
@@ -102,7 +109,7 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues).toContain(
-        '전송할 수 있는 CSS가 없습니다 — @로 시작하는 규칙만으로는 미리보기·전송을 할 수 없습니다',
+        "전송할 수 있는 CSS가 없습니다 — '속성: 값;' 형식으로 입력하세요. @로 시작하는 규칙만으로는 전송할 수 없습니다",
       );
     }
   });
@@ -126,9 +133,50 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     );
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.issues.some((issue) => issue.includes('changes[0]'))).toBe(true);
+      expect(result.issues[0]).toContain('color 값을 고치세요');
+      expect(result.issues.join()).not.toContain('changes[');
     }
 
     expect(buildDraft(draft()).ok).toBe(true);
+  });
+
+  const moveTo = (toIndex: number): PendingChangeDraftInput => ({
+    clientChangeId: draft().clientChangeId,
+    origin: 'http://localhost:5173',
+    pageUrl: 'http://localhost:5173/',
+    tabId: 101,
+    reactTarget,
+    kind: 'dom_move',
+    mutation: {
+      kind: 'dom_move',
+      action: 'reorder',
+      movedElementSource: null,
+      referenceElementSource: null,
+      newPosition: 'after',
+      parentSelector: '#root',
+      movedSelector: '#a',
+      referenceSelector: '#b',
+      fromIndex: 1,
+      toIndex,
+    },
+  });
+
+  it('accepts a DOM move to another index', () => {
+    expect(buildDraft(moveTo(2)).ok).toBe(true);
+  });
+
+  it.each([
+    ['an over-long note', draft({ note: 'a'.repeat(65_537) })],
+    ['a DOM move to the same index', moveTo(1)],
+  ])('shows a Korean reason first and keeps the schema text behind it for %s', (_name, input) => {
+    const result = buildDraft(input);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0]).toBe(
+        '전송할 수 없는 초안입니다 — 긴 메모나 CSS를 줄이세요. 그래도 같으면 되돌린 뒤 요소를 다시 선택하세요',
+      );
+      expect(result.issues.length).toBeGreaterThan(1);
+      expect(result.issues[1]).toMatch(/[a-z]{3}/i);
+    }
   });
 });

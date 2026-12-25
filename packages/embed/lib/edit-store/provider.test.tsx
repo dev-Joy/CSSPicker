@@ -649,20 +649,26 @@ describe('EditStoreProvider', () => {
     await act(async () => {
       await store?.refreshProjectRoots();
     });
-    expect(store?.state.projectRoots?.bindingsError).toBe('데몬 인증이 필요합니다.');
+    expect(store?.state.projectRoots?.bindingsError).toBe(
+      '로컬 서버(데몬) 인증에 실패했습니다. 페이지를 새로고침하세요. 그래도 같으면 CSSPicker를 다시 실행하세요. 새로고침하면 보내지 않은 초안은 사라집니다.',
+    );
 
     await act(async () => {
       await store?.loadRootCandidates('http://127.0.0.1:5173');
     });
     expect(store?.state.projectRoots?.candidatesByOrigin['http://127.0.0.1:5173']?.error).toBe(
-      'origin: bad',
+      '이 페이지 주소에서는 폴더를 고정할 수 없습니다. localhost 또는 127.0.0.1 주소로 페이지를 열고 다시 시도하세요.',
     );
 
     let bindOutcome: Awaited<ReturnType<EditStore['bindRoot']>> | undefined;
     await act(async () => {
       bindOutcome = await store?.bindRoot('http://127.0.0.1:5173', '/repo');
     });
-    expect(bindOutcome).toEqual({ kind: 'error', message: '데몬에 연결할 수 없습니다.' });
+    expect(bindOutcome).toEqual({
+      kind: 'error',
+      message:
+        "로컬 서버(데몬)와 통신하지 못했습니다. 패널 위쪽 연결 상태가 '연결됨'인지 확인한 뒤 다시 시도하세요.",
+    });
 
     let releaseOutcome: Awaited<ReturnType<EditStore['releaseRoot']>> | undefined;
     await act(async () => {
@@ -670,10 +676,54 @@ describe('EditStoreProvider', () => {
     });
     expect(releaseOutcome).toEqual({
       kind: 'error',
-      message: '데몬 인증이 필요합니다.',
+      message:
+        '로컬 서버(데몬) 인증에 실패했습니다. 페이지를 새로고침하세요. 그래도 같으면 CSSPicker를 다시 실행하세요. 새로고침하면 보내지 않은 초안은 사라집니다.',
     });
     expect(batch.getProjectRoots).toHaveBeenCalledTimes(1);
     expect(batch.getProjectRootCandidates).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'projectRoot: projectRoot must be an existing absolute directory',
+      '이 폴더로 고정할 수 없습니다. 실제로 있는 프로젝트 폴더의 전체 경로를 입력하세요. 홈 폴더와 최상위 폴더는 쓸 수 없습니다.',
+    ],
+    [
+      'origin: origin must be a loopback http origin',
+      '이 페이지 주소에서는 폴더를 고정할 수 없습니다. localhost 또는 127.0.0.1 주소로 페이지를 열고 다시 시도하세요.',
+    ],
+    [
+      'request body is not valid JSON',
+      '데몬이 요청을 받지 않았습니다. 입력한 경로를 확인한 뒤 다시 시도하세요. 자세한 원인은 브라우저 콘솔에 있습니다.',
+    ],
+  ])('explains the rejected bind "%s" without the daemon text', async (issue, message) => {
+    setup(
+      createRootBatch({
+        bindProjectRoot: vi.fn(async (): Promise<BindProjectRootOutcome> => ({
+          kind: 'invalid',
+          issues: [issue],
+        })),
+      }),
+    );
+    let outcome: Awaited<ReturnType<EditStore['bindRoot']>> | undefined;
+    await act(async () => {
+      outcome = await store?.bindRoot('http://127.0.0.1:5173', '/missing');
+    });
+    expect(outcome).toEqual({ kind: 'error', message });
+  });
+
+  it('asks to reload when the binding list cannot be loaded', async () => {
+    setup(
+      createRootBatch({
+        getProjectRoots: vi.fn(async (): Promise<ProjectRootsOutcome> => ({ kind: 'network' })),
+      }),
+    );
+    await act(async () => {
+      await store?.refreshProjectRoots();
+    });
+    expect(store?.state.projectRoots?.bindingsError).toBe(
+      "고정된 폴더 목록을 불러오지 못했습니다. 패널 위쪽 연결 상태가 '연결됨'인지 확인한 뒤 페이지를 새로고침하세요. 새로고침하면 보내지 않은 초안은 사라집니다.",
+    );
   });
 
   it('returns an error and skips refresh/load when release reports deleted:false (E-07)', async () => {
@@ -689,7 +739,11 @@ describe('EditStoreProvider', () => {
     await act(async () => {
       releaseOutcome = await store?.releaseRoot('http://localhost:5173');
     });
-    expect(releaseOutcome).toEqual({ kind: 'error', message: '고정 해제할 폴더가 없습니다.' });
+    expect(releaseOutcome).toEqual({
+      kind: 'error',
+      message:
+        '고정 해제할 폴더가 없습니다. 이미 해제되었을 수 있으니 페이지를 새로고침해 목록을 확인하세요. 새로고침하면 보내지 않은 초안은 사라집니다.',
+    });
     expect(batch.getProjectRoots).not.toHaveBeenCalled();
     expect(batch.getProjectRootCandidates).not.toHaveBeenCalled();
   });

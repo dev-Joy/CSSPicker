@@ -20,9 +20,9 @@ export type ParsedRawDeclaration = {
 
 const ISSUE_MESSAGES: Readonly<Record<RawCssIssue, string>> = {
   brace: "중괄호({ })는 사용할 수 없습니다 — 특정 상태에만 적용하려면 '요소 상태'에서 고르세요",
-  'angle-bracket': '"<" 문자는 사용할 수 없습니다',
-  'unterminated-comment': '주석(/* … */)이 닫히지 않았습니다',
-  'unterminated-string': '따옴표 문자열이 닫히지 않았습니다',
+  'angle-bracket': '"<" 문자는 사용할 수 없습니다 — "<"를 지우세요',
+  'unterminated-comment': '주석(/* … */)이 닫히지 않았습니다 — 끝에 */를 붙이세요',
+  'unterminated-string': '따옴표 문자열이 닫히지 않았습니다 — 같은 따옴표로 닫으세요',
 };
 
 const invalid = (issue: RawCssIssue): RawCssValidation => ({

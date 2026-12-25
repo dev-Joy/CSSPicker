@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { normalizeOriginKey } from '@csspicker/shared';
+import { MAX_ITEMS_PER_REQUEST, normalizeOriginKey } from '@csspicker/shared';
 import type { ChangeScope, HoverPinMode, LayerRect, ReactTarget } from '@csspicker/shared';
 import { AgentPreviewPanel } from '../components/AgentPreviewPanel';
 import { EditPanel } from '../components/EditPanel';
@@ -36,6 +36,7 @@ import { selectMoveEditLocked, selectMoveHistory } from '../lib/edit-store/selec
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
 import type { DraftPatch } from '../lib/edit-store/types';
+import { AUTH_FAILED_MESSAGE, CHECK_CONNECTION } from '../lib/error-messages';
 import { clearedUnitsOf } from '../lib/plain-controls/draft-patch';
 import { UI_TERMS } from '../lib/ui-terms';
 import type { EmbedDaemonClient } from './auth-client';
@@ -80,17 +81,19 @@ const noticeOfSend = (result: SendDraftsResult): string => {
         ? '전송할 초안이 없습니다.'
         : `${result.pairs.length}건을 전송했습니다.`;
     case 'partial':
-      return `${result.pairs.length}건 전송, ${result.missingIds.length}건은 응답에서 확인되지 않았습니다.`;
+      return `${result.pairs.length}건을 전송했습니다. ${result.missingIds.length}건은 전송 여부를 확인하지 못했습니다. 대기열에 초안으로 남은 항목을 다시 전송하세요.`;
     case 'pairing-required':
-      return '데몬 인증에 실패했습니다. 데몬 실행 상태를 확인한 뒤 새로고침하세요.';
+      return AUTH_FAILED_MESSAGE;
     case 'invalid':
-      return `전송 형식 오류: ${result.issues.length === 0 ? '요청을 확인하세요' : result.issues.join(' / ')}`;
+      return result.issues.some((issue) => issue.startsWith('items:'))
+        ? `한 번에 ${MAX_ITEMS_PER_REQUEST}건까지 전송할 수 있습니다. 대기열에서 초안을 줄인 뒤 다시 전송하세요.`
+        : '데몬이 초안을 받지 않아 전송하지 못했습니다. 긴 메모나 CSS를 줄이거나 최근 초안을 되돌린 뒤 다시 전송하세요. 자세한 원인은 브라우저 콘솔에 있습니다.';
     case 'rate_limited':
       return result.reason === 'queue-full'
         ? '대기열이 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.'
         : '데몬이 바쁩니다. 잠시 후 다시 시도하세요.';
     default:
-      return '데몬에 연결할 수 없어 전송하지 못했습니다. 연결 상태를 확인하세요.';
+      return `로컬 서버(데몬)와 통신하지 못해 전송하지 못했습니다. ${CHECK_CONNECTION} 다시 전송하세요. 초안은 그대로 있습니다.`;
   }
 };
 
@@ -383,7 +386,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         clearActive();
         void requestEditContext(next).then((sent) => {
           if (!sent) {
-            setNotice('요소 정보를 요청하지 못했습니다.');
+            setNotice('요소 정보를 요청하지 못했습니다. 요소를 다시 선택하세요.');
           }
         });
         return;
@@ -632,7 +635,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
     } catch {
       setPickActive(!next);
-      setNotice(`${UI_TERMS.pick} 모드를 전환하지 못했습니다.`);
+      setNotice(`${UI_TERMS.pick} 모드를 전환하지 못했습니다. 버튼을 다시 누르세요.`);
     }
   };
 
@@ -652,7 +655,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
     } catch {
       storeRef.current.dispatch({ type: 'domMove/setMode', enabled: !next });
-      setNotice(`${UI_TERMS.move} 모드를 전환하지 못했습니다.`);
+      setNotice(`${UI_TERMS.move} 모드를 전환하지 못했습니다. 버튼을 다시 누르세요.`);
     }
   };
 
@@ -706,7 +709,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       })
       .catch(() => {
         layerRequestRef.current = null;
-        setNotice('요소 정보를 요청하지 못했습니다.');
+        setNotice('요소 정보를 요청하지 못했습니다. 요소를 다시 선택하세요.');
       });
   };
 
@@ -748,7 +751,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         },
       })
       .catch(() => {
-        setNotice(`${UI_TERMS.hoverPin}을 전환하지 못했습니다.`);
+        setNotice(`${UI_TERMS.hoverPin}을 전환하지 못했습니다. 고정을 껐다가 다시 켜세요.`);
       });
     if (!enabled && item !== undefined) {
       storeRef.current.dispatch({
@@ -835,7 +838,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
           {daemon.pairing === 'required' ? (
             <Banner as="p" tone="warning" bordered={false} role="status">
-              데몬 인증에 실패했습니다. 데몬 실행 상태를 확인한 뒤 페이지를 새로고침하세요.
+              {AUTH_FAILED_MESSAGE}
             </Banner>
           ) : null}
           {unreachable && daemon.pairing !== 'required' ? (
@@ -1004,7 +1007,9 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                 </p>
               )}
               {store.state.projectRoots.bindings.length === 0 ? (
-                <p className="text-slate-600">고정된 {UI_TERMS.projectFolder}가 없습니다.</p>
+                store.state.projectRoots.bindingsError === undefined ? (
+                  <p className="text-slate-600">고정된 {UI_TERMS.projectFolder}가 없습니다.</p>
+                ) : null
               ) : (
                 <ul className="space-y-2">
                   {store.state.projectRoots.bindings.map((binding) => {

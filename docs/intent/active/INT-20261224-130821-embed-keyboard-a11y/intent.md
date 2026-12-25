@@ -1,10 +1,10 @@
 ---
 id: INT-20261224-130821
 title: 패널 키보드·스크린리더 접근성 보강
-status: planned
+status: active
 priority: P2
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 updated_at: 2026-12-24T13:08:21+09:00
 ---
 
@@ -51,4 +51,10 @@ updated_at: 2026-12-24T13:08:21+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 선행 확인, 기준 기록, 전제 실측(P-1·P-2·P-6)
+- [ ] T-02 [P2] 두 컨트롤러의 IME 가드·테스트 (depends: T-01)
+- [ ] T-03 [P2] 패널 포커스·Escape·단축키 재연결과 조건부 포커스 복원·테스트 (depends: T-02)
+- [ ] T-04 [P2] 알림 `alert`/`status` 구분·테스트 (depends: T-03)
+- [ ] T-05 [P2] 단축키 안내·테스트 (depends: T-03)
+- [ ] T-06 [P2] e2e 추가와 P-3 확인 (depends: T-04, T-05)
+- [ ] T-07 [P2] 전체 검증과 P-4·P-5 기록 (depends: T-06)

@@ -188,4 +188,79 @@ describe('useAgentPreviews', () => {
     expect(hook.current().reviseNotice).toBeNull();
     expect(hook.current().sessions.map((s) => s.previewId)).toEqual(['prev-2']);
   });
+
+  const GONE = '시안이 사라졌으면 에이전트에게 미리보기를 다시 요청하세요.';
+  const CONNECTED = "패널 위쪽 연결 상태가 '연결됨'인지 확인한 뒤";
+  const setupFailing = (kind: 'network' | 'pairing-required' | 'invalid') => {
+    const hook = mountHook({
+      daemon: {
+        getPreviews: vi.fn(async () => ({ kind: 'network' as const })),
+        decidePreview: vi.fn(async () =>
+          kind === 'invalid' ? { kind, issues: ['feedback: Too big'] } : { kind },
+        ),
+        clearPreviews: vi.fn(async () => ({
+          kind: kind === 'invalid' ? ('network' as const) : kind,
+        })),
+      },
+      sendToContent: vi.fn(),
+      getActiveTabId: () => 10,
+      getEditItems: () => [],
+    });
+    act(() => {
+      hook.current().handleResync([makeSession()]);
+    });
+    return hook;
+  };
+  type Run = (controller: AgentPreviewsController) => Promise<void>;
+  const ACTIONS: readonly (readonly [string, Run, string])[] = [
+    [
+      'select',
+      (c) => c.selectVariant('prev-1', 'v1'),
+      `바꾼 시안을 저장하지 못했습니다. ${CONNECTED} 시안을 다시 누르세요. ${GONE}`,
+    ],
+    [
+      'approve',
+      (c) => c.approve('prev-1', 'v1'),
+      `시안을 확정하지 못했습니다. ${CONNECTED} '마음에 듦 → 소스 반영'을 다시 누르세요. ${GONE}`,
+    ],
+    [
+      'reject',
+      (c) => c.reject('prev-1'),
+      `시안을 되돌리지 못했습니다. ${CONNECTED} '되돌리기'를 다시 누르세요.`,
+    ],
+    [
+      'revise',
+      (c) => c.revise('prev-1', '더 진하게'),
+      `수정 피드백을 보내지 못했습니다. ${CONNECTED} '조금만 더 수정'을 눌러 내용을 다시 입력하세요. ${GONE}`,
+    ],
+    [
+      'clear',
+      (c) => c.clearPreview('prev-1'),
+      `미리보기를 닫지 못했습니다. ${CONNECTED} '미리보기 닫기'를 다시 누르세요.`,
+    ],
+  ];
+
+  it.each(ACTIONS)(
+    'tells how to recover when %s fails (INT-20261224-130820)',
+    async (_n, run, text) => {
+      const network = setupFailing('network');
+      await act(async () => run(network.current()));
+      expect(network.current().error).toBe(text);
+      expect(network.current().sessions).toHaveLength(1);
+
+      const unauthorized = setupFailing('pairing-required');
+      await act(async () => run(unauthorized.current()));
+      expect(unauthorized.current().error).toBe(
+        '로컬 서버(데몬) 인증에 실패했습니다. 페이지를 새로고침하세요. 그래도 같으면 CSSPicker를 다시 실행하세요. 새로고침하면 보내지 않은 초안은 사라집니다.',
+      );
+    },
+  );
+
+  it('asks to shorten the feedback when the daemon rejects it (INT-20261224-130820)', async () => {
+    const hook = setupFailing('invalid');
+    await act(async () => hook.current().revise('prev-1', 'a'.repeat(1_001)));
+    expect(hook.current().error).toBe(
+      "수정 피드백을 보내지 못했습니다. 1,000자 이하로 줄여 '조금만 더 수정'에 다시 입력하세요.",
+    );
+  });
 });

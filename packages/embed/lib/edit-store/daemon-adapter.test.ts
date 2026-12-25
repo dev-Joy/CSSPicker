@@ -50,6 +50,46 @@ describe('createDaemonAdapter error mapping', () => {
   });
 });
 
+describe('createDaemonAdapter rejection log (INT-20261224-130820)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const rejected = {
+    kind: 'error',
+    status: 400,
+    data: {
+      error: 'invalid-request',
+      issues: [{ code: 'too_big', path: ['items'], message: 'Too many items' }],
+    },
+  };
+
+  it('warns once with the daemon issues on 400 and never on a network failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await createDaemonAdapter(runtimeWith(rejected)).postChanges([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[1]).toEqual(['items: Too many items']);
+
+    warn.mockClear();
+    await createDaemonAdapter(runtimeWith({ kind: 'error', status: 500, data: {} })).postChanges(
+      [],
+    );
+    await createDaemonAdapter(runtimeWith(undefined)).postChanges([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns for a rejected style preview request and keeps the bare invalid outcome', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(
+      createDaemonAdapter(runtimeWith(rejected)).generateStylePreview(
+        {} as PostStylePreviewGenerateRequest,
+        new AbortController().signal,
+      ),
+    ).resolves.toEqual({ kind: 'invalid' });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
 // INT-20261215-140846 — Headless 실행기 라우트(GET/PUT /agents, /runs) envelope 분류.
 const RUN = {
   runId: 'run-1',
