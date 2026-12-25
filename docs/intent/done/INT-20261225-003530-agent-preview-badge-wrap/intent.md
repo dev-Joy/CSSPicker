@@ -1,7 +1,7 @@
 ---
 id: INT-20261225-003530
 title: 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정
-status: active
+status: done
 priority: P2
 created: 2026-12-25
 updated: 2026-12-25
@@ -39,7 +39,10 @@ updated_at: 2026-12-25T00:35:30+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 긴 제목으로 배지 접힘 재현 및 대상 코드 확인
-- [ ] T-02 [P2] `AgentPreviewPanel.tsx` 헤더의 `h2`·`Badge` 클래스 수정 (depends: T-01)
-- [ ] T-03 [P2] `AgentPreviewPanel.test.tsx` 단위 테스트 보강 (depends: T-02)
-- [ ] T-04 [P2] `@csspicker/embed` 테스트·빌드와 브라우저 확인(`e2e/tests/ui/panel-narrow.spec.ts` 추가 포함) (depends: T-03)
+- [x] T-01 [P2] 긴 제목으로 배지 접힘 재현 및 대상 코드 확인 (2026-12-25)
+- [x] T-02 [P2] `AgentPreviewPanel.tsx` 헤더의 `h2`·`Badge` 클래스 수정 (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] `AgentPreviewPanel.test.tsx` 단위 테스트 보강 (depends: T-02) (2026-12-25)
+- [x] T-04 [P2] `@csspicker/embed` 테스트·빌드와 브라우저 확인(`e2e/tests/ui/panel-narrow.spec.ts` 추가 포함) (depends: T-03) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. 미리보기 제목이 길어도 상태 배지는 한 줄로 유지되고 제목만 말줄임된다. 단위 2건과 E2E N-6으로 고정했다(정합성 1-pass `PASS_WITH_NOTES`). 상세: [result.md](result.md)

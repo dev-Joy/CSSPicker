@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 19 | 2 | 3 | 98 | 7 | **129** |
+| 건수 | 19 | 1 | 3 | 99 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -34,7 +34,6 @@
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261225-003525](active/INT-20261225-003525-infra-util-ssot/intent.md) | daemon·mcp-server·cli 중복 인프라 유틸 단일화 | P2 | 0/6 | 2026-12-25 |
-| [INT-20261225-003530](active/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | P2 | 0/4 | 2026-12-25 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -140,6 +139,7 @@
 | [INT-20261224-223232](done/INT-20261224-223232-embed-pick-panel-click-passthrough/intent.md) | Pick 중 패널 클릭이 뒤 페이지 요소를 선택하는 문제 수정 | 2026-12-25 | Pick 중 패널에서 온 이벤트를 가로채지 않게 해 버튼이 그대로 실행되고 뒤 요소가 선택되지 않음(hover 정리·우클릭·입력란 ↑/↓ 포함), embed test 1,196건·e2e 76건·번들 `565,473B`(여유 `18,207B`), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 데몬 연결 상태·페이지 Shadow DOM Pick 미검증, `pnpm lint` exit 1은 INT-20261225-003522·003523·003527 문서 위반 |
 | [INT-20261225-003522](done/INT-20261225-003522-win32-npx-cache-root-misderivation/intent.md) | npx 캐시 실행 서버의 프로젝트 루트 오도출 방어(Windows) | 2026-12-25 | Windows에서 `npx serve`·로컬 미설치 `npx vite` 실측으로 오도출 확인, `deriveRootFromCommandLine`이 `_npx` 캐시 후보를 건너뛰어 페이지 힌트 단계로 넘김, 테스트 11건 추가·daemon 단위 839건, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 수정 후 Windows 실기 재확인 없음, 전역 설치 서버(`Roaming\npm`)는 후속 후보 |
 | [INT-20261225-003529](done/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | 2026-12-25 | `.cp-embed-panel`에 `scroll-padding: 8px` 추가로 스크롤 경계의 포커스 링 잘림 제거(수정 전 dock 3종×컨트롤 2종×위·아래 12건 4px, 활성 `.cp-pick` 위쪽 1건 6px → 0), E2E K-8 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003530 합계), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES(1차 FAIL은 NFR-2 문언 정정); 잔여: 체크박스·라디오·레인지와 활성 `.cp-pick` 아래쪽 미측정 |
+| [INT-20261225-003530](done/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | 2026-12-25 | `AgentPreviewPanel` 헤더의 제목에 `min-w-0`, 상태 배지에 `shrink-0 whitespace-nowrap`을 지정해 긴 제목에서도 배지 한 줄 유지(`Badge.tsx` 불변), 단위 2건·E2E N-6 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003529 합계), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.244] - 2026-12-25
+
+### Fixed
+
+- 에이전트 미리보기 제목이 길 때 `미리보기 중`·`확정됨` 배지가 여러 줄로 접히던 문제 수정 (`INT-20261225-003530`)
+
 ## [0.1.243] - 2026-12-25
 
 ### Fixed

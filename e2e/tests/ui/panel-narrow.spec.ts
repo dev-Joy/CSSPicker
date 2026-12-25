@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
-import type { AppliedResponse, McpListPendingResult } from '@csspicker/shared';
+import type {
+  AppliedResponse,
+  McpListPendingResult,
+  PostPreviewResponse,
+  PostPreviewsClearResponse,
+} from '@csspicker/shared';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, type Stack } from '../../fixtures/stack';
 import {
+  domClickButton,
   domClickSelector,
   openAdvancedOptions,
   openSidePanel,
@@ -171,5 +177,57 @@ test('끊기지 않는 긴 이름이 패널 안에서 줄바꿈된다 (N-5)', as
     await expect(target).toContainText(LONG_TEXT);
     expect.soft((await layoutIssues(page)).overflow, label).toEqual([]);
   }
+  expect(stack.consoleErrors).toEqual([]);
+});
+
+// INT-20261225-003530 — 제목이 길어도 상태 배지는 한 줄이고 제목만 말줄임된다.
+test('긴 미리보기 제목 옆 상태 배지가 접히지 않는다 (N-6)', async ({ stack }) => {
+  const page = await openSidePanel(stack);
+  const { preview } = await stack.mcp.callTool<PostPreviewResponse>('preview_styles', {
+    title: '구독 카드 그림자와 여백을 함께 조정한 시안 '.repeat(4).trim(),
+    workspaceRoot: stack.workspaceRoot,
+    tabId: stack.fixtureTabId,
+    variants: [
+      {
+        variantId: 'v1',
+        label: '안 1',
+        patches: [
+          {
+            target: { kind: 'selector', cssSelector: '[data-testid="nested-layer-1"]' },
+            declarations: [{ property: 'background-color', value: 'rgb(240, 249, 255)' }],
+          },
+        ],
+      },
+    ],
+  });
+  const card = page.locator(`[data-preview-id="${preview.previewId}"]`);
+  await card.waitFor({ timeout: 15_000 });
+  const title = card.locator('h2');
+  const badge = card.locator('h2 + *');
+  const docks = {
+    floating: GUARANTEED_WIDTHS,
+    right: GUARANTEED_WIDTHS,
+    bottom: GUARANTEED_WIDTHS,
+  };
+  const headerIssues = async (): Promise<string[]> => {
+    const others: string[] = [];
+    if ((await lineCount(badge)) !== 1) others.push('상태 배지가 여러 줄');
+    if (!(await title.evaluate((el) => el.scrollWidth > el.clientWidth))) {
+      others.push('제목이 말줄임되지 않음');
+    }
+    return others;
+  };
+
+  await expect(badge).toHaveText('미리보기 중');
+  expect.soft(await sweep(page, docks, headerIssues), '미리보기 중').toEqual({});
+
+  await domClickButton(page, '마음에 듦 → 소스 반영', '[aria-label="에이전트 미리보기"]');
+  await expect(badge).toHaveText('확정됨');
+  expect(await sweep(page, docks, headerIssues), '확정됨').toEqual({});
+
+  await stack.mcp.callTool<PostPreviewsClearResponse>('clear_preview', {
+    previewIds: [preview.previewId],
+  });
+  await expect(card).toHaveCount(0);
   expect(stack.consoleErrors).toEqual([]);
 });

@@ -6,12 +6,12 @@
 ## 1. Tier 산정
 - **등급**: **Tier 2 (Standard)**
 - **근거**:
-  - `@csspicker/embed` 단일 패키지의 UI 컴포넌트(`packages/embed/components/AgentPreviewPanel.tsx`)와 대응 단위 테스트(`packages/embed/components/AgentPreviewPanel.test.tsx`)만 수정하는 국소 UI 레이아웃 버그 수정이다.
+  - `@csspicker/embed` 단일 패키지의 UI 컴포넌트(`packages/embed/components/AgentPreviewPanel.tsx`)·대응 단위 테스트(`packages/embed/components/AgentPreviewPanel.test.tsx`)·E2E(`e2e/tests/ui/panel-narrow.spec.ts` N-6)만 수정하는 국소 UI 레이아웃 버그 수정이다.
   - 공유 계약(`packages/shared`), 백엔드/데몬(`packages/daemon`), MCP 서버(`packages/mcp-server`), 전역 배포·계약 자산에는 변경이 없다.
   - 공통 컴포넌트(`Badge.tsx`) 수정 대신 사용처 `className` 지정이라는 설계 선택과 신규 단위 테스트 추가가 수반되므로 Tier 1(단순 오타·문구)이 아닌 Tier 2로 산정한다.
 
 ## 2. 실행 순서 (Steps)
-- **전제 (spec 누락분)**: 수정 파일은 `spec.md` NFR-1의 2개 외에 브라우저 확인(AC-6)용 `e2e/tests/ui/panel-narrow.spec.ts` 테스트 추가를 포함한다(Step 4, 제품 코드 범위는 그대로).
+- **전제**: 수정 파일은 `spec.md` NFR-1의 3개(제품 1·단위 테스트 1·E2E 1)다. E2E는 브라우저 확인(AC-6)용 `e2e/tests/ui/panel-narrow.spec.ts` N-6이다(Step 4).
 
 1. **Step 1 — 현상 재현 및 대상 코드 확인**
    - 대상: `packages/embed/components/AgentPreviewPanel.tsx` 헤더 행(제목 `h2`·상태 `Badge`), `packages/embed/components/AgentPreviewPanel.test.tsx`
@@ -40,10 +40,10 @@
 ## 3. Intent 태스크 매핑
 | Intent 태스크 | 상태 | 매핑 Step | 비고 |
 | :--- | :--- | :--- | :--- |
-| `T-01` | 미착수 (`[ ]`) | Step 1 | 긴 제목 재현 및 대상 코드 확인 |
-| `T-02` | 미착수 (`[ ]`) | Step 2 | `AgentPreviewPanel.tsx` 헤더 클래스 수정 |
-| `T-03` | 미착수 (`[ ]`) | Step 3 | `AgentPreviewPanel.test.tsx` 단위 테스트 보강 |
-| `T-04` | 미착수 (`[ ]`) | Step 4 | 테스트·빌드 및 브라우저 확인(`panel-narrow.spec.ts` 추가 포함) |
+| `T-01` | 완료 | Step 1 | 긴 제목 재현 및 대상 코드 확인 |
+| `T-02` | 완료 | Step 2 | `AgentPreviewPanel.tsx` 헤더 클래스 수정 |
+| `T-03` | 완료 | Step 3 | `AgentPreviewPanel.test.tsx` 단위 테스트 보강 |
+| `T-04` | 완료 ([result.md](result.md)) | Step 4 | 테스트·빌드 및 브라우저 확인(`panel-narrow.spec.ts` 추가 포함) |
 
 - `active` 전이 시 `T-01`~`T-04`로 분해 완료(2026-12-25).
 - 참고: `spec.md` FR-1~FR-4 및 AC-1~AC-6은 Step 2(FR-1~FR-4, AC-1·AC-2), Step 3(AC-3), Step 4(AC-4~AC-6)로 1:1 매핑된다.

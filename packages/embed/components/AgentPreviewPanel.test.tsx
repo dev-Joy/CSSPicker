@@ -206,4 +206,32 @@ describe('AgentPreviewPanel', () => {
     });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['미리보기 중', {}],
+    ['확정됨', { status: 'approved', approvedVariantId: 'v1' }],
+  ] as const)('keeps the "%s" badge on one line next to a long title', (label, overrides) => {
+    const { container } = render(
+      <AgentPreviewPanel
+        sessions={[baseSession({ title: '아주 긴 미리보기 제목 '.repeat(8).trim(), ...overrides })]}
+        resultsByPreviewId={{}}
+        busyId={null}
+        error={null}
+        onSelectVariant={() => undefined}
+        onApprove={() => undefined}
+        onReject={() => undefined}
+        onRevise={() => undefined}
+        onClear={() => undefined}
+      />,
+    );
+
+    // INT-20261225-003530 — 제목만 말줄임되고 배지는 줄어들거나 접히지 않는다.
+    const title = container.querySelector('h2');
+    expect(title?.classList).toContain('min-w-0');
+    expect(title?.classList).toContain('truncate');
+    const badge = title?.nextElementSibling;
+    expect(badge?.textContent).toBe(label);
+    expect(badge?.classList).toContain('shrink-0');
+    expect(badge?.classList).toContain('whitespace-nowrap');
+  });
 });

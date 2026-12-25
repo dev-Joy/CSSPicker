@@ -1,5 +1,5 @@
 # Spec: 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정
-- Intent: [INT-20261225-003530](intent.md) | Status: active | 작성일: 2026-12-25
+- Intent: [INT-20261225-003530](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T00:35:30+09:00
 
 ## 1. 개요
@@ -12,6 +12,7 @@
 - **In-scope**:
   - `packages/embed/components/AgentPreviewPanel.tsx` 헤더 행의 제목 `<h2>` 및 상태 `<Badge>` 레이아웃 클래스 보강(`h2`에 `min-w-0` 추가, `<Badge>`에 `className="shrink-0 whitespace-nowrap"` 전달).
   - `packages/embed/components/AgentPreviewPanel.test.tsx`에 긴 제목·배지 한 줄 유지 및 제목 말줄임 수축 관련 단위 테스트 추가.
+  - `e2e/tests/ui/panel-narrow.spec.ts`에 긴 제목 옆 배지 한 줄 유지를 확인하는 N-6 추가.
   - `@csspicker/embed` 단위 테스트 및 프로덕션 빌드 검증, 긴 제목 재현 확인.
 - **Out-of-scope**:
   - 버튼 행 줄바꿈 및 가로 넘침 수정(`INT-20261224-130822` 대상, `D-01`로 별개 유지 확정).
@@ -43,7 +44,7 @@
 - **FR-4 (타 `Badge` 사용처 무회귀)**: 공통 `Badge` 컴포넌트(`packages/embed/components/ui/Badge.tsx`)를 수정하지 않음으로써 `Badge` 전체 사용처(9파일 16곳), 특히 의도적 줄바꿈을 사용하는 `StatusBadge.tsx` `data-skip-reason` 배지(`whitespace-normal [overflow-wrap:anywhere]`)에 어떠한 클래스 충돌이나 회귀도 발생하지 않아야 한다.
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-1 (최소 변경 및 영향 국소화)**: 변경 범위는 `packages/embed/components/AgentPreviewPanel.tsx`와 `packages/embed/components/AgentPreviewPanel.test.tsx`로 한정한다(`packages/embed/components/ui/Badge.tsx` 무수정).
+- **NFR-1 (최소 변경 및 영향 국소화)**: 변경 파일은 3개로 한정한다 — 제품 `packages/embed/components/AgentPreviewPanel.tsx`, 단위 테스트 `packages/embed/components/AgentPreviewPanel.test.tsx`, E2E `e2e/tests/ui/panel-narrow.spec.ts`(N-6, AC-6 브라우저 확인)(`packages/embed/components/ui/Badge.tsx` 무수정).
 - **NFR-2 (패키지·문법·인코딩 규약 준수)**: `@csspicker/embed`는 Node 내장 모듈을 import하지 않으며, TypeScript strict(`verbatimModuleSyntax`, `erasableSyntaxOnly`)·UTF-8 No BOM·순수 LF·2-space 들여쓰기를 준수한다.
 - **NFR-3 (빌드 및 테스트 무결성)**: pnpm 모노레포 환경(현재 HEAD `0679905`, `intent.md` 기재 기준 `06d96d3`)에서 `pnpm --filter @csspicker/embed test`와 `pnpm --filter @csspicker/embed build`가 오류 없이 종료 코드 0으로 통과해야 한다.
 
