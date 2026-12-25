@@ -4,7 +4,7 @@
 
 ## 1. 개요
 - **목적**: `packages/daemon`의 요청 처리 경로에 남아 있는 동기 프로세스 호출(`file-permissions.ts`의 `execFileSync('icacls')`)을 비동기(`execFile`)로 전환하고, `scripts/verify-invariants.mjs`의 `SYNC_FS_ALLOWLIST` 6파일 중 불필요·전환 용이 항목을 축소하며 남은 항목의 허용 사유를 실제 코드와 일치시킨다. 아울러 `packages/mcp-server/src/runtime-discovery.ts`의 `readFileSync`를 비동기로 전환하고 `packages/mcp-server/src`를 정적 가드 스캔 대상에 편입한다.
-- **배경(원 요구 · 출처)**: `[P2] 동기 FS 잔여 부채 해소(daemon SYNC_FS_ALLOWLIST 6파일 축소 및 mcp-server runtime-discovery.ts readFileSync 비동기 전환) — scripts/verify-invariants.mjs, packages/daemon, mcp-server (2026-12-24 종합 진단)` (출처: `IDEA-20261224-114801`). 선행 작업 `INT-20261208-235226`(`docs/intent/done/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md:47`)과 `INT-20261209-152129`(`docs/intent/done/INT-20261209-152129-runtime-file-persist-async/intent.md:43-44`)에서 범위 밖으로 남긴 잔여 6건과 `runtime-discovery.ts`를 정리한다.
+- **배경(원 요구 · 출처)**: `[P2] 동기 FS 잔여 부채 해소(daemon SYNC_FS_ALLOWLIST 6파일 축소 및 mcp-server runtime-discovery.ts readFileSync 비동기 전환) — scripts/verify-invariants.mjs, packages/daemon, mcp-server (2026-12-24 종합 진단)` (출처: `IDEA-20261224-114801`). 선행 작업 `INT-20261208-235226`(`docs/intent/done/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md` `## 배경 · 결정 · 참조`의 범위 밖·전제)과 `INT-20261209-152129`(`docs/intent/done/INT-20261209-152129-runtime-file-persist-async/intent.md` `## 범위 (Scope)`)에서 범위 밖으로 남긴 잔여 6건과 `runtime-discovery.ts`를 정리한다.
 - **핵심 결정(D-01)**: 요청 경로에서 실제로 호출되는 `packages/daemon/src/file-permissions.ts`를 최우선 비동기 전환 대상으로 삼고, 부팅·CLI 전용 항목은 전환 비용과 코드 근거를 기준으로 유지/제거를 확정한다.
 
 ## 2. 범위 (In-scope / Out-of-scope)

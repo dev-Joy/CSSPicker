@@ -6,7 +6,12 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { InlineConfig, Plugin, ViteDevServer } from 'vite';
 import type { DevServerHandle } from './dev-types.js';
 import { injectEmbedScriptTag } from './html-inject.js';
-import { attachCsspickerWsProxy, createCsspickerProxyHandler, type ProxyTarget } from './proxy.js';
+import {
+  attachCsspickerWsProxy,
+  createCsspickerProxyHandler,
+  type CsspickerWsProxyHandle,
+  type ProxyTarget,
+} from './proxy.js';
 
 const VITE_CONFIG_NAMES = [
   'vite.config.ts',
@@ -81,13 +86,13 @@ export type StartViteDevOptions = {
 export const startViteDev = async (options: StartViteDevOptions): Promise<DevServerHandle> => {
   const createServer = options.createServerFn ?? (await loadProjectCreateServer(options.cwd));
   const proxyHandler = createCsspickerProxyHandler(options.proxyTarget);
-  let wsAttached = false;
+  let wsProxy: CsspickerWsProxyHandle | undefined;
   const attachWs = (httpServer: Server | null | undefined): void => {
-    if (!wsAttached && httpServer !== null && httpServer !== undefined) {
-      wsAttached = true;
-      attachCsspickerWsProxy(httpServer, options.proxyTarget);
+    if (wsProxy === undefined && httpServer !== null && httpServer !== undefined) {
+      wsProxy = attachCsspickerWsProxy(httpServer, options.proxyTarget);
     }
   };
+  const closeWs = (): void => wsProxy?.close();
 
   const csspickerPlugin: Plugin = {
     name: 'csspicker:embed',
@@ -127,6 +132,7 @@ export const startViteDev = async (options: StartViteDevOptions): Promise<DevSer
   try {
     await server.listen();
   } catch (error) {
+    closeWs();
     try {
       await server.close();
     } catch {
@@ -153,6 +159,7 @@ export const startViteDev = async (options: StartViteDevOptions): Promise<DevSer
 
   let closePromise: Promise<void> | null = null;
   const close = (): Promise<void> => {
+    closeWs();
     closePromise ??= server
       .close()
       .catch(() => {})

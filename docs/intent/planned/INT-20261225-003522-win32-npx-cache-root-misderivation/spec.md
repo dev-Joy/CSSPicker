@@ -21,7 +21,7 @@
 - Linux·macOS 전용 OS 어댑터의 프로젝트 루트 해석 로직 변경.
 - `packages/shared` 공유 계약·스키마 변경 및 `fromManual` 최우선 해석 순서 변경.
 - `docs/intent/done/INT-20261218-030506`(ID가 유사한 선택자 이스케이프 건 — 본 intent와 무관).
-- `docs/intent/done/INT-20261218-030507-single-html-win32-root-unresolved/plan.md:43`에서 npx 오도출 위험 때문에 기각된 제품 보강안 `(a)`의 재도입.
+- `docs/intent/done/INT-20261218-030507-single-html-win32-root-unresolved/plan.md` §5 결정 근거에서 npx 오도출 위험 때문에 기각된 제품 보강안 `(a)`의 재도입.
 - npx 외 타 패키지 매니저 캐시(`pnpm dlx`, `yarn dlx` 등)의 신규 실측·지원 확대(별도 intent 범위).
 
 ## 3. 영향 시스템 · 모듈 · 데이터
@@ -34,8 +34,8 @@
 | `packages/daemon/src/root/cwd-root-guard.ts:20-60` | `isFallbackEligibleCwd`: 홈, 홈의 조상, 드라이브·UNC 루트, 비실경로만 차단하며 홈 자손인 `npm-cache`/`_npx`는 미차단. | 참조 (변경 불요) |
 | `packages/daemon/src/root/os-adapters/index.ts:34-43` | `selectAdapter` `case 'win32'` 분기. | 참조 (변경 불요) |
 | `packages/daemon/src/root/os-adapters/wsl.ts:67-89` | `createWslDaemonCwdQuery` (`:75`에서 `createWin32CwdQuery` 재사용 → WSL interop 경로 자동 파급). | 참조 (변경 불요) |
-| `docs/intent/done/INT-20261217-193005-win32-native-port-root-unresolved/spec.md:30`, `:150` | `R-05` "미실측, 범위 밖" 기록 및 `D-05` 정상 도출 기준선. | 참조 문서 |
-| `docs/intent/done/INT-20261218-030507-single-html-win32-root-unresolved/intent.md:37`, `plan.md:43` | "미실측 아이디어로 별도 캡처"(`intent.md:37`), 제품 보강안 `(a)` 기각 근거(`plan.md:43`). | 참조 문서 |
+| `docs/intent/done/INT-20261217-193005-win32-native-port-root-unresolved/spec.md` §2 Out-of-scope, §9 | `R-05` "미실측, 범위 밖" 기록 및 `D-05` 정상 도출 기준선. | 참조 문서 |
+| `docs/intent/done/INT-20261218-030507-single-html-win32-root-unresolved/intent.md` `## 배경 · 결정 · 참조`, `plan.md` §5 | "미실측 아이디어로 별도 캡처"(`intent.md` 범위 밖·전제), 제품 보강안 `(a)` 기각 근거(`plan.md` §5 결정 근거). | 참조 문서 |
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1 (Windows 실측 선행, `D-01`)**: 구현 전 Windows 환경에서 `npx serve`(및 로컬 미설치 `npx vite` 가능 시) 실행 프로세스의 실제 `Win32_Process.CommandLine` 문자열, 기존 `deriveRootFromCommandLine` 반환값, `_npx\<hash>` 디렉터리 내 `package.json` 존재 여부를 실측해 기록한다.
@@ -94,11 +94,11 @@
 | ① 원 요구·출처 | `- 원 요구:` (`IDEA-20261218-030506`, planner 리스크 R-b, `INT-20261217-193005` 재실측 `2026-12-18`) | §1 | §2 | 통과 |
 | ② 문제·영향 | `## 문제` (`%LOCALAPPDATA%\npm-cache\_npx\...\node_modules\`, `fromSourcePathHints` 복구 불가, Windows npx 사용자) | §1·§2 | §5 | 통과 |
 | ③ 제안 결과 | `## 제안 결과` (npx 캐시 미채택, 포트 해석 null → 힌트 단계, 실제 CommandLine 기록·단위 테스트) | §4·§8 | §3 | 통과 |
-| ④ 영향 시스템·`경로:라인` | `## 영향` + `- 참조:` (`win32.ts:74-86`, `win32.test.ts:106-115`, `project-root-resolver.ts`, `cwd-root-guard.ts`, `INT-20261217-193005` `spec.md:30`/`:150`, `INT-20261218-030507` `intent.md:37`/`plan.md:43`) | §3 | §2 | 통과 |
+| ④ 영향 시스템·`경로:라인` | `## 영향` + `- 참조:` (`win32.ts:74-86`, `win32.test.ts:106-115`, `project-root-resolver.ts`, `cwd-root-guard.ts`, `INT-20261217-193005` `spec.md` §2/§9 R-05, `INT-20261218-030507` `intent.md` 범위 밖·전제/`plan.md` §5) | §3 | §2 | 통과 |
 | ⑤ 제약·금지·불변 계약 | `## 제약` (`pnpm dev`·`npm run dev`·`npx vite`·`next dev` 정상 도출 유지, `INT-20261217-193005 D-05`, 수동 바인딩 최우선) | §5·§7 | §5 | 통과 |
 | ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:` (Windows 실측 선행, 근거: 코드 판독만 확인·실제 CommandLine 미확인) | §1·§9 | §2·§5 | 통과 |
 | ⑦ 범위 밖·전제 | `- 범위 밖·전제:` (`done/INT-20261218-030506` 선택자 이스케이프 건 별개, Linux·macOS 미대상) | §2 | §5 | 통과 |
-| ⑧ 용어·표기·선호·기각 접근 | `- 참조:` (`INT-20261218-030507` `plan.md:43` 제품 보강안 `(a)` npx 오도출 위험으로 기각) | §2·§6·§7 | §5 | 통과 |
+| ⑧ 용어·표기·선호·기각 접근 | `- 참조:` (`INT-20261218-030507` `plan.md` §5 제품 보강안 `(a)` npx 오도출 위험으로 기각) | §2·§6·§7 | §5 | 통과 |
 | ⑨ 환경·재현 | `- 환경·재현:` (HEAD `06d96d3`/현재 `0679905`, `...\npm-cache\_npx\<hash>\node_modules\serve\build\main.js` → `...\npm-cache\_npx\<hash>`, 미확인 2건, `pnpm --filter @csspicker/daemon test`) | §1·§5·§9 | §2·§4 | 통과 |
 | ⑩ 미확정·가정 | `## 제약`(로컬 미설치 `npx vite` 캐시 실행 추정) · `## 미해결 질문`(`- 없음`) | §7·§9·§10 | §5 | 통과 |
 | ⑪ 다음 단계·인계 지시 | `- 인계 지시:` (첫 행동: Windows에서 `npx serve` CommandLine·도출 루트 실측, Spec/Plan Gate 선행) | §1·§9(모의 독해) | §2·§3·§6 | 통과 |

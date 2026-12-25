@@ -36,8 +36,8 @@ updated_at: 2026-12-25T00:35:22+09:00
 - 참조: `packages/daemon/src/root/os-adapters/win32.test.ts:106-115` vite, next, `--require=`, 상대경로만 다루며 npx 사례 없음
 - 참조: `packages/daemon/src/root/project-root-resolver.ts` `fromPortQuery` — 표식(`package.json` 등)이 있으면 가드를 거치지 않고 그 경로를 바로 채택
 - 참조: `packages/daemon/src/root/cwd-root-guard.ts` 홈, 홈의 조상, 드라이브·UNC 루트, 비실경로만 차단(npx 캐시는 차단하지 않음)
-- 참조: `docs/intent/done/INT-20261217-193005-win32-native-port-root-unresolved/spec.md:30`, `:150`(R-05) "미실측, 범위 밖"
-- 참조: `docs/intent/done/INT-20261218-030507-single-html-win32-root-unresolved/intent.md:37` "미실측 아이디어로 별도 캡처", 같은 폴더 `plan.md:43` 제품 보강안 (a)를 npx 오도출 위험 때문에 기각
+- 참조: `docs/intent/done/INT-20261217-193005-win32-native-port-root-unresolved/spec.md` §2 Out-of-scope, §9 R-05 "미실측, 범위 밖"
+- 참조: `docs/intent/done/INT-20261218-030507-single-html-win32-root-unresolved/intent.md` `## 배경 · 결정 · 참조`의 범위 밖·전제 "미실측 아이디어로 별도 캡처", 같은 폴더 `plan.md` §5 결정 근거의 제품 보강안 (a)를 npx 오도출 위험 때문에 기각
 - 범위 밖·전제: ID가 비슷한 done/INT-20261218-030506은 선택자 이스케이프 건으로 다른 내용이다. Linux·macOS 루트 해석은 다루지 않는다.
 - 환경·재현: HEAD `06d96d3`, pnpm 모노레포. 코드 판독상 `...\npm-cache\_npx\<hash>\node_modules\serve\build\main.js` 입력 시 `...\npm-cache\_npx\<hash>`가 나온다(`<hash>`는 npx가 만드는 폴더명). 미확인: 실제 Windows CommandLine 문자열, `_npx\<hash>`에 `package.json`이 있는지. 검증 `pnpm --filter @csspicker/daemon test`
 - 인계 지시: 첫 행동은 Windows에서 `npx serve`를 띄워 CommandLine과 도출 루트를 실측하는 것이다. 구현 착수 전 `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md`를 작성한다(Spec/Plan Gate 선행).

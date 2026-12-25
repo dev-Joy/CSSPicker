@@ -19,6 +19,8 @@ import {
   EMBED_PROXY_WS_PATH,
   attachCsspickerWsProxy,
   createCsspickerProxyHandler,
+  isLoopbackHost,
+  rejectUpgrade,
   type ProxyTarget,
 } from './proxy.js';
 
@@ -246,6 +248,12 @@ export const startGenericDev = async (
   const tunnels = new Set<Duplex>();
 
   const handleUpstreamHttp = (req: IncomingMessage, res: ServerResponse): void => {
+    // 아래에서 Host 를 바꿔 보내므로 개발 서버의 Host 검사를 대신해 먼저 확인한다.
+    if (!isLoopbackHost(req.headers.host)) {
+      sendJson(res, 403, { error: 'forbidden' });
+      req.resume();
+      return;
+    }
     const headers = rewriteUpstreamHeaders(copyHeaders(req.headers), upstreamPort);
 
     let upstreamReq;
@@ -327,7 +335,7 @@ export const startGenericDev = async (
     handleUpstreamHttp(req, res);
   });
   server.on('clientError', (_error, socket) => socket.destroy());
-  attachCsspickerWsProxy(server, options.proxyTarget);
+  const wsProxy = attachCsspickerWsProxy(server, options.proxyTarget);
 
   server.on('upgrade', (req, socket, head) => {
     let pathname: string;
@@ -338,6 +346,11 @@ export const startGenericDev = async (
       return;
     }
     if (pathname === EMBED_PROXY_WS_PATH) {
+      return;
+    }
+    if (!isLoopbackHost(req.headers.host)) {
+      socket.on('error', () => socket.destroy());
+      rejectUpgrade(socket, 403, 'Forbidden');
       return;
     }
     const upstreamSocket = netConnect({ host: DAEMON_HOST, port: upstreamPort });
@@ -390,6 +403,7 @@ export const startGenericDev = async (
       } catch {
         // ignore
       }
+      wsProxy.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

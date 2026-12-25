@@ -58,7 +58,7 @@
 - **실측 불일치 리스크 (`D-01`, `spec.md §9 R-1`)**: 코드 판독 가정(`...\npm-cache\_npx\<hash>\node_modules\serve\build\main.js` → `...\npm-cache\_npx\<hash>`)과 실제 Windows CommandLine이 다를 수 있다. Step 1 실측을 구현보다 선행해 잘못된 정규식 도입을 방지한다.
 - **정상 프로젝트 오차단 리스크 (`spec.md §5`, `§7 E-8`)**: `pnpm dev`·`npm run dev`·`npx vite`(로컬 설치)·`next dev` (`INT-20261217-193005 D-05`) 및 이름에 `npx`가 포함된 일반 프로젝트(`npx-demo`, `my_npx_app`)를 깨뜨릴 위험이 있다. 경로 세그먼트 경계 패턴과 회귀 테스트로 차단한다.
 - **WSL interop 파급 (`packages/daemon/src/root/os-adapters/wsl.ts:75`)**: `createWslDaemonCwdQuery`가 `createWin32CwdQuery`를 재사용하므로 방어가 WSL interop에도 일관 적용된다. `wsl.test.ts` 전체 통과로 부작용 없음을 확인한다.
-- **범위 이탈 방지**: `fromManual` 최우선 순서 불변, Linux·macOS 어댑터 및 `@csspicker/shared` 미변경, `INT-20261218-030507 plan.md:43` 기각안 `(a)` 비도입, 유사 ID `done/INT-20261218-030506`(선택자 이스케이프) 혼동 금지.
+- **범위 이탈 방지**: `fromManual` 최우선 순서 불변, Linux·macOS 어댑터 및 `@csspicker/shared` 미변경, `INT-20261218-030507` `plan.md` §5 결정 근거의 기각안 `(a)` 비도입, 유사 ID `done/INT-20261218-030506`(선택자 이스케이프) 혼동 금지.
 
 ## 6. 실행 흐름
 ```mermaid

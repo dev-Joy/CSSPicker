@@ -89,7 +89,7 @@
 ## 5. 리스크 · 파급
 - **결정 및 범위 경계 (`D-01`·`D-02`)**: 번들 포화 해소(`ab96c68`, `565,211B` / `583,680B`)·번들 상한 변경(`570 * 1024`)·의존성 교체·UI 변경은 범위 밖이다. `D-02` 기각 대안(헤드리스 실행 UI 3파일 함께 삭제 / 패널에 다시 연결)을 혼동해 `AgentRunStatus.tsx`·`agent-run-state.ts`·`use-agent-run.ts` 또는 `styles.css:4`를 건드리지 않는다.
 - **`schemas.ts` 파급**: `packages/embed/lib/messages/schemas.ts`(1,071줄)는 `InspectorPanel`·`main-world/install.ts`·`use-style-request-preview.ts`가 사용하므로 파일 삭제가 아니라 명시된 2개 export(`parseTabNavigated`, `parsePreviewEmulationResult`)와 미사용 심볼 3건만 국소 제거한다. `parseSetPreviewEmulation`(`:738-753`)은 `background-router.ts` 삭제 후 프로덕션 0건이 되나 최소 변경 원칙에 따라 유지하고 후속 정리 후보로 남긴다.
-- **`INT-20261224-125449` 파급 해소**: 이미 `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/`로 완료 전이(`plan.md:105`·`result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료)되었으므로 `ValueSlider.tsx` 삭제에 따른 타 intent 수정 파급은 없다.
+- **`INT-20261224-125449` 파급 해소**: 이미 `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/`로 완료 전이(`plan.md` §5·`result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료)되었으므로 `ValueSlider.tsx` 삭제에 따른 타 intent 수정 파급은 없다.
 - **롤백 전략**: 전 변경이 `packages/embed/` 단일 패키지에 국한되므로 이상 발생 시 `git checkout -- packages/embed/`로 즉시 원복 가능하다.
 
 ## 6. 실행 흐름

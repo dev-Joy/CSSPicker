@@ -24,7 +24,7 @@
 2. `D-02` 제외 유지 대상: 헤드리스 실행 UI 3파일(`components/AgentRunStatus.tsx`, `lib/agent-run/agent-run-state.ts`, `lib/agent-run/use-agent-run.ts`, 506줄), 전용 테스트 3파일(598줄), 및 `packages/embed/embed/styles.css:4`(`@source not '../components/AgentRunStatus.tsx';`).
 3. `packages/embed/lib/messages/schemas.ts`(1,071줄) 본체 및 살아있는 export(`InspectorPanel`, `main-world/install.ts`, `use-style-request-preview.ts` 사용분).
 4. `packages/embed/lib/messages/schemas.ts:738-753` `parseSetPreviewEmulation` 및 `schemas.test.ts:28,308,315,325` (`background-router.ts` 삭제 후 프로덕션 0건이 되나 원 명시 정리 대상 2개 밖이므로 최소 변경 원칙에 따라 본 intent 범위에서 제외하고 후속 후보로 기록).
-5. `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/` 수정 (이미 `done/`으로 완료 전이되었고 `plan.md:105`·`result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료).
+5. `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/` 수정 (이미 `done/`으로 완료 전이되었고 `plan.md` §5·`result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료).
 6. 관련 intent(`INT-20261225-003526`, `INT-20261225-003528`) 영역 및 타 패키지(`packages/shared`, `packages/daemon`, `packages/mcp-server`).
 
 ## 3. 영향 시스템 · 모듈 · 데이터
@@ -98,7 +98,7 @@
 | `packages/embed/lib/messages/schemas.ts:738-753` | `parseSetPreviewEmulation` — 원 명시 대상 외(유지, 후속 후보 기록) |
 | `packages/embed/lib/messages/schemas.test.ts:23,29,230-231,311,318,328,335` | `parseTabNavigated`·`parsePreviewEmulationResult` 관련 import 및 테스트 케이스 제거 |
 | `packages/embed/scripts/build-embed.mjs:18` | `const SIZE_LIMIT_BYTES = 570 * 1024;` — 참조 전용(무변경) |
-| `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/plan.md:105`, `result.md:60` | `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료 확인 근거(무변경) |
+| `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/plan.md` §5, `result.md:60` | `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료 확인 근거(무변경) |
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1 (미도달 프로덕션 17파일 삭제)**: `§3.1`의 미도달 프로덕션 소스 17파일(1,554줄)을 저장소에서 삭제한다. 삭제 전 `embed/main.ts` 기준 정적 import 추적을 재실행해 살아있는 프로덕션 참조가 0건임을 확인한다.
@@ -126,7 +126,7 @@
 - **EC-1 (`styles.css:4` 오삭제 위험)**: `intent.md` 참조에 `packages/embed/embed/styles.css:4-8` `@source not` 5줄이 함께 정리 대상으로 기재되어 있으나, 실제 `:4`는 `D-02` 유지 대상인 `@source not '../components/AgentRunStatus.tsx';`다. 반드시 `:5-8` 4줄만 제거하고 `:4`는 보존해야 한다.
 - **EC-2 (테스트 파일 내 살아있는 모듈 혼재 가능성)**: `zAgent-researcher` 검증 결과 삭제 대상 15개 테스트 파일은 살아있는 코드 혼재 0건(보조 import 대상은 별도 테스트 파일 존재)이지만, 삭제 직전 각 파일의 import를 재확인해 살아있는 모듈의 테스트 커버리지가 유실되지 않도록 한다.
 - **EC-3 (`schemas.ts` 미사용 내부 심볼 잔존으로 인한 타입체크 실패)**: `parseTabNavigated`·`parsePreviewEmulationResult`만 지우고 `:54`·`:67`·`:731-736`을 남기면 `tsc --noEmit`에서 미사용 심볼 경고가 발생할 수 있으므로 3건을 함께 제거하고, `parseSetPreviewEmulation`(`:738-753`)이 해당 심볼을 참조하지 않는지 타입체크로 확인한다.
-- **EC-4 (`INT-20261224-125449` 상태 드리프트)**: `intent.md` 제약에는 `planned/INT-20261224-125449`가 `ValueSlider`를 수정 대상에 넣어 삭제 시 범위 수정이 필요하다고 적혀 있으나, 현재 해당 intent는 `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/`로 이미 완료 전이되었고 `plan.md:105`·`result.md:60`에서 `AgentRunStatus`·`ValueSlider`를 미마운트로 제외 완료했다. 따라서 `ValueSlider.tsx` 삭제 시 별도 intent 수정이 불필요하며, `done/` 문서는 변경하지 않는다.
+- **EC-4 (`INT-20261224-125449` 상태 드리프트)**: `intent.md` 제약에는 `planned/INT-20261224-125449`가 `ValueSlider`를 수정 대상에 넣어 삭제 시 범위 수정이 필요하다고 적혀 있으나, 현재 해당 intent는 `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/`로 이미 완료 전이되었고 `plan.md` §5·`result.md:60`에서 `AgentRunStatus`·`ValueSlider`를 미마운트로 제외 완료했다. 따라서 `ValueSlider.tsx` 삭제 시 별도 intent 수정이 불필요하며, `done/` 문서는 변경하지 않는다.
 - **EC-5 (빈 디렉터리 잔존 및 설정 glob 영향)**: `lib/background/`, `lib/bridge/`, `lib/chrome/`, `lib/debugger/`, `lib/pairing/` 내 모든 파일이 삭제되어 빈 디렉터리가 되더라도 `tsconfig.json`·`vitest.config.*`·빌드 스크립트가 실패하지 않아야 한다.
 
 ## 8. 수용 기준 (AC-n)
@@ -143,7 +143,7 @@
 - **D-01**: 번들 포화 해소는 `INT-20261224-223231`(커밋 `ab96c68`)로 완료되어 제외한다.
 - **D-02**: 헤드리스 실행 UI 3파일(506줄)과 테스트 3파일(598줄)은 유지한다(폐기 대안: 함께 삭제, 패널에 다시 연결).
 - **기준 HEAD 드리프트**: `intent.md`는 HEAD `06d96d3`(dist `565,211B`) 기준이나 현재 기준 HEAD `0679905`(dist `574,341B` / 상한 `583,680B`)에서 미도달 20파일·테스트 18파일 구성과 줄 수가 100% 동일함을 재확인했다.
-- **`INT-20261224-125449` 드리프트**: `planned/`에서 `done/INT-20261224-125449-embed-state-feedback-clarity/`로 완료 전이(`plan.md:105`, `result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료)되어 범위 수정 불필요.
+- **`INT-20261224-125449` 드리프트**: `planned/`에서 `done/INT-20261224-125449-embed-state-feedback-clarity/`로 완료 전이(`plan.md` §5, `result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료)되어 범위 수정 불필요.
 - **후속 정리 후보**: `packages/embed/lib/messages/schemas.ts:738-753` `parseSetPreviewEmulation`(`schemas.test.ts:28,308,315,325`)은 `background-router.ts` 삭제 후 프로덕션 사용처가 0건이 되나 원 명시 정리 대상 2개 밖이므로 본 작업에서는 유지하고 필요 시 후속 정리한다.
 
 ### 리스크 및 완화

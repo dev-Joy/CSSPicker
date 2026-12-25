@@ -2,6 +2,18 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.240] - 2026-12-25
+
+### Changed
+
+- `csspicker dev` 프록시가 루프백 이름(`localhost`·`127.0.0.1`·`[::1]`)이 아닌 `Host` 요청을 403으로 거부 (`INT-20261225-003523`)
+- 프록시 WebSocket에 메시지 16KiB, 대기 64건·64KiB 상한 추가
+
+### Fixed
+
+- `csspicker dev`로 연 페이지에서 미리보기 확정·되돌리기와 강제 해제가 403·409로 실패하던 문제 수정
+- 패널이 연결된 상태에서 `csspicker dev` 종료가 멈추던 문제 수정
+
 ## [0.1.236] - 2026-12-25
 
 ### Fixed

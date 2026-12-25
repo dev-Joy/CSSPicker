@@ -41,7 +41,7 @@ updated_at: 2026-12-25T00:35:27+09:00
 - 참조: `packages/daemon/src/runtime-file.ts:56` `writePrivateFileAtomic`이 `applyOwnerOnlyAcl`을 동기로 호출. win32에서만 실제로 실행됨
 - 참조: `packages/daemon/src/path/wsl-path-bridge.ts:133` `readFileSync('/proc/version')`
 - 참조: `packages/mcp-server/src/runtime-discovery.ts:1`, `:38` `readFileSync`를 동기 함수 `loadRuntime`(`:73`)이 쓰고 `packages/mcp-server/src/daemon-client.ts:125-126`이 호출. `packages/mcp-server/src/server.ts:18`에도 `package.json`용 `readFileSync`가 있음
-- 참조: `docs/intent/done/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md:47` "나머지 allowlist 7건(부팅·CLI·래퍼 경로)의 비동기화"를 범위 밖으로 둠. `docs/intent/done/INT-20261209-152129-runtime-file-persist-async/intent.md:43-44`도 `runtime-discovery.ts`와 나머지 6건을 제외함(7→6으로 축소)
+- 참조: `docs/intent/done/INT-20261208-235226-daemon-request-sync-fs-remaining-async/intent.md` `## 배경 · 결정 · 참조`의 범위 밖·전제에서 "나머지 allowlist 7건(부팅·CLI·래퍼 경로)의 비동기화"를 범위 밖으로 둠. `docs/intent/done/INT-20261209-152129-runtime-file-persist-async/intent.md` `## 범위 (Scope)`도 `runtime-discovery.ts`와 나머지 6건을 제외함(7→6으로 축소)
 - 범위 밖·전제: 6파일 모두를 없애는 것이 목표는 아니다. 부팅·CLI 경로의 어느 항목을 남길지는 spec에서 근거와 함께 정한다.
 - 환경·재현: HEAD `06d96d3`, pnpm 모노레포. 미확인: Windows에서 icacls 호출의 실제 지연. 검증 `pnpm --filter @csspicker/daemon test`와 mcp-server 패키지 테스트, `scripts/verify-invariants.mjs`
 - 인계 지시: 첫 행동은 허용 목록 6건의 호출 경로를 확정하는 것이다. `runtime-discovery.ts`를 INT-20261225-003525과 함께 건드리므로 동시에 진행하지 않는다. 구현 착수 전 `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md`를 작성한다(Spec/Plan Gate 선행).
