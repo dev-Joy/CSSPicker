@@ -1,10 +1,10 @@
 ---
 id: INT-20261224-125448
 title: 공통 프리미티브 밖 raw 버튼·입력 컨트롤 어포던스 개선
-status: planned
+status: done
 priority: P2
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 updated_at: 2026-12-24T12:54:48+09:00
 ---
 
@@ -52,4 +52,13 @@ updated_at: 2026-12-24T12:54:48+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 선행 확인과 변경 전 기록 (2026-12-25)
+- [x] T-02 [P2] 공통 CSS — `styles.css` 포커스 분리·입력 3종·현재 노드·FAB (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] 컴포넌트 교체 — `InspectorPanel.tsx`·`Breadcrumb.tsx`·`PlaygroundNumberField.tsx` (depends: T-02) (2026-12-25)
+- [x] T-04 [P2] 단위 테스트 — `Breadcrumb.test.tsx`·`embed-app.test.tsx` (depends: T-03) (2026-12-25)
+- [x] T-05 [P2] 브라우저 실측과 전체 검증 (depends: T-04) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. dock·접기·FAB에 hover·포커스·pointer 반응을 넣고, checkbox·radio·range의 크기·색·포커스를 통일하고, Breadcrumb 현재 노드를 테두리와 굵은 글자로 강조했다(단위 1,217건·e2e 77건 통과, 번들 `565,686B`, 정합성 `PASS_WITH_NOTES`).
+- `pnpm lint`는 다른 intent 문서의 기존 위반 4건 때문에 exit 1이라 AC-7의 lint 항목은 문자 그대로는 미충족이다(외부 원인으로 수용).
+- 상세: [result.md](result.md)

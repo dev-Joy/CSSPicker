@@ -76,7 +76,7 @@ export function PlaygroundNumberField({
         value={value}
         disabled={disabled}
         onChange={applyNumber}
-        className="w-full accent-slate-700 disabled:opacity-40"
+        className="w-full disabled:opacity-40"
       />
     </div>
   );

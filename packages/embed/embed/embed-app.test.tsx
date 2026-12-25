@@ -180,12 +180,24 @@ describe('mountInspectorEmbed', () => {
       'right',
       'bottom',
     ]);
+    const pressedDocks = () =>
+      Array.from(shadow.querySelectorAll('[data-cp-embed-dock][aria-pressed="true"]')).map(
+        (button) => button.getAttribute('data-cp-embed-dock'),
+      );
+    expect(pressedDocks()).toEqual(['floating']);
+    const collapse = shadow.querySelector('[data-cp-embed-collapse]');
+    expect(collapse?.getAttribute('aria-label')).toBe('패널 접기');
+    for (const button of [...dockButtons, collapse, fab]) {
+      expect(button?.classList.contains('cp-btn')).toBe(true);
+    }
+    expect(fab?.classList.contains('cp-embed-fab')).toBe(true);
 
     act(() => {
       (shadow.querySelector('[data-cp-embed-dock="right"]') as HTMLButtonElement).click();
     });
     panel = shadow.querySelector('[data-cp-embed-panel]') as HTMLElement | null;
     expect(panel?.getAttribute('data-dock')).toBe('right');
+    expect(pressedDocks()).toEqual(['right']);
 
     act(() => {
       (shadow.querySelector('[data-cp-embed-collapse]') as HTMLButtonElement).click();

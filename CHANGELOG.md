@@ -2,6 +2,17 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.230] - 2026-12-25
+
+### Changed
+
+- embed 패널의 위치(플로팅·우측·하단)·접기·열기 버튼에 다른 버튼과 같은 hover·active·포커스 표시와 포인터 커서 적용 (`INT-20261224-125448`)
+- checkbox·radio를 16x16px로 통일하고 checkbox·radio·range의 강조색(sky-700)·포커스 표시·커서를 일치시킴
+
+### Fixed
+
+- Tailwind를 쓰지 않는 페이지에서 Breadcrumb 현재 노드 강조가 보이지 않던 문제, 위치 정보가 없는 현재 노드가 흐리게 표시되던 문제
+
 ## [0.1.228] - 2026-12-25
 
 ### Added

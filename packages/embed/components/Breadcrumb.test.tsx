@@ -83,6 +83,22 @@ describe('Breadcrumb', () => {
     expect(labels.some((label) => label.includes('Page'))).toBe(true);
   });
 
+  it('marks only the active layer with aria-current and no ring utility', () => {
+    const { container } = render(
+      <Breadcrumb chain={chain} activeIndex={2} onSelect={() => undefined} />,
+    );
+    const current = container.querySelectorAll('[aria-current]');
+    expect(current).toHaveLength(1);
+    expect(current[0]?.tagName).toBe('BUTTON');
+    expect(current[0]?.getAttribute('aria-current')).toBe('true');
+    expect(current[0]?.textContent).toBe('CustomButton');
+    expect(current[0]?.classList.contains('bg-sky-50')).toBe(true);
+    expect(current[0]?.classList.contains('ring-1')).toBe(false);
+
+    const inactive = render(<Breadcrumb chain={chain} onSelect={() => undefined} />);
+    expect(inactive.container.querySelectorAll('[aria-current]')).toHaveLength(0);
+  });
+
   it('renders an empty state when the chain is empty', () => {
     const { container } = render(<Breadcrumb chain={[]} onSelect={() => undefined} />);
     expect(container.textContent).toContain('컴포넌트 체인을 찾지 못했습니다');

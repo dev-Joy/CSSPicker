@@ -36,10 +36,30 @@
 .cp-field {
   border-style: solid;
   border-width: 1px;
-  &:focus-visible {
-    outline: 2px solid #0ea5e9;
-    outline-offset: 2px;
+}
+
+:is(.cp-btn, .cp-field, [type='checkbox'], [type='radio'], [type='range']):focus-visible {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 2px;
+}
+
+[type='checkbox'],
+[type='radio'],
+[type='range'] {
+  accent-color: var(--color-sky-700);
+  &:enabled {
+    cursor: pointer;
   }
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+[type='checkbox'],
+[type='radio'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .cp-field {
@@ -53,6 +73,13 @@
   &:enabled:active {
     background-image: linear-gradient(#8884 0 0);
   }
+}
+
+.cp-btn[aria-current] {
+  border-color: var(--color-sky-700);
+  box-shadow: 0 0 0 1px var(--color-sky-700);
+  font-weight: 600;
+  opacity: 1;
 }
 
 .cp-pick {
@@ -94,7 +121,8 @@
   border-radius: 9999px;
   background: #0f172a;
   color: #fff;
-  padding: 8px 14px;
+  padding: 7px 13px;
+  cursor: pointer;
   font:
     600 12px system-ui,
     sans-serif;

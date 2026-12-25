@@ -9,7 +9,7 @@ import { ConnectionStatus } from '../components/ConnectionStatus';
 import { PickToolbar } from '../components/PickToolbar';
 import { PreviewEmulationToggle } from '../components/PreviewEmulationToggle';
 import { ScopeSelector } from '../components/ScopeSelector';
-import { Banner, Button, Input } from '../components/ui';
+import { Banner, Button, Input, ToggleButton } from '../components/ui';
 import { RUNTIME_MESSAGE_TYPES } from '../lib/constants';
 import type { TimersLike, WsLike } from '../lib/daemon-client/connection';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
@@ -794,31 +794,29 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             <div className="flex items-center gap-1.5">
               <div role="group" aria-label="패널 위치" className="flex items-center gap-1.5">
                 {DOCKS.map((option) => (
-                  <button
+                  <ToggleButton
                     key={option.dock}
-                    type="button"
+                    pressed={dock === option.dock}
+                    tone="slate-outline"
+                    size="xs"
+                    className="cursor-pointer"
                     data-cp-embed-dock={option.dock}
-                    aria-pressed={dock === option.dock}
-                    className={`rounded border min-h-[32px] px-2 py-1 text-[11px] ${
-                      dock === option.dock
-                        ? 'border-slate-700 bg-slate-800 text-white'
-                        : 'border-slate-200 bg-white text-slate-600'
-                    }`}
                     onClick={() => setDock(option.dock)}
                   >
                     {option.label}
-                  </button>
+                  </ToggleButton>
                 ))}
               </div>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="xs"
+                className="cursor-pointer"
                 data-cp-embed-collapse=""
                 aria-label="패널 접기"
-                className="rounded border border-slate-200 bg-white min-h-[32px] px-2 py-1 text-[11px] text-slate-600"
                 onClick={() => setOpen(false)}
               >
                 접기
-              </button>
+              </Button>
             </div>
           </header>
 
@@ -1066,7 +1064,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
       <button
         type="button"
-        className="cp-embed-fab"
+        className="cp-btn cp-embed-fab"
         data-cp-embed-fab=""
         aria-label={open ? 'CSSPicker 패널 접기' : 'CSSPicker 인스펙터 열기'}
         aria-expanded={open}

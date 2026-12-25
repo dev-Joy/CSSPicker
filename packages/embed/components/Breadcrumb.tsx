@@ -1,5 +1,5 @@
 import { formatSourceLocation, type ComponentNode } from '@csspicker/shared';
-import { Badge, Button, cn } from './ui';
+import { Badge, Button } from './ui';
 
 // FR-03 — ① `componentChain`(leaf → user → ancestor)을 조상 → leaf 순으로 역순 렌더.
 // isUserCode 로 사용자/라이브러리를 색 구분하고, Portal 경계에는 배지를 둔다.
@@ -47,10 +47,7 @@ export function Breadcrumb({
               title={title}
               aria-current={activeIndex === index ? 'true' : undefined}
               onClick={() => onSelect(index)}
-              className={cn(
-                selectable && 'hover:underline',
-                activeIndex === index && 'ring-1 ring-sky-500',
-              )}
+              className={selectable ? 'hover:underline' : undefined}
             >
               {node.name}
             </Button>
