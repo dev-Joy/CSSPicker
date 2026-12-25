@@ -18,6 +18,8 @@ export type PlaygroundNumberFieldProps = {
   /** 도출 불가(%·rem·파싱 실패) 컨트롤은 표시만 하고 조작을 막는다. */
   readonly disabled?: boolean;
   readonly onChange: (value: number) => void;
+  /** 비활성 사유 문단의 id. */
+  readonly describedBy?: string;
 };
 
 export function PlaygroundNumberField({
@@ -30,6 +32,7 @@ export function PlaygroundNumberField({
   fallback = false,
   disabled,
   onChange,
+  describedBy,
 }: PlaygroundNumberFieldProps) {
   const applyNumber = (parsed: number): void => {
     onChange(Math.min(max, Math.max(min, Math.round(parsed))));
@@ -52,6 +55,7 @@ export function PlaygroundNumberField({
             type="number"
             size="xs"
             aria-label={label}
+            aria-describedby={describedBy}
             min={min}
             max={max}
             step={step}
@@ -60,7 +64,7 @@ export function PlaygroundNumberField({
             onChange={(event: ChangeEvent<HTMLInputElement>) => commit(event.currentTarget.value)}
             className="w-16"
           />
-          {unit === undefined ? null : <span className="text-slate-400">{unit}</span>}
+          {unit === undefined ? null : <span className="text-slate-500">{unit}</span>}
           {fallback ? (
             <Badge tone="muted" data-fallback-key="">
               기본값
@@ -70,6 +74,7 @@ export function PlaygroundNumberField({
       </div>
       <RangeInput
         ariaLabel={`${label} 슬라이더`}
+        ariaDescribedBy={describedBy}
         min={min}
         max={max}
         step={step}

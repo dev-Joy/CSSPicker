@@ -89,7 +89,7 @@ export function HoverPinToggle({
             ) : null}
           </Select>
         </div>
-        <span className="text-[11px] text-slate-400" data-hover-pin-mode={effectiveMode}>
+        <span className="text-slate-600" data-hover-pin-mode={effectiveMode}>
           {active ? '고정 중' : '꺼짐'}
         </span>
       </div>
@@ -124,7 +124,7 @@ export function HoverPinToggle({
       ) : null}
 
       {debuggerAvailable ? (
-        <p className="text-[11px] text-slate-400" data-hover-permission-note="true">
+        <p className="text-slate-600" data-hover-permission-note="true">
           debugger 모드는 설치 시 부여된 권한을 사용합니다.
         </p>
       ) : null}

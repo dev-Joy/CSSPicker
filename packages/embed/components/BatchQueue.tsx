@@ -42,6 +42,8 @@ export type BatchQueueProps = {
   readonly onLoadRootCandidates?: (origin: string) => void;
   readonly onBindRoot?: (origin: string, projectRoot: string) => void;
   readonly onReleaseRoot?: (origin: string) => void;
+  /** INT-20261224-125449 — 편집 패널이 열린 초안의 changeId. */
+  readonly editingChangeId?: string | null;
 };
 
 export function BatchQueue({
@@ -67,6 +69,7 @@ export function BatchQueue({
   onLoadRootCandidates,
   onBindRoot,
   onReleaseRoot,
+  editingChangeId = null,
 }: BatchQueueProps) {
   const state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId, showAllTabs };
   const visible = selectVisibleItems(state);
@@ -128,7 +131,7 @@ export function BatchQueue({
       </header>
 
       {visible.length === 0 ? (
-        <p className="text-xs text-slate-400">대기열 항목이 없습니다.</p>
+        <p className="text-slate-600">대기열 항목이 없습니다.</p>
       ) : (
         <ul className="space-y-2">
           {visible.map((item) => {
@@ -138,6 +141,7 @@ export function BatchQueue({
               <QueueItemRow
                 key={item.changeId}
                 item={item}
+                editing={item.changeId === editingChangeId}
                 onTogglePreview={onTogglePreview}
                 onConfirmInstance={onConfirmInstance}
                 onUndo={onUndo}

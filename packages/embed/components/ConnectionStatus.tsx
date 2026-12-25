@@ -58,7 +58,7 @@ export function ConnectionStatus({ state }: ConnectionStatusProps) {
     <div className="flex items-center gap-2.5 text-[13px]" data-connection={view.key}>
       <span className={`h-2.5 w-2.5 rounded-full ${view.dot}`} aria-hidden="true" />
       <span className={`font-medium ${view.text}`}>{view.label}</span>
-      <span className="text-slate-400">{view.hint}</span>
+      <span className="text-slate-600">{view.hint}</span>
     </div>
   );
 }

@@ -871,7 +871,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           />
 
           {selectedDraft === null && selection === null ? (
-            <p className="text-[13px] text-slate-400">
+            <p className="text-[13px] text-slate-600">
               Pick을 시작해 페이지에서 수정할 요소를 선택하세요.
             </p>
           ) : null}
@@ -899,7 +899,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                 fiberMissing={reactFiberMissing}
               />
               {selectedDraft === null ? (
-                <p className="text-[13px] text-slate-400">편집할 초안을 선택하세요.</p>
+                <p className="text-[13px] text-slate-600">편집할 초안을 선택하세요.</p>
               ) : (
                 <EditPanel
                   item={selectedDraft}
@@ -938,6 +938,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           <BatchQueue
             items={store.state.items}
             activeTabId={store.state.activeTabId}
+            editingChangeId={selection === null ? null : (selectedDraft?.changeId ?? null)}
             showAllTabs={store.state.showAllTabs}
             onToggleAllTabs={store.toggleAllTabs}
             onSend={() => void handleSend()}
@@ -981,7 +982,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                 </p>
               )}
               {store.state.projectRoots.bindings.length === 0 ? (
-                <p className="text-xs text-slate-400">고정된 프로젝트 루트가 없습니다.</p>
+                <p className="text-slate-600">고정된 프로젝트 루트가 없습니다.</p>
               ) : (
                 <ul className="space-y-2">
                   {store.state.projectRoots.bindings.map((binding) => {

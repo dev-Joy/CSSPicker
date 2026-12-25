@@ -16,7 +16,7 @@ export function NoteInput({ value, onChange }: NoteInputProps) {
       <label className="block text-xs font-normal text-slate-500" htmlFor="edit-note">
         참고 메모
       </label>
-      <p className="text-[11px] text-slate-500" data-note-hint="true">
+      <p className="text-xs text-slate-500" data-note-hint="true">
         참고 메모 — 지시로 해석되지 않아요
       </p>
       <Textarea

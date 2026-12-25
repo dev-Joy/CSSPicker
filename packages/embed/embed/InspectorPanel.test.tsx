@@ -150,6 +150,104 @@ describe('InspectorPanel — EditPanel send lock while sending (INT-20261216-151
   });
 });
 
+describe('InspectorPanel — editing row in the queue (INT-20261224-125449 U-5)', () => {
+  const setup = () => {
+    const client = hangingClient([]);
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    const { container } = mounted;
+    const rows = (selector: string) =>
+      Array.from(
+        container.querySelectorAll(`section[aria-label="배치 큐"] [data-change-id]${selector}`),
+      );
+    return { runtime, container, rows };
+  };
+
+  const pick = (runtime: EmbedRuntime, requestId: string) =>
+    emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId, ok: true, reactTarget, styleContext, warnings: [] },
+    });
+
+  const pickWithDraft = async (runtime: EmbedRuntime, pickId: string) => {
+    await pick(runtime, pickId);
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId,
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+  };
+
+  const commitDomMove = (runtime: EmbedRuntime) =>
+    emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.DOM_MOVE_COMMITTED,
+      payload: {
+        moveId: 'm1',
+        mutation: {
+          kind: 'dom_move',
+          action: 'reorder',
+          movedElementSource: null,
+          referenceElementSource: null,
+          newPosition: 'after',
+          parentSelector: '#list',
+          movedSelector: '#a',
+          referenceSelector: '#b',
+          fromIndex: 0,
+          toIndex: 1,
+        },
+        pageUrl: 'http://localhost:5173/',
+        title: 'App',
+        historyCounts: { undoCount: 1, redoCount: 0 },
+      },
+    });
+
+  it('marks the draft open in the edit panel and clears it on a new pick', async () => {
+    const { runtime, container, rows } = setup();
+    await pickWithDraft(runtime, 'pick-1');
+    expect(container.querySelector('section[aria-label="편집 패널"]')).not.toBeNull();
+    expect(rows('[aria-current="true"]')).toHaveLength(1);
+
+    await pick(runtime, 'pick-2');
+    expect(rows('[aria-current="true"]')).toHaveLength(0);
+  });
+
+  it('moves the mark to a DOM move committed while an element is selected', async () => {
+    const { runtime, rows } = setup();
+    await pickWithDraft(runtime, 'pick-1');
+    const [first] = rows('[aria-current="true"]');
+    await commitDomMove(runtime);
+    const current = rows('[aria-current="true"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).not.toBe(first);
+  });
+
+  it('marks nothing for a DOM move without a selection', async () => {
+    const { runtime, rows } = setup();
+    await commitDomMove(runtime);
+    expect(rows('')).toHaveLength(1);
+    expect(rows('[aria-current="true"]')).toHaveLength(0);
+  });
+});
+
 describe('InspectorPanel — daemon unreachable notice (T-07)', () => {
   it('shows the unreachable banner and logs the console hint exactly once', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -396,9 +494,11 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     });
 
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
@@ -409,16 +509,12 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       declarations: { property: string; value: string }[];
       targets: { scope: string; mountTokens?: string[] };
     };
-    expect(setPayload.declarations).toEqual([
-      { property: 'background-color', value: 'tomato' },
-    ]);
+    expect(setPayload.declarations).toEqual([{ property: 'background-color', value: 'tomato' }]);
     expect(setPayload.targets).toMatchObject({ scope: 'instance', mountTokens: ['i-a'] });
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain(
       '부분 적용: 1개 속성 적용',
     );
-    expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain(
-      '에이전트 전달',
-    );
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain('에이전트 전달');
 
     const confirm = container.querySelector(
       'button[data-style-request-preview-action="confirm"]',
@@ -474,18 +570,22 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const setMessage = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET)[0];
     const changeId = (setMessage?.['payload'] as { changeId: string }).changeId;
 
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="cancel"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="cancel"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR)).toContainEqual({
@@ -498,9 +598,11 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     // 재적용 후 전송 시작 시 인라인 미리보기만 해제되고 암묵적 큐 등록은 없다.
     sent.length = 0;
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     sent.length = 0;
@@ -524,9 +626,11 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const setMessage = messagesOfType(
@@ -562,9 +666,11 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const resetSetMessage = messagesOfType(
@@ -607,31 +713,34 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET)).toHaveLength(1);
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="confirm"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="confirm"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const previewSets = messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_SET);
     expect(previewSets.at(-1)?.['payload']).toMatchObject({
       cssRule: expect.stringContaining('border-radius: 8px'),
     });
-    expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM).at(-1)?.['payload'])
-      .toMatchObject({ enabled: false });
+    expect(
+      messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_TOGGLE_ITEM).at(-1)?.['payload'],
+    ).toMatchObject({ enabled: false });
   });
 
   it('does not add a change when confirmed declaration matches the baseline (spec §7)', async () => {
     const { sent } = await setupPanel({
-      authored: [
-        { property: 'background-color', before: 'tomato', beforeComputed: 'tomato' },
-      ],
+      authored: [{ property: 'background-color', before: 'tomato', beforeComputed: 'tomato' }],
     });
     const container = mounted?.container as HTMLElement;
     const textarea = container.querySelector(
@@ -642,16 +751,20 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="apply"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="apply"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     sent.length = 0;
     await act(async () => {
-      (container.querySelector(
-        'button[data-style-request-preview-action="confirm"]',
-      ) as HTMLButtonElement).click();
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="confirm"]',
+        ) as HTMLButtonElement
+      ).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(messagesOfType(sent, FEATURE_MESSAGE_TYPES.PREVIEW_SET)).toHaveLength(0);
@@ -756,10 +869,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     };
     const { sent, container } = await previewThen(client, '배경색 토마토, 3*3 배열로 해줘');
     expect(signals).toHaveLength(1);
-    const setsBefore = messagesOfType(
-      sent,
-      FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
-    ).length;
+    const setsBefore = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET).length;
 
     await act(async () => {
       (container.querySelector('input[value="component"]') as HTMLInputElement).click();

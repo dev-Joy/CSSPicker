@@ -119,6 +119,21 @@ describe('PlainControlsSection', () => {
     expect(
       container.querySelector('[data-plain-control-reason="card.paddingPx"]')?.textContent,
     ).toBe('% 단위로 지정되어 직접 조정할 수 없습니다');
+
+    // INT-20261224-125449 U-4 — 비활성 입력은 사유 문단을 설명으로 가리킨다.
+    const reasonId = container.querySelector('[data-plain-control-reason="card.paddingPx"]')?.id;
+    expect(reasonId).toBeTruthy();
+    expect(input?.getAttribute('aria-describedby')).toBe(reasonId);
+    expect(slider?.getAttribute('aria-describedby')).toBe(reasonId);
+  });
+
+  it('leaves supported controls without a reason link (INT-20261224-125449 U-4)', () => {
+    const { container } = renderSection(CARD_BASELINE);
+    for (const label of ['패딩', '패딩 슬라이더']) {
+      const input = container.querySelector(`input[aria-label="${label}"]`);
+      expect(input).not.toBeNull();
+      expect(input?.hasAttribute('aria-describedby')).toBe(false);
+    }
   });
 
   it('shows the empty state when no catalog property is authored', () => {

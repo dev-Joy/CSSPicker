@@ -119,6 +119,27 @@ describe('ScopeSelector', () => {
     expect(container.textContent).toContain('이 자리만 따로 수정할 수 없어요');
   });
 
+  it('keeps the disabled reason readable and distinct (INT-20261224-125449 U-3)', () => {
+    const { container } = render(
+      <ScopeSelector
+        value="instance"
+        onChange={() => undefined}
+        slotSelector=""
+        instanceCount={null}
+      />,
+    );
+    const disabled = container.querySelector('[data-scope-option="slot"]');
+    expect(disabled?.classList.contains('opacity-50')).toBe(false);
+    expect(disabled?.querySelector('.text-amber-700')?.textContent).toBe(
+      '선택한 요소에는 따로 지정할 안쪽 영역이 없어 사용할 수 없어요.',
+    );
+    for (const scope of ['instance', 'component']) {
+      const enabled = container.querySelector(`[data-scope-option="${scope}"]`);
+      expect(enabled).not.toBeNull();
+      expect(enabled?.querySelector('.text-amber-700')).toBeNull();
+    }
+  });
+
   it('keeps the fieldset shrinkable and wraps a long slotSelector description (FR-3)', () => {
     const longSelector = `:scope > ${'.very-long-generated-class-name'.repeat(8)}`;
     expect(longSelector.length).toBeGreaterThanOrEqual(200);

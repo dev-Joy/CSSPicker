@@ -43,9 +43,10 @@ function FallbackBadge({ show }: { readonly show: boolean }) {
 function PlainControlRow({ value, onChange }: PlainControlRowProps) {
   const spec = PLAIN_CONTROLS[value.key];
   const fallback = PLAIN_CONTROL_FALLBACKS[value.key];
+  const reasonId = `plain-reason-${value.key}`;
   const reason =
     value.unsupportedReason === null ? null : (
-      <p className="text-xs text-amber-700" data-plain-control-reason={value.key}>
+      <p id={reasonId} className="text-xs text-amber-700" data-plain-control-reason={value.key}>
         {value.unsupportedReason}
       </p>
     );
@@ -65,6 +66,7 @@ function PlainControlRow({ value, onChange }: PlainControlRowProps) {
           value={numeric}
           fallback={value.fallback}
           disabled={value.value === null}
+          describedBy={value.unsupportedReason === null ? undefined : reasonId}
           onChange={(next) => onChange(next)}
         />
         {reason}

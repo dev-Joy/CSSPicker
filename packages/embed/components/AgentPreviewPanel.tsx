@@ -82,7 +82,7 @@ export function AgentPreviewPanel({
               </Button>
             )}
           </div>
-          <p className="text-[11px] opacity-80">
+          <p>
             {reviseNotice.title}: {reviseNotice.feedback}
           </p>
         </Banner>

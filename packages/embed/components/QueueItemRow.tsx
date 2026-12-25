@@ -30,6 +30,8 @@ export type QueueItemRowProps = {
   readonly onLoadRootCandidates?: (origin: string) => void;
   readonly onBindRoot?: (origin: string, projectRoot: string) => void;
   readonly onReleaseRoot?: (origin: string) => void;
+  /** INT-20261224-125449 — 편집 패널이 열린 초안의 행 표시. */
+  readonly editing?: boolean;
 };
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
@@ -76,6 +78,7 @@ export function QueueItemRow({
   onLoadRootCandidates,
   onBindRoot,
   onReleaseRoot,
+  editing = false,
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [rootPathInput, setRootPathInput] = useState('');
@@ -90,9 +93,15 @@ export function QueueItemRow({
   const rootUnresolved = item.verification?.rootResolutionSource === 'unresolved';
 
   return (
-    <Panel as="li" className="space-y-1.5 text-[13px]" data-change-id={item.changeId}>
+    <Panel
+      as="li"
+      className="space-y-1.5 text-[13px]"
+      data-change-id={item.changeId}
+      aria-current={editing ? 'true' : undefined}
+    >
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 space-y-0.5">
+          {editing ? <p className="text-xs font-semibold text-sky-700">편집 중</p> : null}
           <p className="truncate font-mono text-xs text-slate-700">
             {formatSourceLocation(item.reactTarget.location)}
           </p>
@@ -143,6 +152,7 @@ export function QueueItemRow({
         <div
           className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2 text-xs"
           data-root-controls="project-root"
+          aria-busy={rootCandidatesLoading || undefined}
         >
           {activeRootBinding === undefined ? null : (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -163,7 +173,9 @@ export function QueueItemRow({
             </div>
           )}
 
-          {rootCandidatesLoading ? <p className="text-slate-500">후보 경로를 찾는 중…</p> : null}
+          {rootCandidatesLoading ? (
+            <p className="cp-live text-slate-600">후보 경로를 찾는 중…</p>
+          ) : null}
 
           {rootNotice === undefined ? null : (
             <div className="space-y-1.5">

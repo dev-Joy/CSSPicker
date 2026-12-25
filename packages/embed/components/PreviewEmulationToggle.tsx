@@ -105,7 +105,7 @@ export function PreviewEmulationToggle({
       </div>
 
       {unsupported ? (
-        <p className="text-[11px] text-slate-400" data-cdp-unsupported-note="true">
+        <p className="text-xs text-slate-600" data-cdp-unsupported-note="true">
           Light/Dark·Mobile 390은 Chrome 확장에서만 지원됩니다
         </p>
       ) : null}

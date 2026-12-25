@@ -23,6 +23,18 @@ const buttonByText = (container: HTMLElement, text: string): HTMLButtonElement =
   ) as HTMLButtonElement;
 
 describe('QueueItemRow', () => {
+  it('marks only the row being edited (INT-20261224-125449 U-1)', () => {
+    const item = createEditItem({});
+    const { container, rerender } = render(<QueueItemRow {...baseProps} item={item} editing />);
+    const row = container.querySelector('li');
+    expect(row?.getAttribute('aria-current')).toBe('true');
+    expect(row?.textContent).toContain('편집 중');
+
+    rerender(<QueueItemRow {...baseProps} item={item} />);
+    expect(row?.hasAttribute('aria-current')).toBe(false);
+    expect(row?.textContent).not.toContain('편집 중');
+  });
+
   it('summarizes styleRequest-only items instead of "변경 없음" (INT-20261206-005538 FR-11)', () => {
     const short = render(
       <QueueItemRow
@@ -347,6 +359,9 @@ describe('QueueItemRow', () => {
       />,
     );
     expect(container.textContent).toContain('후보 경로를 찾는 중…');
+    const rootControls = container.querySelector('[data-root-controls]');
+    expect(rootControls?.getAttribute('aria-busy')).toBe('true');
+    expect(rootControls?.querySelector('.cp-live')?.textContent).toBe('후보 경로를 찾는 중…');
 
     rerender(
       <QueueItemRow
@@ -359,6 +374,9 @@ describe('QueueItemRow', () => {
     expect(container.textContent).toContain(
       '자동으로 찾은 후보가 없습니다. 직접 경로를 입력하세요.',
     );
+    expect(rootControls?.isConnected).toBe(true);
+    expect(rootControls?.hasAttribute('aria-busy')).toBe(false);
+    expect(rootControls?.querySelector('.cp-live')).toBeNull();
     const retry = container.querySelector(
       '[data-action="load-root-candidates"]',
     ) as HTMLButtonElement;

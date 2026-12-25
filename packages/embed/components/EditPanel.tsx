@@ -162,7 +162,7 @@ export function EditPanel({
         <h2 className="text-[15px] font-semibold text-slate-800">편집</h2>
         <p className="text-slate-600" data-selection-summary="true">
           선택: {selectionLabel ?? chain}
-          <span className="ml-1 text-slate-400 [overflow-wrap:anywhere]">
+          <span className="ml-1 text-slate-500 [overflow-wrap:anywhere]">
             {formatSourceLocation(item.reactTarget.location)}
           </span>
         </p>

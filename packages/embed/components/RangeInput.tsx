@@ -13,6 +13,7 @@ export type RangeInputProps = {
   readonly disabled?: boolean;
   readonly onChange: (value: number) => void;
   readonly className: string;
+  readonly ariaDescribedBy?: string;
 };
 
 export function RangeInput({
@@ -24,6 +25,7 @@ export function RangeInput({
   disabled,
   onChange,
   className,
+  ariaDescribedBy,
 }: RangeInputProps) {
   const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const parsed = parseNumeric(event.currentTarget.value);
@@ -37,6 +39,7 @@ export function RangeInput({
     <input
       type="range"
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
       min={min}
       max={max}
       step={step}

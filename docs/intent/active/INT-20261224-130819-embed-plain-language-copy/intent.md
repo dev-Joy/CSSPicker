@@ -1,10 +1,10 @@
 ---
 id: INT-20261224-130819
 title: 사용자 노출 용어·첫 사용 안내 문구 정리
-status: planned
+status: active
 priority: P2
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 updated_at: 2026-12-24T13:10:43+09:00
 ---
 
@@ -60,4 +60,11 @@ updated_at: 2026-12-24T13:10:43+09:00
 - [x] 핵심 용어를 어떤 한국어로 바꿀지 — 권장안: Pick→"요소 선택", DOM 이동→"순서 바꾸기", Undo/Redo→"되돌리기/다시 실행", Reset→"초기화", hover 고정→"마우스 올림 상태 고정" (대안: 영문 유지+한국어 병기) → 답변: 쉬운 한국어로 통일 — Pick→"요소 선택", DOM 이동→"순서 바꾸기", Undo/Redo→"되돌리기/다시 실행", Reset→"초기화", hover 고정→"마우스 올림 상태 고정" (2026-12-24)
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 선행 확인과 기준 기록
+- [ ] T-02 [P2] 용어집 `ui-terms.ts`와 lib 문구 6개 파일·테스트 (depends: T-01)
+- [ ] T-03 [P2] 선택·편집·대기열 컴포넌트 7개 문구·테스트 (depends: T-02)
+- [ ] T-04 [P2] 연결 상태·미리보기 등 컴포넌트 6개 문구·테스트 (depends: T-02)
+- [ ] T-05 [P2] InspectorPanel 문구와 첫 사용 4단계 안내 (depends: T-03, T-04)
+- [ ] T-06 [P2] e2e 선택자 16개 파일 (depends: T-05)
+- [ ] T-07 [P2] README·COMPONENTS.md 갱신 (depends: T-05)
+- [ ] T-08 [P2] 빌드·옛 용어 검사·e2e·브라우저 실측 (depends: T-06, T-07)

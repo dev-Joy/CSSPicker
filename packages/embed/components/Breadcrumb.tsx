@@ -19,7 +19,7 @@ export function Breadcrumb({
   onSelect,
 }: BreadcrumbProps) {
   if (chain.length === 0) {
-    return <p className="text-[13px] text-slate-400">컴포넌트 체인을 찾지 못했습니다.</p>;
+    return <p className="text-[13px] text-slate-600">컴포넌트 체인을 찾지 못했습니다.</p>;
   }
   const items = chain.map((node, index) => ({ node, index })).reverse();
 

@@ -29,6 +29,19 @@ const items = [
 ];
 
 describe('BatchQueue', () => {
+  it('marks the row of editingChangeId only (INT-20261224-125449 U-2)', () => {
+    const props = { ...baseProps, items, activeTabId: 101, showAllTabs: false };
+    const { container, rerender } = render(<BatchQueue {...props} editingChangeId={UUID_A} />);
+    const current = () =>
+      Array.from(
+        container.querySelectorAll('section[aria-label="배치 큐"] [aria-current="true"]'),
+      ).map((row) => row.getAttribute('data-change-id'));
+    expect(current()).toEqual([UUID_A]);
+
+    rerender(<BatchQueue {...props} />);
+    expect(current()).toEqual([]);
+  });
+
   it('filters rows by active tab and switches to all tabs', () => {
     const onToggleAllTabs = vi.fn();
     const filtered = render(

@@ -76,7 +76,7 @@ export function ScopeSelector({
       {options.map((option) => (
         <label
           key={option.scope}
-          className={`flex gap-2.5 rounded p-1.5 ${option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-slate-50'}`}
+          className={`flex gap-2.5 rounded p-1.5 ${option.disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50'}`}
           data-scope-option={option.scope}
           title={option.disabled ? option.description : undefined}
         >
@@ -91,11 +91,15 @@ export function ScopeSelector({
             className="mt-0.5"
           />
           <span className="min-w-0">
-            <span className="font-medium text-slate-700">
+            <span
+              className={`font-medium ${option.disabled ? 'text-slate-500' : 'text-slate-700'}`}
+            >
               {option.label}
-              <span className="ml-1 font-normal text-slate-400">· {option.place}</span>
+              <span className="ml-1 font-normal text-slate-500">· {option.place}</span>
             </span>
-            <span className="block text-slate-500 [overflow-wrap:anywhere]">
+            <span
+              className={`block [overflow-wrap:anywhere] ${option.disabled ? 'text-amber-700' : 'text-slate-500'}`}
+            >
               {option.description}
             </span>
           </span>

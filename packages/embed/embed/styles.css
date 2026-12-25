@@ -82,6 +82,11 @@
   opacity: 1;
 }
 
+[data-change-id][aria-current] {
+  border-color: var(--color-sky-700);
+  box-shadow: inset 3px 0 0 var(--color-sky-700);
+}
+
 .cp-pick {
   background-color: var(--color-sky-700);
   &[aria-pressed='true'] {
