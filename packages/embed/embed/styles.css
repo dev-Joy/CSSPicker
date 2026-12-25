@@ -134,6 +134,7 @@
   position: fixed;
   overflow: auto;
   overflow-wrap: break-word;
+  scroll-padding: 8px;
   background: #fff;
   border: 1px solid #cbd5e1;
 }

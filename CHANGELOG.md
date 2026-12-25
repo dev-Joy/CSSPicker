@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.243] - 2026-12-25
+
+### Fixed
+
+- 패널을 스크롤한 상태에서 Tab으로 이동하면 포커스 링이 위아래 경계에서 잘리던 문제 수정 (`INT-20261225-003529`)
+
 ## [0.1.242] - 2026-12-25
 
 ### Changed

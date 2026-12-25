@@ -1,7 +1,7 @@
 ---
 id: INT-20261225-003529
 title: 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정
-status: active
+status: done
 priority: P2
 created: 2026-12-25
 updated: 2026-12-25
@@ -43,7 +43,10 @@ updated_at: 2026-12-25T00:35:29+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 브라우저에서 잘림 재현 및 스크롤 경계 원인 확정
-- [ ] T-02 [P2] `packages/embed/embed/styles.css` `.cp-embed-panel`에 `scroll-padding: 8px` 적용 (depends: T-01)
-- [ ] T-03 [P2] `e2e/tests/ui/panel-keyboard.spec.ts`에 문구 비의존 회귀 테스트 추가 (depends: T-01)
-- [ ] T-04 [P2] `@csspicker/embed` 단위 테스트·빌드 및 인접 E2E 회귀 검증 (depends: T-02, T-03)
+- [x] T-01 [P2] 브라우저에서 잘림 재현 및 스크롤 경계 원인 확정 (2026-12-25)
+- [x] T-02 [P2] `packages/embed/embed/styles.css` `.cp-embed-panel`에 `scroll-padding: 8px` 적용 (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] `e2e/tests/ui/panel-keyboard.spec.ts`에 문구 비의존 회귀 테스트 추가 (depends: T-01) (2026-12-25)
+- [x] T-04 [P2] `@csspicker/embed` 단위 테스트·빌드 및 인접 E2E 회귀 검증 (depends: T-02, T-03) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. `.cp-embed-panel`에 `scroll-padding: 8px`을 넣어 스크롤 경계의 포커스 링 잘림(4px, 활성 `.cp-pick` 6px)을 없앴고 E2E K-8로 고정했다(정합성 재판정 `PASS_WITH_NOTES`). 상세: [result.md](result.md)

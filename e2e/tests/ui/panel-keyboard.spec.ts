@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, type Stack } from '../../fixtures/stack';
 import { openAdvancedOptions, openSidePanel, pickFromSidePanel } from '../../support/ui';
 import { INSPECTOR_HOST_ID } from '../../support/inspector';
@@ -279,4 +279,103 @@ test('비활성이 된 버튼에서 브라우저가 포커스를 빼기 전에 �
   release();
   await expect(panelOf(page).locator('> [role="alert"]')).toBeVisible();
   expect(await isHostFocused(page)).toBe(false);
+});
+
+type ScrollEdge = 'top' | 'bottom';
+
+/** 대상을 패널 스크롤 경계에 조금 걸치게 두고 바로 옆 탭 정지점에 포커스를 준다. */
+const cutAtScrollEdge = (target: Locator, edge: ScrollEdge): Promise<void> =>
+  target.evaluate((element, side) => {
+    const HIDDEN_PX = 6;
+    const panel = element.closest<HTMLElement>('[data-cp-embed-panel]');
+    if (panel === null) throw new Error('target must be inside the panel');
+    const stops = [
+      ...panel.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href]'),
+    ].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.checkVisibility());
+    const neighbor = stops[stops.indexOf(element as HTMLElement) + (side === 'bottom' ? -1 : 1)];
+    if (neighbor === undefined) throw new Error('target must have a neighboring tab stop');
+    neighbor.focus({ preventScroll: true });
+
+    const hidden = (): number => {
+      const top = panel.getBoundingClientRect().top + panel.clientTop;
+      const rect = element.getBoundingClientRect();
+      return side === 'bottom' ? rect.bottom - (top + panel.clientHeight) : top - rect.top;
+    };
+    const delta = hidden() - HIDDEN_PX;
+    panel.scrollTop += side === 'bottom' ? delta : -delta;
+    if (Math.abs(hidden() - HIDDEN_PX) > 1) throw new Error(`cannot cut target at ${side} edge`);
+  }, edge);
+
+/** 포커스 링이 패널의 보이는 영역 밖으로 나간 방향과 그 길이(px)를 모은다. */
+const clippedRing = (target: Locator): Promise<Record<string, number>> =>
+  target.evaluate((element) => {
+    const panel = element.closest<HTMLElement>('[data-cp-embed-panel]');
+    if (panel === null) throw new Error('target must be inside the panel');
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element);
+    if (outlineStyle === 'none') throw new Error('target must show a focus ring');
+    const ring = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+    const box = panel.getBoundingClientRect();
+    const left = box.left + panel.clientLeft;
+    const top = box.top + panel.clientTop;
+    const rect = element.getBoundingClientRect();
+    const room = {
+      top: rect.top - top,
+      right: left + panel.clientWidth - rect.right,
+      bottom: top + panel.clientHeight - rect.bottom,
+      left: rect.left - left,
+    };
+    return Object.fromEntries(
+      Object.entries(room)
+        .filter(([, value]) => value < ring - 0.5)
+        .map(([side, value]) => [side, Math.round((ring - value) * 10) / 10]),
+    );
+  });
+
+/** 실제 Tab 으로 대상에 들어가 포커스 링이 잘린 방향을 반환한다. */
+const tabIntoEdge = async (
+  page: Page,
+  target: Locator,
+  edge: ScrollEdge,
+): Promise<Record<string, number>> => {
+  await cutAtScrollEdge(target, edge);
+  await page.keyboard.press(edge === 'bottom' ? 'Tab' : 'Shift+Tab');
+  await expect(target).toBeFocused();
+  return clippedRing(target);
+};
+
+// INT-20261225-003529 — 패널이 스크롤될 때 포커스 링이 스크롤 경계에 잘리지 않는다.
+test('Tab 으로 스크롤된 컨트롤의 포커스 링이 패널 경계에 잘리지 않는다 (K-8)', async ({
+  stack,
+}) => {
+  const page = await openSidePanel(stack);
+  await pickFromSidePanel(stack, page, page.getByRole('button', { name: '구독하기' }));
+  await openAdvancedOptions(page);
+  await page.setViewportSize({ width: 1280, height: 400 });
+
+  const targets = {
+    // 편집 패널도 section 이라, 가장 안쪽 section 으로 좁힌다.
+    'hover 토글': panelOf(page).locator(
+      'section:has([data-hover-pin-mode]):not(:has(section)) button[aria-pressed]',
+    ),
+    입력란: panelOf(page).getByLabel('요소 상태', { exact: true }),
+  };
+  const clipped: Record<string, unknown> = {};
+  const check = async (name: string, target: Locator, edge: ScrollEdge): Promise<void> => {
+    const sides = await tabIntoEdge(page, target, edge);
+    if (Object.keys(sides).length > 0) clipped[`${name} ${edge}`] = sides;
+  };
+  for (const dock of ['floating', 'right', 'bottom']) {
+    await panelOf(page).locator(`[data-cp-embed-dock="${dock}"]`).click();
+    await expect(panelOf(page)).toHaveAttribute('data-dock', dock);
+    for (const [name, target] of Object.entries(targets)) {
+      await check(`${dock} ${name}`, target, 'bottom');
+      await check(`${dock} ${name}`, target, 'top');
+    }
+  }
+
+  // 켜진 선택 버튼은 링이 6px 로 더 크다. 패널 위쪽에 있어 위 경계만 만들 수 있다.
+  await pickOn(page).click();
+  await check('선택 버튼', pickOff(page), 'top');
+  expect(clipped).toEqual({});
+  expect(stack.consoleErrors).toEqual([]);
 });

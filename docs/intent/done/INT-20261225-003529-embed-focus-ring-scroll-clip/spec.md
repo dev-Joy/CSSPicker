@@ -1,5 +1,5 @@
 # Spec: 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정
-- Intent: [INT-20261225-003529](intent.md) | Status: active | 작성일: 2026-12-25
+- Intent: [INT-20261225-003529](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T00:35:29+09:00
 
 ## 1. 개요
@@ -46,11 +46,11 @@
 - **FR-1 (브라우저 재현 및 원인 확정)**: 실제 브라우저 환경에서 스크롤이 발생하는 embed 패널에 키보드 `Tab`으로 이동해 `HoverPinToggle` 버튼 포커스 시 포커스 링 아래쪽 4px이 `.cp-embed-panel` 스크롤 경계에 걸려 잘리는지 재현하고, 원인이 스크롤 컨테이너의 자동 스크롤 경계(요소 border-box까지만 스크롤)인지 또는 별도 클리핑(`overflow`) 원인인지 실측 확정한다.
 - **FR-2 (스크롤 컨테이너 포커스 링 여유 확보)**: 원인이 `.cp-embed-panel` 스크롤 컨테이너로 확정되면, `packages/embed/embed/styles.css`의 `.cp-embed-panel`에 `scroll-padding: 8px;`를 추가하여 키보드 포커스로 자동 스크롤될 때 일반 컨트롤 포커스 링 돌출(4px = `outline: 2px` + `outline-offset: 2px`)과 활성 `.cp-pick` 포커스 링 돌출(6px = `outline: 2px` + `outline-offset: 4px`) 모두 상·하·좌·우 네 방향에서 2px 이상의 여유를 두고 스크롤 경계 안쪽에 온전히 표시되게 한다.
 - **FR-3 (패널 전반 컨트롤 및 Dock 모드 일관성)**: `HoverPinToggle` 버튼뿐 아니라 패널 내부의 다른 `.cp-btn`·`.cp-field`·체크박스/라디오/레인지·활성 `.cp-pick` 컨트롤로 키보드 포커스가 이동할 때도 `floating`·`right`·`bottom` 모든 dock 상태에서 동일한 포커스 링 잘림이 없어야 한다.
-- **FR-4 (문구 비의존 회귀 테스트)**: `e2e/tests/ui/panel-keyboard.spec.ts`에 버튼 표시 문구(`hover 고정`·`마우스 올림 상태 고정`)에 의존하지 않는 구조 선택자(`[data-cp-embed-panel] section:has([data-hover-pin-mode]) button[aria-pressed]`)로 포커스 시 버튼 바운딩 박스와 패널 뷰포트 경계 간 여유(상·하·좌·우 ≥ 4px, 활성 `.cp-pick`은 ≥ 6px)를 검증하는 E2E 테스트를 추가한다.
+- **FR-4 (문구 비의존 회귀 테스트)**: `e2e/tests/ui/panel-keyboard.spec.ts`에 버튼 표시 문구(`hover 고정`·`마우스 올림 상태 고정`)에 의존하지 않는 구조 선택자(편집 패널도 `section`이라 `:not(:has(section))`로 가장 안쪽만 고름. 없으면 버튼 4개가 잡힘, `[data-cp-embed-panel] section:has([data-hover-pin-mode]):not(:has(section)) button[aria-pressed]`)로 토글을 찾아 포커스 링 여유(상·하·좌·우 ≥ 4px, 활성 `.cp-pick`은 ≥ 6px)를 검증하는 E2E 테스트 K-8을 추가한다. 측정 방식: 뷰포트 높이 400에서 대상을 패널 스크롤 경계에 6px 걸치게 두고, 이웃 탭 정지점에서 실제 `Tab`(아래 경계)·`Shift+Tab`(위 경계)으로 들어가 잰다. 대상은 dock 3종 × (hover 토글, `요소 상태` select) × 위·아래 12건과 활성 `.cp-pick` 1건(패널 위쪽에 있어 위 경계만)이다.
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1 (레이아웃·시각 무변경)**: `scroll-padding` 적용은 스크롤 스냅/자동 스크롤 오프셋에만 영향을 주며, 패널의 시각적 `padding`(`p-3.5`)·크기·배치·포커스 링 색상(`#0ea5e9`)·두께(`2px`)·`outline-offset`을 변경하지 않는다.
-- **NFR-2 (테스트 문구 비의존성)**: 모든 신규·수정 테스트는 `UI_TERMS` 한글 라벨 문자열에 의존하지 않고 `data-cp-embed-panel`, `data-hover-pin-mode`, `aria-pressed` 등 구조·접근성 속성 선택자만 사용한다.
+- **NFR-2 (테스트 문구 비의존성)**: K-8은 hover 고정 버튼 문구(AC-4의 금지 문구 2종)에 의존하지 않고, 이 버튼은 `data-hover-pin-mode`·`aria-pressed` 구조 선택자로 찾는다. 요소 선택 준비 단계의 공용 헬퍼, `.cp-pick` 상태 버튼(`pickOn`/`pickOff`), `요소 상태` select는 기존 K 테스트와 같은 라벨 기반 locator를 쓴다.
 - **NFR-3 (패키지 경계 및 인코딩 준수)**: `packages/embed`는 Node 내장 모듈을 import하지 않으며, 모든 수정 파일은 UTF-8(No BOM)·순수 LF·파일 끝 개행·2-space 들여쓰기를 유지한다.
 - **NFR-4 (빌드·테스트 무결성)**: `pnpm --filter @csspicker/embed test`와 `pnpm --filter @csspicker/embed build`가 오류 없이 통과해야 한다.
 
@@ -69,7 +69,7 @@
   ```
 - **확정 — E2E 테스트 선택자 계약**:
   - 패널 스크롤 컨테이너: `[data-cp-embed-panel]` (`InspectorPanel.tsx` 패널 루트, `panel-keyboard.spec.ts`)
-  - Hover 고정 토글 버튼(문구 비의존): `[data-cp-embed-panel] section:has([data-hover-pin-mode]) button[aria-pressed]` (`HoverPinToggle.tsx` `ToggleButton`·상태 표시 `span`)
+  - Hover 고정 토글 버튼(문구 비의존): `[data-cp-embed-panel] section:has([data-hover-pin-mode]):not(:has(section)) button[aria-pressed]` (`HoverPinToggle.tsx` `ToggleButton`·상태 표시 `span`)
 - **API·데이터 스키마·공유 계약(`@csspicker/shared`)**: `(해당 사항 없음)` — 런타임 데이터 구조 및 컴포넌트 props 변경 없음.
 
 ## 7. 예외 · 엣지 케이스
@@ -80,15 +80,15 @@
 - **E-5 (기각 대안 — 버튼 개별 `scroll-margin` 또는 `focus-visible` 축소)**: 개별 버튼에만 `scroll-margin`을 주면 다른 `.cp-btn`·`.cp-field`에서 동일 문제가 재발하고, `outline-offset`을 줄이는 방식은 Out-of-scope(`INT-20261224-130821` 범위 밖 제약)에 위배되므로 채택하지 않는다.
 
 ## 8. 수용 기준 (AC-n)
-- **AC-1 (재현·원인 확인)**: 브라우저에서 스크롤 상태의 embed 패널에 `Tab`으로 이동했을 때 기존 잘림 원인이 확인·기록된다.
-- **AC-2 (`HoverPinToggle` 4방향 가시성)**: 키보드 `Tab`으로 `[data-cp-embed-panel] section:has([data-hover-pin-mode]) button[aria-pressed]`에 포커스했을 때, 버튼의 `getBoundingClientRect()`가 스크롤 컨테이너(`[data-cp-embed-panel]`)의 가시 영역 안쪽으로 상·하·좌·우 최소 4px 이상 여유를 확보하여 포커스 링(4px)이 네 방향 모두 잘리지 않는다.
+- **AC-1 (재현·원인 확인)**: 브라우저에서 스크롤 상태의 embed 패널에 `Tab`으로 이동했을 때 기존 잘림 원인이 확인·기록된다(실측 결과: `plan.md` Step 1).
+- **AC-2 (`HoverPinToggle` 4방향 가시성)**: 키보드 `Tab`으로 `[data-cp-embed-panel] section:has([data-hover-pin-mode]):not(:has(section)) button[aria-pressed]`에 포커스했을 때, 버튼의 `getBoundingClientRect()`가 스크롤 컨테이너(`[data-cp-embed-panel]`)의 가시 영역 안쪽으로 상·하·좌·우 최소 4px 이상 여유를 확보하여 포커스 링(4px)이 네 방향 모두 잘리지 않는다.
 - **AC-3 (패널 타 컨트롤 일관성)**: 패널 내 다른 `.cp-btn`·`.cp-field` 및 활성 `.cp-pick`(`[aria-pressed='true']`)에 키보드 포커스로 스크롤 이동했을 때 포커스 링(일반 4px, 활성 `.cp-pick` 6px)이 스크롤 경계에 걸려 잘리지 않는다.
 - **AC-4 (문구 비의존 테스트 통과)**: 신규·수정 E2E 테스트에 버튼 라벨 문자열(`hover 고정`, `마우스 올림 상태 고정`)이 포함되지 않으며, `panel-keyboard.spec.ts` 및 관련 E2E 테스트가 통과한다.
 - **AC-5 (패키지 검증 통과)**: `pnpm --filter @csspicker/embed test`와 `pnpm --filter @csspicker/embed build`가 Exit Code 0으로 통과한다.
 
 ## 9. 가정과 리스크
 - **가정**:
-  - A-1: 잘림 원인은 브라우저의 `focus()` 자동 스크롤이 요소 border-box까지만 스크롤해 바깥 4px(`outline` 2px + `outline-offset` 2px)이 `.cp-embed-panel`(`overflow: auto`) 경계에 걸리는 현상이다(구현 Step 1 브라우저 재현으로 검증).
+  - A-1: 잘림 원인은 브라우저의 `focus()` 자동 스크롤이 요소 border-box까지만 스크롤해 바깥 4px(`outline` 2px + `outline-offset` 2px)이 `.cp-embed-panel`(`overflow: auto`) 경계에 걸리는 현상이다(브라우저 재현으로 확인됨 — `plan.md` Step 1 실측 결과).
   - A-2: 대상 브라우저는 Chromium/모던 브라우저이며 CSS `scroll-padding` shorthand를 표준 지원한다.
 - **결정 및 관련 Intent 정합**:
   - `D-01`: 별도 intent로 진행 — 근거: `125449`는 이 버튼의 문구 대비만, `130821`은 `focus-visible` 시각 스타일을 범위 밖으로 명시, `130822`는 가로 넘침만 다룸.
