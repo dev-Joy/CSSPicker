@@ -7,8 +7,8 @@ import { openSidePanel } from '../../support/ui';
 
 const PICK_RESULT_SETTLE_MS = 1_000;
 
-const pickOn = (page: Page): Locator => page.getByRole('button', { name: 'Pick 시작' });
-const pickOff = (page: Page): Locator => page.getByRole('button', { name: 'Pick 끄기' });
+const pickOn = (page: Page): Locator => page.getByRole('button', { name: '요소 선택 시작' });
+const pickOff = (page: Page): Locator => page.getByRole('button', { name: '요소 선택 끄기' });
 
 const startPick = async (page: Page): Promise<void> => {
   await pickOn(page).click();
@@ -20,7 +20,7 @@ const startPick = async (page: Page): Promise<void> => {
 const expectNoSelection = async (page: Page): Promise<void> => {
   await page.waitForTimeout(PICK_RESULT_SETTLE_MS);
   await expect(page.locator('[aria-label="선택한 요소"]')).toHaveCount(0);
-  await expect(page.getByText('Pick을 시작해 페이지에서')).toBeVisible();
+  await expect(page.locator('[data-first-steps]')).toBeVisible();
 };
 
 const highlightLabel = (page: Page): Promise<string> =>

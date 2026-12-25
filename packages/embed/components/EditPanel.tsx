@@ -7,6 +7,7 @@ import type { EditItem, DraftPatch } from '../lib/edit-store/types';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 import { selectSendBlockReason } from '../lib/edit-store/selectors';
 import { editPromptOf } from '../lib/plain-controls/generate-edit-prompt';
+import { UI_TERMS } from '../lib/ui-terms';
 import { AdvancedOptions } from './AdvancedOptions';
 import { EditPromptPreview } from './EditPromptPreview';
 import { HoverPinToggle } from './HoverPinToggle';
@@ -28,6 +29,13 @@ import { Badge, Button, Panel, Select } from './ui';
 
 const PSEUDO_STATES: readonly PseudoState[] = ['default', 'hover', 'focus', 'active'];
 
+const PSEUDO_STATE_LABELS: Readonly<Record<PseudoState, string>> = {
+  default: '기본',
+  hover: '마우스 올림',
+  focus: '포커스(입력 중)',
+  active: '누르는 중',
+};
+
 export type EditPanelProps = {
   readonly item: EditItem;
   readonly selectionLabel?: string;
@@ -36,7 +44,7 @@ export type EditPanelProps = {
   readonly onConfirmInstance: () => void;
   readonly onSend: () => void;
   readonly sendDisabled?: boolean;
-  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 'Pending 일괄 전송'. */
+  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 '초안 모두 전송'. */
   readonly sendLabel?: string;
   readonly hoverPinActive?: boolean;
   readonly hoverPinMode?: HoverPinMode;
@@ -62,7 +70,7 @@ export function EditPanel({
   onConfirmInstance,
   onSend,
   sendDisabled = false,
-  sendLabel = 'Pending 일괄 전송',
+  sendLabel = UI_TERMS.sendAll,
   hoverPinActive = false,
   hoverPinMode = 'stylesheet-clone',
   hoverPinFallback,
@@ -90,17 +98,18 @@ export function EditPanel({
     return (
       <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="편집 패널">
         <header className="space-y-0.5">
-          <h2 className="text-[15px] font-semibold text-slate-800">DOM 이동 편집</h2>
+          <h2 className="text-[15px] font-semibold text-slate-800">{UI_TERMS.move} 편집</h2>
           <p className="font-mono text-xs text-slate-700 [overflow-wrap:anywhere]">
             {item.domMove.movedSelector} → {item.domMove.referenceSelector} {posLabel} (
-            {item.domMove.fromIndex}→{item.domMove.toIndex})
+            {item.domMove.fromIndex + 1}번째 → {item.domMove.toIndex + 1}번째)
           </p>
           <p className="text-xs text-slate-500">
-            부모: <code className="[overflow-wrap:anywhere]">{item.domMove.parentSelector}</code>
+            감싸는 요소:{' '}
+            <code className="[overflow-wrap:anywhere]">{item.domMove.parentSelector}</code>
           </p>
           {item.domMove.listKeyHint === undefined ? null : (
             <p className="text-xs text-slate-500">
-              목록 키 힌트: <code>{item.domMove.listKeyHint}</code>
+              목록 항목 구분값: <code>{item.domMove.listKeyHint}</code>
             </p>
           )}
         </header>
@@ -139,8 +148,8 @@ export function EditPanel({
     .join(' > ');
   const advancedBadges = [
     ...(item.changes.length > 0 ? [`변경 ${item.changes.length}건`] : []),
-    ...((item.rawCss?.trim() ?? '') === '' ? [] : ['Raw CSS']),
-    ...(pseudoState === 'default' ? [] : [`상태: ${pseudoState}`]),
+    ...((item.rawCss?.trim() ?? '') === '' ? [] : [UI_TERMS.rawCss]),
+    ...(pseudoState === 'default' ? [] : [`상태: ${PSEUDO_STATE_LABELS[pseudoState]}`]),
   ];
   const prompt = editPromptOf(
     {
@@ -168,7 +177,7 @@ export function EditPanel({
         </p>
         {item.detachedTarget === true ? (
           <Badge tone="muted" data-detached-target="true">
-            타깃 분리됨
+            화면에서 찾을 수 없음
           </Badge>
         ) : null}
       </header>
@@ -196,9 +205,9 @@ export function EditPanel({
 
       <AdvancedOptions open={advancedOpen} onOpenChange={setAdvancedOpen} badges={advancedBadges}>
         <label className="flex items-center gap-2.5 text-xs text-slate-600">
-          <span>상태(pseudoState)</span>
+          <span>요소 상태</span>
           <Select
-            aria-label="상태(pseudoState)"
+            aria-label="요소 상태"
             value={pseudoState}
             onChange={(event) => {
               const next = event.target.value;
@@ -209,7 +218,7 @@ export function EditPanel({
           >
             {PSEUDO_STATES.map((state) => (
               <option key={state} value={state}>
-                {state}
+                {PSEUDO_STATE_LABELS[state]}
               </option>
             ))}
           </Select>
@@ -261,11 +270,11 @@ export function EditPanel({
         <label className="flex items-center gap-2 text-xs text-slate-600">
           <input
             type="checkbox"
-            aria-label="프리뷰"
+            aria-label={UI_TERMS.preview}
             checked={item.previewEnabled}
             onChange={(event) => onPreviewToggle(event.target.checked)}
           />
-          <span>프리뷰</span>
+          <span>{UI_TERMS.preview}</span>
         </label>
         <Button
           variant="primary"

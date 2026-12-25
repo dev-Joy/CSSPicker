@@ -1,5 +1,5 @@
 # Spec: 사용자 노출 용어·첫 사용 안내 문구 정리
-- Intent: [INT-20261224-130819](intent.md) | Status: active | 작성일: 2026-12-25
+- Intent: [INT-20261224-130819](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-24T13:10:43+09:00
 
 > 코드 위치는 INT-20261224-125449 구현이 적용된 코드 기준이다. 약칭: `C/` = `packages/embed/components/`, `L/` = `packages/embed/lib/`, `IP` = `packages/embed/embed/InspectorPanel.tsx`. "번들"은 `packages/embed/dist/inspector.iife.js`, "초안"은 아직 보내지 않은 변경, "대기열"은 화면의 변경 목록이다. `(D-n)`은 intent 결정, `(S-n)`은 이 명세의 결정(§9)이다.

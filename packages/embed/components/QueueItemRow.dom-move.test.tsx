@@ -44,8 +44,12 @@ describe('QueueItemRow — dom_move', () => {
       />,
     );
 
-    expect(view.container.textContent).toContain('[이동] .item-a → .item-b 뒤 (0→1)');
-    expect(view.container.querySelector('input[type="checkbox"][aria-label$="프리뷰"]')).toBeNull();
+    expect(view.container.textContent).toContain(
+      '[순서 바꾸기] .item-a → .item-b 뒤 (1번째 → 2번째)',
+    );
+    expect(
+      view.container.querySelector('input[type="checkbox"][aria-label^="미리보기"]'),
+    ).toBeNull();
   });
 
   it('disables dom_move Undo and delete with lockDomMove, leaving style rows unaffected', () => {
@@ -61,14 +65,14 @@ describe('QueueItemRow — dom_move', () => {
       unknownAfterSync: true,
     });
     const moveView = render(<QueueItemRow {...baseProps} item={domMoveItem} lockDomMove />);
-    expect(buttonByText(moveView.container, 'Undo')?.disabled).toBe(true);
+    expect(buttonByText(moveView.container, '되돌리기')?.disabled).toBe(true);
     expect(buttonByText(moveView.container, '삭제')?.disabled).toBe(true);
     moveView.unmount();
 
     const styleView = render(
       <QueueItemRow {...baseProps} item={createEditItem({ unknownAfterSync: true })} lockDomMove />,
     );
-    expect(buttonByText(styleView.container, 'Undo')?.disabled).toBe(false);
+    expect(buttonByText(styleView.container, '되돌리기')?.disabled).toBe(false);
     expect(buttonByText(styleView.container, '삭제')?.disabled).toBe(false);
   });
 });

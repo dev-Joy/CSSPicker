@@ -36,7 +36,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
     consoleErrors.push(`pageerror: ${error.message}`);
   });
 
-  const rows = sidePanel.locator('[aria-label="배치 큐"] [data-change-id]');
+  const rows = sidePanel.locator('[aria-label="변경 대기열"] [data-change-id]');
 
   // 메모 단독 초안은 전송 불가(E-08)이므로 Raw CSS 를 넣어 전송 가능 상태로 만든다.
   await pickFromSidePanel(stack, sidePanel, stack.page.getByRole('button', { name: '구독하기' }));
@@ -116,7 +116,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
 
     const row = rows.nth(0);
     await expect(row).toContainText('UpgradeButton.tsx');
-    await expect(row.locator(BADGE)).toHaveText('루트 미확정');
+    await expect(row.locator(BADGE)).toHaveText('프로젝트 폴더 미확정');
     const warning = row.locator(WARNING);
     await expect(warning).toHaveAttribute('role', 'status');
     await expect(warning).toContainText('git init');
@@ -172,7 +172,7 @@ test('루트 후보를 1클릭으로 고정하면 기존 미확정 항목이 자
     await expect(
       bindings.locator(`[data-project-root-binding="${escapeCssAttrValue(stack.workspaceRoot)}"]`),
     ).toHaveCount(0);
-    await expect(row.locator(BADGE)).toHaveText('루트 미확정');
+    await expect(row.locator(BADGE)).toHaveText('프로젝트 폴더 미확정');
     await expect(row.locator(WARNING)).toBeVisible();
     await expect(row.locator(CONTROLS)).toBeVisible();
     await expect(row.locator(CANDIDATE)).toHaveCount(2);

@@ -64,7 +64,7 @@ describe('Breadcrumb', () => {
       <Breadcrumb chain={chain} portalBoundaryIndexes={[3]} onSelect={() => undefined} />,
     );
     const badges = Array.from(container.querySelectorAll('span')).filter(
-      (element) => element.textContent === 'Portal',
+      (element) => element.textContent === '팝업 영역',
     );
     expect(badges).toHaveLength(1);
     expect(badges[0]?.parentElement?.textContent).toContain('MuiPaper');
@@ -75,7 +75,7 @@ describe('Breadcrumb', () => {
       <Breadcrumb chain={chain} portalBoundaryIndexes={[3, 5]} onSelect={() => undefined} />,
     );
     const badges = Array.from(container.querySelectorAll('span')).filter(
-      (element) => element.textContent === 'Portal',
+      (element) => element.textContent === '팝업 영역',
     );
     expect(badges).toHaveLength(2);
     const labels = badges.map((badge) => badge.parentElement?.textContent ?? '');
@@ -101,6 +101,6 @@ describe('Breadcrumb', () => {
 
   it('renders an empty state when the chain is empty', () => {
     const { container } = render(<Breadcrumb chain={[]} onSelect={() => undefined} />);
-    expect(container.textContent).toContain('컴포넌트 체인을 찾지 못했습니다');
+    expect(container.textContent).toContain('컴포넌트 경로를 찾지 못했습니다');
   });
 });

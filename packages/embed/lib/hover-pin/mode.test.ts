@@ -22,7 +22,7 @@ describe('fallbackBadgeText', () => {
       fallbackBadgeText('unavailable'),
     ];
     for (const text of texts) {
-      expect(text).toContain('스타일 복제');
+      expect(text).toContain('기본 방식');
       expect(text).not.toContain('token');
       expect(text).not.toContain('http');
     }

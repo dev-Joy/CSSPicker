@@ -22,7 +22,7 @@ test('스타일 변경 요청 단독 항목이 전송되어 pending에 changes �
   const sidePanel = await openSidePanel(stack);
   await pickFromSidePanel(stack, sidePanel, stack.page.getByRole('button', { name: '구독하기' }));
 
-  const queue = sidePanel.locator('[aria-label="배치 큐"]');
+  const queue = sidePanel.locator('[aria-label="변경 대기열"]');
   await expect(queue.locator('[data-change-id]')).toHaveCount(1);
 
   // 메모(note)가 아닌 전용 "스타일 변경 요청" 입력란에만 값을 넣는다.

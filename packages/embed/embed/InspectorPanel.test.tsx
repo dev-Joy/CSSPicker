@@ -60,6 +60,7 @@ afterEach(() => {
   mounted?.unmount();
   mounted = null;
   cleanupDom();
+  vi.unstubAllGlobals();
 });
 
 /** POST /changes 응답을 영원히 보류해 전송 in-flight(state.sending) 상태를 유지한다. */
@@ -86,7 +87,7 @@ const emit = async (runtime: EmbedRuntime, message: Record<string, unknown>): Pr
 const editPanelSend = (container: HTMLElement): HTMLButtonElement => {
   const button = Array.from(
     container.querySelectorAll<HTMLButtonElement>('section[aria-label="편집 패널"] button'),
-  ).find((candidate) => candidate.textContent === 'Pending 일괄 전송');
+  ).find((candidate) => candidate.textContent === '초안 모두 전송');
   if (button === undefined) {
     throw new Error('edit panel send button not found');
   }
@@ -167,7 +168,7 @@ describe('InspectorPanel — editing row in the queue (INT-20261224-125449 U-5)'
     const { container } = mounted;
     const rows = (selector: string) =>
       Array.from(
-        container.querySelectorAll(`section[aria-label="배치 큐"] [data-change-id]${selector}`),
+        container.querySelectorAll(`section[aria-label="변경 대기열"] [data-change-id]${selector}`),
       );
     return { runtime, container, rows };
   };
@@ -245,6 +246,78 @@ describe('InspectorPanel — editing row in the queue (INT-20261224-125449 U-5)'
     await commitDomMove(runtime);
     expect(rows('')).toHaveLength(1);
     expect(rows('[aria-current="true"]')).toHaveLength(0);
+  });
+});
+
+describe('InspectorPanel — first steps guide (INT-20261224-130819 U-1)', () => {
+  const setup = async (requestJson: EmbedDaemonClient['requestJson']) => {
+    const sockets: { onopen: (() => void) | null }[] = [];
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        onopen: (() => void) | null = null;
+        close = (): void => undefined;
+        constructor() {
+          sockets.push(this);
+        }
+      },
+    );
+    const client: EmbedDaemonClient = {
+      ...hangingClient([]),
+      requestJson,
+      wsConnectInfo: vi.fn(async () => ({ url: 'ws://localhost:5173/ws', protocols: [] })),
+    };
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    await act(async () => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const container = (mounted as RenderResult).container;
+    const steps = () =>
+      Array.from(container.querySelectorAll('[data-first-steps] li')).map((step) =>
+        step.getAttribute('aria-current'),
+      );
+    const open = () =>
+      act(async () => {
+        sockets[0]?.onopen?.();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    return { runtime, container, steps, open };
+  };
+
+  it('moves the current step from connect to pick and hides once an element is selected', async () => {
+    const { runtime, container, steps, open } = await setup(
+      () => new Promise<never>(() => undefined),
+    );
+    expect(steps()).toEqual(['step', null, null, null]);
+
+    await open();
+    expect(steps()).toEqual([null, 'step', null, null]);
+    expect(container.querySelector('[data-first-steps]')?.textContent).toContain(
+      "'요소 선택 시작'을 누르고",
+    );
+
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    expect(container.querySelector('[data-first-steps]')).toBeNull();
+  });
+
+  it('stays on the connect step while authentication is required on an open socket', async () => {
+    const { container, steps, open } = await setup(async () => ({ kind: 'pairing-required' }));
+    await open();
+    expect(container.querySelector('[data-connection="repair-required"]')).not.toBeNull();
+    expect(steps()).toEqual(['step', null, null, null]);
   });
 });
 
@@ -383,7 +456,7 @@ describe('InspectorPanel — project root bindings section (INT-20261217-182318 
       release.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(mounted?.container.textContent).toContain('해제할 바인딩이 없습니다.');
+    expect(mounted?.container.textContent).toContain('고정 해제할 폴더가 없습니다.');
     expect(batch.getProjectRoots).toHaveBeenCalledTimes(1);
     expect(
       mounted?.container.querySelector(
@@ -485,7 +558,9 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       (container.querySelector('[data-advanced-toggle="true"]') as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    const rawCss = container.querySelector('textarea[aria-label="Raw CSS"]') as HTMLTextAreaElement;
+    const rawCss = container.querySelector(
+      'textarea[aria-label="직접 CSS 입력"]',
+    ) as HTMLTextAreaElement;
     await act(async () => {
       fireTextarea(rawCss, 'letter-spacing: 1px;');
       fireTextarea(note, '참고 메모 유지');
@@ -551,7 +626,8 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       (container.querySelector('textarea[aria-label="메모"]') as HTMLTextAreaElement).value,
     ).toBe('참고 메모 유지');
     expect(
-      (container.querySelector('textarea[aria-label="Raw CSS"]') as HTMLTextAreaElement).value,
+      (container.querySelector('textarea[aria-label="직접 CSS 입력"]') as HTMLTextAreaElement)
+        .value,
     ).toBe('letter-spacing: 1px;');
     const prompt = container.querySelector(
       'textarea[aria-label="생성 프롬프트"]',
@@ -639,8 +715,8 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     )[0];
     const changeId = (setMessage?.['payload'] as { changeId: string }).changeId;
     const removeButton = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('section[aria-label="배치 큐"] button'),
-    ).find((button) => button.textContent?.trim() === 'Undo') as HTMLButtonElement;
+      container.querySelectorAll<HTMLButtonElement>('section[aria-label="변경 대기열"] button'),
+    ).find((button) => button.textContent?.trim() === '되돌리기') as HTMLButtonElement;
     await act(async () => {
       removeButton.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -679,8 +755,8 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     )[0];
     const resetChangeId = (resetSetMessage?.['payload'] as { changeId: string }).changeId;
     const resetButton = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('section[aria-label="배치 큐"] button'),
-    ).find((button) => button.textContent?.trim() === '전체 Reset') as HTMLButtonElement;
+      container.querySelectorAll<HTMLButtonElement>('section[aria-label="변경 대기열"] button'),
+    ).find((button) => button.textContent?.trim() === '전체 초기화') as HTMLButtonElement;
     await act(async () => {
       resetButton.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -699,7 +775,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     const { sent } = await setupPanel();
     const container = mounted?.container as HTMLElement;
     const previewCheckbox = container.querySelector(
-      'input[aria-label="프리뷰"]',
+      'input[aria-label="미리보기"]',
     ) as HTMLInputElement;
     await act(async () => {
       previewCheckbox.click();

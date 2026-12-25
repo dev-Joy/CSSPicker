@@ -19,16 +19,16 @@ export const decideHoverPinMode = (
 export const fallbackBadgeText = (reason: HoverPinFallbackReason): string => {
   switch (reason) {
     case 'cdp-conflict':
-      return '다른 디버거(DevTools·Playwright)와 충돌해 스타일 복제 모드로 전환했습니다.';
+      return '개발자 도구와 충돌해 기본 방식으로 바꿨습니다.';
     case 'selector-not-found':
-      return '대상 요소를 debugger 로 찾지 못해 스타일 복제 모드로 전환했습니다.';
+      return '대상 요소를 찾지 못해 기본 방식으로 바꿨습니다.';
     case 'debugger-detached':
-      return 'debugger 연결이 해제되어 스타일 복제 모드로 전환했습니다.';
+      return '고급 방식 연결이 끊겨 기본 방식으로 바꿨습니다.';
     case 'unavailable':
-      return '이 환경에서는 debugger 모드를 사용할 수 없어 스타일 복제 모드를 사용합니다.';
+      return '이 환경에서는 고급 방식을 쓸 수 없어 기본 방식을 사용합니다.';
     case 'attach-failed':
     default:
-      return 'debugger 연결에 실패해 스타일 복제 모드로 전환했습니다.';
+      return '고급 방식 연결에 실패해 기본 방식으로 바꿨습니다.';
   }
 };
 

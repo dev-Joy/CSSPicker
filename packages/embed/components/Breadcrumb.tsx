@@ -19,12 +19,12 @@ export function Breadcrumb({
   onSelect,
 }: BreadcrumbProps) {
   if (chain.length === 0) {
-    return <p className="text-[13px] text-slate-600">컴포넌트 체인을 찾지 못했습니다.</p>;
+    return <p className="text-[13px] text-slate-600">컴포넌트 경로를 찾지 못했습니다.</p>;
   }
   const items = chain.map((node, index) => ({ node, index })).reverse();
 
   return (
-    <nav aria-label="컴포넌트 체인" className="flex flex-wrap items-center gap-1.5 text-[13px]">
+    <nav aria-label="컴포넌트 경로" className="flex flex-wrap items-center gap-1.5 text-[13px]">
       {items.map(({ node, index }, position) => {
         const location = node.location;
         const selectable = location !== undefined;
@@ -53,7 +53,7 @@ export function Breadcrumb({
             </Button>
             {isPortal ? (
               <Badge tone="accent" className="font-medium">
-                Portal
+                팝업 영역
               </Badge>
             ) : null}
           </span>

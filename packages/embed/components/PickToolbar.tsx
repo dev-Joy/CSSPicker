@@ -1,3 +1,4 @@
+import { UI_TERMS } from '../lib/ui-terms';
 import { Button, ToggleButton } from './ui';
 
 // FR-02·INT-20261215-140844 — Pick 모드·DOM 이동 모드 토글 + 이동 Undo/Redo 컨트롤.
@@ -31,8 +32,8 @@ export function PickToolbar({
   const hint = active
     ? '페이지에서 요소를 클릭하세요 (Escape 취소)'
     : moveActive
-      ? '같은 부모 안의 요소를 드래그해 순서를 변경하세요 (Escape 종료)'
-      : 'DOM에서 요소를 선택합니다';
+      ? '같은 묶음 안에서 요소를 끌어 순서를 바꾸세요 (Escape 종료)'
+      : '페이지에서 바꿀 요소를 고릅니다';
 
   return (
     <div className="space-y-1.5">
@@ -48,7 +49,7 @@ export function PickToolbar({
           <svg aria-hidden="true" width={14} height={14} fill="none" stroke="currentColor">
             <path d="M7 0v4m0 6v4M0 7h4m6 0h4M2 7a5 5 0 0 1 10 0A5 5 0 0 1 2 7" />
           </svg>
-          {active ? 'Pick 끄기' : 'Pick 시작'}
+          {active ? `${UI_TERMS.pick} 끄기` : `${UI_TERMS.pick} 시작`}
         </Button>
         {onToggleMove === undefined ? null : (
           <ToggleButton
@@ -59,7 +60,7 @@ export function PickToolbar({
             onClick={onToggleMove}
             className="font-medium"
           >
-            {moveActive ? '이동 끄기' : 'DOM 이동'}
+            {moveActive ? `${UI_TERMS.move} 끄기` : UI_TERMS.move}
           </ToggleButton>
         )}
         {onUndoMove === undefined ? null : (
@@ -67,10 +68,11 @@ export function PickToolbar({
             variant="secondary"
             size="xs"
             disabled={disabled || moveHistoryDisabled || undoCount <= 0}
-            aria-label="DOM 이동 실행 취소"
+            aria-label={`${UI_TERMS.move} ${UI_TERMS.undo}`}
             onClick={onUndoMove}
           >
-            Undo{undoCount > 0 ? ` (${undoCount})` : ''}
+            {UI_TERMS.undo}
+            {undoCount > 0 ? ` (${undoCount})` : ''}
           </Button>
         )}
         {onRedoMove === undefined ? null : (
@@ -78,10 +80,11 @@ export function PickToolbar({
             variant="secondary"
             size="xs"
             disabled={disabled || moveHistoryDisabled || redoCount <= 0}
-            aria-label="DOM 이동 다시 실행"
+            aria-label={`${UI_TERMS.move} ${UI_TERMS.redo}`}
             onClick={onRedoMove}
           >
-            Redo{redoCount > 0 ? ` (${redoCount})` : ''}
+            {UI_TERMS.redo}
+            {redoCount > 0 ? ` (${redoCount})` : ''}
           </Button>
         )}
         {active ? <span className="cp-live text-xs text-sky-700">선택 중</span> : null}

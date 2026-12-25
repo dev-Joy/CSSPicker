@@ -11,6 +11,7 @@ import { activeGroupOf, matchedGroupsOf, plainValuesOf } from '../lib/plain-cont
 import type { PlainControlValue } from '../lib/plain-controls/derive';
 import { patchOfPlainChange } from '../lib/plain-controls/draft-patch';
 import type { DraftPatch, EditItem } from '../lib/edit-store/types';
+import { UI_TERMS } from '../lib/ui-terms';
 import { KeywordSegment } from './KeywordSegment';
 import { PlaygroundNumberField } from './PlaygroundNumberField';
 import { Badge, ToggleButton } from './ui';
@@ -153,8 +154,8 @@ export function PlainControlsSection({ item, onChange }: PlainControlsSectionPro
       )}
       {group === null ? (
         <p className="text-xs text-slate-500" data-plain-controls-empty="true">
-          이 요소에서 쉬운말로 조정할 수 있는 항목이 없습니다 — 스타일 변경 요청 또는 원시 CSS를
-          사용하세요.
+          이 요소에서 쉬운말로 조정할 수 있는 항목이 없습니다 — 스타일 변경 요청 또는{' '}
+          {UI_TERMS.rawCss}을 사용하세요.
         </p>
       ) : (
         values.map((value) => (

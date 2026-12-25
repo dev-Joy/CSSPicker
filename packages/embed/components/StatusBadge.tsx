@@ -1,4 +1,5 @@
 import type { ChangeStatus } from '@csspicker/shared';
+import { UI_TERMS } from '../lib/ui-terms';
 import { Badge, type BadgeTone } from './ui';
 
 // FR-07·§6.6 — 큐 상태 라벨과 실패/경고 배지. skipReason 은 가공 없이 원문을 표시한다.
@@ -65,12 +66,12 @@ export function StatusBadge({
       ) : null}
       {detachedTarget ? (
         <Badge tone="muted" data-badge="detached-target">
-          타깃 분리됨
+          화면에서 찾을 수 없음
         </Badge>
       ) : null}
       {projectRootUnresolved ? (
         <Badge tone="danger" data-badge="project-root-unresolved">
-          루트 미확정
+          {UI_TERMS.projectFolder} 미확정
         </Badge>
       ) : null}
     </span>

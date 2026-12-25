@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { PreviewSession } from '@csspicker/shared';
 import type { ReviseNotice } from '../lib/agent-preview/use-agent-previews';
 import type { AgentPreviewResultPayload } from '../lib/messages/types';
+import { UI_TERMS } from '../lib/ui-terms';
 import { Badge, Banner, Button, Panel, Textarea, ToggleButton } from './ui';
 
 // INT-20261215-143721 — 에이전트 라이브 프리뷰 다중 시안 비교 및 확정·되돌리기·수정 피드백 패널.
@@ -59,7 +60,7 @@ export function AgentPreviewPanel({
   };
 
   return (
-    <section aria-label="에이전트 라이브 프리뷰" className="space-y-2.5">
+    <section aria-label={`에이전트 ${UI_TERMS.preview}`} className="space-y-2.5">
       {error === null ? null : (
         <Banner as="p" tone="danger" density="compact" role="alert">
           {error}

@@ -20,7 +20,7 @@ import {
 // 슬라이더 조작은 미리보기 computed 만 갱신하며, 프롬프트 갱신·복사·전송 최종값 1건을 실측한다.
 // (기존 slider-segment.spec.ts 의 Edit 행 기반 시나리오를 대체한다.)
 
-const QUEUE_ROWS = '[aria-label="배치 큐"] [data-change-id]';
+const QUEUE_ROWS = '[aria-label="변경 대기열"] [data-change-id]';
 /** 활성 그룹(action)의 실제 슬라이더 — authored `margin-top: 0` (preflight) 에서 도출된다. */
 const MARGIN_CONTROL = '[data-plain-control="action.linkTopMarginPx"]';
 
@@ -35,9 +35,9 @@ const computedNumber = (target: Locator, property: string): Promise<number> =>
 
 /** E-5 — 전역 프리뷰 체크박스가 꺼져 있으면 켠다. */
 const ensurePreviewEnabled = async (sidePanel: Page): Promise<void> => {
-  const checkbox = sidePanel.locator('input[aria-label="프리뷰"]');
+  const checkbox = sidePanel.locator('input[aria-label="미리보기"]');
   if (!(await checkbox.isChecked())) {
-    await domClickSelector(sidePanel, 'input[aria-label="프리뷰"]');
+    await domClickSelector(sidePanel, 'input[aria-label="미리보기"]');
   }
 };
 

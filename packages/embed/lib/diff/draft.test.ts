@@ -61,7 +61,7 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues[0]).toBe(EMPTY_DRAFT_MESSAGE);
-      expect(EMPTY_DRAFT_MESSAGE).toBe('속성 변경, Raw CSS 또는 스타일 요청이 1개 이상 필요');
+      expect(EMPTY_DRAFT_MESSAGE).toBe('속성 변경, 직접 CSS 입력 또는 스타일 요청이 1개 이상 필요');
     }
   });
 
@@ -93,7 +93,7 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     const result = buildDraft(draft({ changes: [], rawCss: '&:hover { color: red; }' }));
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.issues.some((issue) => issue.includes('pseudoState'))).toBe(true);
+      expect(result.issues.some((issue) => issue.includes('요소 상태'))).toBe(true);
     }
   });
 
@@ -102,7 +102,7 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues).toContain(
-        '전송 가능한 CSS 선언이 없습니다 — at-rule 단독 입력은 프리뷰/전송할 수 없습니다',
+        '전송할 수 있는 CSS가 없습니다 — @로 시작하는 규칙만으로는 미리보기·전송을 할 수 없습니다',
       );
     }
   });

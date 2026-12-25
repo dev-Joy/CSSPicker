@@ -12,7 +12,7 @@ import {
 } from '../../support/ui';
 
 const queueRows = (sidePanel: import('@playwright/test').Page) =>
-  sidePanel.locator('[aria-label="배치 큐"] [data-change-id]');
+  sidePanel.locator('[aria-label="변경 대기열"] [data-change-id]');
 
 // ③ FR-08 — authored/resolved 토큰 힌트와 2건 배치 전송.
 test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) => {
@@ -30,7 +30,7 @@ test('토큰 힌트와 2건 배치 전송이 동작한다', async ({ stack }) =>
   // INT-20261210-222226 — Edit 모드는 CSS 속성명 행(`<property> 값` 입력) 대신 쉬운말 컨트롤만
   // 노출하므로 임의 토큰 문자열 입력 경로가 없다(토큰 일치 힌트는 EditPanel.test.tsx 단위 테스트가 검증).
   // 토큰 힌트 확인용 초안만 제거해 배치를 정확히 2건으로 유지한다.
-  await domClickButton(sidePanel, 'Undo', '[aria-label="배치 큐"]');
+  await domClickButton(sidePanel, '되돌리기', '[aria-label="변경 대기열"]');
   await expect(queueRows(sidePanel)).toHaveCount(0);
 
   await pickFromSidePanel(

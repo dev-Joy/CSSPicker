@@ -16,17 +16,16 @@ export type PreviewEmulationToggleProps = {
   readonly cdpAvailable?: boolean;
 };
 
-const CDP_UNSUPPORTED_TITLE =
-  '스크립트 삽입 모드에서는 브라우저 확장 CDP 기능을 사용할 수 없습니다';
+const CDP_UNSUPPORTED_TITLE = '지금 실행 방식에서는 화면 밝기·크기 미리보기를 사용할 수 없습니다';
 
 const COLOR_SCHEME_OPTIONS: readonly { readonly value: ColorScheme; readonly label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: '밝게' },
+  { value: 'dark', label: '어둡게' },
 ];
 
 const VIEWPORT_OPTIONS: readonly { readonly value: PreviewViewport; readonly label: string }[] = [
-  { value: 'desktop', label: 'Desktop' },
-  { value: 'mobile-390', label: 'Mobile 390' },
+  { value: 'desktop', label: 'PC 화면' },
+  { value: 'mobile-390', label: '모바일 390' },
 ];
 
 const ERROR_TEXT: Readonly<Record<PreviewEmulationError, string>> = {
@@ -79,7 +78,7 @@ export function PreviewEmulationToggle({
           })}
         </div>
 
-        <div role="group" aria-label="미리보기 뷰포트" className="flex items-center gap-1.5">
+        <div role="group" aria-label="미리보기 화면 크기" className="flex items-center gap-1.5">
           {VIEWPORT_OPTIONS.map((option) => {
             const selected = viewport === option.value;
             return (
@@ -106,7 +105,7 @@ export function PreviewEmulationToggle({
 
       {unsupported ? (
         <p className="text-xs text-slate-600" data-cdp-unsupported-note="true">
-          Light/Dark·Mobile 390은 Chrome 확장에서만 지원됩니다
+          {CDP_UNSUPPORTED_TITLE}
         </p>
       ) : null}
 

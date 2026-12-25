@@ -60,8 +60,16 @@ describe('QueueItemRow', () => {
         item={createEditItem({ changes: [], rawCss: 'color: red;', styleRequest: '토마토' })}
       />,
     );
-    expect(withRaw.container.textContent).toContain('Raw CSS');
+    expect(withRaw.container.textContent).toContain('직접 CSS 입력');
     expect(withRaw.container.textContent).not.toContain('스타일 요청:');
+  });
+
+  it('names the preview checkbox by summary, not changeId (INT-20261224-130819 U-3)', () => {
+    const item = createEditItem({ changes: [], rawCss: 'color: red;' });
+    const { container } = render(<QueueItemRow {...baseProps} item={item} />);
+    const label = container.querySelector('input[type="checkbox"]')?.getAttribute('aria-label');
+    expect(label).toBe('미리보기: 직접 CSS 입력');
+    expect(label).not.toContain(item.changeId);
   });
 
   it('locks Undo for claimed items and force-releases only after a second confirmation', () => {
@@ -72,7 +80,7 @@ describe('QueueItemRow', () => {
       <QueueItemRow {...baseProps} item={item} onUndo={onUndo} onForceRelease={onForceRelease} />,
     );
 
-    const undo = buttonByText(container, 'Undo');
+    const undo = buttonByText(container, '되돌리기');
     expect(undo.disabled).toBe(true);
     act(() => undo.click());
     expect(onUndo).not.toHaveBeenCalled();
@@ -211,7 +219,7 @@ describe('QueueItemRow', () => {
     expect(notice).not.toBeNull();
     expect(notice?.getAttribute('role')).toBe('status');
     expect(notice?.textContent).toContain(
-      '루트 밖 경로 — MCP 전달 차단됨(Undo로 즉시 정리하거나 10분 후 자동 정리됩니다)',
+      '프로젝트 폴더 밖 파일 — 에이전트에 전달되지 않습니다(되돌리기로 바로 정리하거나 10분 후 자동 정리됩니다)',
     );
 
     const normal = createEditItem({
@@ -221,7 +229,7 @@ describe('QueueItemRow', () => {
     });
     rerender(<QueueItemRow {...baseProps} item={normal} />);
     expect(container.querySelector('[data-warning="path-outside-project-root"]')).toBeNull();
-    expect(container.textContent).not.toContain('루트 밖 경로 — MCP 전달 차단됨');
+    expect(container.textContent).not.toContain('프로젝트 폴더 밖 파일');
   });
 
   it('shows a project-root warning only for unresolved items (FR-6 · AC-6)', () => {
@@ -337,7 +345,7 @@ describe('QueueItemRow', () => {
     expect(onReleaseRoot).toHaveBeenCalledWith('http://localhost:5173');
 
     const input = container.querySelector(
-      'input[aria-label="프로젝트 루트 직접 입력"]',
+      'input[aria-label="프로젝트 폴더 직접 입력"]',
     ) as HTMLInputElement;
     const bindPath = container.querySelector('[data-action="bind-root-path"]') as HTMLButtonElement;
     expect(bindPath.disabled).toBe(true);

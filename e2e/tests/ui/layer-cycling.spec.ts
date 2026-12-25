@@ -10,8 +10,8 @@ import {
 
 const startPickMode = async (stack: Stack, sidePanel: Page): Promise<void> => {
   await activateFixtureTab(stack);
-  await domClickButton(sidePanel, 'Pick 시작');
-  await expect(sidePanel.getByRole('button', { name: 'Pick 끄기' })).toBeVisible();
+  await domClickButton(sidePanel, '요소 선택 시작');
+  await expect(sidePanel.getByRole('button', { name: '요소 선택 끄기' })).toBeVisible();
   // script embed content 기능이 Overlay host 를 생성할 때까지 대기한다.
   await stack.page.locator('#__csspicker_overlay_host__').waitFor({ state: 'attached' });
 };
@@ -80,7 +80,7 @@ test('6단 중첩 요소에서 키보드 순환으로 3회 이내 상위 층을 
   // 클릭 확정 → 편집 패널 오픈.
   await stack.page.mouse.click(cx, cy);
   await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
-  await expect(sidePanel.getByRole('button', { name: 'Pick 시작' })).toBeVisible();
+  await expect(sidePanel.getByRole('button', { name: '요소 선택 시작' })).toBeVisible();
 
   // AC-4: Breadcrumb 항목 클릭 시 선택 박스 라벨이 요소 표기에서 컴포넌트 이름으로 바뀐다.
   await expect.poll(() => readSelected(stack.page)).toMatchObject({ label: `선택됨 · ${ancestorLabel}` });
@@ -184,5 +184,5 @@ test('우클릭 층 목록 팝업에서 항목 호버 미리보기 후 클릭으
 
   await stack.page.mouse.click(itemBox.x, itemBox.y);
   await sidePanel.locator('[aria-label="편집 패널"]').waitFor({ timeout: 20_000 });
-  await expect(sidePanel.getByRole('button', { name: 'Pick 시작' })).toBeVisible();
+  await expect(sidePanel.getByRole('button', { name: '요소 선택 시작' })).toBeVisible();
 });

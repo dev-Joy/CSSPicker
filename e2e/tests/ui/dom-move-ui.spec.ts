@@ -50,8 +50,8 @@ test('이동 모드 활성화 → 형제 드래그 시 Shadow DOM Drop Indicator
   const reorderedExpected = [initialOrder[1], initialOrder[2], initialOrder[0]];
 
   // 1) embed 패널에서 DOM 이동 모드 활성화
-  await domClickButton(sidePanel, 'DOM 이동');
-  await expect(sidePanel.getByRole('button', { name: '이동 끄기' })).toBeVisible();
+  await domClickButton(sidePanel, '순서 바꾸기');
+  await expect(sidePanel.getByRole('button', { name: '순서 바꾸기 끄기' })).toBeVisible();
 
   // 2) 같은 부모(main > header) 내 첫 번째 형제를 세 번째 형제 아래로 Pointer Events 드래그
   const firstChild = stack.page.locator('main > header > *').nth(0);
@@ -80,17 +80,17 @@ test('이동 모드 활성화 → 형제 드래그 시 Shadow DOM Drop Indicator
     .toEqual(reorderedExpected);
 
   // 5) Undo 클릭 → DOM 원복 확인
-  const undoButton = sidePanel.locator('button[aria-label="DOM 이동 실행 취소"]');
+  const undoButton = sidePanel.locator('button[aria-label="순서 바꾸기 되돌리기"]');
   await expect(undoButton).toBeEnabled({ timeout: 15_000 });
-  await domClickSelector(sidePanel, 'button[aria-label="DOM 이동 실행 취소"]');
+  await domClickSelector(sidePanel, 'button[aria-label="순서 바꾸기 되돌리기"]');
   await expect
     .poll(() => headerChildrenOrder(stack.page), { timeout: 10_000 })
     .toEqual(initialOrder);
 
   // 6) Redo 클릭 → DOM 재적용 확인
-  const redoButton = sidePanel.locator('button[aria-label="DOM 이동 다시 실행"]');
+  const redoButton = sidePanel.locator('button[aria-label="순서 바꾸기 다시 실행"]');
   await expect(redoButton).toBeEnabled({ timeout: 15_000 });
-  await domClickSelector(sidePanel, 'button[aria-label="DOM 이동 다시 실행"]');
+  await domClickSelector(sidePanel, 'button[aria-label="순서 바꾸기 다시 실행"]');
   await expect
     .poll(() => headerChildrenOrder(stack.page), { timeout: 10_000 })
     .toEqual(reorderedExpected);

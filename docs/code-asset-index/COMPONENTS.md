@@ -3,7 +3,7 @@
 - 생성일시: 2026-12-24 16:58:40
 - 감지된 환경: JavaScript
 - 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/embed/components`, `packages/embed/components/ui`, `packages/embed/lib`, `packages/embed/lib/agent-preview`, `packages/embed/lib/agent-run`, `packages/embed/lib/background`, `packages/embed/lib/bridge`, `packages/embed/lib/chrome`, `packages/embed/lib/daemon-client`, `packages/embed/lib/debugger`, `packages/embed/lib/diff`, `packages/embed/lib/document-target`, `packages/embed/lib/edit-store`, `packages/embed/lib/fiber`, `packages/embed/lib/fingerprint`, `packages/embed/lib/hover-pin`, `packages/embed/lib/ids`, `packages/embed/lib/main-world`, `packages/embed/lib/messages`, `packages/embed/lib/overlay`, `packages/embed/lib/pairing`, `packages/embed/lib/pick`, `packages/embed/lib/plain-controls`, `packages/embed/lib/playground`, `packages/embed/lib/preview`, `packages/embed/lib/selector`, `packages/embed/lib/style`, `packages/embed/lib/style-request`, `packages/embed/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 907 건
+- 총 인덱싱 자산: 908 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -371,6 +371,7 @@
 | `shadowOverlaySheet` | [`packages/embed/lib/testing/synthetic-style-sheets.ts`](../../packages/embed/lib/testing/synthetic-style-sheets.ts) | shadowOverlaySheet(...) - Shadow DOM Overlay 내부 시트 — 제외 대상. |
 | `sheet` | [`packages/embed/lib/testing/synthetic-style-sheets.ts`](../../packages/embed/lib/testing/synthetic-style-sheets.ts) | sheet(...) - 유틸리티 함수 |
 | `styleRule` | [`packages/embed/lib/testing/synthetic-style-sheets.ts`](../../packages/embed/lib/testing/synthetic-style-sheets.ts) | styleRule(...) - 유틸리티 함수 |
+| `UI_TERMS` | [`packages/embed/lib/ui-terms.ts`](../../packages/embed/lib/ui-terms.ts) | UI_TERMS - 화면 문구에 쓰는 공용 용어. 프로토콜 값·프롬프트 본문에는 쓰지 않는다. |
 | `validateSafePreviewCss` | [`packages/shared/src/css-safety.ts`](../../packages/shared/src/css-safety.ts) | validateSafePreviewCss(...) - 에이전트 프리뷰용 CSS 텍스트(선언 블록·rawCss)의 안전성을 검증한다. |
 | `validateSafePreviewDeclaration` | [`packages/shared/src/css-safety.ts`](../../packages/shared/src/css-safety.ts) | validateSafePreviewDeclaration(...) - 단일 CSS 선언(property + value)의 속성명과 값 안전성을 검증한다. |
 | `isLoopbackReferer` | [`packages/shared/src/normalize/loopback.ts`](../../packages/shared/src/normalize/loopback.ts) | isLoopbackReferer(...) - 루프백 웹 페이지의 Referer(http/https + 루프백 호스트). |

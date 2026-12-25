@@ -48,27 +48,27 @@ describe('PreviewEmulationToggle', () => {
     const labels = Array.from(result.container.querySelectorAll('button')).map(
       (button) => button.textContent,
     );
-    expect(labels).toEqual(['Light', 'Dark', 'Desktop', 'Mobile 390']);
+    expect(labels).toEqual(['밝게', '어둡게', 'PC 화면', '모바일 390']);
     expect(
       result.container.querySelector('[role="group"][aria-label="미리보기 배경"]'),
     ).not.toBeNull();
     expect(
-      result.container.querySelector('[role="group"][aria-label="미리보기 뷰포트"]'),
+      result.container.querySelector('[role="group"][aria-label="미리보기 화면 크기"]'),
     ).not.toBeNull();
   });
 
   it('marks the active color scheme with aria-pressed', () => {
     const result = renderToggle({ colorScheme: 'dark' });
 
-    expect(buttonByText(result.container, 'Dark').getAttribute('aria-pressed')).toBe('true');
-    expect(buttonByText(result.container, 'Light').getAttribute('aria-pressed')).toBe('false');
+    expect(buttonByText(result.container, '어둡게').getAttribute('aria-pressed')).toBe('true');
+    expect(buttonByText(result.container, '밝게').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('clears the color scheme when the active button is clicked again', () => {
     const onSelectColorScheme = vi.fn();
     const result = renderToggle({ colorScheme: 'dark', onSelectColorScheme });
 
-    click(buttonByText(result.container, 'Dark'));
+    click(buttonByText(result.container, '어둡게'));
 
     expect(onSelectColorScheme).toHaveBeenCalledWith(null);
   });
@@ -77,7 +77,7 @@ describe('PreviewEmulationToggle', () => {
     const onSelectColorScheme = vi.fn();
     const result = renderToggle({ onSelectColorScheme });
 
-    click(buttonByText(result.container, 'Light'));
+    click(buttonByText(result.container, '밝게'));
 
     expect(onSelectColorScheme).toHaveBeenCalledWith('light');
   });
@@ -86,15 +86,15 @@ describe('PreviewEmulationToggle', () => {
     const onSelectViewport = vi.fn();
     const result = renderToggle({ onSelectViewport });
 
-    click(buttonByText(result.container, 'Mobile 390'));
+    click(buttonByText(result.container, '모바일 390'));
     expect(onSelectViewport).toHaveBeenCalledWith('mobile-390');
 
     onSelectViewport.mockClear();
-    click(buttonByText(result.container, 'Desktop'));
+    click(buttonByText(result.container, 'PC 화면'));
     expect(onSelectViewport).not.toHaveBeenCalled();
 
     const mobile = renderToggle({ viewport: 'mobile-390', onSelectViewport });
-    click(buttonByText(mobile.container, 'Mobile 390'));
+    click(buttonByText(mobile.container, '모바일 390'));
     expect(onSelectViewport).not.toHaveBeenCalled();
   });
 
@@ -119,19 +119,19 @@ describe('PreviewEmulationToggle', () => {
 
     expect(result.container.querySelector('[data-cdp-unsupported="true"]')).not.toBeNull();
     expect(result.container.textContent).toContain(
-      'Light/Dark·Mobile 390은 Chrome 확장에서만 지원됩니다',
+      '지금 실행 방식에서는 화면 밝기·크기 미리보기를 사용할 수 없습니다',
     );
     const buttons = Array.from(result.container.querySelectorAll('button'));
     expect(buttons.map((button) => button.textContent)).toEqual([
-      'Light',
-      'Dark',
-      'Desktop',
-      'Mobile 390',
+      '밝게',
+      '어둡게',
+      'PC 화면',
+      '모바일 390',
     ]);
     for (const button of buttons) {
       expect(button.disabled).toBe(true);
       expect(button.title).toBe(
-        '스크립트 삽입 모드에서는 브라우저 확장 CDP 기능을 사용할 수 없습니다',
+        '지금 실행 방식에서는 화면 밝기·크기 미리보기를 사용할 수 없습니다',
       );
       click(button as HTMLButtonElement);
     }

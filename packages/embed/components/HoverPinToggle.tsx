@@ -2,10 +2,11 @@ import { useState } from 'react';
 import type { HoverPinMode } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import { fallbackBadgeText } from '../lib/hover-pin/mode';
+import { UI_TERMS } from '../lib/ui-terms';
 import { Banner, Panel, Select, ToggleButton } from './ui';
 
 // FR-09·E-03·E-05 — `:hover` 고정 토글. 기본 stylesheet-clone, 고급 chrome-debugger.
-// C-8 안내(`JS hover 미재현 시 debugger 옵션 사용`)와 폴백·권한 안내 배지는 비차단으로 표시한다.
+// C-8 안내(마우스 올림 효과가 보이지 않으면 고급 방식 선택)와 폴백·권한 안내 배지는 비차단으로 표시한다.
 // debugger 권한은 설치 시 필수 부여이므로 권한 요청 UI/코드를 두지 않는다.
 
 export type HoverPinToggleProps = {
@@ -56,7 +57,7 @@ export function HoverPinToggle({
     <Panel
       as="section"
       className="space-y-1.5 text-xs"
-      aria-label="hover 고정"
+      aria-label={UI_TERMS.hoverPin}
       {...(debuggerAvailable ? {} : { 'data-hover-pin-cdp-unsupported': 'true' })}
     >
       <div className="flex items-center justify-between gap-2.5">
@@ -65,15 +66,15 @@ export function HoverPinToggle({
             pressed={active}
             tone="sky"
             size="sm"
-            aria-label="hover 고정 토글"
+            aria-label={`${UI_TERMS.hoverPin} 토글`}
             onClick={() => onToggle(!active, effectiveMode)}
             className="font-medium"
           >
-            {active ? 'hover 고정 해제' : 'hover 고정'}
+            {active ? `${UI_TERMS.hoverPin} 해제` : UI_TERMS.hoverPin}
           </ToggleButton>
           <Select
             size="xs"
-            aria-label="hover 고정 모드"
+            aria-label={`${UI_TERMS.hoverPin} 방식`}
             value={effectiveMode}
             disabled={!debuggerAvailable}
             onChange={(event) => {
@@ -83,10 +84,8 @@ export function HoverPinToggle({
               }
             }}
           >
-            <option value="stylesheet-clone">stylesheet-clone (기본)</option>
-            {debuggerAvailable ? (
-              <option value="chrome-debugger">chrome-debugger (고급)</option>
-            ) : null}
+            <option value="stylesheet-clone">기본 방식</option>
+            {debuggerAvailable ? <option value="chrome-debugger">고급 방식</option> : null}
           </Select>
         </div>
         <span className="text-slate-600" data-hover-pin-mode={effectiveMode}>
@@ -96,11 +95,11 @@ export function HoverPinToggle({
 
       {debuggerAvailable ? (
         <p className="text-slate-500" data-hover-pin-c8="true">
-          JS hover 미재현 시 debugger 옵션 사용
+          마우스 올림 효과가 보이지 않으면 고급 방식을 선택하세요
         </p>
       ) : (
         <p className="text-slate-500" data-hover-pin-cdp-unsupported-note="true">
-          스크립트 모드에서는 stylesheet-clone만 사용합니다
+          지금 실행 방식에서는 기본 방식만 사용할 수 있습니다
         </p>
       )}
 
@@ -119,13 +118,13 @@ export function HoverPinToggle({
 
       {blockedCount > 0 ? (
         <p className="text-amber-700" data-hover-blocked="true" role="status">
-          일부 스타일시트(:hover)를 복제할 수 없습니다 ({blockedCount}개)
+          일부 마우스 올림 스타일을 적용할 수 없습니다 ({blockedCount}개)
         </p>
       ) : null}
 
       {debuggerAvailable ? (
         <p className="text-slate-600" data-hover-permission-note="true">
-          debugger 모드는 설치 시 부여된 권한을 사용합니다.
+          고급 방식은 설치 시 부여된 권한을 사용합니다.
         </p>
       ) : null}
     </Panel>

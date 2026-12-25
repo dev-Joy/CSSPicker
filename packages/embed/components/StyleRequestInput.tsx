@@ -6,6 +6,7 @@ import type {
   StyleRequestLlmState,
   StyleRequestPreviewState,
 } from '../lib/style-request/parse-style-request';
+import { UI_TERMS } from '../lib/ui-terms';
 import { Button, Textarea } from './ui';
 
 // INT-20261206-005538 FR — 자연어 스타일 변경 요청(styleRequest). 예: "배경색을 토마토색으로".
@@ -64,7 +65,7 @@ const llmTextOf = (llm: StyleRequestLlmState): string => {
     return `${provider}로 미리보기를 만드는 중입니다…`;
   }
   if (llm.phase === 'not-configured') {
-    return 'AI 미리보기를 쓰려면 터미널에서 `npx csspicker daemon llm set`을 실행해 API 키를 등록하세요';
+    return `AI 미리보기를 쓰려면 CSSPicker 폴더에서 \`${UI_TERMS.daemonCommand} llm set\`을 실행해 API 키를 등록하세요`;
   }
   if (llm.phase === 'failed') {
     return llm.reason === undefined ? UPSTREAM_TEXT : LLM_FAILURE_LABELS[llm.reason];

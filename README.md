@@ -1,6 +1,6 @@
 # CSSPicker
 
-CSSPicker는 React 앱(및 비React 단일 HTML)의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 대상 프로젝트에는 별도 패키지 설치가 필요 없으며, `npx csspicker` 1회 실행으로 Vite 설정의 dev 전용 스크립트 주입 패치·데몬 기동·dev 서버 실행·브라우저 열기까지 진행하는 **원스텝(스크립트 모드)** 흐름을 제공합니다. Shadow DOM 인스펙터 패널은 `<script src>` 한 줄로 로드되고, 코어 브리지(데몬·공유 계약·MCP)·DOM 이동·에이전트 라이브 프리뷰·Headless CLI 실행기·Vite `data-source` 플러그인을 함께 제공합니다. Windows(네이티브·WSL) 실환경 Playwright E2E 크로스 검증을 완료했으며, Windows 네이티브의 단일 HTML 정적 서버 프로젝트 루트 자동 해석 1건은 알려진 제약으로 skip됩니다(`e2e/cross-os-matrix.md`·`e2e/README.md`).
+CSSPicker는 React 앱(및 비React 단일 HTML)의 브라우저 화면에서 CSS를 고르고, 로컬 데몬이 그 스타일을 소스 위치로 역매핑해 에이전트가 소스에 반영하도록 돕는 도구입니다. 대상 프로젝트에는 별도 패키지 설치가 필요 없으며, `npx csspicker` 1회 실행으로 Vite 설정의 dev 전용 스크립트 주입 패치·데몬 기동·dev 서버 실행·브라우저 열기까지 진행하는 **원스텝(스크립트 모드)** 흐름을 제공합니다. Shadow DOM 인스펙터 패널은 `<script src>` 한 줄로 로드되고, 코어 브리지(데몬·공유 계약·MCP)·순서 바꾸기·에이전트 미리보기·Headless CLI 실행기·Vite `data-source` 플러그인을 함께 제공합니다. Windows(네이티브·WSL) 실환경 Playwright E2E 크로스 검증을 완료했으며, Windows 네이티브의 단일 HTML 정적 서버 프로젝트 루트 자동 해석 1건은 알려진 제약으로 skip됩니다(`e2e/cross-os-matrix.md`·`e2e/README.md`).
 
 **게시 전 실행 안내**: `csspicker`는 아직 npm 레지스트리에 게시되지 않아 `npx csspicker`가 동작하지 않습니다(`npm view csspicker` → 404). 게시 전까지는 이 저장소에서 `pnpm install && pnpm build` 후 `node packages/cli/dist/bin.js <명령|프로젝트-경로>`로 실행하거나(저장소 루트에서는 `pnpm csspicker <프로젝트-경로>`), 아래 문서의 `npx csspicker <인자>` 명령을 `node packages/cli/dist/bin.js <인자>`로 바꿔 실행하세요. npm 게시 후에는 README의 `npx csspicker` 명령을 그대로 사용하면 됩니다.
 
@@ -147,7 +147,7 @@ npx csspicker --version | -v
 
 | 구성 요소 | 역할 |
 | :--- | :--- |
-| Shadow DOM 인스펙터(`inspector.iife.js`) | `<script src>`로 페이지에 로드되어 플로팅/도킹 패널·요소 선택·스타일 편집·DOM 이동·미리보기(자연어 즉시 미리보기·에이전트 라이브 시안·프리뷰 On/Off)를 제공합니다. `/auth/bootstrap` 단기 토큰으로 데몬에 연결합니다. |
+| Shadow DOM 인스펙터(`inspector.iife.js`) | `<script src>`로 페이지에 로드되어 띄우기/도킹 패널·요소 선택·스타일 편집·순서 바꾸기·미리보기(자연어 즉시 미리보기·에이전트 라이브 시안·미리보기 On/Off)를 제공합니다. `/auth/bootstrap` 단기 토큰으로 데몬에 연결합니다. |
 | CLI(`csspicker`) | 대상 프로젝트 `vite.config.*` dev 전용 플러그인 패치, 승인·환경 조건 검사, 데몬 자동 기동/재사용, 대상 dev 서버 실행, `/__csspicker/*` same-origin 프록시·스크립트 주입, 브라우저 열기, `init`·`uninstall`·`mcp`·`daemon`을 담당합니다. |
 | Daemon | `127.0.0.1`에 바인딩되어 인증, 변경 큐, Source Map 역매핑, 프로젝트 루트 확정, 인스펙터 번들 정적 서빙을 담당합니다. |
 | MCP server | stdio로 에이전트에 도구 8종을 노출하고 데몬 HTTP API를 프록시합니다(`csspicker` 패키지 빌드에 번들). |
@@ -289,12 +289,12 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 
 ### 5.5 미리보기
 
-인스펙터 패널의 미리보기는 ① EditPanel 자연어 스타일 요청 즉시 미리보기 ② 편집 큐 프리뷰 On/Off ③ 에이전트 라이브 프리뷰(다중 시안) ④ 미리보기 배경·뷰포트 토글(스크립트 삽입 모드에서는 비활성 안내)로 구성됩니다.
+인스펙터 패널의 미리보기는 ① EditPanel 자연어 스타일 요청 즉시 미리보기 ② 편집 큐 미리보기 On/Off ③ 에이전트 미리보기(다중 시안) ④ 미리보기 배경·뷰포트 토글(스크립트 삽입 모드에서는 비활성 안내)로 구성됩니다.
 
 - **자연어 스타일 요청 즉시 미리보기**: EditPanel의 "스타일 변경 요청(자연어)" 입력란에 입력하고 0.7초 멈추면(한글 조합 중 포함) 자동으로, Enter 또는 `미리보기 적용` 버튼을 누르면 즉시 로컬 규칙 파서가 명시적 속성·값(쉼표·줄바꿈·공백 다중 속성 포함)을 CSS 선언으로 해석해 선택한 요소 1개의 DOM 인라인 스타일에 즉시 적용합니다. 지원 범위 예시는 배경/글자/테두리 색상(한글 색상명 포함), `border-radius`, `padding`/`margin`, `width`/`height`, `border`, 글자 크기·굵기·정렬, `box-shadow`, 투명도, 숨김/표시입니다. `미리보기 취소`는 원래 인라인 스타일 스냅샷으로 복원하고, `확정`은 기존 편집 큐에 변경 아이템으로 병합합니다. 해석 실패·상대/모호 표현은 실패 사유를 표시하고 에이전트 전달 대상으로 분류되어 기존 자연어 요청(`styleRequest`) 경로로 처리됩니다. 이런 표현은 API 키를 등록했다면 AI 미리보기(5.6)로도 보여 줍니다. 안전 검증에 걸린 입력은 미리보기를 적용하지 않습니다. 다만 입력란에 적은 요청 문장은 안전 검증 결과와 관계없이 전송할 때 에이전트에 전달되므로, 전달하고 싶지 않으면 전송 전에 지우세요. 대상 요소가 1개가 아니거나 사라진 경우에는 적용하지 않고 안내를 표시합니다. 미리보기 CSS는 기존 안전 검증(`validateSafePreviewDeclaration`)을 거칩니다.
-- **편집 큐 프리뷰 On/Off**: EditPanel과 각 큐 항목의 `프리뷰` 체크박스로 탭당 단일 `<style id="__csspicker_preview__">` 규칙 적용 여부를 즉시 켜고 끌 수 있습니다.
-- **에이전트 라이브 프리뷰(다중 시안)**: 에이전트가 소스 코드를 수정하기 전에 MCP `preview_styles`로 1~5개 명명 시안을 보내면 패널의 "에이전트 라이브 프리뷰" 영역에 표시됩니다. 시안 버튼으로 전환 비교하고 `마음에 듦 → 소스 반영`(확정 상태를 데몬에 기록하며 이후 사용자가 에이전트에게 "확정한 시안 반영해줘"라고 요청), `되돌리기`(거절), `조금만 더 수정`(수정 피드백 기록), `미리보기 닫기`(프리뷰 정리)를 사용합니다. 매칭 실패·과다 매칭 경고를 표시하며, 상태 조회·정리는 `get_preview_status`·`clear_preview` MCP 도구를 사용합니다. 데몬 프리뷰 세션은 인메모리로 최대 20개·TTL 30분(`PREVIEW_SESSION_TTL_MS=1_800_000`)이며 WS 이벤트(`preview:created`·`preview:updated`·`preview:decided`·`preview:cleared`)로 실시간 동기화됩니다.
-- **미리보기 배경·뷰포트**: `Light`/`Dark`와 `Desktop`/`Mobile 390` 토글이 표시되지만, CDP를 사용할 수 없는 현재 스크립트 삽입 모드에서는 비활성 안내만 표시됩니다.
+- **편집 큐 미리보기 On/Off**: EditPanel과 각 큐 항목의 `미리보기` 체크박스로 탭당 단일 `<style id="__csspicker_preview__">` 규칙 적용 여부를 즉시 켜고 끌 수 있습니다.
+- **에이전트 미리보기(다중 시안)**: 에이전트가 소스 코드를 수정하기 전에 MCP `preview_styles`로 1~5개 명명 시안을 보내면 패널의 "에이전트 미리보기" 영역에 표시됩니다. 시안 버튼으로 전환 비교하고 `마음에 듦 → 소스 반영`(확정 상태를 데몬에 기록하며 이후 사용자가 에이전트에게 "확정한 시안 반영해줘"라고 요청), `되돌리기`(거절), `조금만 더 수정`(수정 피드백 기록), `미리보기 닫기`(미리보기 정리)를 사용합니다. 매칭 실패·과다 매칭 경고를 표시하며, 상태 조회·정리는 `get_preview_status`·`clear_preview` MCP 도구를 사용합니다. 데몬 미리보기 세션은 인메모리로 최대 20개·TTL 30분(`PREVIEW_SESSION_TTL_MS=1_800_000`)이며 WS 이벤트(`preview:created`·`preview:updated`·`preview:decided`·`preview:cleared`)로 실시간 동기화됩니다.
+- **미리보기 배경·뷰포트**: `밝게`/`어둡게`와 `PC 화면`/`모바일 390` 토글이 표시되지만, CDP를 사용할 수 없는 현재 스크립트 삽입 모드에서는 비활성 안내만 표시됩니다.
 
 ### 5.6 AI 미리보기 (선택)
 
@@ -311,7 +311,7 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 | 상태 확인 | `npx csspicker daemon llm status` | `pnpm daemon llm status` |
 | 삭제(회사 생략 시 전부) | `npx csspicker daemon llm clear [<회사>]` | `pnpm daemon llm clear [<회사>]` |
 
-- `csspicker`는 아직 npm에 게시되지 않아 패널이 안내하는 `npx csspicker daemon llm set`은 지금 동작하지 않습니다. 오른쪽 명령을 사용하세요. 저장소 밖에서는 `node <저장소-절대경로>/packages/cli/dist/bin.js daemon llm set`으로 실행합니다.
+- 패널은 CSSPicker 저장소 폴더에서 실행하는 `pnpm daemon llm set`을 안내합니다. `csspicker`는 아직 npm에 게시되지 않았으므로 오른쪽 명령을 사용하세요. 저장소 밖에서는 `node <저장소-절대경로>/packages/cli/dist/bin.js daemon llm set`으로 실행합니다.
 - 마지막에 등록한 회사가 사용 회사가 되고, 먼저 등록한 회사의 키는 남습니다. 호출이 실패해도 다른 회사로 자동 전환하지 않습니다.
 - 사용 중인 회사의 키를 삭제하면 AI 미리보기가 꺼집니다. 다른 회사를 쓰려면 `llm use`를 실행하세요.
 - 데몬을 재시작할 필요는 없습니다. 이미 열린 패널에도 다음 AI 미리보기부터 반영됩니다.
@@ -377,8 +377,8 @@ npm 게시 전에는 위 예시의 `command`를 `"node"`, `args`를 `["<저장�
 | 구현됨 | `@csspicker/embed` Shadow DOM 인스펙터 번들(`inspector.iife.js`) 및 `@csspicker/vite-plugin` — Vite serve 전용 JSX `data-source` 자동 주입(peerDependency `vite >=5`) |
 | 구현됨 | EditPanel 자연어 스타일 요청 로컬 파서(쉼표·줄바꿈·공백 다중 속성)·선택 요소 DOM 인라인 즉시 미리보기·취소 스냅샷 복원·확정 시 편집 큐 병합 |
 | 구현됨 | AI 미리보기(Anthropic·Google·OpenAI) — 터미널 키 등록·전환, 부모·선택 요소·직계 자식 적용과 원복, 로컬 결과 폴백(5.6). 회사별 실제 호출은 미검증 |
-| 구현됨 | 에이전트 라이브 프리뷰(MCP `preview_styles`/`get_preview_status`/`clear_preview`, 데몬 인메모리 세션 스토어 최대 20개·TTL 30분, WS 이벤트, 인스펙터 `AgentPreviewPanel` 다중 시안 전환·확정·되돌리기·수정 피드백) |
-| 구현됨 | 편집 큐 프리뷰 On/Off(`<style id="__csspicker_preview__">`)·미리보기 배경(Light/Dark)·뷰포트(Desktop/Mobile 390) 토글(CDP 미지원 스크립트 모드에서는 비활성 안내) |
+| 구현됨 | 에이전트 미리보기(MCP `preview_styles`/`get_preview_status`/`clear_preview`, 데몬 인메모리 세션 스토어 최대 20개·TTL 30분, WS 이벤트, 인스펙터 `AgentPreviewPanel` 다중 시안 전환·확정·되돌리기·수정 피드백) |
+| 구현됨 | 편집 큐 미리보기 On/Off(`<style id="__csspicker_preview__">`)·미리보기 배경(밝게/어둡게)·뷰포트(PC 화면/모바일 390) 토글(CDP 미지원 스크립트 모드에서는 비활성 안내) |
 | 구현됨 | Fixture 6종(`examples/`)·Playwright E2E 하네스(`e2e/`, 스크립트 주입 모드, `test:e2e:core`·`test:e2e`) |
 | 구현됨 | Windows(네이티브·WSL) 실환경 Playwright E2E 크로스 검증 완료(`e2e/cross-os-matrix.md`) — Windows 네이티브 단일 HTML 정적 서버 프로젝트 루트 자동 해석 1건은 알려진 제약으로 skip(`e2e/README.md`) |
 
@@ -503,7 +503,7 @@ pnpm --filter csspicker test
 
 ### Windows에서 정적 단일 HTML의 프로젝트 루트가 미확정
 
-Windows 네이티브는 다른 프로세스의 cwd를 조회할 수 없어 `node_modules` 없이 뜨는 정적 서버의 프로젝트 루트를 자동 해석하지 못합니다. 패널 UI의 프로젝트 루트 후보 고정, `POST /project-roots/bind`, 또는 `npx csspicker <프로젝트-경로>` 실행(자동 고정)으로 해결할 수 있습니다. 상세 내용은 `e2e/README.md`를 참조하세요.
+Windows 네이티브는 다른 프로세스의 cwd를 조회할 수 없어 `node_modules` 없이 뜨는 정적 서버의 프로젝트 루트를 자동 해석하지 못합니다. 패널의 프로젝트 폴더 후보 고정, `POST /project-roots/bind`, 또는 `npx csspicker <프로젝트-경로>` 실행(자동 고정)으로 해결할 수 있습니다. 상세 내용은 `e2e/README.md`를 참조하세요.
 
 ### 릴리스가 중단됨
 

@@ -249,7 +249,7 @@ test.describe('키 미등록', () => {
     const { button, parent } = await pickButton(stack);
     await setTextValue(stack.page, INPUT, MIXED_REQUEST);
     await expect(llmStatus(stack.page, 'not-configured')).toContainText(
-      'npx csspicker daemon llm set',
+      'pnpm daemon llm set',
     );
     expect(await backgroundOf(button)).toBe(TOMATO);
     expect(llm.requests).toHaveLength(0);

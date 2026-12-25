@@ -2,6 +2,21 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.232] - 2026-12-25
+
+### Added
+
+- 빈 패널에 첫 사용 4단계 안내(연결 → 요소 선택 → 수정 → 전송) 표시, 현재 단계를 강조 (`INT-20261224-130819`)
+
+### Changed
+
+- 패널 용어를 쉬운 한국어로 통일: Pick → 요소 선택, DOM 이동 → 순서 바꾸기, Undo/Redo → 되돌리기/다시 실행, Reset → 초기화, hover 고정 → 마우스 올림 상태 고정, 프리뷰 → 미리보기, Raw CSS → 직접 CSS 입력, 프로젝트 루트 → 프로젝트 폴더
+- 여러 화면이 함께 쓰는 용어를 `packages/embed/lib/ui-terms.ts` 한 곳에서 관리
+
+### Fixed
+
+- 데몬 실행 안내를 `pnpm daemon`으로 통일하고, 동작하지 않던 `npx csspicker …` 안내와 인증을 복구하지 못하던 `pair` 명령 안내를 제거
+
 ## [0.1.231] - 2026-12-25
 
 ### Added

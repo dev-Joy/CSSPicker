@@ -14,10 +14,10 @@ describe('HoverPinToggle', () => {
       <HoverPinToggle active={false} mode="stylesheet-clone" onToggle={onToggle} />,
     );
     const button = container.querySelector(
-      'button[aria-label="hover 고정 토글"]',
+      'button[aria-label="마우스 올림 상태 고정 토글"]',
     ) as HTMLButtonElement;
 
-    expect(button.textContent).toBe('hover 고정');
+    expect(button.textContent).toBe('마우스 올림 상태 고정');
     act(() => button.click());
     expect(onToggle).toHaveBeenCalledWith(true, 'stylesheet-clone');
   });
@@ -28,7 +28,7 @@ describe('HoverPinToggle', () => {
       <HoverPinToggle active mode="stylesheet-clone" onToggle={onToggle} />,
     );
     const select = container.querySelector(
-      'select[aria-label="hover 고정 모드"]',
+      'select[aria-label="마우스 올림 상태 고정 방식"]',
     ) as HTMLSelectElement;
 
     act(() => {
@@ -49,12 +49,14 @@ describe('HoverPinToggle', () => {
       />,
     );
 
-    expect(container.textContent).toContain('JS hover 미재현 시 debugger 옵션 사용');
+    expect(container.textContent).toContain(
+      '마우스 올림 효과가 보이지 않으면 고급 방식을 선택하세요',
+    );
     expect(container.querySelector('[data-hover-fallback="true"]')?.textContent).toContain(
-      '다른 디버거(DevTools·Playwright)와 충돌',
+      '개발자 도구와 충돌해 기본 방식으로',
     );
     expect(container.querySelector('[data-hover-blocked="true"]')?.textContent).toContain(
-      '일부 스타일시트(:hover)를 복제할 수 없습니다 (2개)',
+      '일부 마우스 올림 스타일을 적용할 수 없습니다 (2개)',
     );
     expect(container.querySelector('[data-hover-permission-note="true"]')?.textContent).toContain(
       '설치 시 부여된 권한',
@@ -73,7 +75,7 @@ describe('HoverPinToggle', () => {
     );
 
     expect(container.querySelector('[data-hover-pin-cdp-unsupported="true"]')).not.toBeNull();
-    expect(container.textContent).toContain('스크립트 모드에서는 stylesheet-clone만 사용합니다');
+    expect(container.textContent).toContain('지금 실행 방식에서는 기본 방식만 사용할 수 있습니다');
     expect(container.querySelector('option[value="chrome-debugger"]')).toBeNull();
     expect(container.querySelector('[data-hover-pin-c8="true"]')).toBeNull();
     expect(container.querySelector('[data-hover-permission-note="true"]')).toBeNull();
@@ -82,7 +84,7 @@ describe('HoverPinToggle', () => {
     ).toBe('stylesheet-clone');
 
     const button = container.querySelector(
-      'button[aria-label="hover 고정 토글"]',
+      'button[aria-label="마우스 올림 상태 고정 토글"]',
     ) as HTMLButtonElement;
     act(() => button.click());
     expect(onToggle).toHaveBeenCalledWith(true, 'stylesheet-clone');
@@ -99,7 +101,7 @@ describe('HoverPinToggle', () => {
       />,
     );
     const button = container.querySelector(
-      'button[aria-label="hover 고정 토글"]',
+      'button[aria-label="마우스 올림 상태 고정 토글"]',
     ) as HTMLButtonElement;
     act(() => button.click());
     expect(onToggle).toHaveBeenCalledWith(false, 'stylesheet-clone');

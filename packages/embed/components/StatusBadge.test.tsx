@@ -48,7 +48,7 @@ describe('StatusBadge', () => {
     const detached = render(<StatusBadge status="draft" detachedTarget />);
     expect(
       detached.container.querySelector('[data-badge="detached-target"]')?.textContent,
-    ).toContain('타깃 분리됨');
+    ).toContain('화면에서 찾을 수 없음');
     detached.unmount();
 
     const remapped = render(<StatusBadge status="draft" detachedTarget={false} />);
@@ -59,7 +59,7 @@ describe('StatusBadge', () => {
     const shown = render(<StatusBadge status="pending" projectRootUnresolved />);
     expect(
       shown.container.querySelector('[data-badge="project-root-unresolved"]')?.textContent,
-    ).toContain('루트 미확정');
+    ).toContain('프로젝트 폴더 미확정');
     shown.unmount();
 
     const flaggedFalse = render(<StatusBadge status="pending" projectRootUnresolved={false} />);

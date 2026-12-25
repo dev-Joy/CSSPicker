@@ -30,7 +30,7 @@ export const selectSendBlockReason = (item: EditItem): string | null => {
     return '초안 상태에서만 전송할 수 있습니다';
   }
   if (item.hiddenByUndo === true) {
-    return '실행 취소된 항목입니다';
+    return '되돌린 항목입니다';
   }
   // E-08·E-09 — 전송 refine 선검증은 buildDraft 한 곳에서 수행한다(메모 단독·규칙 탈출·선언 0건·스타일 요청 길이).
   // styleRequest 단독 항목은 전송 가능(INT-20261206-005538).

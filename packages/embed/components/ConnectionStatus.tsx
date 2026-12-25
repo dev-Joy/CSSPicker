@@ -1,7 +1,7 @@
 import type { DaemonConnectionState } from '../lib/daemon-client/connection';
 
 // FR-01 — ① daemon-client 상태만 표시한다(프로브·백오프 직접 구현 금지).
-// 우선순위: 재페어링 필요 > 연결됨 > 연결 중 > 데몬 미발견.
+// 우선순위: 인증 필요 > 연결됨 > 연결 중 > 연결 안 됨.
 
 export type ConnectionStatusProps = {
   readonly state: DaemonConnectionState;
@@ -19,8 +19,8 @@ const viewOf = (state: DaemonConnectionState): StatusView => {
   if (state.pairing === 'required') {
     return {
       key: 'repair-required',
-      label: '재페어링 필요',
-      hint: 'pnpm --filter @csspicker/daemon pair 로 다시 연결하세요',
+      label: '인증 필요',
+      hint: '페이지를 새로고침하세요. 그래도 같으면 CSSPicker를 다시 실행하세요',
       dot: 'bg-amber-500',
       text: 'text-amber-700',
     };
@@ -29,7 +29,7 @@ const viewOf = (state: DaemonConnectionState): StatusView => {
     return {
       key: 'connected',
       label: '연결됨',
-      hint: '데몬과 동기화되었습니다',
+      hint: '로컬 서버(데몬)와 동기화되었습니다',
       dot: 'bg-emerald-500',
       text: 'text-emerald-700',
     };
@@ -38,15 +38,15 @@ const viewOf = (state: DaemonConnectionState): StatusView => {
     return {
       key: 'connecting',
       label: '연결 중',
-      hint: '포트 프로브·재연결을 진행 중입니다',
+      hint: '로컬 서버(데몬)에 연결하고 있습니다',
       dot: 'bg-sky-500',
       text: 'text-sky-700',
     };
   }
   return {
     key: 'not-found',
-    label: '데몬 미발견',
-    hint: 'csspicker-daemon을 실행하세요',
+    label: '연결 안 됨',
+    hint: '자동으로 다시 연결합니다',
     dot: 'bg-slate-400',
     text: 'text-slate-600',
   };

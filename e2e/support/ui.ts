@@ -106,8 +106,8 @@ export const pickFromSidePanel = async (
   target: ReturnType<Page['getByRole']>,
 ): Promise<void> => {
   await activateFixtureTab(stack);
-  await domClickButton(sidePanel, 'Pick 시작');
-  await expect(sidePanel.getByRole('button', { name: 'Pick 끄기' })).toBeVisible();
+  await domClickButton(sidePanel, '요소 선택 시작');
+  await expect(sidePanel.getByRole('button', { name: '요소 선택 끄기' })).toBeVisible();
   await hoverPickTarget(stack, target);
   await target.click();
   await sidePanel
@@ -116,5 +116,5 @@ export const pickFromSidePanel = async (
 };
 
 export const sendPending = async (sidePanel: Page): Promise<void> => {
-  await domClickButton(sidePanel, 'Pending 일괄 전송', '[aria-label="배치 큐"]');
+  await domClickButton(sidePanel, '초안 모두 전송', '[aria-label="변경 대기열"]');
 };

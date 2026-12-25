@@ -649,7 +649,7 @@ describe('EditStoreProvider', () => {
     await act(async () => {
       await store?.refreshProjectRoots();
     });
-    expect(store?.state.projectRoots?.bindingsError).toBe('데몬 인증이 필요합니다(페어링 확인).');
+    expect(store?.state.projectRoots?.bindingsError).toBe('데몬 인증이 필요합니다.');
 
     await act(async () => {
       await store?.loadRootCandidates('http://127.0.0.1:5173');
@@ -670,7 +670,7 @@ describe('EditStoreProvider', () => {
     });
     expect(releaseOutcome).toEqual({
       kind: 'error',
-      message: '데몬 인증이 필요합니다(페어링 확인).',
+      message: '데몬 인증이 필요합니다.',
     });
     expect(batch.getProjectRoots).toHaveBeenCalledTimes(1);
     expect(batch.getProjectRootCandidates).toHaveBeenCalledTimes(1);
@@ -689,7 +689,7 @@ describe('EditStoreProvider', () => {
     await act(async () => {
       releaseOutcome = await store?.releaseRoot('http://localhost:5173');
     });
-    expect(releaseOutcome).toEqual({ kind: 'error', message: '해제할 바인딩이 없습니다.' });
+    expect(releaseOutcome).toEqual({ kind: 'error', message: '고정 해제할 폴더가 없습니다.' });
     expect(batch.getProjectRoots).not.toHaveBeenCalled();
     expect(batch.getProjectRootCandidates).not.toHaveBeenCalled();
   });

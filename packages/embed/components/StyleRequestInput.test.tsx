@@ -11,10 +11,12 @@ const setTextareaValue = (textarea: HTMLTextAreaElement, value: string): void =>
   textarea.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
-const Controlled = (props: Omit<StyleRequestInputProps, 'value' | 'onChange'> & {
-  readonly initialValue?: string;
-  readonly onChangeSpy?: (value: string) => void;
-}) => {
+const Controlled = (
+  props: Omit<StyleRequestInputProps, 'value' | 'onChange'> & {
+    readonly initialValue?: string;
+    readonly onChangeSpy?: (value: string) => void;
+  },
+) => {
   const { initialValue = '', onChangeSpy, ...rest } = props;
   const [value, setValue] = useState(initialValue);
   return (
@@ -68,7 +70,11 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
     const onPreviewApply = vi.fn();
     const onChangeSpy = vi.fn();
     const { container } = render(
-      <Controlled initialValue="배경색 토마토" onPreviewApply={onPreviewApply} onChangeSpy={onChangeSpy} />,
+      <Controlled
+        initialValue="배경색 토마토"
+        onPreviewApply={onPreviewApply}
+        onChangeSpy={onChangeSpy}
+      />,
     );
     const textarea = container.querySelector(
       'textarea[aria-label="스타일 변경 요청"]',
@@ -175,7 +181,9 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
       active: false,
       status: 'failed',
       appliedCount: 0,
-      failures: [{ input: 'color: red !important', reason: 'safety-rejected', deferredToAgent: false }],
+      failures: [
+        { input: 'color: red !important', reason: 'safety-rejected', deferredToAgent: false },
+      ],
     };
     const { container } = render(
       <Controlled
@@ -343,6 +351,6 @@ describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () =
 
   it('shows the registration command when no provider is configured (AC-16)', () => {
     const view = renderState({ ...base, llm: { phase: 'not-configured' } });
-    expect(view.llm.textContent).toContain('npx csspicker daemon llm set');
+    expect(view.llm.textContent).toContain('CSSPicker 폴더에서 `pnpm daemon llm set`');
   });
 });

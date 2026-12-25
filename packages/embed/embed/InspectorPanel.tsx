@@ -37,6 +37,7 @@ import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
 import type { DraftPatch } from '../lib/edit-store/types';
 import { clearedUnitsOf } from '../lib/plain-controls/draft-patch';
+import { UI_TERMS } from '../lib/ui-terms';
 import type { EmbedDaemonClient } from './auth-client';
 import { createEmbedConnection, type EmbedConnectionSnapshot } from './connection';
 import { EMBED_DOCK_DEFAULT, type EmbedDock, type InspectorEmbedConfig } from './config';
@@ -67,7 +68,7 @@ const windowTimers: TimersLike = {
 };
 
 const DOCKS: readonly { readonly dock: EmbedDock; readonly label: string }[] = [
-  { dock: 'floating', label: '플로팅' },
+  { dock: 'floating', label: '띄우기' },
   { dock: 'right', label: '우측' },
   { dock: 'bottom', label: '하단' },
 ];
@@ -86,7 +87,7 @@ const noticeOfSend = (result: SendDraftsResult): string => {
       return `전송 형식 오류: ${result.issues.length === 0 ? '요청을 확인하세요' : result.issues.join(' / ')}`;
     case 'rate_limited':
       return result.reason === 'queue-full'
-        ? '대기 큐가 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.'
+        ? '대기열이 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.'
         : '데몬이 바쁩니다. 잠시 후 다시 시도하세요.';
     default:
       return '데몬에 연결할 수 없어 전송하지 못했습니다. 연결 상태를 확인하세요.';
@@ -382,7 +383,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         clearActive();
         void requestEditContext(next).then((sent) => {
           if (!sent) {
-            setNotice('편집 컨텍스트를 요청하지 못했습니다.');
+            setNotice('요소 정보를 요청하지 못했습니다.');
           }
         });
         return;
@@ -393,7 +394,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         if (parsedError.ok) {
           if (selectionRef.current?.pickId === parsedError.value.pickId) {
             layerRequestRef.current = null;
-            setNotice('선택한 요소 정보가 만료되었습니다. 다시 Pick하세요.');
+            setNotice('선택한 요소 정보가 만료되었습니다. 요소를 다시 선택하세요.');
           }
           return;
         }
@@ -431,7 +432,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             )
           ) {
             const highlightLabel =
-              clicked?.name ?? nextSelection.reactTarget.componentChain[0]?.name ?? 'layer';
+              clicked?.name ?? nextSelection.reactTarget.componentChain[0]?.name ?? '선택한 요소';
             sendHighlight2D({ nodeId: highlightLabel, rect: parsed.value.rect });
           } else {
             sendHighlight2D(null);
@@ -489,7 +490,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           setPickActive(false);
         }
         if (parsed.value.reason === 'content-unavailable') {
-          setNotice('페이지를 다시 로드한 뒤 DOM 이동을 다시 시도하세요.');
+          setNotice(`페이지를 다시 로드한 뒤 ${UI_TERMS.move}를 다시 시도하세요.`);
         }
         return;
       }
@@ -551,7 +552,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         }
         setPickActive(parsed.value.enabled);
         if (parsed.value.reason === 'content-unavailable') {
-          setNotice('페이지를 다시 로드한 뒤 Pick을 다시 시도하세요.');
+          setNotice(`페이지를 다시 로드한 뒤 ${UI_TERMS.pick}을 다시 시도하세요.`);
         }
         return;
       }
@@ -631,7 +632,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
     } catch {
       setPickActive(!next);
-      setNotice('Pick 모드를 전환하지 못했습니다.');
+      setNotice(`${UI_TERMS.pick} 모드를 전환하지 못했습니다.`);
     }
   };
 
@@ -651,7 +652,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
     } catch {
       storeRef.current.dispatch({ type: 'domMove/setMode', enabled: !next });
-      setNotice('DOM 이동 모드를 전환하지 못했습니다.');
+      setNotice(`${UI_TERMS.move} 모드를 전환하지 못했습니다.`);
     }
   };
 
@@ -705,7 +706,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       })
       .catch(() => {
         layerRequestRef.current = null;
-        setNotice('편집 컨텍스트를 요청하지 못했습니다.');
+        setNotice('요소 정보를 요청하지 못했습니다.');
       });
   };
 
@@ -747,7 +748,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         },
       })
       .catch(() => {
-        setNotice('hover 고정을 전환하지 못했습니다.');
+        setNotice(`${UI_TERMS.hoverPin}을 전환하지 못했습니다.`);
       });
     if (!enabled && item !== undefined) {
       storeRef.current.dispatch({
@@ -779,13 +780,15 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const reactFiberMissing =
     selection?.warnings.some((warning) => warning.code === 'react-fiber-not-found') ?? false;
 
+  const connected = daemon.ws === 'open' && daemon.pairing !== 'required';
+
   return (
     <div className="cp-embed-root">
       {open ? (
         <section
           className="cp-embed-panel space-y-5 p-3.5 text-[15px]"
           role="dialog"
-          aria-label="CSSPicker 인스펙터"
+          aria-label="CSSPicker 패널"
           data-cp-embed-panel=""
           data-dock={dock}
         >
@@ -837,8 +840,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           ) : null}
           {unreachable && daemon.pairing !== 'required' ? (
             <Banner as="p" tone="warning" bordered={false} data-daemon-unreachable="" role="status">
-              데몬에 연결되지 않았습니다. CSSPicker 폴더에서 `pnpm daemon`을 실행하면 자동으로 다시
-              연결됩니다.
+              로컬 서버(데몬)에 연결되지 않았습니다. CSSPicker 폴더에서 `{UI_TERMS.daemonCommand}`을
+              실행하면 자동으로 다시 연결됩니다.
             </Banner>
           ) : null}
 
@@ -871,17 +874,34 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           />
 
           {selectedDraft === null && selection === null ? (
-            <p className="text-[13px] text-slate-600">
-              Pick을 시작해 페이지에서 수정할 요소를 선택하세요.
-            </p>
+            <ol
+              className="list-decimal space-y-1 pl-5 text-[13px] text-slate-600"
+              data-first-steps=""
+            >
+              <li
+                aria-current={connected ? undefined : 'step'}
+                className={connected ? undefined : 'font-semibold'}
+              >
+                연결 —{' '}
+                {connected ? '연결되었습니다.' : "위 상태가 '연결됨'이 될 때까지 기다리세요."}
+              </li>
+              <li
+                aria-current={connected ? 'step' : undefined}
+                className={connected ? 'font-semibold' : undefined}
+              >
+                {UI_TERMS.pick} — '{UI_TERMS.pick} 시작'을 누르고 페이지에서 바꿀 요소를 클릭하세요.
+              </li>
+              <li>수정 — 값을 조정하거나 원하는 모양을 문장으로 적으세요.</li>
+              <li>전송 — '{UI_TERMS.sendAll}'을 누르면 에이전트가 소스에 반영할 수 있습니다.</li>
+            </ol>
           ) : null}
 
           {selection === null ? null : (
             <section className="space-y-5" aria-label="선택한 요소">
               {reactFiberMissing ? (
                 <Banner as="p" tone="warning" bordered={false} data-fiber-missing="" role="status">
-                  React Fiber를 찾지 못했습니다 — 컴포넌트 편집을 사용할 수 없습니다. Raw CSS만
-                  사용할 수 있습니다.
+                  이 화면에서는 컴포넌트 정보를 찾지 못해 컴포넌트 단위로 편집할 수 없습니다.{' '}
+                  {UI_TERMS.rawCss}만 사용할 수 있습니다.
                 </Banner>
               ) : null}
               <Breadcrumb
@@ -972,17 +992,19 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           {store.state.projectRoots === undefined ? null : (
             <section
               className="space-y-2.5 rounded border border-slate-300 p-2.5 text-[13px]"
-              aria-label="프로젝트 루트 바인딩"
+              aria-label={`고정된 ${UI_TERMS.projectFolder}`}
               data-project-root-bindings=""
             >
-              <h3 className="text-[15px] font-semibold text-slate-800">고정된 프로젝트 루트</h3>
+              <h3 className="text-[15px] font-semibold text-slate-800">
+                고정된 {UI_TERMS.projectFolder}
+              </h3>
               {store.state.projectRoots.bindingsError === undefined ? null : (
                 <p className="text-xs text-rose-700" role="status">
                   {store.state.projectRoots.bindingsError}
                 </p>
               )}
               {store.state.projectRoots.bindings.length === 0 ? (
-                <p className="text-slate-600">고정된 프로젝트 루트가 없습니다.</p>
+                <p className="text-slate-600">고정된 {UI_TERMS.projectFolder}가 없습니다.</p>
               ) : (
                 <ul className="space-y-2">
                   {store.state.projectRoots.bindings.map((binding) => {
@@ -1017,7 +1039,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Input
-                            aria-label="프로젝트 루트 재고정 경로"
+                            aria-label={`다시 고정할 ${UI_TERMS.projectFolder} 경로`}
                             size="xs"
                             mono
                             value={directPath}
@@ -1067,7 +1089,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         type="button"
         className="cp-btn cp-embed-fab"
         data-cp-embed-fab=""
-        aria-label={open ? 'CSSPicker 패널 접기' : 'CSSPicker 인스펙터 열기'}
+        aria-label={open ? 'CSSPicker 패널 접기' : 'CSSPicker 패널 열기'}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >

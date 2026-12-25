@@ -7,6 +7,7 @@ import {
   type ProjectRootCandidatesState,
 } from '../lib/edit-store/types';
 import { canResetTab, selectSendable, selectVisibleItems } from '../lib/edit-store/selectors';
+import { UI_TERMS } from '../lib/ui-terms';
 import { QueueItemRow } from './QueueItemRow';
 import { Button, Panel, ToggleButton } from './ui';
 
@@ -28,7 +29,7 @@ export type BatchQueueProps = {
   readonly onResendUnknown: (item: EditItem) => void;
   /** FR-09.2 — 전송 in-flight. Reset·전송 버튼과 dom_move 항목 Undo·삭제를 잠근다. */
   readonly sending?: boolean;
-  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 'Pending 일괄 전송'. */
+  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 '초안 모두 전송'. */
   readonly sendLabel?: string;
   /** Headless 실행 중 등 전송 버튼만 잠근다. */
   readonly sendDisabled?: boolean;
@@ -60,7 +61,7 @@ export function BatchQueue({
   onForceRelease,
   onResendUnknown,
   sending = false,
-  sendLabel = 'Pending 일괄 전송',
+  sendLabel = UI_TERMS.sendAll,
   sendDisabled = false,
   includePendingInSend = false,
   lockedServerIds,
@@ -85,7 +86,7 @@ export function BatchQueue({
   const canReset = activeTabId !== null && canResetTab(state, activeTabId);
 
   return (
-    <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="배치 큐">
+    <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="변경 대기열">
       <header className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5">
           <ToggleButton
@@ -116,7 +117,7 @@ export function BatchQueue({
         </div>
         <div className="flex items-center gap-1.5">
           <Button variant="secondary" size="xs" disabled={!canReset || sending} onClick={onReset}>
-            전체 Reset
+            전체 {UI_TERMS.reset}
           </Button>
           <Button
             variant="primary"

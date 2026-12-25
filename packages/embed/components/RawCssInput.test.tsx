@@ -11,7 +11,7 @@ describe('RawCssInput', () => {
   it('always shows the conditional-style context hint', () => {
     const { container } = render(<RawCssInput value="" onChange={() => undefined} />);
     expect(container.textContent).toContain(
-      '조건부 스타일은 pseudoState·viewportWidth·colorScheme 컨텍스트로 지정하세요',
+      "특정 상태에만 적용하려면 위의 '요소 상태'에서 고르세요",
     );
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
@@ -23,7 +23,7 @@ describe('RawCssInput', () => {
     const alert = container.querySelector('[role="alert"]');
     expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain(
-      '조건부 스타일은 pseudoState·viewportWidth·colorScheme 컨텍스트로 지정하세요',
+      "중괄호({ })는 사용할 수 없습니다 — 특정 상태에만 적용하려면 '요소 상태'에서 고르세요",
     );
   });
 

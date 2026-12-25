@@ -51,7 +51,7 @@ test('사이드패널 429 과부하/큐 초과 안내가 렌더되고 draft 가 
     consoleErrors.push(`pageerror: ${error.message}`);
   });
 
-  const rows = sidePanel.locator('[aria-label="배치 큐"] [data-change-id]');
+  const rows = sidePanel.locator('[aria-label="변경 대기열"] [data-change-id]');
   const daemonUrl = `http://127.0.0.1:${stack.daemon.port}`;
   const headers = { 'content-type': 'application/json', [TOKEN_HEADER]: stack.daemon.token };
 
@@ -85,7 +85,7 @@ test('사이드패널 429 과부하/큐 초과 안내가 렌더되고 draft 가 
 
     await sendPending(sidePanel);
     await expect(sidePanel.locator('[data-cp-embed-panel]')).toContainText(
-      '대기 큐가 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.',
+      '대기열이 가득 찼습니다(1000건). 기존 변경을 처리한 뒤 다시 시도하세요.',
     );
     // 429 이후에도 로컬 draft 를 유지한다(자동 재시도·폐기 없음 — FR-10).
     await expect(rows).toHaveCount(1);

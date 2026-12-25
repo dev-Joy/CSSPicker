@@ -398,7 +398,7 @@ const waitForNoDraftRows = async (page: Page, timeoutMs = 10_000): Promise<void>
     () =>
       page.evaluate((hostId) => {
         const root = document.getElementById(hostId)?.shadowRoot ?? null;
-        return (root?.querySelectorAll('[aria-label="배치 큐"] [data-change-id]').length ?? 0) === 0;
+        return (root?.querySelectorAll('[aria-label="변경 대기열"] [data-change-id]').length ?? 0) === 0;
       }, INSPECTOR_HOST_ID),
     timeoutMs,
     'panel draft rows were not cleared',
@@ -424,7 +424,7 @@ const confirmInstanceWarnings = async (page: Page): Promise<void> => {
 };
 
 const waitForPickEnabled = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: 'Pick 끄기' }).waitFor({
+  await page.getByRole('button', { name: '요소 선택 끄기' }).waitFor({
     state: 'visible',
     timeout: 10_000,
   });
@@ -446,9 +446,9 @@ export const captureInspectorPick = async (
 ): Promise<CapturedInspectorPick> => {
   await page.locator('[data-cp-embed-panel]').waitFor({ state: 'visible', timeout: 30_000 });
   const before = await readHarnessCounts(page);
-  const pickButton = page.getByRole('button', { name: 'Pick 시작' });
+  const pickButton = page.getByRole('button', { name: '요소 선택 시작' });
   if (await pickButton.isVisible()) {
-    await clickPanelButton(page, 'Pick 시작');
+    await clickPanelButton(page, '요소 선택 시작');
   }
   await waitForPickEnabled(page);
   await locator.hover();
@@ -469,14 +469,14 @@ export const captureInspectorPick = async (
   await page.locator('[aria-label="편집 패널"]').waitFor({ state: 'visible', timeout: 20_000 });
   await confirmInstanceWarnings(page);
   await setPanelTextValue(page, '#edit-style-request', 'e2e-capture');
-  await waitForPanelButtonEnabled(page, 'Pending 일괄 전송', '[aria-label="배치 큐"]');
+  await waitForPanelButtonEnabled(page, '초안 모두 전송', '[aria-label="변경 대기열"]');
   await page.evaluate(() => {
     const win = window as unknown as HarnessWindow;
     if (win.__csspickerE2E !== undefined) {
       win.__csspickerE2E.captureDraft = true;
     }
   });
-  await clickPanelButton(page, 'Pending 일괄 전송', '[aria-label="배치 큐"]');
+  await clickPanelButton(page, '초안 모두 전송', '[aria-label="변경 대기열"]');
   const capturedBody = await waitFor(
     async () => {
       const state = await readHarnessState(page);
@@ -488,8 +488,8 @@ export const captureInspectorPick = async (
     15_000,
     'inspector draft capture did not observe POST /changes',
   );
-  await waitForPanelButtonEnabled(page, '전체 Reset', '[aria-label="배치 큐"]', 10_000);
-  await clickPanelButton(page, '전체 Reset', '[aria-label="배치 큐"]');
+  await waitForPanelButtonEnabled(page, '전체 초기화', '[aria-label="변경 대기열"]', 10_000);
+  await clickPanelButton(page, '전체 초기화', '[aria-label="변경 대기열"]');
   await waitForNoDraftRows(page);
 
   const items = capturedBody.items ?? [];

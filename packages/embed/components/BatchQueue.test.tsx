@@ -34,7 +34,7 @@ describe('BatchQueue', () => {
     const { container, rerender } = render(<BatchQueue {...props} editingChangeId={UUID_A} />);
     const current = () =>
       Array.from(
-        container.querySelectorAll('section[aria-label="배치 큐"] [aria-current="true"]'),
+        container.querySelectorAll('section[aria-label="변경 대기열"] [aria-current="true"]'),
       ).map((row) => row.getAttribute('data-change-id'));
     expect(current()).toEqual([UUID_A]);
 
@@ -83,10 +83,10 @@ describe('BatchQueue', () => {
       />,
     );
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Pending 일괄 전송'),
+      button.textContent?.includes('초안 모두 전송'),
     ) as HTMLButtonElement;
     const reset = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('전체 Reset'),
+      button.textContent?.includes('전체 초기화'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     expect(reset.disabled).toBe(false);
@@ -105,10 +105,10 @@ describe('BatchQueue', () => {
       <BatchQueue {...baseProps} items={pendingOnly} activeTabId={101} showAllTabs={false} />,
     );
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Pending 일괄 전송'),
+      button.textContent?.includes('초안 모두 전송'),
     ) as HTMLButtonElement;
     const reset = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('전체 Reset'),
+      button.textContent?.includes('전체 초기화'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     expect(reset.disabled).toBe(true);
@@ -117,7 +117,7 @@ describe('BatchQueue', () => {
   it('disables Reset while sending (FR-09.2)', () => {
     const resetOf = (container: HTMLElement) =>
       Array.from(container.querySelectorAll('button')).find((button) =>
-        button.textContent?.includes('전체 Reset'),
+        button.textContent?.includes('전체 초기화'),
       ) as HTMLButtonElement;
     const { container, rerender } = render(
       <BatchQueue {...baseProps} items={items} activeTabId={101} showAllTabs={false} />,
@@ -134,7 +134,7 @@ describe('BatchQueue', () => {
     const onSend = vi.fn();
     const sendOf = (container: HTMLElement) =>
       Array.from(container.querySelectorAll('button')).find((button) =>
-        button.textContent?.includes('Pending 일괄 전송'),
+        button.textContent?.includes('초안 모두 전송'),
       ) as HTMLButtonElement;
     const { container, rerender } = render(
       <BatchQueue

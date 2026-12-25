@@ -5,16 +5,16 @@ import { MAX_DOM_MOVE_HISTORY, type DomMoveMutation } from '@csspicker/shared';
 // 실패 시 DOM 조작을 중단하고 경고를 반환한다(예외 throw 금지).
 
 export const DOM_MOVE_DETACHED_WARNING =
-  '페이지가 다시 렌더링되어 DOM 원복을 건너뛰었습니다' as const;
+  '페이지가 다시 그려져 화면 순서를 바꾸지 못했습니다' as const;
 
 export const DOM_MOVE_REVERT_BLOCKED_WARNING =
-  '이후 이동이 있어 화면을 자동으로 되돌릴 수 없습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;
+  '이후에 순서를 더 바꿔 화면을 자동으로 되돌릴 수 없습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;
 
 export const DOM_MOVE_HISTORY_MISSING_WARNING =
-  '이동 기록이 없어 화면을 자동으로 되돌릴 수 없습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;
+  '순서를 바꾼 기록이 없어 화면을 자동으로 되돌릴 수 없습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;
 
 export const DOM_MOVE_RESET_PARTIAL_WARNING =
-  '일부 이동을 화면에서 되돌리지 못했습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;
+  '일부 순서 변경을 화면에서 되돌리지 못했습니다. 페이지를 새로고침하면 원래 순서로 돌아갑니다.' as const;
 
 export type MoveHistoryEntry = {
   readonly moveId: string;

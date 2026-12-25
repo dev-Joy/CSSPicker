@@ -17,12 +17,15 @@ describe('ConnectionStatus', () => {
     connecting.unmount();
 
     const notFound = render(<ConnectionStatus state={{ ws: 'closed', pairing: 'ok' }} />);
-    expect(notFound.container.textContent).toContain('데몬 미발견');
-    expect(notFound.container.textContent).toContain('csspicker-daemon');
+    expect(notFound.container.textContent).toContain('연결 안 됨');
+    expect(notFound.container.textContent).toContain('자동으로 다시 연결합니다');
     notFound.unmount();
 
     const repair = render(<ConnectionStatus state={{ ws: 'closed', pairing: 'required' }} />);
-    expect(repair.container.textContent).toContain('재페어링 필요');
+    expect(repair.container.textContent).toContain('인증 필요');
+    // INT-20261224-130819 U-4 — 틀린 복구 명령을 안내하지 않는다.
+    expect(repair.container.textContent).toContain('페이지를 새로고침하세요');
+    expect(repair.container.textContent).not.toMatch(/pnpm|pair/);
   });
 
   it('prioritizes repair-required over the websocket state', () => {

@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 28 | 1 | 3 | 90 | 7 | **129** |
+| 건수 | 28 | 0 | 3 | 91 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -42,7 +42,6 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261224-130819](active/INT-20261224-130819-embed-plain-language-copy/intent.md) | 사용자 노출 용어·첫 사용 안내 문구 정리 | P2 | 0/8 | 2026-12-25 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -139,6 +138,7 @@
 | [INT-20261224-125447](done/INT-20261224-125447-embed-page-overlay-visibility/intent.md) | 페이지 오버레이 하이라이트·레이어 메뉴 식별성 개선 | 2026-12-25 | 하이라이트 흰 외곽선, hover(파랑 점선)·선택(주황 실선) 구분, 확정 후 선택 박스 유지·추적, 라벨 줄바꿈·화면 안 배치, 층 메뉴 focus 외곽선, 단위 1,216건·e2e 77건·번들 `567,325B` |
 | [INT-20261224-125448](done/INT-20261224-125448-embed-raw-controls-affordance/intent.md) | 공통 프리미티브 밖 raw 버튼·입력 컨트롤 어포던스 개선 | 2026-12-25 | dock·접기·FAB hover·포커스·pointer 반응, checkbox·radio 16px와 range 포함 sky-700 통일, Breadcrumb 현재 노드 테두리·굵은 글자 강조, 단위 1,217건·e2e 77건·번들 `565,686B`, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 공통 포커스 링 흰 배경 대비 2.77:1 |
 | [INT-20261224-125449](done/INT-20261224-125449-embed-state-feedback-clarity/intent.md) | 빈·로딩·비활성·선택 상태 피드백 명확화 | 2026-12-25 | 편집 중 큐 행 표시·후보 경로 로딩 표시(`aria-busy`)·비활성 사유 가독성과 `aria-describedby` 연결·옅고 작은 문구 상향(`packages/embed` 20개 파일), 단위 1,224건·e2e 77건·번들 `566,170B`, 게이트 PASS_WITH_NOTES; 잔여: `pnpm lint`는 다른 intent 문서의 기존 위반 4건으로 exit 1 |
+| [INT-20261224-130819](done/INT-20261224-130819-embed-plain-language-copy/intent.md) | 사용자 노출 용어·첫 사용 안내 문구 정리 | 2026-12-25 | 화면 용어를 쉬운 한국어로 통일하고 용어집 `UI_TERMS`로 관리, 빈 패널 4단계 안내, 실행 명령 `pnpm daemon` 통일(56개 파일), 단위 1,228건·e2e 77건·번들 `567,444B`, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 420px에서 `PickToolbar` 2줄, 후속 5건 라인 인용 재대조, `pnpm lint`는 다른 intent 문서의 기존 위반 4건으로 exit 1 |
 | [INT-20261224-223232](done/INT-20261224-223232-embed-pick-panel-click-passthrough/intent.md) | Pick 중 패널 클릭이 뒤 페이지 요소를 선택하는 문제 수정 | 2026-12-25 | Pick 중 패널에서 온 이벤트를 가로채지 않게 해 버튼이 그대로 실행되고 뒤 요소가 선택되지 않음(hover 정리·우클릭·입력란 ↑/↓ 포함), embed test 1,196건·e2e 76건·번들 `565,473B`(여유 `18,207B`), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 데몬 연결 상태·페이지 Shadow DOM Pick 미검증, `pnpm lint` exit 1은 INT-20261225-003522·003523·003527 문서 위반 |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |

@@ -29,7 +29,7 @@ test('루트 미확정 항목에 프로젝트 루트 안내 배지가 렌더된�
     consoleErrors.push(`pageerror: ${error.message}`);
   });
 
-  const rows = sidePanel.locator('[aria-label="배치 큐"] [data-change-id]');
+  const rows = sidePanel.locator('[aria-label="변경 대기열"] [data-change-id]');
 
   // 한 배치로 보낸다: items[0] = 첫 픽(미확정 대상), items[1] = 두 번째 픽(확정 음성 대조).
   // 메모 단독 초안은 전송 불가(E-08)이므로 각 초안에 Raw CSS 를 넣어 전송 가능 상태로 만든다.
@@ -82,7 +82,7 @@ test('루트 미확정 항목에 프로젝트 루트 안내 배지가 렌더된�
 
     // 루트 미확정 항목: 배지 + 안내문(git init 문구)이 실제 DOM 에 렌더된다.
     await expect(rows.nth(0)).toContainText('UpgradeButton.tsx');
-    await expect(rows.nth(0).locator(BADGE)).toHaveText('루트 미확정');
+    await expect(rows.nth(0).locator(BADGE)).toHaveText('프로젝트 폴더 미확정');
     const warning = rows.nth(0).locator(WARNING);
     await expect(warning).toHaveAttribute('role', 'status');
     await expect(warning).toContainText('git init');

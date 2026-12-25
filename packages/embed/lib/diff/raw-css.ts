@@ -19,7 +19,7 @@ export type ParsedRawDeclaration = {
 };
 
 const ISSUE_MESSAGES: Readonly<Record<RawCssIssue, string>> = {
-  brace: '조건부 스타일은 pseudoState·viewportWidth·colorScheme 컨텍스트로 지정하세요',
+  brace: "중괄호({ })는 사용할 수 없습니다 — 특정 상태에만 적용하려면 '요소 상태'에서 고르세요",
   'angle-bracket': '"<" 문자는 사용할 수 없습니다',
   'unterminated-comment': '주석(/* … */)이 닫히지 않았습니다',
   'unterminated-string': '따옴표 문자열이 닫히지 않았습니다',

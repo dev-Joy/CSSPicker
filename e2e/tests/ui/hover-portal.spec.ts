@@ -19,7 +19,7 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
   );
 
   await openAdvancedOptions(sidePanel);
-  await setSelectValue(sidePanel, 'select[aria-label="상태(pseudoState)"]', 'hover');
+  await setSelectValue(sidePanel, 'select[aria-label="요소 상태"]', 'hover');
   await stack.page.mouse.move(5, 5);
   const backgroundBefore = await stack.page.evaluate(() => {
     const button = Array.from(document.querySelectorAll('button')).find(
@@ -28,8 +28,8 @@ test('hover 고정 clone 과 Popover Portal 이 적용되고 프리뷰가 Portal
     return button === undefined ? '' : getComputedStyle(button).backgroundColor;
   });
   await openAdvancedOptions(sidePanel);
-  await sidePanel.locator('button[aria-label="hover 고정 토글"]').waitFor();
-  await domClickSelector(sidePanel, 'button[aria-label="hover 고정 토글"]');
+  await sidePanel.locator('button[aria-label="마우스 올림 상태 고정 토글"]').waitFor();
+  await domClickSelector(sidePanel, 'button[aria-label="마우스 올림 상태 고정 토글"]');
 
   await stack.page.locator('[data-cp-force-hover="true"]').waitFor({ timeout: 10_000 });
   await expect

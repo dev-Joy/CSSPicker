@@ -23,7 +23,7 @@ test('단일 HTML 요소 pick → pending 항목에 documentTarget(유일 select
   const sidePanel = await openSidePanel(stack);
   await pickFromSidePanel(stack, sidePanel, stack.page.getByRole('button', { name: '구독하기' }));
 
-  const queue = sidePanel.locator('[aria-label="배치 큐"]');
+  const queue = sidePanel.locator('[aria-label="변경 대기열"]');
   await expect(queue.locator('[data-change-id]')).toHaveCount(1);
   await setTextValue(sidePanel, '#edit-style-request', STYLE_REQUEST);
 

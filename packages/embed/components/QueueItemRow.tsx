@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatSourceLocation, isTerminal, normalizeStyleRequest } from '@csspicker/shared';
 import type { ProjectRootBinding, ProjectRootCandidate } from '@csspicker/shared';
 import type { EditItem } from '../lib/edit-store/types';
+import { UI_TERMS } from '../lib/ui-terms';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { SCOPE_LABELS } from './scope-labels';
 import { StatusBadge } from './StatusBadge';
@@ -40,11 +41,11 @@ const STYLE_REQUEST_SUMMARY_MAX = 40;
 const summaryOf = (item: EditItem): string => {
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
-    return `[이동] ${item.domMove.movedSelector} → ${item.domMove.referenceSelector} ${posLabel} (${item.domMove.fromIndex}→${item.domMove.toIndex})`;
+    return `[${UI_TERMS.move}] ${item.domMove.movedSelector} → ${item.domMove.referenceSelector} ${posLabel} (${item.domMove.fromIndex + 1}번째 → ${item.domMove.toIndex + 1}번째)`;
   }
   if (item.changes.length === 0) {
     if (item.rawCss !== undefined && item.rawCss.trim().length > 0) {
-      return 'Raw CSS';
+      return UI_TERMS.rawCss;
     }
     const styleRequest = normalizeStyleRequest(item.styleRequest) ?? '';
     if (styleRequest.length > 0) {
@@ -137,14 +138,15 @@ export function QueueItemRow({
 
       {outsideProjectRoot ? (
         <p className="text-xs text-rose-700" data-warning="path-outside-project-root" role="status">
-          루트 밖 경로 — MCP 전달 차단됨(Undo로 즉시 정리하거나 10분 후 자동 정리됩니다)
+          {UI_TERMS.projectFolder} 밖 파일 — 에이전트에 전달되지 않습니다({UI_TERMS.undo}로 바로
+          정리하거나 10분 후 자동 정리됩니다)
         </p>
       ) : null}
 
       {rootUnresolved ? (
         <p className="text-xs text-rose-700" data-warning="project-root-unresolved" role="status">
-          이 항목의 프로젝트 루트를 확정하지 못했습니다. 폴더에 git init 또는 package.json(또는
-          pnpm-workspace.yaml)을 두면 워크스페이스 조회에 포함됩니다.
+          이 항목의 {UI_TERMS.projectFolder}를 확정하지 못했습니다. 폴더에 git init 또는
+          package.json(또는 pnpm-workspace.yaml)을 두면 프로젝트로 찾을 수 있습니다.
         </p>
       ) : null}
 
@@ -241,7 +243,7 @@ export function QueueItemRow({
 
           <div className="flex flex-wrap items-center gap-1.5">
             <Input
-              aria-label="프로젝트 루트 직접 입력"
+              aria-label={`${UI_TERMS.projectFolder} 직접 입력`}
               size="xs"
               mono
               value={rootPathInput}
@@ -266,12 +268,12 @@ export function QueueItemRow({
           <label className="flex items-center gap-1.5 text-xs text-slate-600">
             <input
               type="checkbox"
-              aria-label={`${item.changeId} 프리뷰`}
+              aria-label={`${UI_TERMS.preview}: ${summaryOf(item)}`}
               checked={item.previewEnabled}
               disabled={terminal}
               onChange={(event) => onTogglePreview(item.changeId, event.target.checked)}
             />
-            <span>프리뷰</span>
+            <span>{UI_TERMS.preview}</span>
           </label>
         </div>
       )}
@@ -321,7 +323,7 @@ export function QueueItemRow({
             title={claimed ? '에이전트 반영 중' : domMoveLocked ? '전송 중' : undefined}
             onClick={() => onUndo(item)}
           >
-            Undo
+            {UI_TERMS.undo}
           </Button>
         )}
         {claimed ? <span className="text-xs text-amber-700">에이전트 반영 중</span> : null}

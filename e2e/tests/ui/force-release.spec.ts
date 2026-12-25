@@ -47,7 +47,7 @@ test('강제 해제는 확인 1회 후 released 를 받고 재선점 가능해�
   const row = sidePanel.locator(rowSelector);
   await row.waitFor({ timeout: 10_000 });
   await expect(row).toContainText('에이전트 반영 중');
-  await expect(row.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await expect(row.getByRole('button', { name: '되돌리기' })).toBeDisabled();
 
   await domClickButton(sidePanel, '강제 해제', rowSelector);
   await expect(row.getByRole('button', { name: '해제 확인' })).toHaveCount(1);
@@ -55,7 +55,7 @@ test('강제 해제는 확인 1회 후 released 를 받고 재선점 가능해�
 
   await stack.ws.waitFor('change:released', (event) => event.payload.ids.includes(item.id));
   await expect(row).toContainText('대기');
-  await expect(row.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await expect(row.getByRole('button', { name: '되돌리기' })).toBeEnabled();
 
   const reclaimed = await stack.mcp.callTool<PendingResponse>('list_pending_changes', {
     workspaceRoot: stack.workspaceRoot,

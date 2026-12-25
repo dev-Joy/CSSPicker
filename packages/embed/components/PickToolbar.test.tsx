@@ -14,11 +14,11 @@ describe('PickToolbar', () => {
     );
     const button = container.querySelector('button') as HTMLButtonElement;
     expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.textContent).toBe('Pick 시작');
+    expect(button.textContent).toBe('요소 선택 시작');
 
     rerender(<PickToolbar active onToggle={() => undefined} />);
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.textContent).toBe('Pick 끄기');
+    expect(button.textContent).toBe('요소 선택 끄기');
   });
 
   it('emphasizes the Pick toggle with a filled button and a decorative icon', () => {
@@ -54,8 +54,8 @@ describe('PickToolbar', () => {
 
   it('disables move Undo/Redo while history is locked (FR-09.2)', () => {
     const buttonsOf = (container: HTMLElement) => ({
-      undo: container.querySelector('[aria-label="DOM 이동 실행 취소"]') as HTMLButtonElement,
-      redo: container.querySelector('[aria-label="DOM 이동 다시 실행"]') as HTMLButtonElement,
+      undo: container.querySelector('[aria-label="순서 바꾸기 되돌리기"]') as HTMLButtonElement,
+      redo: container.querySelector('[aria-label="순서 바꾸기 다시 실행"]') as HTMLButtonElement,
     });
     const props = {
       active: false,

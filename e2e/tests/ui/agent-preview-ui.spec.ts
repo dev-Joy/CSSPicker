@@ -11,7 +11,7 @@ import { domClickButton, openSidePanel } from '../../support/ui';
 // INT-20261215-143721 — 에이전트 라이브 프리뷰 UI E2E(로컬 Vite React + script embed 패널).
 
 const TARGET_SELECTOR = '[data-testid="nested-layer-1"]';
-const PANEL_SCOPE = '[aria-label="에이전트 라이브 프리뷰"]';
+const PANEL_SCOPE = '[aria-label="에이전트 미리보기"]';
 
 const previewStyleText = (page: Page): Promise<string> =>
   page.evaluate(() => document.querySelector('#__csspicker_preview__')?.textContent ?? '');

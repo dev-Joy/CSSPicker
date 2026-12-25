@@ -74,7 +74,7 @@ const rootOutcomeMessage = (outcome: {
 }): string => {
   switch (outcome.kind) {
     case 'pairing-required':
-      return '데몬 인증이 필요합니다(페어링 확인).';
+      return '데몬 인증이 필요합니다.';
     case 'invalid':
       return outcome.issues !== undefined && outcome.issues.length > 0
         ? outcome.issues.join(' / ')
@@ -322,7 +322,7 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       }
       if (!outcome.deleted) {
         // E-07: deleted:false 는 성공으로 삼키지 않고 UI 오류 안내만 한다(상태 왜곡 금지).
-        return { kind: 'error', message: '해제할 바인딩이 없습니다.' };
+        return { kind: 'error', message: '고정 해제할 폴더가 없습니다.' };
       }
       await refreshProjectRoots();
       await loadRootCandidates(key);
