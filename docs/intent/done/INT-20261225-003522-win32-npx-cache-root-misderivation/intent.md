@@ -1,7 +1,7 @@
 ---
 id: INT-20261225-003522
 title: npx 캐시 실행 서버의 프로젝트 루트 오도출 방어(Windows)
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
 updated: 2026-12-25
@@ -27,7 +27,7 @@ updated_at: 2026-12-25T00:35:22+09:00
 ## 제약 (Constraints)
 - 이미 실측된 `pnpm dev`·`npm run dev`·`npx vite`·`next dev`의 정상 도출을 깨지 않는다(INT-20261217-193005 D-05).
 - 수동 바인딩이 항상 최우선인 현재 순서를 유지한다.
-- 가정: 로컬 설치가 없는 `npx vite`도 캐시에서 실행될 수 있다(추정, 미확인).
+- 로컬 설치가 없는 `npx vite`도 캐시에서 실행된다(2026-12-25 Windows 실측으로 확인).
 
 ## 배경 · 결정 · 참조 (Context handoff)
 - 원 요구: `npx serve` 등 npx 캐시 정적 서버의 리스닝 CommandLine이 `%LOCALAPPDATA%\npm-cache\_npx\...\node_modules\`를 가리켜 Windows `deriveRootFromCommandLine`이 프로젝트 루트를 npx 캐시로 오도출할 가능성 실측·방어(미실측) — planner 리스크 R-b, INT-20261217-193005 재실측(2026-12-18) (출처: IDEA-20261218-030506)
@@ -46,4 +46,12 @@ updated_at: 2026-12-25T00:35:22+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Windows `npx serve`·로컬 미설치 `npx vite`의 CommandLine·도출 루트·`package.json` 유무 실측 (2026-12-25)
+- [x] T-02 [P2] `win32.ts` `deriveRootFromCommandLine`에서 npx 캐시 경로 차단 (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] `win32.test.ts`에 실측 사례·경계·무회귀 테스트 추가 (depends: T-02) (2026-12-25)
+- [x] T-04 [P2] `@csspicker/daemon` test·typecheck 최종 검증 (depends: T-03) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. Windows에서 npx 캐시 폴더가 프로젝트 루트로 채택되지 않고 페이지 힌트 단계로 넘어간다(`daemon` 단위 839건 통과, 정합성 1-pass `PASS_WITH_NOTES`).
+- 실측한 `npx serve`·`npx vite` CommandLine을 단위 테스트에 넣었다. 수정 후 Windows 실기 재확인은 하지 않았다.
+- 상세: [result.md](result.md)

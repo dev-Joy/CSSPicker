@@ -16,6 +16,12 @@ const PNPM_VITE_CMD =
 const NEXT_CHILD_CMD =
   '"C:\\Program Files\\nodejs\\node.exe" D:\\x\\app\\node_modules\\.pnpm\\next@16\\node_modules\\next\\dist\\server\\lib\\start-server.js';
 
+// Windows 실측 원문(INT-20261225-003522): `npx --cache <임시 폴더>` serve·vite 리스너. 사용자명·임시 폴더명만 익명화.
+const NPX_SERVE_CMD =
+  '"node"   "C:\\Users\\dev\\AppData\\Local\\Temp\\npx-sample\\serve-cache\\_npx\\aab42732f01924e5\\node_modules\\.bin\\\\..\\serve\\build\\main.js" -l tcp://127.0.0.1:51633';
+const NPX_VITE_CMD =
+  '"node"   "C:\\Users\\dev\\AppData\\Local\\Temp\\npx-sample\\vite-cache\\_npx\\9ed06546b0653f96\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js" --host 127.0.0.1 --port 60405 --strictPort';
+
 const listener = (record: Record<string, unknown>) =>
   mockExecFile(() =>
     JSON.stringify({ ProcessId: 12345, ExecutablePath: 'C:\\node.exe', ...record }),
@@ -53,6 +59,14 @@ describe('createWin32CwdQuery (Windows native)', () => {
       cwd: 'D:\\x\\app',
       source: 'port-process-cwd',
     });
+  });
+
+  it.each([
+    ['serve', NPX_SERVE_CMD],
+    ['vite', NPX_VITE_CMD],
+  ])('returns null for an npx cache %s listener', async (_label, commandLine) => {
+    const { execFile } = listener({ Name: 'node.exe', CommandLine: commandLine });
+    expect(await createWin32CwdQuery({ execFile })(3000)).toBeNull();
   });
 
   it('delegates wslrelay.exe listeners (returns null)', async () => {
@@ -113,4 +127,38 @@ describe('command line helpers', () => {
     ).toBe('C:\\w\\app');
     expect(deriveRootFromCommandLine('node node_modules\\vite\\bin\\vite.js')).toBeNull();
   });
+
+  it.each([
+    ['measured npx serve', NPX_SERVE_CMD],
+    ['measured npx vite', NPX_VITE_CMD],
+    [
+      'default npm cache location',
+      'node C:\\Users\\dev\\AppData\\Local\\npm-cache\\_npx\\ab12\\node_modules\\serve\\build\\main.js',
+    ],
+    ['custom npm cache location', 'node D:\\cache\\_npx\\ab\\node_modules\\serve\\build\\main.js'],
+    ['upper case and slashes', 'node D:/CACHE/_NPX/AB/NODE_MODULES/serve/build/main.js'],
+    [
+      '--require option value',
+      'node --require=D:\\cache\\_npx\\ab\\node_modules\\x\\r.js server.js',
+    ],
+  ])('rejects the npx cache folder as a root: %s', (_label, commandLine) => {
+    expect(deriveRootFromCommandLine(commandLine)).toBeNull();
+  });
+
+  it('keeps scanning later arguments after an npx cache path', () => {
+    expect(
+      deriveRootFromCommandLine(
+        'node --require=D:\\cache\\_npx\\ab\\node_modules\\x\\r.js D:\\x\\app\\node_modules\\vite\\bin\\vite.js',
+      ),
+    ).toBe('D:\\x\\app');
+  });
+
+  it.each([['C:\\Users\\dev\\npx-demo'], ['D:\\work\\my_npx_app']])(
+    'keeps project roots whose name only contains npx: %s',
+    (root) => {
+      expect(deriveRootFromCommandLine(`node ${root}\\node_modules\\vite\\bin\\vite.js`)).toBe(
+        root,
+      );
+    },
+  );
 });

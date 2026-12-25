@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.241] - 2026-12-25
+
+### Fixed
+
+- Windows에서 `npx serve`처럼 npx 캐시에서 실행한 서버의 캐시 폴더를 프로젝트 폴더로 잘못 잡던 문제 수정 (`INT-20261225-003522`)
+
 ## [0.1.240] - 2026-12-25
 
 ### Changed

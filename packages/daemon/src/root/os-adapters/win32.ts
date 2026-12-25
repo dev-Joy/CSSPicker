@@ -70,7 +70,10 @@ export const splitCommandLine = (commandLine: string): string[] => {
 
 const ABSOLUTE_WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/])/;
 
-/** CommandLine 에서 `\node_modules\` 를 포함하는 첫 절대경로 인자의 앞부분(프로젝트 루트 후보). */
+/** npx 캐시 설치 폴더(`<npm cache>\_npx\<hash>`) — 프로젝트 루트가 아니다(INT-20261225-003522). */
+const NPX_CACHE_ROOT = /[\\/]_npx[\\/][^\\/]+$/i;
+
+/** CommandLine 에서 `\node_modules\` 를 포함하는 첫 절대경로 인자의 앞부분(프로젝트 루트 후보). npx 캐시 후보는 건너뛴다. */
 export const deriveRootFromCommandLine = (commandLine: string): string | null => {
   for (const arg of splitCommandLine(commandLine)) {
     const value = arg.replace(/^--?[^=]+=/, '');
@@ -79,7 +82,10 @@ export const deriveRootFromCommandLine = (commandLine: string): string | null =>
     }
     const index = value.search(/[\\/]node_modules[\\/]/i);
     if (index > 0) {
-      return value.slice(0, index);
+      const root = value.slice(0, index);
+      if (!NPX_CACHE_ROOT.test(root)) {
+        return root;
+      }
     }
   }
   return null;

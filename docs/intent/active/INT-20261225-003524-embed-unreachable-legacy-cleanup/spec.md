@@ -1,5 +1,5 @@
 # Spec: embed 미도달 레거시 코드 정리
-- Intent: [INT-20261225-003524](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-003524](intent.md) | Status: active | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T00:42:12+09:00
 
 ## 1. 개요

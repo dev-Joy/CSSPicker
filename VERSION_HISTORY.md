@@ -2,7 +2,10 @@
 
 이 문서는 일반 사용자를 위해 버전별 주요 변경사항을 알기 쉽게 정리한 이력입니다.
 
-<!-- version-history: last-sha=434bf30e46f3bf55c762346282abf16f7d8bd781 last-date=2026-12-25 -->
+<!-- version-history: last-sha=22e6b72abb2bba8bb01bd6131da2a96b0e3146c9 last-date=2026-12-25 -->
+
+## v0.1.241 (2026-12-25)
+- Windows에서 `npx`로 띄운 서버를 쓸 때 엉뚱한 폴더가 프로젝트로 잡히던 문제를 고쳤습니다.
 
 ## v0.1.240 (2026-12-25)
 - `csspicker dev`로 연 페이지에서 미리보기 확정·되돌리기와 강제 해제가 정상 동작합니다.
