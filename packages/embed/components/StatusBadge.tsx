@@ -40,12 +40,16 @@ export function StatusBadge({
   projectRootUnresolved = false,
 }: StatusBadgeProps) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px]">
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px] whitespace-nowrap">
       <Badge tone={STATUS_TONE[status]} size="sm" className="font-medium">
         {STATUS_LABEL[status]}
       </Badge>
       {status === 'skipped' && skipReason !== undefined ? (
-        <Badge tone="danger-soft" data-skip-reason="true">
+        <Badge
+          tone="danger-soft"
+          className="whitespace-normal [overflow-wrap:anywhere]"
+          data-skip-reason="true"
+        >
           적용 안 됨: {skipReason}
         </Badge>
       ) : null}

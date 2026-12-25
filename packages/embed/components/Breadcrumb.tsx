@@ -34,7 +34,11 @@ export function Breadcrumb({
             ? '소스 위치가 없어 이 층은 선택할 수 없습니다'
             : formatSourceLocation(location);
         return (
-          <span key={`${index}-${node.name}`} className="flex items-center gap-1.5" title={title}>
+          <span
+            key={`${index}-${node.name}`}
+            className="flex items-center gap-1.5 [overflow-wrap:anywhere]"
+            title={title}
+          >
             {position > 0 ? (
               <span className="text-slate-400" aria-hidden="true">
                 ›

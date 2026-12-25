@@ -1,8 +1,8 @@
 # Spec: 좁은 패널 폭 대응(버튼 줄바꿈·넘침 방지)
-- Intent: [INT-20261224-130822](intent.md) | Status: active | 작성일: 2026-12-25
+- Intent: [INT-20261224-130822](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-24T13:08:22+09:00
 
-> 코드 위치는 2026-12-25 작업 트리 기준이다. `24a54ff`에 INT-20261224-130821의 미커밋 변경이 더해진 상태이며, 그 변경의 커밋이 이 작업의 선행 조건이다. 약칭: `E/` = `packages/embed/`, `C/` = `packages/embed/components/`, `IP` = `packages/embed/embed/InspectorPanel.tsx`, `vp` = 뷰포트 폭(px). `(D-n)`은 intent 결정, `(S-n)`은 이 명세의 결정(§9), `(P-n)`은 구현 첫 단계에서 확인할 전제(§9)다. `[실측]`은 앞선 작업의 측정 기록, `[계산]`은 맑은 고딕 버튼 폭을 더해 얻은 값으로 아직 브라우저에서 확인하지 않았다.
+> 코드 위치는 2026-12-25 작업 트리 기준이다. `24a54ff`에 INT-20261224-130821의 미커밋 변경이 더해진 상태이며, 그 변경의 커밋이 이 작업의 선행 조건이다(`0679905`로 충족). 인용 라인은 이 작업의 구현 전 위치다. 약칭: `E/` = `packages/embed/`, `C/` = `packages/embed/components/`, `IP` = `packages/embed/embed/InspectorPanel.tsx`, `vp` = 뷰포트 폭(px). `(D-n)`은 intent 결정, `(S-n)`은 이 명세의 결정(§9), `(P-n)`은 구현 첫 단계에서 확인한 전제(§9)다. `[실측]`은 앞선 작업의 측정 기록, `[계산]`은 맑은 고딕 버튼 폭을 더해 얻은 값으로 아직 브라우저에서 확인하지 않았다.
 
 ## 1. 개요
 - **원 요구**: "UI 개선방향좀 pick선택 하는게 버튼인지도 잘 모르겠어? 경계선도 안보이고 이런것처럼 전반적으로 UI가 불친절한거같아." / 후속 지시(2026-12-24): "5개 영역 조사해서 intent 등록해줘"(용어·첫 사용 안내·오류 메시지·접근성·패널 크기 대응) (출처: 대화 요청)
@@ -21,7 +21,7 @@
 | 수정 파일 | 모듈 6개 | 목록 밖 소스 7개를 더한다: `HoverPinToggle`, `ConnectionStatus`, `StatusBadge`, `PickToolbar`, `PlainControlsSection`, `Breadcrumb`, `AgentPreviewPanel`. 제안 결과 ②(320px 넘침 0건)와 제목의 '버튼 줄바꿈'을 채우려면 필요하다. 파일별 이유는 §3에 적었다 |
 | `EditPanel.tsx` | 모듈 목록에 포함 | 고칠 것이 없어 바꾸지 않는다(S-7) |
 | `min-w-0` | 제안 결과 ①의 수단 중 하나 | 새로 넣지 않는다. 버튼 행에는 `flex-wrap`이 맞고, 말줄임이 필요한 큐 행 왼쪽에는 이미 있다(`C/QueueItemRow.tsx:107`) |
-| 헤더 버튼 묶음(`IP:888`) | `flex-wrap`이 없는 행으로 인용 | 바깥 `header`(`:886`)에 준다. 안쪽 묶음(198px `[계산]`)은 vp 320에 들어간다. vp 약 250 이하는 P-3에서 본다 |
+| 헤더 버튼 묶음(`IP:892`) | `flex-wrap`이 없는 행으로 인용 | 바깥 `header`(`:890`)와 묶음 양쪽에 준다. 묶음은 vp 320에 들어가지만 맑은 고딕 vp 240·250에서 접혔다(P-3) |
 
 ## 2. 범위 (In-scope / Out-of-scope)
 ### In-scope
@@ -86,13 +86,13 @@
 | `packages/embed/embed/styles.css:49`·`:58` 폭 | `:147`·`:156` |
 | `packages/embed/embed/styles.css:65` `max-height: 60vh;` | `:163` |
 | `packages/embed/embed/styles.css:41` `overflow: auto;` | `:139` |
-| `packages/embed/embed/InspectorPanel.tsx:768` | `:888` |
+| `packages/embed/embed/InspectorPanel.tsx:768` | `:892` |
 | `packages/embed/components/BatchQueue.tsx:87`·`:114` | `:92`·`:119` |
 | `packages/embed/components/QueueItemRow.tsx:294` | `:311` |
 | `packages/embed/components/PreviewEmulationToggle.tsx:57` | `:56` |
 | `packages/embed/components/EditPanel.tsx:108` | `:119` |
 | 양호 `packages/embed/components/QueueItemRow.tsx:96-99` `truncate` | `:109-112` |
-| 양호 `packages/embed/embed/InspectorPanel.tsx:972` | `:1113` |
+| 양호 `packages/embed/embed/InspectorPanel.tsx:972` | `:1117` |
 | 양호 `packages/embed/components/Breadcrumb.tsx:27` | 동일 |
 | `packages/embed/embed/styles.css:4`·`:6` | 동일 |
 
@@ -111,13 +111,14 @@
 - **NFR-5 (의존성)**: 신규 라이브러리와 Node 내장 모듈 import가 없다.
 
 ## 6. 인터페이스 · 데이터 스키마
-API·데이터 스키마 변경은 없다. §6.1은 확정안이며, P-2에서 재현되지 않은 행만 뺄 수 있다.
+API·데이터 스키마 변경은 없다. §6.1은 P-1~P-4의 실측을 반영한 확정안이다. 재현되지 않아 뺀 행은 없다.
 
 ### 6.1 파일별 변경
 | 파일:라인 | 현재 | 변경 | 근거 |
 | :--- | :--- | :--- | :--- |
 | `E/embed/styles.css:136-142` `.cp-embed-panel` | 선언 없음 | `overflow-wrap: break-word;` 추가(상속되므로 한 번만) | FR-4 |
-| `IP:886` header | `flex items-center justify-between gap-2.5` | `flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5` | FR-1 |
+| `IP:890` header | `flex items-center justify-between gap-2.5` | `flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5` | FR-1 |
+| `IP:892` 헤더 버튼 묶음 | `flex items-center gap-1.5` | `flex flex-wrap items-center gap-1.5` | FR-1(P-3 재현) |
 | `C/ConnectionStatus.tsx:59` 점 | `h-2.5 w-2.5 rounded-full` | 앞에 `shrink-0` | FR-2 |
 | `C/ConnectionStatus.tsx:60` 라벨 | `font-medium` | `shrink-0 font-medium` | FR-2 |
 | `C/PreviewEmulationToggle.tsx:56` | `flex items-center gap-2.5` | `flex flex-wrap items-center gap-x-2.5 gap-y-1.5` | FR-1 |
@@ -132,8 +133,8 @@ API·데이터 스키마 변경은 없다. §6.1은 확정안이며, P-2에서 �
 | `C/Breadcrumb.tsx:37` | `flex items-center gap-1.5` | 끝에 `[overflow-wrap:anywhere]` | FR-4 |
 | `C/AgentPreviewPanel.tsx:81` 닫기 | `<Button variant="ghost" size="xs" …>` | `className="shrink-0"` 추가 | FR-2 |
 
-### 6.2 조건부 변경
-P-1이 재현될 때만 `E/embed/styles.css:147`·`:156`의 `100vw`를 `100%`로 바꾼다. 이 파일은 이미 변경 대상이라 파일 수는 그대로다.
+### 6.2 조건부 변경 (적용 확정)
+P-1이 재현되어 `E/embed/styles.css:147`·`:156`의 `100vw`를 `100%`로 바꾼다. 이 파일은 이미 변경 대상이라 파일 수는 그대로다.
 
 ### 6.3 폭별 기대 배치
 **전부 `[계산]`값이며** 맑은 고딕, 스크롤바 없음 기준이다. plan Step 1과 Step 6에서 실측과 대조한다. 줄 수는 글꼴에 따라 달라지므로 합격 기준이 아니다. 괄호 안은 한 줄에 필요한 폭이고, 칸 안의 괄호는 그 vp에서 쓸 수 있는 폭이다.
@@ -152,6 +153,7 @@ P-1이 재현될 때만 `E/embed/styles.css:147`·`:156`의 `100vw`를 `100%`로
 | HoverPin 꺼짐(268) | 2줄: 버튼·선택은 다시 나뉨 | 2줄(240) | 1줄(300) | 2줄 |
 | HoverPin 켜짐(310) | 3줄: 버튼 / 선택 / 고정 중 | 3줄 | 2줄 | 3줄 |
 
+- **실측과 다른 칸**: 하단 vp 420의 큐 헤더는 계산상 2줄이지만 실측은 1줄이다.
 - 폭이 420px로 고정되는 vp 444 이상에서도 PickToolbar는 2줄이다(393 > 390). 높이 72px `[실측]`는 그대로이고 '다시 실행'만 혼자 떨어지지 않는다.
 - 미리보기 토글은 vp 320에서 줄이 늘어 84px보다 높아질 수 있다. 버튼 글자가 접히지 않는 쪽을 택한 결과다.
 
@@ -197,12 +199,13 @@ const layoutIssues = (page: Page) =>
 2. **배지 3개 이상**: 배지 단위로 줄이 바뀌고 왼쪽 경로는 말줄임한다. 가장 긴 배지일 때 왼쪽은 vp 320에서 약 99px `[계산]`이다(R-4).
 3. **skip 사유**: 길이 제한이 없다(`packages/shared/src/schemas/pending-change.ts:39`). 공백이 없어도 배지 안에서 줄을 바꾼다.
 4. **세로 스크롤바**: vp 320에 스크롤바가 더해진 vp 303 상당에서도 접힘·넘침이 없어야 한다.
-5. **vp 320 미만**: 보장 대상이 아니다. e2e는 vp 240부터 훑으며, 이 구간에서만 잡히는 행은 P-3에 따라 처리한다.
-6. **한글 글꼴이 없는 환경**: 글자 폭이 좁아(12px에서 약 7px `[실측]`, 맑은 고딕은 약 11~12px) 같은 vp에서도 결함이 드러나지 않을 수 있다. 그래서 폭을 훑는다.
+5. **vp 320 미만**: 보장 대상이 아니다. e2e는 vp 240부터(N-2의 띄우기·우측은 260부터) 훑는다. `EditPanel`의 '요소 상태' 행과 아래쪽 전송 버튼은 vp 240에서만 걸려 고치지 않는다.
+6. **한글 글꼴이 없는 환경**: 글자 폭이 좁아(12px에서 약 7px `[실측]`, 맑은 고딕은 약 11~12px) 같은 vp에서도 결함이 드러나지 않을 수 있다. 그래서 폭을 훑는다. 그래도 남는 한계는 §9 '회귀 탐지 한계'에 적었다.
 7. **말줄임 글과 입력칸**: `scrollWidth`가 큰 것이 정상이라 넘침 검사에서 뺀다.
+8. **적용 범위 설명 글**: 맑은 고딕 vp 303 이하에서 두 줄이 된다. 버튼이나 배지가 아니므로 고치지 않는다.
 
 ## 8. 수용 기준 (AC-n)
-- **AC-1** (FR-1·FR-4·FR-5): vp 320·360·420과 위치 3종에서 안쪽 상자를 포함해 가로 넘침 0건이다. P-1이 재현됐다면 페이지 스크롤바가 있어도 패널 왼쪽이 화면 안에 있다.
+- **AC-1** (FR-1·FR-4·FR-5): vp 320·360·420과 위치 3종에서 안쪽 상자를 포함해 가로 넘침 0건이다. P-1이 재현됐다면 페이지 스크롤바가 있어도 패널 왼쪽이 화면 안에 있다(재현됨. 자동 테스트가 없어 실측으로 확인한다).
 - **AC-2** (FR-1·FR-2): 같은 조건에서 버튼과 상태 배지의 글자 접힘 0건이다. 버튼이 줄 전체를 차지하는 경우는 제외한다.
 - **AC-3** (FR-3): 되돌리기와 다시 실행이 항상 같은 줄에 있다.
 - **AC-4** (NFR-3): Tailwind가 있는 페이지와 없는 페이지에서 결과가 같다.
@@ -226,22 +229,25 @@ const layoutIssues = (page: Page) =>
 - **S-8**: `BatchQueue`의 두 묶음은 vp 320에서 이미 들어간다(176·184 ≤ 244). 그래도 intent가 직접 인용한 행이고 200% 확대 수준(vp 250 안팎)에서 접히므로 포함한다.
 - **S-9**: '미리보기 중' 배지는 INT-20261225-003530에 남긴다. 여기서는 닫기 버튼 한 줄만 고친다.
 
-### 구현 중 확인할 전제
-모두 plan Step 1에서 변경 전 번들로 확인한다.
+### 구현 중 확인한 전제
+모두 plan Step 1에서 변경 전 번들로 확인했다.
 
-| # | 전제 | 결과별 처리 |
-| :--- | :--- | :--- |
-| P-1 | 페이지에 일반 스크롤바가 있으면 띄우기 패널의 왼쪽이 화면 밖으로 나간다(vp 320, 스크롤바 17px에서 -9px `[계산]`). 확인하려면 `ignoreDefaultArgs: ['--hide-scrollbars']`가 필요하다 | 재현: §6.2를 적용한다. 미재현: 그대로 둔다 |
-| P-2 | §6.1의 각 행이 실제로 접히거나 넘친다 | vp 303~420에서 재현되지 않은 변경은 뺀다(해당 테스트도 함께). 단 `BatchQueue`는 S-8대로 유지한다 |
-| P-3 | §6.1에 없는 행이 잡힐 수 있다. 특히 `C/PlaygroundNumberField.tsx:52`('링크 상단 여백', 약 219/244 `[계산]`), `C/StyleRequestInput.tsx:245`, 루트 경로 입력칸 `C/QueueItemRow.tsx:248`·`IP:1134`, 헤더 버튼 묶음 `IP:888` | 접힘·넘침: 같은 방식의 클래스 1개만 추가하고 이 명세에 기록한다. 여백만 부족: 그대로 둔다. vp 320 미만에서만 잡히고 클래스 1개로 풀리지 않음: 보장 밖이므로 고치지 않고, 그 시나리오의 훑기 시작 폭만 올려 사유를 기록한다 |
-| P-4 | INT-20261224-130820의 긴 오류 문구와 INT-20261224-130821의 `[data-move-shortcuts]`가 vp 320에서 세로로만 늘어난다 | 예상대로면 변경 없음. 넘치면 `break-word`를 적용한 뒤 다시 확인한다 |
+| # | 전제 | 결과별 처리 | 결과 |
+| :--- | :--- | :--- | :--- |
+| P-1 | 페이지에 일반 스크롤바가 있으면 띄우기 패널의 왼쪽이 화면 밖으로 나간다(vp 320, 스크롤바 17px에서 -9px `[계산]`). 확인하려면 `ignoreDefaultArgs: ['--hide-scrollbars']`가 필요하다 | 재현: §6.2를 적용한다. 미재현: 그대로 둔다 | **재현**. 스크롤바 15px에서 왼쪽이 -7px였고 §6.2 적용 후 8px다. 자동 테스트는 없다 |
+| P-2 | §6.1의 각 행이 실제로 접히거나 넘친다 | vp 303~420에서 재현되지 않은 변경은 뺀다(해당 테스트도 함께). 단 `BatchQueue`는 S-8대로 유지한다 | **재현**. `BatchQueue` 외 모든 행이 vp 303~420에서 재현됐다. `BatchQueue`는 맑은 고딕 vp 250 이하에서만 접혀 S-8대로 유지한다 |
+| P-3 | §6.1에 없는 행이 잡힐 수 있다. 특히 `C/PlaygroundNumberField.tsx:52`('링크 상단 여백', 약 219/244 `[계산]`), `C/StyleRequestInput.tsx:245`, 루트 경로 입력칸 `C/QueueItemRow.tsx:248`·`IP:1138`, 헤더 버튼 묶음 `IP:892` | 접힘·넘침: 같은 방식의 클래스 1개만 추가하고 이 명세에 기록한다. 여백만 부족: 그대로 둔다. vp 320 미만에서만 잡히고 클래스 1개로 풀리지 않음: 보장 밖이므로 고치지 않고, 그 시나리오의 훑기 시작 폭만 올려 사유를 기록한다 | **일부 재현**. `IP:892`는 맑은 고딕 vp 240·250에서 접혀 `flex-wrap`을 더했다. `EditPanel`의 '요소 상태' 행과 아래쪽 전송 버튼은 vp 240에서만 걸려 고치지 않고 N-2의 시작 폭을 260으로 올렸다 |
+| P-4 | INT-20261224-130820의 긴 오류 문구와 INT-20261224-130821의 `[data-move-shortcuts]`가 vp 320에서 세로로만 늘어난다 | 예상대로면 변경 없음. 넘치면 `break-word`를 적용한 뒤 다시 확인한다 | **예상대로**. vp 303·320에서 넘치지 않아 변경 없음 |
 
-- `IP:888`은 버튼 4개가 198px `[계산]`이라 맑은 고딕에서는 vp 약 250 이하에서 접힌다. N-1이 vp 240부터 훑으므로 글꼴에 따라 실패할 수 있다. 재현되면 P-3대로 `IP:888`에 `flex-wrap`을 더한다.
+### 회귀 탐지 한계
+- `BatchQueue`와 헤더 버튼 묶음(`IP:892`)의 접힘은 한글 글꼴이 있는 환경에서만 e2e가 잡는다.
+- 연결 상태의 점·라벨, '기본값' 배지, 수정 안내의 '닫기'는 단위 테스트(클래스 단언)로만 지킨다.
+- P-1의 패널 위치는 자동 테스트가 없다.
 
 ### 환경·재현
 - 조사 대상은 `packages/embed/{embed,components,lib}/**/*.tsx`(`*.test.tsx` 제외)다. 미마운트 근거는 `packages/embed/embed/styles.css:4` `@source not '../components/AgentRunStatus.tsx';`와 `:6` `@source not '../components/PairingBanner.tsx';`다(조사 2026-12-24).
 - 제약: 요청 범위만 최소 수정, `pnpm --filter @csspicker/embed test`로 검증, Node 내장 모듈 import 금지.
-- intent의 가정 2건: 라벨 문자열 단언은 고칠 것이 없을 것으로 예상한다(`plan.md` §4). 넘침 여부는 `HoverPinToggle`만 실측으로 확인됐고 나머지는 Step 1에서 실측한다.
+- intent의 가정 2건: 라벨 문자열 단언은 고칠 것이 없을 것으로 예상한다(`plan.md` §4). 넘침 여부는 Step 1에서 실측했다(위 전제 결과).
 
 ### 리스크
 | # | 리스크 | 영향 | 대응 |

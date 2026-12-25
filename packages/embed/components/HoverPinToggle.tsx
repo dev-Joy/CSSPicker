@@ -60,8 +60,8 @@ export function HoverPinToggle({
       aria-label={UI_TERMS.hoverPin}
       {...(debuggerAvailable ? {} : { 'data-hover-pin-cdp-unsupported': 'true' })}
     >
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <ToggleButton
             pressed={active}
             tone="sky"

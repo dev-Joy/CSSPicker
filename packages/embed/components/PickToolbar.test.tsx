@@ -100,4 +100,20 @@ describe('PickToolbar', () => {
     rerender(<PickToolbar {...props} redoCount={1} />);
     expect(guide()).toBe(text);
   });
+
+  it('keeps undo and redo in one group apart from Pick (INT-20261224-130822 U-2)', () => {
+    const { container } = render(
+      <PickToolbar
+        active={false}
+        onToggle={() => undefined}
+        onUndoMove={() => undefined}
+        onRedoMove={() => undefined}
+      />,
+    );
+    const parentOf = (selector: string) => container.querySelector(selector)?.parentElement;
+    const group = parentOf('[aria-label="순서 바꾸기 되돌리기"]');
+    expect(group).toBeInstanceOf(HTMLElement);
+    expect(parentOf('[aria-label="순서 바꾸기 다시 실행"]')).toBe(group);
+    expect(parentOf('.cp-pick')).not.toBe(group);
+  });
 });

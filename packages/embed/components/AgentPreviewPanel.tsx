@@ -78,7 +78,12 @@ export function AgentPreviewPanel({
           <div className="flex items-start justify-between gap-2.5">
             <p>수정 피드백이 기록되었습니다. 에이전트에게 추가 조정을 요청하세요.</p>
             {onDismissReviseNotice === undefined ? null : (
-              <Button variant="ghost" size="xs" onClick={onDismissReviseNotice}>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="shrink-0"
+                onClick={onDismissReviseNotice}
+              >
                 닫기
               </Button>
             )}

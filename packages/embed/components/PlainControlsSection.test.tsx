@@ -173,4 +173,9 @@ describe('PlainControlsSection', () => {
     );
     expect(activeTab(view.container)).toBe('card');
   });
+
+  it('keeps the fallback badge from shrinking (INT-20261224-130822 U-4)', () => {
+    const { container } = renderSection(baselineOf(['box-shadow', '0 0 9px red']));
+    expect(container.querySelector('[data-fallback-key]')?.classList).toContain('shrink-0');
+  });
 });

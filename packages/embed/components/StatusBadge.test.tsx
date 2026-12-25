@@ -71,4 +71,10 @@ describe('StatusBadge', () => {
     const omitted = render(<StatusBadge status="pending" />);
     expect(omitted.container.querySelector('[data-badge="project-root-unresolved"]')).toBeNull();
   });
+
+  it('keeps badges on one line but lets the skip reason wrap (INT-20261224-130822 U-1)', () => {
+    const { container } = render(<StatusBadge status="skipped" skipReason="위치 검증 실패" />);
+    expect(container.querySelector('span')?.classList).toContain('whitespace-nowrap');
+    expect(container.querySelector('[data-skip-reason]')?.classList).toContain('whitespace-normal');
+  });
 });

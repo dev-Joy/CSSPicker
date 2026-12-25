@@ -33,4 +33,12 @@ describe('ConnectionStatus', () => {
     const root = container.querySelector('[data-connection]');
     expect(root?.getAttribute('data-connection')).toBe('repair-required');
   });
+
+  it('keeps the dot and the label from shrinking (INT-20261224-130822 U-3)', () => {
+    const { container } = render(<ConnectionStatus state={{ ws: 'open', pairing: 'required' }} />);
+    const [dot, label] = Array.from(container.querySelectorAll('[data-connection] > span'));
+    expect(dot?.classList).toContain('shrink-0');
+    expect(label?.textContent).toBe('인증 필요');
+    expect(label?.classList).toContain('shrink-0');
+  });
 });

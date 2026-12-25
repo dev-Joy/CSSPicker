@@ -35,7 +35,7 @@ function FallbackBadge({ show }: { readonly show: boolean }) {
     return null;
   }
   return (
-    <Badge tone="muted" data-fallback-key="">
+    <Badge tone="muted" className="shrink-0" data-fallback-key="">
       기본값
     </Badge>
   );

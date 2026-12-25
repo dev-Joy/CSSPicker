@@ -887,9 +887,9 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           data-cp-embed-panel=""
           data-dock={dock}
         >
-          <header className="flex items-center justify-between gap-2.5">
+          <header className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
             <h1 className="text-[17px] font-semibold">CSSPicker</h1>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <div role="group" aria-label="패널 위치" className="flex items-center gap-1.5">
                 {DOCKS.map((option) => (
                   <ToggleButton

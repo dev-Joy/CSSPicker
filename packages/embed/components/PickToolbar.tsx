@@ -63,30 +63,32 @@ export function PickToolbar({
             {moveActive ? `${UI_TERMS.move} 끄기` : UI_TERMS.move}
           </ToggleButton>
         )}
-        {onUndoMove === undefined ? null : (
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={disabled || moveHistoryDisabled || undoCount <= 0}
-            aria-label={`${UI_TERMS.move} ${UI_TERMS.undo}`}
-            onClick={onUndoMove}
-          >
-            {UI_TERMS.undo}
-            {undoCount > 0 ? ` (${undoCount})` : ''}
-          </Button>
-        )}
-        {onRedoMove === undefined ? null : (
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={disabled || moveHistoryDisabled || redoCount <= 0}
-            aria-label={`${UI_TERMS.move} ${UI_TERMS.redo}`}
-            onClick={onRedoMove}
-          >
-            {UI_TERMS.redo}
-            {redoCount > 0 ? ` (${redoCount})` : ''}
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {onUndoMove === undefined ? null : (
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={disabled || moveHistoryDisabled || undoCount <= 0}
+              aria-label={`${UI_TERMS.move} ${UI_TERMS.undo}`}
+              onClick={onUndoMove}
+            >
+              {UI_TERMS.undo}
+              {undoCount > 0 ? ` (${undoCount})` : ''}
+            </Button>
+          )}
+          {onRedoMove === undefined ? null : (
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={disabled || moveHistoryDisabled || redoCount <= 0}
+              aria-label={`${UI_TERMS.move} ${UI_TERMS.redo}`}
+              onClick={onRedoMove}
+            >
+              {UI_TERMS.redo}
+              {redoCount > 0 ? ` (${redoCount})` : ''}
+            </Button>
+          )}
+        </div>
         {active ? <span className="cp-live text-xs text-sky-700">선택 중</span> : null}
       </div>
       <span className="block text-[13px] text-slate-600">{hint}</span>

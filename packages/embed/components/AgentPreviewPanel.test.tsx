@@ -199,6 +199,8 @@ describe('AgentPreviewPanel', () => {
     const dismissBtn = Array.from(container.querySelectorAll('button')).find(
       (btn) => btn.textContent === '닫기',
     );
+    // INT-20261224-130822 U-5 — 긴 안내 문장 옆에서도 눌리지 않는다.
+    expect(dismissBtn?.classList).toContain('shrink-0');
     act(() => {
       dismissBtn?.click();
     });

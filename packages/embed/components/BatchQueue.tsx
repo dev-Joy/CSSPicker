@@ -89,7 +89,7 @@ export function BatchQueue({
   return (
     <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="변경 대기열">
       <header className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <ToggleButton
             pressed={!showAllTabs}
             tone="slate"
@@ -116,7 +116,7 @@ export function BatchQueue({
           </ToggleButton>
           <span className="text-xs text-slate-500">{visible.length}건</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button variant="secondary" size="xs" disabled={!canReset || sending} onClick={onReset}>
             전체 {UI_TERMS.reset}
           </Button>

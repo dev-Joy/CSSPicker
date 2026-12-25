@@ -53,7 +53,7 @@ export function PreviewEmulationToggle({
       data-preview-emulation=""
       {...(unsupported ? { 'data-cdp-unsupported': 'true', title: CDP_UNSUPPORTED_TITLE } : {})}
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <div role="group" aria-label="미리보기 배경" className="flex items-center gap-1.5">
           {COLOR_SCHEME_OPTIONS.map((option) => {
             const selected = colorScheme === option.value;

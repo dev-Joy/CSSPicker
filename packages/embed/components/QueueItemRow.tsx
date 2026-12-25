@@ -308,7 +308,7 @@ export function QueueItemRow({
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2.5 border-t border-slate-100 pt-1.5">
+      <div className="flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-1.5">
         {terminal ? (
           <Button
             variant="secondary"
