@@ -20,13 +20,11 @@ import {
   parseOverlayPickMode,
   parsePickState,
   parsePreviewClear,
-  parsePreviewEmulationResult,
   parsePreviewSet,
   parsePreviewSetResult,
   parseSetHoverPin,
   parseSetHoverPinResult,
   parseSetPreviewEmulation,
-  parseTabNavigated,
 } from './schemas';
 
 const validEditContext = {
@@ -224,11 +222,9 @@ describe('feature payload guards', () => {
     expect(parsePickState({ enabled: false, reason: null }).ok).toBe(false);
   });
 
-  it('validates preview clear and tab navigated messages', () => {
+  it('validates preview clear messages', () => {
     expect(parsePreviewClear({ tabId: 9 })).toEqual({ ok: true, value: { tabId: 9 } });
     expect(parsePreviewClear({ tabId: '9' }).ok).toBe(false);
-    expect(parseTabNavigated({ tabId: 9 })).toEqual({ ok: true, value: { tabId: 9 } });
-    expect(parseTabNavigated({}).ok).toBe(false);
   });
 
   it('validates preview payloads', () => {
@@ -302,46 +298,20 @@ describe('feature payload guards', () => {
     expect(parseHighlight2DNode({ tabId: 1, nodeId: 'n1', rect: { x: 0 } }).ok).toBe(false);
   });
 
-  it('validates preview emulation payloads and results (INT-20261210-222227)', () => {
+  it('validates preview emulation payloads (INT-20261210-222227)', () => {
     for (const colorScheme of [null, 'light', 'dark'] as const) {
       for (const viewport of ['desktop', 'mobile-390'] as const) {
         const parsed = parseSetPreviewEmulation({ tabId: 1, colorScheme, viewport });
         expect(parsed.ok).toBe(true);
         expect(parsed.ok ? parsed.value : null).toEqual({ tabId: 1, colorScheme, viewport });
-        expect(parsePreviewEmulationResult({ tabId: 1, colorScheme, viewport }).ok).toBe(true);
       }
     }
     expect(
       parseSetPreviewEmulation({ tabId: 1, colorScheme: null, viewport: 'mobile-400' }).ok,
     ).toBe(false);
     expect(
-      parsePreviewEmulationResult({
-        tabId: 1,
-        colorScheme: 'dark',
-        viewport: 'desktop',
-        error: 'boom',
-      }).ok,
-    ).toBe(false);
-    expect(
       parseSetPreviewEmulation({ tabId: 1.5, colorScheme: 'dark', viewport: 'desktop' }).ok,
     ).toBe(false);
-    const withError = parsePreviewEmulationResult({
-      tabId: 1,
-      colorScheme: null,
-      viewport: 'desktop',
-      error: 'cdp-conflict',
-    });
-    expect(withError.ok ? withError.value.error : null).toBe('cdp-conflict');
-    const withoutError = parsePreviewEmulationResult({
-      tabId: 1,
-      colorScheme: 'light',
-      viewport: 'mobile-390',
-    });
-    expect(withoutError.ok ? withoutError.value : null).toEqual({
-      tabId: 1,
-      colorScheme: 'light',
-      viewport: 'mobile-390',
-    });
   });
 
   it('validates and truncates LAYER_STACK_REQUEST/RESULT payloads (AC-8)', () => {

@@ -1,7 +1,7 @@
 ---
 id: INT-20261225-003525
 title: daemon·mcp-server·cli 중복 인프라 유틸 단일화
-status: planned
+status: active
 priority: P2
 created: 2026-12-25
 updated: 2026-12-25
@@ -34,10 +34,10 @@ updated_at: 2026-12-25T00:35:25+09:00
 - 원 요구: [P2] daemon·mcp-server·cli 간 중복 핵심 인프라 유틸(logger/비밀 마스킹, runtime-file/isPidAlive, sendJson) 단일 SSOT화 — packages/daemon, mcp-server, cli, shared (2026-12-24 종합 진단) (출처: IDEA-20261224-114759)
 - D-01: 아이디어 문구의 전제를 바로잡는다: cli에는 logger가 없고(마스킹만 있음), mcp-server에는 sendJson이 없다 — 근거: 코드 조사 2026-12-25
 - 참조: logger — `packages/daemon/src/logger.ts`(68줄), `packages/mcp-server/src/logger.ts`(58줄). 거의 같고 daemon만 `debug`와 `secrets` 옵션이 있으며 접두어가 다름
-- 참조: 비밀 마스킹 — 위 두 logger의 `redact`, `packages/daemon/src/runner/log-stream.ts:46` `redactSecrets`는 등록값 치환, `packages/cli/src/redact.ts:1` `redactTokenShapes`는 64자 hex 패턴 치환
-- 참조: isPidAlive — `packages/daemon/src/runtime-file.ts:125`, `packages/mcp-server/src/runtime-discovery.ts:25`, `packages/cli/src/daemon.ts:47`. 로직 동일, daemon만 `kill` 주입 가능
-- 참조: runtime 경로·읽기 — `packages/daemon/src/runtime-file.ts:27`, `:88`(비동기, null 반환), `packages/mcp-server/src/runtime-discovery.ts:49`, `:73`(동기, 오류 결과 반환)
-- 참조: sendJson — `packages/daemon/src/http/json.ts:82`(`nosniff` 있음, `headersSent` 방어 없음), `packages/cli/src/http-utils.ts:3`(반대)
+- 참조: 비밀 마스킹 — 위 두 logger의 `redact`, `packages/daemon/src/runner/log-stream.ts` `redactSecrets`는 등록값 치환, `packages/cli/src/redact.ts` `redactTokenShapes`는 64자 hex 패턴 치환
+- 참조: isPidAlive — `packages/daemon/src/runtime-file.ts`, `packages/mcp-server/src/runtime-discovery.ts`, `packages/cli/src/daemon.ts`. 로직 동일, daemon만 `kill` 주입 가능
+- 참조: runtime 경로·읽기 — `packages/daemon/src/runtime-file.ts` `runtimeFilePath`·`readRuntimeFile`(비동기, null 반환), `packages/mcp-server/src/runtime-discovery.ts` `runtimeFilePath`·`loadRuntime`(동기, 오류 결과 반환)
+- 참조: sendJson — `packages/daemon/src/http/json.ts` `sendJson`(`nosniff` 있음, `headersSent` 방어 없음), `packages/cli/src/http-utils.ts` `sendJson`(반대)
 - 참조: `RuntimeFileSchema`, `RUNTIME_FILE_NAME` 등 스키마·상수는 이미 shared에 있음. `packages/shared/src`의 `node:` import와 `process.` 사용은 0건, export는 `.` 하나뿐
 - 범위 밖·전제: 유틸의 기능 추가, 공개 API 변경.
 - 환경·재현: HEAD `06d96d3`, pnpm 모노레포. 정적 확인만 했고 테스트는 실행하지 않음. 검증 `pnpm test` · `pnpm typecheck`
@@ -48,4 +48,9 @@ updated_at: 2026-12-25T00:35:25+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 기존 구현·호출부 대조와 `packages/shared` export 이름·시그니처 확정
+- [ ] T-02 [P2] `packages/shared` 순수 유틸 4모듈 구현과 단위 테스트 (depends: T-01)
+- [ ] T-03 [P2] `packages/daemon` 전환과 중복 선언 제거 (depends: T-02)
+- [ ] T-04 [P2] `packages/mcp-server` 전환과 중복 선언 제거 (depends: T-02)
+- [ ] T-05 [P2] `packages/cli` 전환과 중복 선언 제거 (depends: T-02)
+- [ ] T-06 [P2] 전체 typecheck·test·불변성·빌드와 2-pass 정합성 검증 (depends: T-03, T-04, T-05)

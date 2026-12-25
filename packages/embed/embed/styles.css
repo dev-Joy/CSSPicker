@@ -2,10 +2,6 @@
 @source '../components';
 @source not '../components/**/*.test.{ts,tsx}';
 @source not '../components/AgentRunStatus.tsx';
-@source not '../components/DeclarationRow.tsx';
-@source not '../components/PairingBanner.tsx';
-@source not '../components/UnitSelect.tsx';
-@source not '../components/ValueSlider.tsx';
 @source './**/*.{ts,tsx}';
 @source not './**/*.test.{ts,tsx}';
 @source not inline('container');

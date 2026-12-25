@@ -1,7 +1,7 @@
 ---
 id: INT-20261225-003529
 title: 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정
-status: planned
+status: active
 priority: P2
 created: 2026-12-25
 updated: 2026-12-25
@@ -32,8 +32,8 @@ updated_at: 2026-12-25T00:35:29+09:00
 - D-01: 별도 intent로 진행한다 — 근거: 125449는 이 버튼의 문구 대비만, 130821은 focus-visible 시각 스타일을 범위 밖으로 명시, 130822는 가로 넘침만 다룸
 - 참조: `packages/embed/components/HoverPinToggle.tsx` 버튼 `ToggleButton size="sm" className="font-medium"`, 부모 `flex items-center gap-2`, 바깥 `Panel className="space-y-1.5 text-xs"`(padding `p-2.5`)
 - 참조: `packages/embed/embed/styles.css` `.cp-btn, .cp-field` — `outline: 2px`, `outline-offset: 2px`(합계 4px). `.cp-embed-panel { overflow: auto }`. `scroll-padding`·`scroll-margin`은 0건
-- 참조: `packages/embed/embed/InspectorPanel.tsx:776` 스크롤 컨테이너 `cp-embed-panel space-y-5 p-3.5 text-[15px]`
-- 참조: `docs/intent/done/INT-20261224-124920-embed-panel-visual-hierarchy/result.md:59` "`hover 고정` 버튼의 포커스 링 아래쪽 4px이 스크롤 경계에 걸린다."(변경 전부터 있던 문제)
+- 참조: `packages/embed/embed/InspectorPanel.tsx` 패널 루트(`data-cp-embed-panel`) 스크롤 컨테이너 `cp-embed-panel space-y-5 p-3.5 text-[15px]`
+- 참조: `docs/intent/done/INT-20261224-124920-embed-panel-visual-hierarchy/result.md` "잔여 리스크 및 후속" 절 "`hover 고정` 버튼의 포커스 링 아래쪽 4px이 스크롤 경계에 걸린다."(변경 전부터 있던 문제)
 - 범위 밖·전제: 포커스 링의 색·두께 변경, 라벨 변경.
 - 환경·재현: HEAD `06d96d3`, pnpm 모노레포. 패널에서 Tab으로 `hover 고정` 버튼에 이동해 확인한다(이번 조사에서는 미재현, 124920 기록만 확인). 검증 `pnpm --filter @csspicker/embed test` · `pnpm --filter @csspicker/embed build`
 - 인계 지시: 첫 행동은 브라우저에서 재현해 원인을 확인하는 것이다. 구현 착수 전 `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md`를 작성한다(Spec/Plan Gate 선행).
@@ -43,4 +43,7 @@ updated_at: 2026-12-25T00:35:29+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 브라우저에서 잘림 재현 및 스크롤 경계 원인 확정
+- [ ] T-02 [P2] `packages/embed/embed/styles.css` `.cp-embed-panel`에 `scroll-padding: 8px` 적용 (depends: T-01)
+- [ ] T-03 [P2] `e2e/tests/ui/panel-keyboard.spec.ts`에 문구 비의존 회귀 테스트 추가 (depends: T-01)
+- [ ] T-04 [P2] `@csspicker/embed` 단위 테스트·빌드 및 인접 E2E 회귀 검증 (depends: T-02, T-03)

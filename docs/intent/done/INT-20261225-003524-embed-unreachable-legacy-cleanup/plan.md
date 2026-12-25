@@ -7,7 +7,7 @@
 - **등급**: **Tier 2 (Standard)**
 - **산정 근거**:
   - `@csspicker/embed` 단일 패키지 내 다중 파일 삭제(프로덕션 17파일 1,554줄 + 전용 테스트 15파일 2,284줄)와 3개 파일 국소 수정(`styles.css`, `schemas.ts`, `schemas.test.ts`)이 포함되므로 Tier 1(단순/경미)을 초과한다.
-  - 반면 `@csspicker/shared` 공개 계약, 데몬/MCP 통신, 번들 상한(`build-embed.mjs:18` `570 * 1024`), 런타임 패널 UI 동작은 일체 변경하지 않으므로 Tier 3(구조적·전역 변경)에는 해당하지 않는다.
+  - 반면 `@csspicker/shared` 공개 계약, 데몬/MCP 통신, 번들 상한(`build-embed.mjs` `SIZE_LIMIT_BYTES` `570 * 1024`), 런타임 패널 UI 동작은 일체 변경하지 않으므로 Tier 3(구조적·전역 변경)에는 해당하지 않는다.
   - `AGENTS.md §4.7`에 따라 단일 패키지 수정 검증(`pnpm --filter @csspicker/embed typecheck`, `test`, `build`)으로 무결성을 입증할 수 있다.
 
 ## 2. 실행 순서 (Steps)
@@ -46,18 +46,18 @@
 - **검증**: `git status --short packages/embed/`로 15파일 삭제 및 `D-02` 테스트 3파일 무변경 확인.
 - **롤백**: `git checkout -- packages/embed/`
 
-### Step 4: `packages/embed/embed/styles.css:5-8` `@source not` 4줄 제거
-- **작업**: `packages/embed/embed/styles.css`(166줄)에서 `:5-8`의 4줄(`DeclarationRow.tsx`, `PairingBanner.tsx`, `UnitSelect.tsx`, `ValueSlider.tsx`)만 제거한다.
-- **주의**: `:4`의 `@source not '../components/AgentRunStatus.tsx';`는 `D-02` 유지 대상이므로 반드시 보존한다.
-- **검증**: `git diff packages/embed/embed/styles.css`로 삭제 4줄·`:4` 유지·UTF-8 No BOM/LF 확인.
+### Step 4: `packages/embed/embed/styles.css` 삭제 컴포넌트용 `@source not` 4줄 제거
+- **작업**: `packages/embed/embed/styles.css`(166줄)에서 삭제 컴포넌트용 `@source not` 4줄(`DeclarationRow.tsx`, `PairingBanner.tsx`, `UnitSelect.tsx`, `ValueSlider.tsx`)만 제거한다.
+- **주의**: `AgentRunStatus.tsx` 줄의 `@source not '../components/AgentRunStatus.tsx';`는 `D-02` 유지 대상이므로 반드시 보존한다.
+- **검증**: `git diff packages/embed/embed/styles.css`로 삭제 4줄·`AgentRunStatus.tsx` 줄 유지·UTF-8 No BOM/LF 확인.
 - **롤백**: `git checkout -- packages/embed/embed/styles.css`
 
 ### Step 5: `packages/embed/lib/messages/schemas.ts` 미사용 export 2개 및 테스트 정리
 - **작업**:
-  - `packages/embed/lib/messages/schemas.ts`(1,071줄)에서 `parseTabNavigated`(`:656-657`)와 `parsePreviewEmulationResult`(`:755-769`)를 제거한다.
-  - 위 제거로 미사용이 되는 `type PreviewEmulationResult`(`:54`), `type TabNavigatedPayload`(`:67`), `PREVIEW_EMULATION_ERRORS`(`:731-736`)를 함께 제거한다.
-  - `parseSetPreviewEmulation`(`:738-753`) 및 나머지 살아있는 export는 유지한다.
-  - `packages/embed/lib/messages/schemas.test.ts`(`:23`, `:29`, `:230-231`, `:311`, `:318`, `:328`, `:335`)에서 제거된 export 2개의 import와 테스트 케이스만 삭제한다(`:28,308,315,325` `parseSetPreviewEmulation` 테스트는 유지).
+  - `packages/embed/lib/messages/schemas.ts`(1,071줄)에서 `parseTabNavigated`와 `parsePreviewEmulationResult`를 제거한다.
+  - 위 제거로 미사용이 되는 `type PreviewEmulationResult`, `type TabNavigatedPayload`, `PREVIEW_EMULATION_ERRORS`를 함께 제거한다.
+  - `parseSetPreviewEmulation` 및 나머지 살아있는 export는 유지한다.
+  - `packages/embed/lib/messages/schemas.test.ts`에서 제거된 export 2개의 import와 테스트 케이스만 삭제한다(`parseSetPreviewEmulation` 테스트는 유지).
 - **검증**: `pnpm --filter @csspicker/embed typecheck` 및 `pnpm --filter @csspicker/embed test`로 컴파일·테스트 통과 확인.
 - **롤백**: `git checkout -- packages/embed/lib/messages/schemas.ts packages/embed/lib/messages/schemas.test.ts`
 
@@ -67,14 +67,14 @@
 - **롤백**: 문제 발견 시 `git checkout -- packages/embed/` 또는 해당 Step별 개별 복원.
 
 ## 3. Intent 태스크 매핑
-`intent.md` 현재 상태는 `- [ ] T-01 [P1] (착수 시 분해 예정)` 단일 플레이스홀더 상태이므로, `active` 전이 시 아래 매핑대로 분해한다.
+`intent.md`는 `active` 전이 시 아래 매핑대로 `T-01`~`T-06`으로 분해했고, 2026-12-25에 모두 완료했다.
 
-| 계획 Step | `intent.md` 태스크 매핑 (`active` 전이 시 분해안) | 대응 AC |
+| 계획 Step | `intent.md` 태스크 매핑 (분해 완료) | 대응 AC |
 | :--- | :--- | :--- |
 | Step 1 | `T-01 [P1]` 착수 전 `embed/main.ts` 정적 import 추적 재확인 | AC-5 |
 | Step 2 | `T-02 [P1]` 미도달 프로덕션 17파일(1,554줄) 삭제 (`D-02` 3파일 유지) | AC-1, AC-2 |
 | Step 3 | `T-03 [P1]` 전용 테스트 15파일(2,284줄) 삭제 (`D-02` 3파일 유지) | AC-1, AC-2 |
-| Step 4 | `T-04 [P1]` `packages/embed/embed/styles.css:5-8` `@source not` 4줄 제거 (`:4` 유지) | AC-3 |
+| Step 4 | `T-04 [P1]` `packages/embed/embed/styles.css` 삭제 컴포넌트용 `@source not` 4줄 제거 (`AgentRunStatus.tsx` 줄 유지) | AC-3 |
 | Step 5 | `T-05 [P1]` `schemas.ts` 미사용 export 2개·보조 심볼 3건 및 `schemas.test.ts` 정리 | AC-4 |
 | Step 6 | `T-06 [P1]` `@csspicker/embed` typecheck·test·build 및 최종 도달성 검증 | AC-5, AC-6 |
 
@@ -83,13 +83,13 @@
 - **단위 테스트**: `pnpm --filter @csspicker/embed test` (Exit Code 0, 살아있는 모듈 테스트 및 `D-02` 테스트 3파일 전체 통과)
 - **패키지 빌드**: `pnpm --filter @csspicker/embed build` (Exit Code 0, `packages/embed/dist/inspector.iife.js` ≤ `570 * 1024` = `583,680` bytes; 번들 크기 감소는 완료 기준 아님)
 - **브라우저 검증**: 비대상 (Tier 2 및 런타임 UI·번들 동작 무변경, `spec.md NFR-1`)
-- **도달성·보존 대조**: `embed/main.ts` 정적 import 추적 결과 `D-02` 3파일 외 미도달 0건, `styles.css:4` 보존, `build-embed.mjs:18` 및 `done/INT-20261224-125449-embed-state-feedback-clarity/` 무변경 확인
+- **도달성·보존 대조**: `embed/main.ts` 정적 import 추적 결과 `D-02` 3파일 외 미도달 0건, `styles.css` `AgentRunStatus.tsx` 줄 보존, `build-embed.mjs` 및 `done/INT-20261224-125449-embed-state-feedback-clarity/` 무변경 확인
 - **정합성 게이트 (§A)**: `게이트: 조건부-실행 / 근거: Tier 2 embed 미도달 레거시 파일 17건·전용 테스트 15건 삭제(공개 계약·번들 동작 무변경) / 방식: 1-pass`
 
 ## 5. 리스크 · 파급
-- **결정 및 범위 경계 (`D-01`·`D-02`)**: 번들 포화 해소(`ab96c68`, `565,211B` / `583,680B`)·번들 상한 변경(`570 * 1024`)·의존성 교체·UI 변경은 범위 밖이다. `D-02` 기각 대안(헤드리스 실행 UI 3파일 함께 삭제 / 패널에 다시 연결)을 혼동해 `AgentRunStatus.tsx`·`agent-run-state.ts`·`use-agent-run.ts` 또는 `styles.css:4`를 건드리지 않는다.
-- **`schemas.ts` 파급**: `packages/embed/lib/messages/schemas.ts`(1,071줄)는 `InspectorPanel`·`main-world/install.ts`·`use-style-request-preview.ts`가 사용하므로 파일 삭제가 아니라 명시된 2개 export(`parseTabNavigated`, `parsePreviewEmulationResult`)와 미사용 심볼 3건만 국소 제거한다. `parseSetPreviewEmulation`(`:738-753`)은 `background-router.ts` 삭제 후 프로덕션 0건이 되나 최소 변경 원칙에 따라 유지하고 후속 정리 후보로 남긴다.
-- **`INT-20261224-125449` 파급 해소**: 이미 `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/`로 완료 전이(`plan.md` §5·`result.md:60`에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료)되었으므로 `ValueSlider.tsx` 삭제에 따른 타 intent 수정 파급은 없다.
+- **결정 및 범위 경계 (`D-01`·`D-02`)**: 번들 포화 해소(`ab96c68`, `565,211B` / `583,680B`)·번들 상한 변경(`570 * 1024`)·의존성 교체·UI 변경은 범위 밖이다. `D-02` 기각 대안(헤드리스 실행 UI 3파일 함께 삭제 / 패널에 다시 연결)을 혼동해 `AgentRunStatus.tsx`·`agent-run-state.ts`·`use-agent-run.ts` 또는 `styles.css` `AgentRunStatus.tsx` 줄을 건드리지 않는다.
+- **`schemas.ts` 파급**: `packages/embed/lib/messages/schemas.ts`(1,071줄)는 `InspectorPanel`·`main-world/install.ts`·`use-style-request-preview.ts`가 사용하므로 파일 삭제가 아니라 명시된 2개 export(`parseTabNavigated`, `parsePreviewEmulationResult`)와 미사용 심볼 3건만 국소 제거한다. `parseSetPreviewEmulation`은 `background-router.ts` 삭제 후 프로덕션 0건이 되나 최소 변경 원칙에 따라 유지하고 후속 정리 후보로 남긴다.
+- **`INT-20261224-125449` 파급 해소**: 이미 `docs/intent/done/INT-20261224-125449-embed-state-feedback-clarity/`로 완료 전이(`plan.md` §5·`result.md` 미마운트 제외 기록에서 `AgentRunStatus`·`ValueSlider` 미마운트 제외 완료)되었으므로 `ValueSlider.tsx` 삭제에 따른 타 intent 수정 파급은 없다.
 - **롤백 전략**: 전 변경이 `packages/embed/` 단일 패키지에 국한되므로 이상 발생 시 `git checkout -- packages/embed/`로 즉시 원복 가능하다.
 
 ## 6. 실행 흐름
@@ -97,7 +97,7 @@
 flowchart TD
   S1["Step 1: embed/main.ts 정적 import 추적 재확인"] --> S2["Step 2: 미도달 프로덕션 17파일 삭제 (D-02 3파일 유지)"]
   S2 --> S3["Step 3: 전용 테스트 15파일 삭제 (D-02 3파일 유지)"]
-  S3 --> S4["Step 4: styles.css:5-8 4줄 제거 (:4 유지)"]
+  S3 --> S4["Step 4: styles.css @source not 4줄 제거 (AgentRunStatus 유지)"]
   S4 --> S5["Step 5: schemas.ts 미사용 export 2개 및 schemas.test.ts 정리"]
   S5 --> S6["Step 6: @csspicker/embed typecheck · test · build 실행"]
   S6 --> G["정합성 검증 (조건부-실행 1-pass)"]

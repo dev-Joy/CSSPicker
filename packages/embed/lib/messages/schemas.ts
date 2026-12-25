@@ -51,7 +51,6 @@ import {
   type PickStatePayload,
   type PickStateReason,
   type PreviewClearPayload,
-  type PreviewEmulationResult,
   type PreviewRemoveItemPayload,
   type PreviewRekeyPayload,
   type PreviewResetTabPayload,
@@ -64,7 +63,6 @@ import {
   type StylePreviewContextResultPayload,
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
-  type TabNavigatedPayload,
 } from './types';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
 import { isFiniteNumber, isInteger, isNonEmptyString, isRecord } from '../is-record';
@@ -484,11 +482,7 @@ export const parseStylePreviewContextRequest = (
 export const parseStylePreviewContextResult = (
   value: unknown,
 ): ParseResult<StylePreviewContextResultPayload> => {
-  if (
-    !isRecord(value) ||
-    !isNonEmptyString(value['changeId']) ||
-    !isInteger(value['requestSeq'])
-  ) {
+  if (!isRecord(value) || !isNonEmptyString(value['changeId']) || !isInteger(value['requestSeq'])) {
     return fail();
   }
   const base = { changeId: value['changeId'], requestSeq: value['requestSeq'] };
@@ -653,9 +647,6 @@ export const parseAgentPreviewResult = (value: unknown): ParseResult<AgentPrevie
   });
 };
 
-export const parseTabNavigated: (value: unknown) => ParseResult<TabNavigatedPayload> =
-  parseTabIdOnly;
-
 export const parseSetHoverPin = (value: unknown): ParseResult<SetHoverPinPayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
     return fail();
@@ -728,13 +719,6 @@ const parsePreviewColorScheme = (value: unknown): ParseResult<ColorScheme | null
 const isPreviewViewport = (value: unknown): value is PreviewViewport =>
   typeof value === 'string' && (PREVIEW_VIEWPORTS as readonly string[]).includes(value);
 
-const PREVIEW_EMULATION_ERRORS: readonly string[] = [
-  'cdp-conflict',
-  'attach-failed',
-  'command-failed',
-  'detached',
-];
-
 export const parseSetPreviewEmulation = (
   value: unknown,
 ): ParseResult<SetPreviewEmulationPayload> => {
@@ -750,23 +734,6 @@ export const parseSetPreviewEmulation = (
     return fail();
   }
   return ok({ tabId: value['tabId'], colorScheme: colorScheme.value, viewport });
-};
-
-export const parsePreviewEmulationResult = (
-  value: unknown,
-): ParseResult<PreviewEmulationResult> => {
-  const parsed = parseSetPreviewEmulation(value);
-  if (!parsed.ok) {
-    return fail();
-  }
-  const error = (value as Record<string, unknown>)['error'];
-  if (error !== undefined && !PREVIEW_EMULATION_ERRORS.includes(error as string)) {
-    return fail();
-  }
-  return ok({
-    ...parsed.value,
-    ...(typeof error === 'string' ? { error: error as PreviewEmulationResult['error'] } : {}),
-  });
 };
 
 export const parseHighlight2DNode = (value: unknown): ParseResult<Highlight2DNodePayload> => {

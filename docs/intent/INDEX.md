@@ -5,16 +5,13 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 22 | 1 | 3 | 96 | 7 | **129** |
+| 건수 | 19 | 3 | 3 | 97 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261225-003525](planned/INT-20261225-003525-infra-util-ssot/intent.md) | daemon·mcp-server·cli 중복 인프라 유틸 단일화 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-003526](planned/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-003527](planned/INT-20261225-003527-remaining-sync-fs-cleanup/intent.md) | 동기 FS 잔여 호출 정리와 허용 목록 축소 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-003529](planned/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-003530](planned/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011027](planned/INT-20261225-011027-style-request-misapplied-declarations/intent.md) | 테두리·상대 크기 요청이 잘못 적용되는 문제 수정 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011028](planned/INT-20261225-011028-korean-style-request-coverage/intent.md) | 한국어 스타일 요청 해석 범위 확대 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011029](planned/INT-20261225-011029-style-request-input-guidance/intent.md) | 스타일 요청 입력란 안내·실패 문구 개선 | P2 | 0/1 | 2026-12-25 |
@@ -36,7 +33,9 @@
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261225-003524](active/INT-20261225-003524-embed-unreachable-legacy-cleanup/intent.md) | embed 미도달 레거시 코드 정리 | P1 | 0/6 | 2026-12-25 |
+| [INT-20261225-003525](active/INT-20261225-003525-infra-util-ssot/intent.md) | daemon·mcp-server·cli 중복 인프라 유틸 단일화 | P2 | 0/6 | 2026-12-25 |
+| [INT-20261225-003529](active/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | P2 | 0/4 | 2026-12-25 |
+| [INT-20261225-003530](active/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | P2 | 0/4 | 2026-12-25 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |
@@ -57,6 +56,7 @@
 | [INT-20261217-193006](done/INT-20261217-193006-windows-pairing-token-acl-window/intent.md) | Windows에서 pairing-token ACL 적용 전 상속 ACE 노출 창 제거 | 2026-12-18 | `.csspicker` 디렉터리 소유자 전용 ACL(listen 이전)·`writePrivateFileAtomic` rename 전 tmp ACL(`aclDeps`)·pairing-token 재사용 경로 ACL(`server.ts` 기동 순서 변경, `packages/daemon/src` 7 files, 공개 계약·shared 무변경), Windows icacls 재측정 T0(422ms)부터 pairing-token·runtime.json `<HOST>\<USER>:(F)` 단독·`(I)` 0건, WSL daemon 694 passed·Windows 대상 4파일 60 passed(신규 실패 0)·typecheck/lint 0(AC-1~AC-9 Pass), 게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES` |
 | [INT-20261224-223231](done/INT-20261224-223231-embed-bundle-headroom/intent.md) | embed 번들 크기 여유 확보 | 2026-12-24 | embed JS pass에서 미사용 zod JSON Schema 2개 파일을 스텁으로 교체(매칭 실패 시 빌드 실패)하고 Tailwind 유틸리티 4개를 제외해 번들 `583,568B → 565,274B`(여유 `112B → 18,406B`, 상한 불변), embed test 1,186건·e2e 69/69·`safeParse` 비교 2,546건 차이 0건·AC-1~AC-8 충족, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: INT-20261224-124920 인용 라인·번들 기준값 갱신, Windows 빌드 미확인 |
 | [INT-20261225-003523](done/INT-20261225-003523-cli-proxy-host-origin-ws-hardening/intent.md) | CLI 프록시 Host 검증·요청 출처 권한·WS 상한과 종료 정리 | 2026-12-25 | 비루프백 `Host`를 토큰 부착 전 `403`으로 거부, 프록시 경유 패널을 `'extension'` 권한으로 통일(MCP 전용 경로 `403`, `/auth/bootstrap`·`/style-previews/` 조건 유지), WS payload·대기 메시지 상한, 연결 중 종료 정리(공유 계약 §6.4.4 갱신), csspicker 단위 289건·E2E style-preview-llm 9/9, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES(수정 요청 2회); 잔여: Vite LAN 공개 시 `Host` 위조 가능, INT-20261225-011036 착수 전 재검토, `generic-dev` HMR WebSocket 중계 불가 등 기존 결함 6건 |
+| [INT-20261225-003524](done/INT-20261225-003524-embed-unreachable-legacy-cleanup/intent.md) | embed 미도달 레거시 코드 정리 | 2026-12-25 | 미도달 프로덕션 17파일·전용 테스트 15파일·고아 `lib/testing/raf.ts` 삭제(33파일), `schemas.ts` 미사용 export 2개와 `styles.css` `@source not` 4줄 제거, 헤드리스 실행 UI 3파일 유지(D-02), embed 단위 1,152건·Playwright 15/15·번들 `574,341B` 변화 없음, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: `COMPONENTS.md` 재인덱싱, 사용처 없는 export 6개 정리, INT-20261225-003526 spec 갱신 |
 | [INT-20261204-014556](done/INT-20261204-014556-core-contract-bridge-daemon/intent.md) | CSSPicker 코어 — 모노레포·공유 계약 SSOT·Local Bridge 데몬·Source Map·MCP 프록시 | 2026-12-04 (재완료 2026-12-05) | 공유 계약·데몬 브리지/보안·MCP 프록시·Extension 코어 구현 완료(커밋 `309b96a`, 테스트 606건·게이트 PASS_WITH_NOTES), §6.6.2 확정(T-08)·역매핑 갭 보정(T-10) |
 | [INT-20261204-014557](done/INT-20261204-014557-extension-picker-editor-ui/intent.md) | CSSPicker Extension UI·편집 — 2D Pick·프리뷰 엔진·엣지케이스 UX·편집 Diff·3D 레이어 뷰 | 2026-12-05 | T-02~T-08 완료 — 2D Pick·Breadcrumb·`scope`·프리뷰 엔진·A1~A4·A6·편집 Diff/`instanceCount`·3D 레이어 뷰 구현(커밋 `90663a3`, 테스트 532건·게이트 PASS_WITH_NOTES), 브라우저 E2E는 ③ 소관 |
 | [INT-20261204-014558](done/INT-20261204-014558-fixture-e2e-and-csspicker-skill/intent.md) | CSSPicker 검증·배포 — Fixture 4종 Playwright E2E·OS 크로스 검증·z_skill_csspicker 연동(z_skill_domirror 대체) | 2026-12-11 | Fixture 4종·Playwright E2E 하네스·`z_skill_csspicker` 연동 계약(커밋 `e735a98`) 및 zAgentSet `csspicker` MCP 등록·`z_skill_domirror` 삭제·배포 완료, macOS `test:e2e:core` 31 passed·`test:e2e` 48 passed(2026-12-08 Step 8-2); T-07 Windows/WSL 크로스 검증은 장비 미가용으로 IDEA-20261211-213806 분리·T-08 후속 확인은 IDEA-20261211-213807 분리 |
