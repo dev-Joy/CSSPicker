@@ -181,6 +181,25 @@ describe('dom-move-controller', () => {
     controller.destroy();
   });
 
+  it('keeps the mode on Escape during IME composition (INT-20261224-130821 U-8)', () => {
+    const onCancel = vi.fn();
+    const { controller } = setupVerticalList({ onCancel });
+    controller.enable();
+    const escape = (isComposing: boolean) =>
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing });
+
+    const composing = escape(true);
+    document.dispatchEvent(composing);
+    expect(controller.isActive()).toBe(true);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(composing.defaultPrevented).toBe(false);
+
+    document.dispatchEvent(escape(false));
+    expect(controller.isActive()).toBe(false);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    controller.destroy();
+  });
+
   describe('pre-commit history changes (FR-09.4)', () => {
     const EMPTY_SOURCES: DomMoveResolvedSources = {
       movedElementSource: null,

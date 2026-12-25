@@ -399,7 +399,7 @@ describe('QueueItemRow', () => {
         onLoadRootCandidates={onLoadRootCandidates}
       />,
     );
-    const notice = container.querySelector('[data-root-controls] [role="status"]');
+    const notice = container.querySelector('[data-root-controls] [role="alert"]');
     expect(notice?.textContent).toBe('데몬에 연결할 수 없습니다.');
     act(() =>
       (

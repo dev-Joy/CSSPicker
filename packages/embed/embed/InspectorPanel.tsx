@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { MAX_ITEMS_PER_REQUEST, normalizeOriginKey } from '@csspicker/shared';
 import type { ChangeScope, HoverPinMode, LayerRect, ReactTarget } from '@csspicker/shared';
 import { AgentPreviewPanel } from '../components/AgentPreviewPanel';
@@ -31,7 +39,7 @@ import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
 import type { SendDraftsResult } from '../lib/edit-store/batch';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
-import { domMoveEditItemOf, originOfUrl } from '../lib/edit-store/dom-move';
+import { domMoveEditItemOf, domMoveShortcutOf, originOfUrl } from '../lib/edit-store/dom-move';
 import { selectMoveEditLocked, selectMoveHistory } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
@@ -97,6 +105,9 @@ const noticeOfSend = (result: SendDraftsResult): string => {
   }
 };
 
+type Notice = { readonly role: 'alert' | 'status'; readonly text: string };
+const errorNotice = (text: string): Notice => ({ role: 'alert', text });
+
 const chainIndexOf = (
   chain: ReactTarget['componentChain'],
   target: ReactTarget['componentChain'][number],
@@ -136,7 +147,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const [scope, setScope] = useState<ChangeScope>('instance');
   const [activeChainIndex, setActiveChainIndex] = useState<number | null>(null);
   const [portalBoundaryIndexes, setPortalBoundaryIndexes] = useState<readonly number[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [bindingPathInputs, setBindingPathInputs] = useState<Readonly<Record<string, string>>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverPin, setHoverPin] = useState<HoverPinState>({
@@ -155,6 +166,11 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     enabled: false,
     mode: 'stylesheet-clone',
   });
+  const panelRef = useRef<HTMLElement>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const prevOpenRef = useRef(open);
+  /** 전송·되돌리기·다시 실행을 누를 때 포커스가 있던 요소. */
+  const actionFocusRef = useRef<Element | null>(null);
 
   const selectedDraft =
     store.state.items.find(
@@ -325,6 +341,15 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   }, [open, sendHighlight2D]);
 
   useEffect(() => {
+    // 처음 마운트될 때는 페이지의 포커스를 빼앗지 않는다.
+    if (prevOpenRef.current === open) {
+      return;
+    }
+    prevOpenRef.current = open;
+    (open ? panelRef : fabRef).current?.focus({ preventScroll: true });
+  }, [open]);
+
+  useEffect(() => {
     const requestEditContext = async (target: Selection, layerIndex?: number): Promise<boolean> => {
       try {
         await runtime.sendMessage({
@@ -386,7 +411,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         clearActive();
         void requestEditContext(next).then((sent) => {
           if (!sent) {
-            setNotice('요소 정보를 요청하지 못했습니다. 요소를 다시 선택하세요.');
+            setNotice(errorNotice('요소 정보를 요청하지 못했습니다. 요소를 다시 선택하세요.'));
           }
         });
         return;
@@ -397,7 +422,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         if (parsedError.ok) {
           if (selectionRef.current?.pickId === parsedError.value.pickId) {
             layerRequestRef.current = null;
-            setNotice('선택한 요소 정보가 만료되었습니다. 요소를 다시 선택하세요.');
+            setNotice(errorNotice('선택한 요소 정보가 만료되었습니다. 요소를 다시 선택하세요.'));
           }
           return;
         }
@@ -493,7 +518,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           setPickActive(false);
         }
         if (parsed.value.reason === 'content-unavailable') {
-          setNotice(`페이지를 다시 로드한 뒤 ${UI_TERMS.move}를 다시 시도하세요.`);
+          setNotice(errorNotice(`페이지를 다시 로드한 뒤 ${UI_TERMS.move}를 다시 시도하세요.`));
         }
         return;
       }
@@ -543,7 +568,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             : { reappliedMoveId: parsed.value.reappliedMoveId }),
         });
         if (parsed.value.warning !== undefined) {
-          setNotice(parsed.value.warning);
+          setNotice(errorNotice(parsed.value.warning));
         }
         return;
       }
@@ -555,7 +580,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         }
         setPickActive(parsed.value.enabled);
         if (parsed.value.reason === 'content-unavailable') {
-          setNotice(`페이지를 다시 로드한 뒤 ${UI_TERMS.pick}을 다시 시도하세요.`);
+          setNotice(errorNotice(`페이지를 다시 로드한 뒤 ${UI_TERMS.pick}을 다시 시도하세요.`));
         }
         return;
       }
@@ -635,7 +660,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
     } catch {
       setPickActive(!next);
-      setNotice(`${UI_TERMS.pick} 모드를 전환하지 못했습니다. 버튼을 다시 누르세요.`);
+      setNotice(errorNotice(`${UI_TERMS.pick} 모드를 전환하지 못했습니다. 버튼을 다시 누르세요.`));
     }
   };
 
@@ -655,14 +680,20 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
     } catch {
       storeRef.current.dispatch({ type: 'domMove/setMode', enabled: !next });
-      setNotice(`${UI_TERMS.move} 모드를 전환하지 못했습니다. 버튼을 다시 누르세요.`);
+      setNotice(errorNotice(`${UI_TERMS.move} 모드를 전환하지 못했습니다. 버튼을 다시 누르세요.`));
     }
+  };
+
+  const activeInPanel = (): Element | null => {
+    const root = panelRef.current?.getRootNode();
+    return root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
   };
 
   const sendDomMoveUndo = (): void => {
     if (selectMoveEditLocked(storeRef.current.state)) {
       return;
     }
+    actionFocusRef.current = activeInPanel();
     fireAndForget(() =>
       runtime.sendMessage({
         type: FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO,
@@ -677,6 +708,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     if (selectMoveEditLocked(storeRef.current.state)) {
       return;
     }
+    actionFocusRef.current = activeInPanel();
     fireAndForget(() =>
       runtime.sendMessage({
         type: FEATURE_MESSAGE_TYPES.DOM_MOVE_REDO,
@@ -685,6 +717,58 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         payload: { tabId: EMBED_TAB_ID },
       }),
     );
+  };
+
+  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    // 요소 선택·층 메뉴·하위 컴포넌트가 이미 처리한 키와 IME 조합 키는 건드리지 않는다.
+    if (event.defaultPrevented || event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      // 누르고 있을 때 모드 취소에 이어 패널까지 닫히지 않게 한다.
+      if (event.repeat) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      return;
+    }
+    if (event.target instanceof Element && event.target.matches('input, textarea, select')) {
+      return;
+    }
+    const shortcut = domMoveShortcutOf(event, storeRef.current.state);
+    if (shortcut === null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (shortcut === 'undo') {
+      sendDomMoveUndo();
+    } else {
+      sendDomMoveRedo();
+    }
+  };
+
+  const handlePanelBlur = (event: ReactFocusEvent<HTMLElement>): void => {
+    // 누른 버튼이 비활성이 되면 브라우저가 포커스를 body 로 빼고, 이때 blur 대상은 이미 disabled 다.
+    // 그 직전에 사용자가 페이지를 눌러도 같은 모양의 blur 가 오지만, 입력으로 생긴 blur 는
+    // sourceCapabilities 가 null 이 아니므로 되가져오지 않는다.
+    // API 가 없는 브라우저(undefined)는 둘을 구분할 수 없어 포커스를 빼앗지 않도록 복원하지 않는다.
+    const { target } = event;
+    const { sourceCapabilities } = event.nativeEvent as { sourceCapabilities?: object | null };
+    if (
+      target !== actionFocusRef.current ||
+      !target.matches(':disabled') ||
+      event.relatedTarget !== null ||
+      sourceCapabilities !== null ||
+      activeInPanel() !== null ||
+      (document.activeElement !== null && document.activeElement !== document.body)
+    ) {
+      return;
+    }
+    actionFocusRef.current = null;
+    panelRef.current?.focus({ preventScroll: true });
   };
 
   const handleChainSelect = (index: number): void => {
@@ -709,7 +793,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       })
       .catch(() => {
         layerRequestRef.current = null;
-        setNotice('요소 정보를 요청하지 못했습니다. 요소를 다시 선택하세요.');
+        setNotice(errorNotice('요소 정보를 요청하지 못했습니다. 요소를 다시 선택하세요.'));
       });
   };
 
@@ -751,7 +835,9 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         },
       })
       .catch(() => {
-        setNotice(`${UI_TERMS.hoverPin}을 전환하지 못했습니다. 고정을 껐다가 다시 켜세요.`);
+        setNotice(
+          errorNotice(`${UI_TERMS.hoverPin}을 전환하지 못했습니다. 고정을 껐다가 다시 켜세요.`),
+        );
       });
     if (!enabled && item !== undefined) {
       storeRef.current.dispatch({
@@ -765,8 +851,10 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const handleSend = async (): Promise<void> => {
     styleRequestPreview.clearActive();
     const currentSelected = selectedId;
+    actionFocusRef.current = activeInPanel();
+    setNotice(null); // 같은 실패가 반복돼도 다시 낭독되게 한다.
     const result = await store.sendPending();
-    setNotice(noticeOfSend(result));
+    setNotice({ role: result.kind === 'ok' ? 'status' : 'alert', text: noticeOfSend(result) });
     if (result.kind === 'ok' || result.kind === 'partial') {
       const pair = result.pairs.find((entry) => entry.fromId === currentSelected);
       if (pair !== undefined) {
@@ -789,6 +877,10 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     <div className="cp-embed-root">
       {open ? (
         <section
+          ref={panelRef}
+          tabIndex={-1}
+          onKeyDown={handlePanelKeyDown}
+          onBlur={handlePanelBlur}
           className="cp-embed-panel space-y-5 p-3.5 text-[15px]"
           role="dialog"
           aria-label="CSSPicker 패널"
@@ -979,14 +1071,14 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             onBindRoot={(origin, projectRoot) => {
               void store.bindRoot(origin, projectRoot).then((outcome) => {
                 if (outcome.kind === 'error') {
-                  setNotice(outcome.message);
+                  setNotice(errorNotice(outcome.message));
                 }
               });
             }}
             onReleaseRoot={(origin) => {
               void store.releaseRoot(origin).then((outcome) => {
                 if (outcome.kind === 'error') {
-                  setNotice(outcome.message);
+                  setNotice(errorNotice(outcome.message));
                 }
               });
             }}
@@ -1034,7 +1126,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                             onClick={() => {
                               void store.releaseRoot(binding.origin).then((outcome) => {
                                 if (outcome.kind === 'error') {
-                                  setNotice(outcome.message);
+                                  setNotice(errorNotice(outcome.message));
                                 }
                               });
                             }}
@@ -1066,7 +1158,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                                 .bindRoot(binding.origin, directPath.trim())
                                 .then((outcome) => {
                                   if (outcome.kind === 'error') {
-                                    setNotice(outcome.message);
+                                    setNotice(errorNotice(outcome.message));
                                   }
                                 });
                             }}
@@ -1083,14 +1175,15 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           )}
 
           {notice === null ? null : (
-            <Banner as="p" tone="neutral" bordered={false} role="status">
-              {notice}
+            <Banner key={notice.role} as="p" tone="neutral" bordered={false} role={notice.role}>
+              {notice.text}
             </Banner>
           )}
         </section>
       ) : null}
 
       <button
+        ref={fabRef}
         type="button"
         className="cp-btn cp-embed-fab"
         data-cp-embed-fab=""

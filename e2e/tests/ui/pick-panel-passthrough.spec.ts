@@ -101,5 +101,6 @@ test('패널 버튼에 포커스가 있어도 Escape 로 Pick 을 취소한다 (
   await pickOff(page).focus();
   await page.keyboard.press('Escape');
   await expect(pickOn(page)).toBeVisible();
+  await expect(page.locator('[data-cp-embed-panel]')).toBeVisible();
   await expectNoSelection(page);
 });

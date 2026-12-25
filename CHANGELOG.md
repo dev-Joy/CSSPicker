@@ -2,6 +2,23 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.234] - 2026-12-25
+
+### Added
+
+- 패널에 포커스가 있을 때 Escape로 패널을 닫고, 열고 닫을 때 포커스를 패널과 여는 버튼으로 이동 (`INT-20261224-130821`)
+- 요소 선택 중 ↑/↓ 안내와 순서 바꾸기 단축키 안내 표시
+
+### Changed
+
+- 조작 실패 알림은 `role="alert"`, 성공·지속 상태는 `role="status"`로 구분하고, 같은 후보 조회 오류는 한 번만 낭독
+
+### Fixed
+
+- 확장 제거 때 연결이 끊긴 순서 바꾸기 되돌리기·다시 실행 단축키(Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y)를 패널 포커스 안에서 복구
+- 한글 등 IME 조합 중 Escape가 요소 선택·순서 바꾸기 모드를 끄던 문제 수정
+- 전송·되돌리기 버튼이 비활성으로 바뀌면 포커스가 사라지던 문제 수정
+
 ## [0.1.233] - 2026-12-25
 
 ### Changed

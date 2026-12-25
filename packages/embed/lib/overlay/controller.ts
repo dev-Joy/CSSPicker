@@ -492,7 +492,7 @@ export const createPickController = (deps: PickControllerDeps): PickController =
     if (!active || !event.isTrusted) {
       return;
     }
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && !event.isComposing) {
       event.preventDefault();
       if (layerMenu.isOpen()) {
         closeMenu();

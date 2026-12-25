@@ -30,7 +30,7 @@ export function PickToolbar({
   onRedoMove,
 }: PickToolbarProps) {
   const hint = active
-    ? '페이지에서 요소를 클릭하세요 (Escape 취소)'
+    ? '페이지에서 요소를 클릭하세요. ↑/↓ 키로 바깥쪽·안쪽 요소를 고를 수 있습니다 (Escape 취소)'
     : moveActive
       ? '같은 묶음 안에서 요소를 끌어 순서를 바꾸세요 (Escape 종료)'
       : '페이지에서 바꿀 요소를 고릅니다';
@@ -90,6 +90,12 @@ export function PickToolbar({
         {active ? <span className="cp-live text-xs text-sky-700">선택 중</span> : null}
       </div>
       <span className="block text-[13px] text-slate-600">{hint}</span>
+      {onUndoMove !== undefined && (undoCount > 0 || redoCount > 0) ? (
+        <span className="block text-xs text-slate-600" data-move-shortcuts="">
+          {UI_TERMS.move} 단축키 — 패널의 빈 곳을 누른 뒤 Ctrl/Cmd+Z {UI_TERMS.undo},
+          Ctrl/Cmd+Shift+Z 또는 Ctrl+Y {UI_TERMS.redo}
+        </span>
+      ) : null}
     </div>
   );
 }

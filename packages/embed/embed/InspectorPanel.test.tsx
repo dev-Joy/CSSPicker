@@ -17,6 +17,7 @@ import type {
 } from '../lib/edit-store/daemon-adapter';
 import { EditStoreProvider } from '../lib/edit-store/provider';
 import { FEATURE_MESSAGE_TYPES } from '../lib/messages/types';
+import { createPendingChange } from '../lib/testing/edit-item';
 import { cleanupDom, render, type RenderResult } from '../lib/testing/render';
 import type { EmbedDaemonClient } from './auth-client';
 import { EmbedAuthMode, type InspectorEmbedConfig } from './config';
@@ -246,6 +247,44 @@ describe('InspectorPanel — editing row in the queue (INT-20261224-125449 U-5)'
     await commitDomMove(runtime);
     expect(rows('')).toHaveLength(1);
     expect(rows('[aria-current="true"]')).toHaveLength(0);
+  });
+
+  it('runs move undo and redo keys only outside editable fields (INT-20261224-130821 U-4)', async () => {
+    const { runtime, container } = setup();
+    const send = vi.spyOn(runtime, 'sendMessage');
+    const sentOf = (type: string) =>
+      send.mock.calls.filter(([message]) => (message as { type?: unknown }).type === type).length;
+    await pickWithDraft(runtime, 'pick-1');
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const press = (target: Element, init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    const undo = { key: 'z', ctrlKey: true };
+    const redo = { key: 'y', ctrlKey: true };
+
+    // 기록이 없으면 브라우저 기본 동작을 막지 않는다.
+    expect(press(panel, undo)).toBe(false);
+
+    await commitDomMove(runtime);
+    const input = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(press(input, undo)).toBe(false);
+    expect(sentOf(FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO)).toBe(0);
+    expect(press(panel, undo)).toBe(true);
+    expect(sentOf(FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO)).toBe(1);
+
+    expect(press(panel, redo)).toBe(false);
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.DOM_MOVE_HISTORY_UPDATED,
+      payload: { tabId: 1, undoCount: 0, redoCount: 1, revertedMoveId: 'm1' },
+    });
+    expect(press(panel, redo)).toBe(true);
+    expect(press(panel, { key: 'Z', ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(sentOf(FEATURE_MESSAGE_TYPES.DOM_MOVE_REDO)).toBe(2);
+    expect(sentOf(FEATURE_MESSAGE_TYPES.DOM_MOVE_UNDO)).toBe(1);
   });
 });
 
@@ -501,12 +540,14 @@ describe('InspectorPanel — project root bindings section (INT-20261217-182318 
 });
 
 describe('InspectorPanel — send result notices (INT-20261224-130820)', () => {
-  const sendWith = async (response: unknown): Promise<string> => {
+  type Reply = (message: Record<string, unknown>) => unknown;
+
+  const sendWith = async (reply: Reply): Promise<HTMLElement> => {
     const client: EmbedDaemonClient = {
       ...hangingClient([]),
       handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) =>
         message['path'] === '/changes' && message['method'] === 'POST'
-          ? response
+          ? reply(message)
           : { kind: 'ok' as const, status: 200, data: {} },
       ) as EmbedDaemonClient['handleDaemonRequest'],
     };
@@ -554,8 +595,14 @@ describe('InspectorPanel — send result notices (INT-20261224-130820)', () => {
       editPanelSend(container).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    return container.textContent ?? '';
+    return container;
   };
+
+  /** 문구가 담긴 알림 요소의 role 목록. */
+  const rolesOf = (container: HTMLElement, text: string) =>
+    Array.from(container.querySelectorAll('[role="alert"], [role="status"]'))
+      .filter((element) => element.textContent?.includes(text))
+      .map((element) => element.getAttribute('role'));
 
   const rejectedWith = (issue: Record<string, unknown>) => ({
     kind: 'error',
@@ -596,10 +643,85 @@ describe('InspectorPanel — send result notices (INT-20261224-130820)', () => {
     ],
   ])('explains %s without the daemon text', async (_name, response, expected) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const text = await sendWith(response);
+    const container = await sendWith(() => response);
     warn.mockRestore();
-    expect(text).toContain(expected);
+    const text = container.textContent;
+    expect(rolesOf(container, expected)).toEqual(['alert']);
     expect(text).not.toMatch(/Too many items|request body exceeds|Too long note/);
+  });
+
+  it('reports a successful send as a status (INT-20261224-130821 U-5)', async () => {
+    const container = await sendWith((message) => {
+      const { items } = message['body'] as { items: { clientChangeId: string }[] };
+      return {
+        kind: 'ok',
+        status: 200,
+        data: {
+          changes: items.map(({ clientChangeId }) => createPendingChange({ clientChangeId })),
+        },
+      };
+    });
+    expect(rolesOf(container, '1건을 전송했습니다.')).toEqual(['status']);
+  });
+
+  it('clears the previous failure when sending again (INT-20261224-130821 U-5)', async () => {
+    const failure = '통신하지 못해 전송하지 못했습니다.';
+    let calls = 0;
+    const container = await sendWith(() => {
+      calls += 1;
+      return calls === 1
+        ? { kind: 'error', status: 500, data: {} }
+        : new Promise<never>(() => undefined);
+    });
+    expect(rolesOf(container, failure)).toEqual(['alert']);
+
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(calls).toBe(2);
+    expect(rolesOf(container, failure)).toEqual([]);
+  });
+
+  it.each([
+    ['restores focus after the browser drops it (null)', null, true],
+    ['keeps focus the user moved by input (non-null)', {}, false],
+    ['keeps focus when the API is missing (undefined)', undefined, false],
+  ] as const)('%s (INT-20261224-130821 AC-8)', async (_name, sourceCapabilities, restored) => {
+    let calls = 0;
+    const container = await sendWith(() => {
+      calls += 1;
+      return calls === 1
+        ? { kind: 'error', status: 500, data: {} }
+        : new Promise<never>(() => undefined);
+    });
+    // 제품처럼 shadow root 안에 있어야 포커스가 빠졌을 때 root.activeElement 가 null 이 된다.
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.append(container);
+    const button = editPanelSend(container);
+    await act(async () => {
+      button.focus();
+      button.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(button.disabled).toBe(true);
+
+    // happy-dom 은 비활성 버튼의 포커스를 빼지 않으므로 잠시 활성으로 돌려 빼고,
+    // 브라우저가 비활성 버튼에 보내는 focusout 을 재현한다.
+    act(() => {
+      button.disabled = false;
+      button.blur();
+      button.disabled = true;
+      expect(shadow.activeElement).toBeNull();
+      const event = new FocusEvent('focusout', { bubbles: true, relatedTarget: null });
+      Object.defineProperty(event, 'sourceCapabilities', { value: sourceCapabilities });
+      button.dispatchEvent(event);
+    });
+    expect(shadow.activeElement).toBe(
+      restored ? container.querySelector('[data-cp-embed-panel]') : null,
+    );
   });
 });
 

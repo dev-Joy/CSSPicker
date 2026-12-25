@@ -84,6 +84,7 @@ export function BatchQueue({
   const canSend =
     activeTabId !== null && (selectSendable(state, activeTabId).length > 0 || hasPending);
   const canReset = activeTabId !== null && canResetTab(state, activeTabId);
+  const announcedOrigins = new Set<string>();
 
   return (
     <Panel as="section" className="space-y-2.5 text-[13px]" aria-label="변경 대기열">
@@ -138,6 +139,13 @@ export function BatchQueue({
           {visible.map((item) => {
             const originKey = normalizeOriginKey(item.origin) ?? item.origin;
             const candidateState = rootCandidatesByOrigin?.[originKey];
+            const announceRootNotice =
+              candidateState?.error !== undefined &&
+              item.verification?.rootResolutionSource === 'unresolved' &&
+              !announcedOrigins.has(originKey);
+            if (announceRootNotice) {
+              announcedOrigins.add(originKey);
+            }
             return (
               <QueueItemRow
                 key={item.changeId}
@@ -156,6 +164,7 @@ export function BatchQueue({
                 rootCandidates={candidateState?.candidates}
                 rootCandidatesLoading={candidateState?.loading}
                 rootNotice={candidateState?.error}
+                announceRootNotice={announceRootNotice}
                 activeRootBinding={rootBindings?.find((binding) => binding.origin === originKey)}
                 onLoadRootCandidates={onLoadRootCandidates}
                 onBindRoot={onBindRoot}

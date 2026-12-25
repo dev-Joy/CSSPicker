@@ -1410,4 +1410,21 @@ describe('pick controller — own panel passthrough (INT-20261224-223232)', () =
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(controller.isActive()).toBe(false);
   });
+
+  it('ignores Escape during IME composition (INT-20261224-130821 U-7)', () => {
+    const { panelInput, onCancel, controller } = setup();
+    const event = asTrusted(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        isComposing: true,
+      }),
+    );
+    panelInput.dispatchEvent(event);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(controller.isActive()).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
 });

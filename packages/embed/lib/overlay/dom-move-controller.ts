@@ -448,7 +448,7 @@ export const createDomMoveController = (deps: DomMoveControllerDeps): DomMoveCon
       return;
     }
     const keyEvent = event as KeyboardEvent;
-    if (keyEvent.key !== 'Escape') {
+    if (keyEvent.key !== 'Escape' || keyEvent.isComposing) {
       return;
     }
     keyEvent.preventDefault();

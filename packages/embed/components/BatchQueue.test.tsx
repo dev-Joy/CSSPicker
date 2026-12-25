@@ -312,7 +312,7 @@ describe('BatchQueue', () => {
       />,
     );
     const noticeRow = container.querySelector('[data-change-id="root-1"]') as HTMLElement;
-    expect(noticeRow.querySelector('[data-root-controls] [role="status"]')?.textContent).toBe(
+    expect(noticeRow.querySelector('[data-root-controls] [role="alert"]')?.textContent).toBe(
       '데몬에 연결할 수 없습니다.',
     );
     act(() =>
@@ -321,5 +321,57 @@ describe('BatchQueue', () => {
       ).click(),
     );
     expect(onLoadRootCandidates).toHaveBeenCalledWith('http://localhost:5173');
+  });
+
+  it('announces a shared candidate error once per origin (INT-20261224-130821 U-9)', () => {
+    const rowOf = (changeId: string, origin: string) =>
+      createEditItem({
+        changeId,
+        serverId: changeId,
+        status: 'pending',
+        origin,
+        verification: {
+          confidence: 'ambiguous',
+          rootResolutionSource: 'unresolved',
+          originalLine: 1,
+          originalColumn: 1,
+          matchCount: 0,
+        },
+      });
+    const failed = (origin: string) => ({
+      origin,
+      candidates: [],
+      loading: false,
+      error: '데몬에 연결할 수 없습니다.',
+    });
+    const { container } = render(
+      <BatchQueue
+        {...baseProps}
+        items={[
+          rowOf('a-1', 'http://localhost:5173'),
+          rowOf('a-2', 'http://127.0.0.1:5173'),
+          rowOf('b-1', 'http://localhost:5174'),
+        ]}
+        activeTabId={101}
+        showAllTabs={false}
+        rootCandidatesByOrigin={{
+          'http://127.0.0.1:5173': failed('http://127.0.0.1:5173'),
+          'http://127.0.0.1:5174': failed('http://127.0.0.1:5174'),
+        }}
+      />,
+    );
+    const rows = Array.from(container.querySelectorAll('[data-change-id]'));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.textContent).toContain('데몬에 연결할 수 없습니다.');
+    }
+    expect(
+      Array.from(container.querySelectorAll('[role="alert"]')).map((alert) =>
+        alert.closest('[data-change-id]')?.getAttribute('data-change-id'),
+      ),
+    ).toEqual(['a-1', 'b-1']);
+    expect(
+      container.querySelectorAll('[data-warning="project-root-unresolved"][role="status"]'),
+    ).toHaveLength(3);
   });
 });

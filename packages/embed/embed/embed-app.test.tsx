@@ -211,6 +211,85 @@ describe('mountInspectorEmbed', () => {
     expect(shadow.querySelector('[data-cp-embed-panel]')).not.toBeNull();
   });
 
+  describe('panel focus and Escape (INT-20261224-130821)', () => {
+    const setup = async () => {
+      vi.stubGlobal('WebSocket', FakeWebSocket);
+      await mount();
+      const shadow = shadowOf(document.querySelector(`#${EMBED_PANEL_HOST_ID}`) as HTMLElement);
+      const panel = () => shadow.querySelector<HTMLElement>('[data-cp-embed-panel]');
+      const fab = shadow.querySelector('[data-cp-embed-fab]') as HTMLButtonElement;
+      const press = (target: Element, init: KeyboardEventInit): KeyboardEvent => {
+        const event = new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          ...init,
+        });
+        act(() => {
+          target.dispatchEvent(event);
+        });
+        return event;
+      };
+      return { shadow, panel, fab, press };
+    };
+
+    it('moves focus only when the user opens or closes the panel (U-1)', async () => {
+      const { shadow, panel, fab } = await setup();
+      expect(panel()).not.toBeNull();
+      expect(shadow.activeElement).toBeNull();
+
+      act(() => {
+        (shadow.querySelector('[data-cp-embed-collapse]') as HTMLButtonElement).click();
+      });
+      expect(shadow.activeElement).toBe(fab);
+
+      act(() => {
+        fab.click();
+      });
+      expect(panel()).not.toBeNull();
+      expect(shadow.activeElement).toBe(panel());
+    });
+
+    it('closes on Escape inside the panel without reaching the page (U-2)', async () => {
+      const { shadow, panel, fab, press } = await setup();
+      const onPageKeyDown = vi.fn();
+      document.addEventListener('keydown', onPageKeyDown);
+      try {
+        const button = shadow.querySelector('[data-cp-embed-dock]') as HTMLButtonElement;
+        press(button, { key: 'a' });
+        expect(onPageKeyDown).toHaveBeenCalledTimes(1);
+
+        press(button, { key: 'Escape' });
+        expect(panel()).toBeNull();
+        expect(shadow.activeElement).toBe(fab);
+        expect(onPageKeyDown).toHaveBeenCalledTimes(1);
+      } finally {
+        document.removeEventListener('keydown', onPageKeyDown);
+      }
+    });
+
+    it('keeps the panel for composing, repeated or already handled Escape (U-3)', async () => {
+      const { panel, press } = await setup();
+      const target = panel() as HTMLElement;
+      press(target, { key: 'Escape', isComposing: true });
+      expect(panel()).not.toBeNull();
+      press(target, { key: 'Escape', repeat: true });
+      expect(panel()).not.toBeNull();
+
+      const handled = (event: Event): void => event.preventDefault();
+      document.addEventListener('keydown', handled, true);
+      try {
+        press(target, { key: 'Escape' });
+      } finally {
+        document.removeEventListener('keydown', handled, true);
+      }
+      expect(panel()).not.toBeNull();
+
+      press(target, { key: 'Escape' });
+      expect(panel()).toBeNull();
+    });
+  });
+
   it('cleans up the host, styles and guard on pagehide', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket);
     await mount();

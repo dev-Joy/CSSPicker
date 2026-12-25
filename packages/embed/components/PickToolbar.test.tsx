@@ -73,4 +73,31 @@ describe('PickToolbar', () => {
     expect(buttonsOf(container).undo.disabled).toBe(true);
     expect(buttonsOf(container).redo.disabled).toBe(true);
   });
+
+  it('explains the layer keys while picking (INT-20261224-130821 U-6)', () => {
+    const { container, rerender } = render(<PickToolbar active onToggle={() => undefined} />);
+    expect(container.textContent).toContain('↑/↓ 키로 바깥쪽·안쪽 요소');
+    rerender(<PickToolbar active={false} onToggle={() => undefined} />);
+    expect(container.textContent).not.toContain('↑/↓');
+  });
+
+  it('shows the move shortcuts only when there is history (INT-20261224-130821 U-6)', () => {
+    const props = {
+      active: false,
+      onToggle: () => undefined,
+      onUndoMove: () => undefined,
+      onRedoMove: () => undefined,
+    };
+    const { container, rerender } = render(<PickToolbar {...props} />);
+    const guide = () => container.querySelector('[data-move-shortcuts]')?.textContent;
+    expect(guide()).toBeUndefined();
+
+    const text =
+      '순서 바꾸기 단축키 — 패널의 빈 곳을 누른 뒤 Ctrl/Cmd+Z 되돌리기, Ctrl/Cmd+Shift+Z 또는 Ctrl+Y 다시 실행';
+    rerender(<PickToolbar {...props} undoCount={1} />);
+    expect(guide()).toBe(text);
+    expect(guide()).not.toContain('Cmd+Y');
+    rerender(<PickToolbar {...props} redoCount={1} />);
+    expect(guide()).toBe(text);
+  });
 });

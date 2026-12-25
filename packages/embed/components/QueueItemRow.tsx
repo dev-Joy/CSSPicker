@@ -27,6 +27,8 @@ export type QueueItemRowProps = {
   readonly rootCandidates?: readonly ProjectRootCandidate[];
   readonly rootCandidatesLoading?: boolean;
   readonly rootNotice?: string;
+  /** 같은 origin 의 여러 행이 같은 rootNotice 를 그릴 때 한 행만 낭독한다. */
+  readonly announceRootNotice?: boolean;
   readonly activeRootBinding?: ProjectRootBinding;
   readonly onLoadRootCandidates?: (origin: string) => void;
   readonly onBindRoot?: (origin: string, projectRoot: string) => void;
@@ -75,6 +77,7 @@ export function QueueItemRow({
   rootCandidates,
   rootCandidatesLoading = false,
   rootNotice,
+  announceRootNotice = true,
   activeRootBinding,
   onLoadRootCandidates,
   onBindRoot,
@@ -181,7 +184,7 @@ export function QueueItemRow({
 
           {rootNotice === undefined ? null : (
             <div className="space-y-1.5">
-              <p className="text-rose-700" role="status">
+              <p className="text-rose-700" role={announceRootNotice ? 'alert' : undefined}>
                 {rootNotice}
               </p>
               <Button
