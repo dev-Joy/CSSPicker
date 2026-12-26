@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.257] - 2026-12-27
+
+### Changed
+
+- 1,096줄이던 daemon `code-anchor-verifier`를 책임별 모듈 5개로 분리 (`INT-20261225-003526`)
+
 ## [0.1.256] - 2026-12-27
 
 ### Changed
