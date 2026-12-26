@@ -32,8 +32,8 @@ import {
 
 // INT-20261218-123839 — EditPanel 자연어 스타일 요청 인라인 미리보기 상태·메시지 컨트롤러(FR-03~FR-07).
 // 확장 SidePanel·스크립트 embed 모두 같은 embed 내부 메시지 경로를 사용한다.
-// INT-20261224-123630 FR-11~FR-19 — 입력이 멈추면 로컬 결과를 자동 적용하고, 해석하지 못한 표현이 남으면
-// 데몬 경유 LLM 결과를 더한다. 입력·취소·확정·전환 즉시 순번을 올려 이전 요청의 늦은 응답을 버린다.
+// INT-20261224-123630 FR-11~FR-19 — 입력이 멈추면 로컬 결과를 자동 적용한다. 해석하지 못한 표현이 남으면
+// 안내만 하고, 사용자가 AI 버튼을 누를 때만 데몬 경유 LLM 결과를 더한다(INT-20261225-011030). 입력·취소·확정·전환 즉시 순번을 올려 이전 요청의 늦은 응답을 버린다.
 
 export const STYLE_REQUEST_DEBOUNCE_MS = 700;
 
@@ -67,10 +67,12 @@ export type UseStyleRequestPreviewOptions = {
 
 export type StyleRequestPreviewController = {
   readonly state: StyleRequestPreviewState | null;
-  /** 디바운스 없이 즉시 실행한다(Enter·버튼). */
+  /** 디바운스 없이 로컬 해석을 즉시 실행한다(Enter·버튼). */
   apply(value: string): void;
   /** 입력이 멈춘 뒤 실행하도록 예약한다. */
   schedule(value: string): void;
+  /** 로컬 해석 뒤 남은 표현을 AI 로 1회 요청한다. 사용자가 버튼을 눌렀을 때만 부른다. */
+  requestAi(value: string): void;
   cancel(): void;
   confirm(): void;
   clearActive(): void;
@@ -146,10 +148,7 @@ const withoutGenerating = (
   state?.llm?.phase !== 'generating' ? state : state.active ? withLlm(state, undefined) : null;
 
 const failureReasonOf = (
-  outcome: Exclude<
-    GenerateStylePreviewOutcome,
-    { readonly kind: 'ok' | 'aborted' | 'pairing-required' }
-  >,
+  outcome: Exclude<GenerateStylePreviewOutcome, { readonly kind: 'ok' | 'aborted' }>,
 ): StyleRequestLlmFailureReason => {
   switch (outcome.kind) {
     case 'failed':
@@ -174,6 +173,8 @@ export const useStyleRequestPreview = (
   const timerRef = useRef<{ readonly timers: TimerApi; readonly handle: unknown } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const pendingContextRef = useRef<PendingContext | null>(null);
+  /** AI 로 생성 중이거나 결과가 적용된 문장. 같은 문장의 재실행을 막는다. */
+  const aiValueRef = useRef<string | null>(null);
 
   useEffect(() => {
     optionsRef.current = options;
@@ -203,6 +204,7 @@ export const useStyleRequestPreview = (
   /** 예약·진행 중 요청을 중단하고 순번을 올린다. 적용된 미리보기는 건드리지 않는다. */
   const invalidate = useCallback((): void => {
     requestSeqRef.current += 1;
+    aiValueRef.current = null;
     if (timerRef.current !== null) {
       timerRef.current.timers.clearTimeout(timerRef.current.handle);
       timerRef.current = null;
@@ -262,13 +264,15 @@ export const useStyleRequestPreview = (
   );
 
   const runLlm = useCallback(
-    async ({ value, parsed, changeId, requestSeq }: LlmRun): Promise<void> => {
+    async (
+      { value, parsed, changeId, requestSeq }: LlmRun,
+      controller: AbortController,
+      generate: boolean,
+    ): Promise<void> => {
       const { daemon } = optionsRef.current;
       if (daemon === undefined) {
         return;
       }
-      const controller = new AbortController();
-      abortRef.current = controller;
       const { signal } = controller;
       const isStale = (): boolean =>
         signal.aborted ||
@@ -283,13 +287,22 @@ export const useStyleRequestPreview = (
         return;
       }
       if (lookup.kind !== 'ok') {
-        // 인증 실패(pairing-required)는 패널 배너가 이미 안내한다.
-        setLlm(lookup.kind === 'network' ? { phase: 'failed', reason: 'network' } : undefined);
+        // 안내용 조회 실패는 알리지 않는다. 버튼을 눌렀을 때만 원인과 버튼을 남긴다(INT-20261225-011030 FR-7).
+        setLlm(
+          generate && lookup.kind !== 'aborted'
+            ? { phase: 'failed', reason: lookup.kind }
+            : undefined,
+        );
         return;
       }
       const { config } = lookup;
       if (!config.configured) {
         setLlm({ phase: 'not-configured' });
+        return;
+      }
+      const provider = config.provider;
+      if (!generate) {
+        setLlm({ phase: 'available', provider });
         return;
       }
 
@@ -308,7 +321,6 @@ export const useStyleRequestPreview = (
         return;
       }
 
-      const provider = config.provider;
       setLlm({ phase: 'generating', provider });
       const outcome = await daemon.generateStylePreview(
         {
@@ -323,7 +335,7 @@ export const useStyleRequestPreview = (
       if (isStale()) {
         return;
       }
-      if (outcome.kind === 'aborted' || outcome.kind === 'pairing-required') {
+      if (outcome.kind === 'aborted') {
         setState(withoutGenerating);
         return;
       }
@@ -373,11 +385,32 @@ export const useStyleRequestPreview = (
     [releaseActive, requestContext, sendSet],
   );
 
-  const apply = useCallback(
-    (value: string): void => {
+  /** generate 가 false 면 설정만 조회해 안내하고, true 면 AI 를 1회 호출한다. */
+  const startLlm = useCallback(
+    async (run: LlmRun, generate: boolean): Promise<void> => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      await runLlm(run, controller, generate);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        if (activeRef.current?.llm === undefined) {
+          aiValueRef.current = null;
+        }
+      }
+    },
+    [runLlm],
+  );
+
+  /** 로컬 해석만 적용한다. AI 로 이어 갈 표현이 남았을 때만 실행 정보를 돌려준다. */
+  const runLocal = useCallback(
+    (value: string): LlmRun | null => {
+      // 생성 중이거나 이미 적용한 AI 결과를 같은 문장으로 지우지 않는다.
+      if (value.trim() === aiValueRef.current) {
+        return null;
+      }
       invalidate();
       if (value.trim().length === 0) {
-        return;
+        return null;
       }
       const parsed = parseStyleRequest(value);
       const { declarations, failures } = parsed;
@@ -388,17 +421,18 @@ export const useStyleRequestPreview = (
         changeId !== null &&
         targets !== undefined &&
         failures.some(isLlmCandidate);
-      // 미설정 안내는 다시 조회하는 동안 유지해 같은 문구를 반복해 알리지 않는다(NFR-8).
+      // AI 안내는 다시 조회하는 동안 유지해 같은 문구를 반복해 알리지 않는다(NFR-8).
       const showLocal = (next: StyleRequestPreviewState): void =>
         setState((previous) =>
-          needsLlm && previous?.llm?.phase === 'not-configured'
+          needsLlm &&
+          (previous?.llm?.phase === 'not-configured' || previous?.llm?.phase === 'available')
             ? withLlm(next, previous.llm)
             : next,
         );
 
       if (declarations.length === 0) {
         if (failures.length === 0) {
-          return;
+          return null;
         }
         const previous = activeRef.current;
         activeRef.current = null;
@@ -406,7 +440,7 @@ export const useStyleRequestPreview = (
         showLocal({ active: false, status: 'failed', appliedCount: 0, failures });
       } else {
         if (changeId === null || targets === undefined) {
-          return;
+          return null;
         }
         showLocal({
           active: true,
@@ -417,15 +451,35 @@ export const useStyleRequestPreview = (
         sendSet({ changeId, requestSeq, declarations, failures });
         if (activeRef.current === null) {
           // 대상을 찾지 못했다는 회신을 이미 받았다.
-          return;
+          return null;
         }
       }
-      if (needsLlm && changeId !== null) {
-        void runLlm({ value, parsed, changeId, requestSeq });
+      return needsLlm && changeId !== null ? { value, parsed, changeId, requestSeq } : null;
+    },
+    [invalidate, sendClear, sendSet],
+  );
+
+  const apply = useCallback(
+    (value: string): void => {
+      const run = runLocal(value);
+      if (run !== null) {
+        void startLlm(run, false);
       }
     },
-    [invalidate, runLlm, sendClear, sendSet],
+    [runLocal, startLlm],
   );
+
+  const requestAi = (value: string): void => {
+    const run = runLocal(value);
+    if (run === null) {
+      return;
+    }
+    aiValueRef.current = value.trim();
+    // 설정을 조회하는 동안에도 버튼이 남아 포커스를 잃지 않게 한다.
+    const provider = state?.llm?.provider ?? null;
+    setState((previous) => withLlm(previous, { phase: 'generating', provider }));
+    void startLlm(run, true);
+  };
 
   const clearActive = useCallback((): void => {
     invalidate();
@@ -439,7 +493,10 @@ export const useStyleRequestPreview = (
         clearActive();
         return;
       }
+      // 적용이 끝난 AI 결과는 같은 문장으로 돌아오면 유지한다. 중단한 호출은 다시 요청할 수 있다.
+      const appliedValue = abortRef.current === null ? aiValueRef.current : null;
       invalidate();
+      aiValueRef.current = appliedValue;
       const timers = optionsRef.current.timers ?? defaultTimers;
       const handle = timers.setTimeout(() => {
         timerRef.current = null;
@@ -540,6 +597,9 @@ export const useStyleRequestPreview = (
       if (result.applied) {
         const { llm } = result;
         const llmApplied = llm !== undefined && llm.self + llm.parent + llm.children > 0;
+        if (active.llm !== undefined && !llmApplied) {
+          aiValueRef.current = null;
+        }
         // LLM 이 문장 전체를 처리했으므로 LLM 대상이 아니었던 항목만 미적용으로 남긴다.
         const failures = llmApplied
           ? active.failures.filter((failure) => !isLlmCandidate(failure))
@@ -562,6 +622,9 @@ export const useStyleRequestPreview = (
         );
         return;
       }
+      if (active.llm !== undefined) {
+        aiValueRef.current = null;
+      }
       // 로컬 선언을 전부 건너뛴 것은 대상 문제가 아니므로 남은 표현의 AI 요청을 이어 가게 둔다.
       const onlySkipped = result.reason === 'nothing-applied' && skippedProperties.length > 0;
       if (!onlySkipped) {
@@ -583,5 +646,5 @@ export const useStyleRequestPreview = (
     return unsubscribe;
   }, [subscribe]);
 
-  return { state, apply, schedule, cancel, confirm, clearActive };
+  return { state, apply, schedule, requestAi, cancel, confirm, clearActive };
 };

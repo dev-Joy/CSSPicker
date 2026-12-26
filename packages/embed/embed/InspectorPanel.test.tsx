@@ -1203,6 +1203,15 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       }),
     };
     const { sent, container } = await previewThen(client, '배경색 토마토, 3*3 배열로 해줘');
+    expect(signals).toHaveLength(0);
+    await act(async () => {
+      (
+        container.querySelector(
+          'button[data-style-request-preview-action="ai"]',
+        ) as HTMLButtonElement
+      ).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(signals).toHaveLength(1);
     const setsBefore = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET).length;
 
@@ -1360,6 +1369,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await press('button[data-style-request-preview-action="apply"]');
+    await press('button[data-style-request-preview-action="ai"]');
     expect(
       container.querySelector('[data-style-preview-llm]')?.getAttribute('data-style-preview-llm'),
     ).toBe('applied');
@@ -1413,14 +1423,14 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
     };
-    const confirmRequest = async (request: string): Promise<void> => {
+    const confirmRequest = async (request: string, ...actions: string[]): Promise<void> => {
       await settle(() =>
         fireTextarea(
           container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement,
           request,
         ),
       );
-      for (const action of ['apply', 'confirm']) {
+      for (const action of ['apply', ...actions, 'confirm']) {
         await settle(() =>
           (
             container.querySelector(
@@ -1431,7 +1441,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       }
     };
     await confirmRequest('테두리 색을 파란색으로');
-    await confirmRequest('테두리 색을 초록색으로, 3*3 배열로 해줘');
+    await confirmRequest('테두리 색을 초록색으로, 3*3 배열로 해줘', 'ai');
     await settle(() => editPanelSend(container).click());
 
     const posted = requests.find(({ path }) => path === '/changes')?.body as {

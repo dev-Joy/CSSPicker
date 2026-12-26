@@ -1040,6 +1040,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   cdpAvailable={false}
                   onStyleRequestPreviewApply={(value) => styleRequestPreview.apply(value)}
                   onStyleRequestPreviewSchedule={(value) => styleRequestPreview.schedule(value)}
+                  onStyleRequestPreviewAi={(value) => styleRequestPreview.requestAi(value)}
                   onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
                   onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
                   {...(styleRequestPreview.state === null

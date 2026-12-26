@@ -1,5 +1,6 @@
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
+import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
 import type {
   StyleRequestFailureReason,
   StyleRequestLlmFailureReason,
@@ -22,6 +23,8 @@ export type StyleRequestInputProps = {
   readonly onPreviewApply?: (value: string) => void;
   /** 입력이 바뀔 때마다 호출한다(자동 실행 예약). IME 조합 중에도 호출한다. */
   readonly onPreviewSchedule?: (value: string) => void;
+  /** AI 미리보기를 요청한다. 없으면 버튼을 그리지 않는다. */
+  readonly onPreviewAi?: (value: string) => void;
   readonly onPreviewCancel?: () => void;
   readonly onPreviewConfirm?: () => void;
   readonly previewState?: StyleRequestPreviewState;
@@ -60,17 +63,21 @@ const LLM_FAILURE_LABELS: Readonly<Record<StyleRequestLlmFailureReason, string>>
   'invalid-request': 'AI 미리보기 요청을 보내지 못했습니다. 문장을 줄이거나 요소를 다시 선택하세요',
   'rate-limited': 'AI 미리보기 요청이 너무 많습니다. 잠시 후 다시 시도하세요',
   timeout: TIMEOUT_TEXT,
+  'pairing-required': AUTH_FAILED_MESSAGE,
   network:
     '데몬에 연결할 수 없어 AI 미리보기를 만들지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요',
 };
 
 const llmTextOf = (llm: StyleRequestLlmState): string => {
+  if (llm.phase === 'available') {
+    return `바로 미리보기하지 못한 표현이 있어요. AI로 미리보기를 누르면 요청 문장과 요소 정보를 ${llm.provider ? PROVIDER_LABELS[llm.provider] : 'AI 회사'}에 보내요(요금이 생길 수 있어요)`;
+  }
   if (llm.phase === 'generating') {
     const provider = llm.provider ? `${PROVIDER_LABELS[llm.provider]} AI` : 'AI';
     return `${provider}로 미리보기를 만드는 중입니다…`;
   }
   if (llm.phase === 'not-configured') {
-    return `AI 미리보기를 쓰려면 CSSPicker 폴더에서 \`${UI_TERMS.daemonCommand} llm set\`을 실행해 API 키를 등록하세요`;
+    return `AI 미리보기를 쓰려면 CSSPicker 폴더에서 \`${UI_TERMS.daemonCommand} llm set\`을 실행해 API 키를 등록하세요. 등록한 뒤 미리보기 적용을 누르면 AI 버튼이 나타나요`;
   }
   if (llm.phase === 'failed') {
     return llm.reason === undefined ? UPSTREAM_TEXT : LLM_FAILURE_LABELS[llm.reason];
@@ -114,6 +121,7 @@ export function StyleRequestInput({
   onChange,
   onPreviewApply,
   onPreviewSchedule,
+  onPreviewAi,
   onPreviewCancel,
   onPreviewConfirm,
   previewState,
@@ -204,6 +212,20 @@ export function StyleRequestInput({
               onClick={onPreviewConfirm}
             >
               확정
+            </Button>
+          )}
+          {onPreviewAi === undefined ||
+          llm === undefined ||
+          llm.phase === 'not-configured' ? null : (
+            <Button
+              size="xs"
+              // disabled 는 포커스를 잃게 한다. 중복 클릭은 훅이 거른다.
+              aria-disabled={llm.phase === 'generating' || llm.phase === 'applied'}
+              className="aria-disabled:opacity-40"
+              data-style-request-preview-action="ai"
+              onClick={() => onPreviewAi(value)}
+            >
+              AI로 미리보기
             </Button>
           )}
         </div>

@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 16 | 0 | 3 | 103 | 7 | **129** |
+| 건수 | 15 | 0 | 3 | 104 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -13,7 +13,6 @@
 | [INT-20261225-003526](planned/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011028](planned/INT-20261225-011028-korean-style-request-coverage/intent.md) | 한국어 스타일 요청 해석 범위 확대 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011029](planned/INT-20261225-011029-style-request-input-guidance/intent.md) | 스타일 요청 입력란 안내·실패 문구 개선 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-011030](planned/INT-20261225-011030-ai-preview-explicit-trigger/intent.md) | AI 미리보기를 사용자가 요청할 때만 호출 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011031](planned/INT-20261225-011031-layout-controls-flex-grid/intent.md) | 배치 컨트롤과 로컬 배치 해석(flex·grid·gap) | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011032](planned/INT-20261225-011032-common-css-presets-and-levels/intent.md) | 자주 쓰는 CSS 추가와 정도 선택 버튼 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011033](planned/INT-20261225-011033-layout-followup-wrap-push-fill/intent.md) | 배치 후속(줄바꿈·한쪽 밀기·채우기·칸 병합) | P2 | 0/1 | 2026-12-25 |
@@ -139,6 +138,7 @@
 | [INT-20261225-003529](done/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | 2026-12-25 | `.cp-embed-panel`에 `scroll-padding: 8px` 추가로 스크롤 경계의 포커스 링 잘림 제거(수정 전 dock 3종×컨트롤 2종×위·아래 12건 4px, 활성 `.cp-pick` 위쪽 1건 6px → 0), E2E K-8 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003530 합계), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES(1차 FAIL은 NFR-2 문언 정정); 잔여: 체크박스·라디오·레인지와 활성 `.cp-pick` 아래쪽 미측정 |
 | [INT-20261225-003530](done/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | 2026-12-25 | `AgentPreviewPanel` 헤더의 제목에 `min-w-0`, 상태 배지에 `shrink-0 whitespace-nowrap`을 지정해 긴 제목에서도 배지 한 줄 유지(`Badge.tsx` 불변), 단위 2건·E2E N-6 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003529 합계), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
 | [INT-20261225-011027](done/INT-20261225-011027-style-request-misapplied-declarations/intent.md) | 테두리·상대 크기 요청이 잘못 적용되는 문제 수정 | 2026-12-26 | 테두리는 말한 색·두께·모양만 바꾸고 숫자+크기 표현은 실패로 안내, 테두리가 안 보이는 요소는 `no-border`로 건너뜀, 177문장 잘못 적용 4 → 0, 실화면 AC-1~10 통과, 기존 테스트 변경 0줄, 게이트 `조건부-실행` 1-pass 통과; 잔여: 두께 전환 효과 중 중간값, `배경 파란색 크게`는 011028 소관 |
+| [INT-20261225-011030](done/INT-20261225-011030-ai-preview-explicit-trigger/intent.md) | AI 미리보기를 사용자가 요청할 때만 호출 | 2026-12-26 | AI 미리보기를 `AI로 미리보기` 버튼을 누를 때만 호출(입력 멈춤·Enter·`미리보기 적용` 0건), 누르기 전 회사·요금 안내, 같은 문장 중복 호출 방지, README 5.5·5.6 변경, INT-20261224-123630 D-04 번복, 게이트 `조건부-실행` 1-pass 통과; 잔여: 회사별 실제 호출 미확인, 320px E2E는 재시도로 통과 |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

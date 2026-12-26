@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.249] - 2026-12-26
+
+### Changed
+
+- AI 미리보기는 `AI로 미리보기` 버튼을 눌렀을 때만 요청. 누르기 전에 전송 대상과 요금 가능성을 안내 (`INT-20261225-011030`)
+
 ## [0.1.248] - 2026-12-26
 
 ### Fixed

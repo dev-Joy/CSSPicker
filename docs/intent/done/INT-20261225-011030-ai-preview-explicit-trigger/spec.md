@@ -1,5 +1,5 @@
 # Spec: AI 미리보기를 사용자가 요청할 때만 호출
-- Intent: [INT-20261225-011030](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011030](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:49+09:00
 
 ## 1. 개요
@@ -16,13 +16,13 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 대상 | 근거 | 변경 |
 | :--- | :--- | :--- |
-| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts:354` `apply` → `:364` `needsLlm` → `:402` `runLlm` | 자동 `runLlm`을 설정 조회로 바꾸고 `requestAi` 추가 |
-| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts:259` `getStylePreviewConfig` | 안내용 조회와 호출 직전 조회에 함께 사용 |
-| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts:106` `isLlmCandidate` | 변경 없음 |
-| 상태 타입 | `packages/embed/lib/style-request/parse-style-request.ts:106` `StyleRequestLlmState` | phase에 `available` 추가 |
-| 입력란 | `packages/embed/components/StyleRequestInput.tsx:167` 버튼 줄, `:61` `llmTextOf` | 버튼과 안내 문구 |
-| 전달 | `packages/embed/components/EditPanel.tsx:178`, `packages/embed/embed/InspectorPanel.tsx:918` | 콜백 1개 전달 |
-| 문서 | `README.md:294`·`:301`·`:330`·`:348`·`:355` | 자동 호출 설명을 버튼으로 변경 |
+| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts` `apply` → `needsLlm` → `runLlm` | 자동 `runLlm`을 설정 조회로 바꾸고 `requestAi` 추가 |
+| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts` `getStylePreviewConfig` | 안내용 조회와 호출 직전 조회에 함께 사용 |
+| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts` `isLlmCandidate` | 변경 없음 |
+| 상태 타입 | `packages/embed/lib/style-request/parse-style-request.ts` `StyleRequestLlmState` | phase에 `available` 추가 |
+| 입력란 | `packages/embed/components/StyleRequestInput.tsx` 버튼 줄, `llmTextOf` | 버튼과 안내 문구 |
+| 전달 | `packages/embed/components/EditPanel.tsx`, `packages/embed/embed/InspectorPanel.tsx`의 `EditPanel` 연결부 | 콜백 1개 전달 |
+| 문서 | `README.md` 5.5·5.6 | 자동 호출 설명을 버튼으로 변경 |
 | 테스트 | §3.1 | 자동 호출 전제를 버튼 클릭으로 변경 |
 
 - 데이터 저장·전송 형식은 바뀌지 않는다.
@@ -30,13 +30,13 @@
 ### 3.1 자동 호출을 전제로 한 기존 테스트 (빠짐없이 변경)
 | 파일 | 위치 | 변경 |
 | :--- | :--- | :--- |
-| `packages/embed/embed/style-preview-flow.test.tsx` | `:186` AC-1, `:322`~`:340` 대상 없음·모호, `:343`~`:370` 중단 8종, `:372`·`:413` 확정, `:424` 전송 내용, `:438`~`:467` 오류 6종, `:469` 시간 초과·연결 불가 | 입력 멈춤 뒤 AI 버튼 클릭 추가 |
-| 같은 파일 | `:218` 자동 1회·즉시 1회, `:235` 조합 중 자동 1회 | AI 호출 0건을 단언하도록 의미 변경. 로컬 자동 적용 1회와 조합 중 값 재기록 0건은 유지 |
-| 같은 파일 | `:260` 회사 전환, `:288` 키 등록 | 다음 조회부터 새 회사·새 키 안내, 클릭하면 호출로 변경 |
-| 같은 파일 | `:466` `configCalls()` 1 | 2로 변경(안내용 1 + 클릭 1) |
-| `packages/embed/embed/InspectorPanel.test.tsx` | `:738` 범위 변경 중단, `:833` 전송 내용, `:894` 확정 순서(`:943` 문장) | `미리보기 적용` 뒤 AI 버튼 클릭 추가 |
-| `e2e/tests/ui/style-preview-llm.spec.ts` | `:116`, `:205`, `:222`, `:245`, `:268`, `:305`, `:344` | AI 버튼 클릭으로 변경. `:222`의 제목 "Enter 없이 다음 자동 실행부터"도 변경 |
-| 유지 | `packages/embed/embed/style-preview-flow.test.tsx:205`·`:276`, `e2e/tests/ui/style-preview-llm.spec.ts:185` | 로컬만으로 끝나거나 AI 대상이 아닌 입력. 변경 없이 통과해야 한다 |
+| `packages/embed/embed/style-preview-flow.test.tsx` | AC-1, 대상 없음·모호, 중단 8종, 확정, 전송 내용, 오류 6종, 시간 초과·연결 불가 | 입력 멈춤 뒤 AI 버튼 클릭 추가 |
+| 같은 파일 | 자동 1회·즉시 1회, 조합 중 자동 1회 | AI 호출 0건을 단언하도록 의미 변경. 로컬 자동 적용 1회와 조합 중 값 재기록 0건은 유지 |
+| 같은 파일 | 회사 전환, 키 등록 | 다음 조회부터 새 회사·새 키 안내, 클릭하면 호출로 변경 |
+| 같은 파일 | `configCalls()` 1 | 2로 변경(안내용 1 + 클릭 1) |
+| `packages/embed/embed/InspectorPanel.test.tsx` | 범위 변경 중단, 전송 내용, 확정 순서(문장) | `미리보기 적용` 뒤 AI 버튼 클릭 추가 |
+| `e2e/tests/ui/style-preview-llm.spec.ts` | AI 호출을 기대하는 테스트 7개 | AI 버튼 클릭으로 변경. 회사 전환 테스트의 제목 "Enter 없이 다음 자동 실행부터"도 변경 |
+| 유지 | `packages/embed/embed/style-preview-flow.test.tsx`, `e2e/tests/ui/style-preview-llm.spec.ts` | 로컬만으로 끝나거나 AI 대상이 아닌 입력. 변경 없이 통과해야 한다 |
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1**: 입력 멈춤, Enter, `미리보기 적용`은 로컬 해석만 하고 `POST /style-previews/generate`를 보내지 않는다.
@@ -49,11 +49,11 @@
 - **FR-8**: README의 설명과 수동 확인 절차를 버튼 기준으로 고친다.
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-1 번들**: 예상 증가 약 900 bytes(추정). 상한은 `packages/embed/scripts/build-embed.mjs:18` 583,680 bytes, 현재 565473 bytes.
+- **NFR-1 번들**: 예상 증가 약 900 bytes(추정). 상한은 `packages/embed/scripts/build-embed.mjs` 583,680 bytes, 현재 565473 bytes.
 - **NFR-2 접근성**: 버튼은 네이티브 `button`이다. 실행 중과 적용 후에도 화면에 남겨 포커스를 잃지 않게 하고, 누를 수 없을 때는 `disabled` 대신 `aria-disabled`를 쓴다.
 - **NFR-3 안내 반복 방지**: 조회 중에는 이전 `available`·`not-configured` 안내를 유지해 같은 문구를 지웠다 다시 읽히지 않게 한다.
 - **NFR-4 보안**: 안전 거부·잘못된 값·의사 상태 표현을 보내지 않는 규칙을 유지한다.
-- **NFR-5 폭**: 화면 폭 320px에서 패널 폭은 296px이다(`packages/embed/embed/styles.css:114`). 버튼은 줄바꿈되고 가로로 넘치지 않는다.
+- **NFR-5 폭**: 화면 폭 320px에서 패널 폭은 296px이다(`packages/embed/embed/styles.css`의 패널 `width`). 버튼은 줄바꿈되고 가로로 넘치지 않는다.
 
 ## 6. 인터페이스 · 데이터 스키마
 ### 6.1 훅 [확정]
@@ -125,7 +125,7 @@ export type StyleRequestPreviewController = {
   - S-1 조회 시점은 "AI 대상 실패가 남은 로컬 해석 직후". 폐기: 패널을 열 때 1회(새로 등록한 키를 모름), 클릭할 때만(키가 없어도 버튼이 보임).
   - S-2 중복 방지는 진행 중 문장 비교. 폐기: 응답 캐시(요소·크기가 바뀌면 틀린 결과가 되고 상태가 늘어남), 시간 제한(정상 재시도까지 막음).
   - S-3 AI 결과가 있을 때 같은 문장의 Enter는 무시. 폐기: 로컬 결과로 교체(이미 쓴 토큰이 버려짐).
-- 확인된 사실: 자동 호출 경로는 `apply` 한 곳이며 Enter·버튼·예약이 모두 이를 쓴다. `README.md:521`의 비용 남용 위험은 다른 페이지 스크립트에 관한 내용이라 버튼으로 바꿔도 그대로이며 고치지 않는다.
+- 확인된 사실: 자동 호출 경로는 `apply` 한 곳이며 Enter·버튼·예약이 모두 이를 쓴다. `README.md` 보안 절의 비용 남용 위험은 다른 페이지 스크립트에 관한 내용이라 버튼으로 바꿔도 그대로이며 고치지 않는다.
 - 리스크: 다른 루프백 페이지가 API를 직접 부르는 위험은 이 변경으로 줄지 않는다. 회사별 실제 호출은 키가 없어 검증하지 못했다.
 - 전제: INT-20261225-011027의 파서 결과 형식(`failures`)이 유지된다. 011034가 상태 표현을 로컬로 처리하면 AC-4의 호버 문장 결과가 달라질 수 있다.
 - 환경: CSSPicker 0.1.189, 2026-12-25 빌드, 파서 직접 실행 + teraplan `http://localhost:5173/user/login` 로그인 버튼(Playwright headless Chromium). 현재 키 미등록.

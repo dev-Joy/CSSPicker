@@ -38,6 +38,7 @@ const INPUT = 'textarea[aria-label="스타일 변경 요청"]';
 const APPLY = 'button[data-style-request-preview-action="apply"]';
 const CANCEL = 'button[data-style-request-preview-action="cancel"]';
 const CONFIRM = 'button[data-style-request-preview-action="confirm"]';
+const AI = 'button[data-style-request-preview-action="ai"]';
 
 const gridPatch = (columns: number): StylePreviewPatch => ({
   target: 'parent',
@@ -84,6 +85,12 @@ const test = base.extend<LlmFixtures>({
 
 const llmStatus = (page: Page, phase: string): Locator =>
   page.locator(`[data-style-preview-llm="${phase}"]`);
+
+/** 로컬 해석이 끝나 AI 안내가 나오면 버튼을 누른다. 호출은 이 클릭으로만 시작된다. */
+const requestAi = async (page: Page): Promise<void> => {
+  await expect(llmStatus(page, 'available')).toBeVisible();
+  await domClickSelector(page, AI);
+};
 
 const pickButton = async (stack: Stack): Promise<{ button: Locator; parent: Locator }> => {
   const button = stack.page.getByRole('button', { name: '구독하기' });
@@ -142,6 +149,7 @@ test('대표 요청이 회사 3곳 각각에서 부모에 적용되고 취소하
     await writeLlmConfig(stack.home.dir, provider);
     await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
     await domClickSelector(stack.page, APPLY);
+    await requestAi(stack.page);
 
     await expect(llmStatus(stack.page, 'applied')).toContainText('부모 2개 속성');
     expect(await gridColumnCount(parent)).toBe(3);
@@ -202,10 +210,72 @@ test('로컬 규칙만으로 끝나는 요청은 입력이 멈추면 자동 적�
   expect(unexpectedConsoleErrors(stack)).toEqual([]);
 });
 
+test('입력 멈춤·Enter·적용으로는 호출하지 않고 AI 버튼은 키보드로 눌러도 포커스를 유지한다', async ({
+  stack,
+  llm,
+}) => {
+  const { parent } = await pickButton(stack);
+  const { page } = stack;
+  await setTextValue(page, INPUT, LAYOUT_REQUEST);
+  await expect(llmStatus(page, 'available')).toContainText('OpenAI에 보내요');
+  await page.locator(INPUT).press('Enter');
+  await domClickSelector(page, APPLY);
+  // 0건은 기다려야만 확인할 수 있다(AC-1).
+  await page.waitForTimeout(5_000);
+  await expect(llmStatus(page, 'available')).toBeVisible();
+  expect(llm.requests).toHaveLength(0);
+
+  // 적용된 로컬 값이 없어 취소·확정이 비활성이므로 다음 Tab 위치가 AI 버튼이다.
+  const ai = page.locator(AI);
+  await page.locator(APPLY).focus();
+  await page.keyboard.press('Tab');
+  await expect(ai).toBeFocused();
+  llm.reply({ kind: 'status', status: 500, body: '{}' });
+  await page.keyboard.press('Enter');
+  await expect(llmStatus(page, 'failed')).toBeVisible();
+  await expect(ai).toBeFocused();
+
+  llm.reply({ kind: 'patches', patches: [gridPatch(3)] });
+  await page.keyboard.press('Space');
+  await expect(llmStatus(page, 'applied')).toBeVisible();
+  await expect(ai).toBeFocused();
+  expect(await gridColumnCount(parent)).toBe(3);
+  expect(llm.requests).toHaveLength(2);
+  expect(unexpectedConsoleErrors(stack, [502])).toEqual([]);
+});
+
+test('화면 폭 320px에서 AI 버튼과 안내가 패널을 가로로 넘치지 않는다', async ({ stack, llm }) => {
+  await pickButton(stack);
+  const { page } = stack;
+  await page.setViewportSize({ width: 320, height: 900 });
+  await setTextValue(page, INPUT, LAYOUT_REQUEST);
+  await expect(llmStatus(page, 'available')).toBeVisible();
+  const overflow = await page.locator('[data-cp-embed-panel]').evaluate((panel, selector) => {
+    const button = panel.querySelector(selector);
+    const row = button?.parentElement;
+    if (!button || !row) {
+      return ['AI 버튼 없음'];
+    }
+    return [
+      ...[panel, ...panel.querySelectorAll('*')]
+        .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
+        .filter((el) => !el.matches('.truncate, input, textarea, select, option'))
+        .map((el) => (el.textContent ?? '').trim().slice(0, 30)),
+      ...(button.getBoundingClientRect().right > row.getBoundingClientRect().right + 1
+        ? ['AI 버튼이 버튼 줄을 벗어남']
+        : []),
+    ];
+  }, AI);
+  expect(overflow).toEqual([]);
+  expect(llm.requests).toHaveLength(0);
+  expect(unexpectedConsoleErrors(stack)).toEqual([]);
+});
+
 test('생성 중에 다시 입력하면 이전 요청이 중단되고 마지막 결과만 적용된다', async ({ stack, llm }) => {
   const { parent } = await pickButton(stack);
   llm.reply({ kind: 'hang' });
   await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+  await requestAi(stack.page);
   await expect(llmStatus(stack.page, 'generating')).toContainText('OpenAI AI로 미리보기를 만드는 중');
   await expect.poll(() => llm.requests.length).toBe(1);
   expect(llm.requests[0]?.aborted()).toBe(false);
@@ -213,13 +283,14 @@ test('생성 중에 다시 입력하면 이전 요청이 중단되고 마지막 
   llm.reply({ kind: 'patches', patches: [gridPatch(2)] });
   await setTextValue(stack.page, INPUT, '버튼 왼쪽으로 2*2 배열로 해줘');
   await expect.poll(() => llm.requests[0]?.aborted()).toBe(true);
+  await requestAi(stack.page);
   await expect(llmStatus(stack.page, 'applied')).toBeVisible();
   expect(await gridColumnCount(parent)).toBe(2);
   expect(llm.requests).toHaveLength(2);
   expect(unexpectedConsoleErrors(stack)).toEqual([]);
 });
 
-test('llm use로 회사를 바꾸면 Enter 없이 다음 자동 실행부터 바뀐 회사로 호출하고 표시한다', async ({
+test('llm use로 회사를 바꾸면 다음 안내부터 바뀐 회사를 표시하고 그 회사로 호출한다', async ({
   stack,
   llm,
 }) => {
@@ -227,11 +298,15 @@ test('llm use로 회사를 바꾸면 Enter 없이 다음 자동 실행부터 바
   llm.reply({ kind: 'hang' });
   const generating = llmStatus(stack.page, 'generating');
   await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+  await expect(llmStatus(stack.page, 'available')).toContainText('OpenAI에 보내요');
+  await requestAi(stack.page);
   await expect(generating).toContainText('OpenAI AI로');
   await expect.poll(() => llm.requests.length).toBe(1);
 
   await writeLlmConfig(stack.home.dir, 'google');
   await setTextValue(stack.page, INPUT, '버튼 왼쪽으로 2*2 배열로 해줘');
+  await expect(llmStatus(stack.page, 'available')).toContainText('Google에 보내요');
+  await requestAi(stack.page);
   await expect(generating).toContainText('Google AI로');
   await expect
     .poll(() => llm.requests.map((request) => request.provider))
@@ -252,12 +327,13 @@ test.describe('키 미등록', () => {
       'pnpm daemon llm set',
     );
     expect(await backgroundOf(button)).toBe(TOMATO);
+    await expect(stack.page.locator(AI)).toHaveCount(0);
     expect(llm.requests).toHaveLength(0);
 
     await writeLlmConfig(stack.home.dir, 'google');
     llm.reply({ kind: 'patches', patches: [gridPatch(3)] });
-    // 버튼·Enter 없이 다음 자동 실행에서 새 키를 쓴다.
-    await setTextValue(stack.page, INPUT, `${MIXED_REQUEST}.`);
+    await domClickSelector(stack.page, APPLY);
+    await requestAi(stack.page);
     await expect(llmStatus(stack.page, 'applied')).toBeVisible();
     expect(await gridColumnCount(parent)).toBe(3);
     expect(await backgroundOf(button)).toBe(TOMATO);
@@ -274,6 +350,7 @@ test('시간 초과·인증 실패·적용 불가 응답에서 원인을 안내�
 
   llm.reply({ kind: 'hang' });
   await setTextValue(stack.page, INPUT, MIXED_REQUEST);
+  await requestAi(stack.page);
   await expect(llmStatus(stack.page, 'generating')).toBeVisible();
   await expect(failed).toHaveText('AI 응답이 늦어 중단했습니다. 다시 시도하세요', { timeout: 12_000 });
   await expect(failed).toHaveAttribute('data-llm-reason', 'upstream-timeout');
@@ -283,7 +360,7 @@ test('시간 초과·인증 실패·적용 불가 응답에서 원인을 안내�
 
   // 상위 오류 본문에 키가 섞여 있어도 화면에 나오지 않고, 재페어링 화면도 뜨지 않는다.
   llm.reply({ kind: 'status', status: 401, body: JSON.stringify({ error: FAKE_LLM_KEYS.openai }) });
-  await domClickSelector(stack.page, APPLY);
+  await domClickSelector(stack.page, AI);
   await expect(failed).toHaveAttribute('data-llm-reason', 'upstream-auth-failed');
   await expect(failed).toContainText('API 키를 거부했습니다');
   await expect(stack.page.locator('[data-connection="connected"]').first()).toBeVisible();
@@ -293,7 +370,7 @@ test('시간 초과·인증 실패·적용 불가 응답에서 원인을 안내�
     kind: 'patches',
     patches: [{ target: 'parent', declarations: [{ property: 'position', value: 'fixed' }] }],
   });
-  await domClickSelector(stack.page, APPLY);
+  await domClickSelector(stack.page, AI);
   await expect(failed).toHaveAttribute('data-llm-reason', 'no-applicable-declarations');
 
   expect(await backgroundOf(button)).toBe(TOMATO);
@@ -315,6 +392,7 @@ test('확정하면 선택 요소의 변경만 저장되고 부모 변경은 요�
     ],
   });
   await setTextValue(stack.page, INPUT, LAYOUT_REQUEST);
+  await requestAi(stack.page);
   await expect(llmStatus(stack.page, 'applied')).toContainText('선택 요소 1개 속성, 부모 2개 속성');
   expect(await button.evaluate((node) => getComputedStyle(node).marginRight)).toBe('12px');
 
@@ -368,6 +446,7 @@ test('csspicker 래퍼의 프록시를 거쳐도 설정 조회·적용이 되고
     llm.reply({ kind: 'hang' });
     await setTextValue(page, INPUT, LAYOUT_REQUEST);
     expect((await configResponse).status()).toBe(200);
+    await requestAi(page);
     await expect.poll(() => llm.requests.length).toBe(1);
     expect(llm.requests[0]?.aborted()).toBe(false);
     await domClickSelector(page, CANCEL);
@@ -375,6 +454,7 @@ test('csspicker 래퍼의 프록시를 거쳐도 설정 조회·적용이 되고
 
     llm.reply({ kind: 'patches', patches: [gridPatch(3)] });
     await domClickSelector(page, APPLY);
+    await requestAi(page);
     await expect(llmStatus(page, 'applied')).toBeVisible();
     expect(await gridColumnCount(parent)).toBe(3);
     await domClickSelector(page, CANCEL);

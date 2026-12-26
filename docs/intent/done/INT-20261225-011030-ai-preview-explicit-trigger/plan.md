@@ -13,11 +13,11 @@
 3. **훅 분리**: `apply`에서 `runLlm` 호출을 빼고 설정 조회로 바꾼다. `requestAi`와 진행 중 문장 ref를 추가하고 phase `available`을 넣는다. 검증: 단계 2 명령 중 훅 관련 통과. 되돌리기: `use-style-request-preview.ts`, `parse-style-request.ts` 복원.
 4. **화면 연결**: `StyleRequestInput` 버튼·문구, `EditPanel`·`InspectorPanel` 콜백 전달. `InspectorPanel.test.tsx` 3곳을 바꾼다. 검증: `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`. 되돌리기: 해당 파일 복원.
 5. **E2E 변경**: `style-preview-llm.spec.ts` 7개 테스트를 버튼 클릭으로 바꾸고, 자동 호출 0건과 320px 폭 확인을 더한다. 검증: `pnpm build` 후 `pnpm test:e2e e2e/tests/ui/style-preview-llm.spec.ts`, `pnpm typecheck:e2e`. 되돌리기: 파일 복원.
-6. **README**: `README.md:294`·`:301`·`:330`·`:348`·`:355`를 고친다. 검증: `pnpm lint:docs`, spec AC-11 눈으로 확인. 되돌리기: README 복원.
+6. **README**: `README.md` 5.5·5.6을 고친다. 검증: `pnpm lint:docs`, spec AC-11 눈으로 확인. 되돌리기: README 복원.
 7. **번들 측정**: `pnpm --filter @csspicker/embed build && wc -c packages/embed/dist/inspector.iife.js`. 증가량을 `result.md`에 적는다. 2,000 bytes를 넘으면 원인을 확인한다.
 
 ## 3. Intent 태스크 매핑
-- `T-01`(착수 시 분해 예정) ↔ Step 1~7. 착수할 때 테스트(2)·훅(3)·화면(4)·E2E(5)·문서와 측정(6·7)으로 나눈다.
+- `T-01` 테스트(Step 2) · `T-02` 훅(Step 3) · `T-03` 화면(Step 4) · `T-04` E2E(Step 5) · `T-05` 문서와 측정(Step 6·7). 모두 완료(2026-12-26, [result.md](result.md)).
 
 ## 4. 검증 계획 (DoD)
 - 게이트: 조건부-실행 / 근거: 저위험 조건 ①(변경 파일 3개 초과)·③(FR 8건·AC 11건) 미충족 / 방식: 1-pass
@@ -27,12 +27,12 @@
 | :--- | :--- | :--- |
 | 1·2 | AC-1·2 | flow 단위, E2E |
 | 3·4·7 | AC-3 | flow 단위 |
-| 5·15 | AC-4 | flow 단위 `:205`·`:276` |
+| 5·15 | AC-4 | flow 단위 |
 | 6 | AC-5 | flow 단위 |
 | 8 | AC-6 | flow 단위 |
-| 9·10·11 | AC-7 | flow 단위 중단 8종, E2E `:205` |
-| 12·13 | AC-8 | flow 단위, E2E `:245` |
-| 14 | AC-9 | flow 단위 `:469` |
+| 9·10·11 | AC-7 | flow 단위 중단 8종, E2E |
+| 12·13 | AC-8 | flow 단위, E2E |
+| 14 | AC-9 | flow 단위 |
 | 16 | AC-2 | E2E 키보드 |
 | 17 | AC-10 | E2E 320px |
 

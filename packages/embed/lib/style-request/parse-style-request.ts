@@ -102,10 +102,11 @@ export type StyleRequestLlmFailureReason =
   | 'invalid-request'
   | 'rate-limited'
   | 'timeout'
+  | 'pairing-required'
   | 'network';
 
 export type StyleRequestLlmState = {
-  readonly phase: 'generating' | 'applied' | 'failed' | 'not-configured';
+  readonly phase: 'available' | 'generating' | 'applied' | 'failed' | 'not-configured';
   readonly provider?: LlmProviderId | null;
   readonly reason?: StyleRequestLlmFailureReason;
   readonly counts?: InlineStyleLlmResult;

@@ -339,6 +339,7 @@ describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () =
     ['no-applicable-declarations', '스타일을 찾지 못했습니다', '더 구체적으로 적어 보세요'],
     ['rate-limited', '요청이 너무 많습니다', '잠시 후 다시 시도하세요'],
     ['invalid-request', '요청을 보내지 못했습니다', '요소를 다시 선택하세요'],
+    ['pairing-required', '인증에 실패했습니다', '페이지를 새로고침하세요'],
     ['network', '데몬에 연결할 수 없어', '연결 상태를 확인한 뒤 다시 시도하세요'],
   ] as const)('keeps the local result and explains %s (AC-16)', (reason, expected, action) => {
     const view = renderState({
@@ -358,5 +359,42 @@ describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () =
   it('shows the registration command when no provider is configured (AC-16)', () => {
     const view = renderState({ ...base, llm: { phase: 'not-configured' } });
     expect(view.llm.textContent).toContain('CSSPicker 폴더에서 `pnpm daemon llm set`');
+    expect(view.llm.textContent).toContain('미리보기 적용을 누르면 AI 버튼이 나타나요');
+  });
+
+  it.each([
+    ['available', 'false'],
+    ['failed', 'false'],
+    ['generating', 'true'],
+    ['applied', 'true'],
+    ['not-configured', null],
+  ] as const)('AI 버튼: %s 이면 aria-disabled=%s (INT-20261225-011030)', (phase, expected) => {
+    const onPreviewAi = vi.fn();
+    const { container } = render(
+      <Controlled
+        initialValue="3*3 배열"
+        onPreviewApply={() => undefined}
+        onPreviewConfirm={() => undefined}
+        onPreviewAi={onPreviewAi}
+        previewState={{ ...base, llm: { phase, provider: 'google' } }}
+      />,
+    );
+    const last = [...container.querySelectorAll('button')].at(-1);
+    if (expected === null) {
+      expect(last?.textContent).toBe('확정');
+      return;
+    }
+    expect(last?.textContent).toBe('AI로 미리보기');
+    expect(last?.getAttribute('aria-disabled')).toBe(expected);
+    expect(last?.disabled).toBe(false);
+    act(() => last?.click());
+    expect(onPreviewAi).toHaveBeenCalledWith('3*3 배열');
+  });
+
+  it('AI 를 요청하기 전에 보낼 회사와 요금을 알린다 (INT-20261225-011030)', () => {
+    const view = renderState({ ...base, llm: { phase: 'available', provider: 'google' } });
+    expect(view.llm.textContent).toBe(
+      '바로 미리보기하지 못한 표현이 있어요. AI로 미리보기를 누르면 요청 문장과 요소 정보를 Google에 보내요(요금이 생길 수 있어요)',
+    );
   });
 });

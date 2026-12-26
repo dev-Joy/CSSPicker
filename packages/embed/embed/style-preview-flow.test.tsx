@@ -7,6 +7,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StyleRequestInput } from '../components/StyleRequestInput';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
+import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
 import type { ParsedStyleDeclaration } from '../lib/style-request/parse-style-request';
 import {
   useStyleRequestPreview,
@@ -53,7 +54,7 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
   document.body.append(page);
   const generates: GenerateCall[] = [];
   let configCalls = 0;
-  let config: DaemonEnvelope = options.config ?? {
+  let config: DaemonEnvelope | Promise<DaemonEnvelope> = options.config ?? {
     kind: 'ok',
     status: 200,
     data: { configured: true, provider: 'anthropic', model: 'm' },
@@ -99,6 +100,7 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
         value={value}
         onChange={setValue}
         onPreviewApply={preview.apply}
+        onPreviewAi={preview.requestAi}
         onPreviewSchedule={preview.schedule}
         onPreviewCancel={preview.cancel}
         onPreviewConfirm={preview.confirm}
@@ -120,7 +122,7 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
     generates,
     onConfirm,
     configCalls: () => configCalls,
-    setConfig: (next: DaemonEnvelope) => {
+    setConfig: (next: DaemonEnvelope | Promise<DaemonEnvelope>) => {
       config = next;
     },
     type: (value: string) => {
@@ -137,7 +139,7 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
         textarea.dispatchEvent(new Event(type, { bubbles: true }));
       });
     },
-    click: async (action: 'apply' | 'cancel' | 'confirm') => {
+    click: async (action: 'apply' | 'cancel' | 'confirm' | 'ai') => {
       await act(async () => {
         (
           container.querySelector(
@@ -147,6 +149,16 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
         await vi.advanceTimersByTimeAsync(0);
       });
     },
+    enter: async () => {
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        );
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    },
+    aiButton: () =>
+      container.querySelector<HTMLButtonElement>('button[data-style-request-preview-action="ai"]'),
     wait: async (ms: number) => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(ms);
@@ -188,6 +200,13 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const nodes = flow.page.querySelectorAll('*').length;
     flow.type(GRID_REQUEST);
     await flow.wait(700);
+    await flow.wait(5_000);
+    expect(flow.generates).toHaveLength(0);
+    expect(flow.configCalls()).toBe(1);
+    expect(flow.phase()).toBe('available');
+    expect(flow.status()).toContain('Anthropic에 보내요(요금이 생길 수 있어요)');
+    await flow.click('ai');
+    expect(flow.configCalls()).toBe(2);
     expect(flow.generates).toHaveLength(1);
     expect(flow.phase()).toBe('generating');
     expect(flow.status()).toContain('Anthropic AI로 미리보기를 만드는 중입니다');
@@ -215,53 +234,208 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(flow.configCalls()).toBe(0);
   });
 
-  it('runs once 700ms after the last input and once for an immediate apply (AC-3)', async () => {
+  it('never generates on pause, Enter or apply, however often the input pauses (AC-3)', async () => {
     const flow = setup();
-    flow.type('3*3 배');
-    await flow.wait(600);
-    flow.type('3*3 배열');
-    await flow.wait(600);
-    expect(flow.generates).toHaveLength(0);
-    await flow.wait(100);
-    expect(flow.generates).toHaveLength(1);
-
-    flow.type('4*4 배열');
+    for (const request of ['3*3 배', '3*3 배열', PARTIAL_REQUEST]) {
+      flow.type(request);
+      await flow.wait(700);
+    }
+    expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
+    await flow.enter();
     await flow.click('apply');
-    expect(flow.generates).toHaveLength(2);
-    await flow.wait(2_000);
-    expect(flow.generates).toHaveLength(2);
+    await flow.wait(5_000);
+    expect(flow.phase()).toBe('available');
+    expect(flow.generates).toHaveLength(0);
   });
 
-  it('runs while still composing once the input pauses, without repeating on compositionend (AC-3)', async () => {
+  it('runs locally once while composing without rewriting the input or calling AI (AC-3)', async () => {
     const flow = setup();
     flow.compose('compositionstart');
-    flow.type('3*3 배');
+    flow.type('배경색 토마토, 3*3 배');
     await flow.wait(600);
-    flow.type('3*3 배열');
+    flow.type(PARTIAL_REQUEST);
     await flow.wait(699);
-    expect(flow.generates).toHaveLength(0);
+    expect(flow.configCalls()).toBe(0);
+    expect(flow.target.hasAttribute('style')).toBe(false);
     // 조합 중인 입력창에 값을 다시 쓰면 조합이 끊긴다.
     const writes = vi.spyOn(flow.textarea, 'value', 'set');
     await flow.wait(1);
-    expect(flow.generates.map(({ body }) => body.request)).toEqual(['3*3 배열']);
-    await flow.reply(0, okPatches(GRID_PATCH));
-    expect(flow.phase()).toBe('applied');
-    expect(flow.textarea.value).toBe('3*3 배열');
+    expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
+    expect(flow.textarea.value).toBe(PARTIAL_REQUEST);
+    await flow.wait(5_000);
+    expect(flow.configCalls()).toBe(1);
+    expect(flow.generates).toHaveLength(0);
     expect(writes).not.toHaveBeenCalled();
     writes.mockRestore();
-
-    flow.compose('compositionend');
-    flow.type('3*3 배열');
-    await flow.wait(3_000);
-    expect(flow.generates).toHaveLength(1);
-    expect(flow.phase()).toBe('applied');
   });
 
-  it('shows the provider switched after the first automatic run (FR-12·FR-18)', async () => {
+  it('generates once for a double click and keeps the result for the same sentence (AC-5·AC-6)', async () => {
+    const flow = setup();
+    flow.type(PARTIAL_REQUEST);
+    await flow.wait(700);
+    act(() => {
+      flow.aiButton()?.click();
+      flow.aiButton()?.click();
+    });
+    await flow.wait(0);
+    await flow.click('ai');
+    await flow.enter();
+    await flow.click('apply');
+    expect(flow.generates).toHaveLength(1);
+    expect(flow.generates[0]?.signal.aborted).toBe(false);
+    await flow.reply(0, okPatches(GRID_PATCH));
+
+    const applied = [flow.status(), flow.target.style.cssText, flow.parent.style.cssText];
+    expect(flow.phase()).toBe('applied');
+    expect(applied[1]).toContain('tomato');
+    expect(applied[2]).toContain('grid');
+    await flow.enter();
+    await flow.click('apply');
+    await flow.click('ai');
+    // 조합이 끝나며 같은 문장이 다시 들어와도 유지한다.
+    flow.compose('compositionend');
+    flow.type(PARTIAL_REQUEST);
+    await flow.wait(5_000);
+    expect([flow.status(), flow.target.style.cssText, flow.parent.style.cssText]).toEqual(applied);
+    expect(flow.generates).toHaveLength(1);
+    expect(flow.configCalls()).toBe(2);
+
+    // 취소하면 같은 문장도 새로 요청할 수 있다.
+    await flow.click('cancel');
+    expect(flow.aiButton()).toBeNull();
+    await flow.click('apply');
+    await flow.click('ai');
+    expect(flow.generates).toHaveLength(2);
+  });
+
+  it('runs the current value when clicked before the pause ends', async () => {
     const flow = setup();
     flow.type(GRID_REQUEST);
     await flow.wait(700);
-    expect(flow.status()).toContain('Anthropic AI로');
+    await flow.click('ai');
+    await flow.reply(0, okPatches(GRID_PATCH));
+    flow.type('4*4 배열');
+    await flow.click('ai');
+    await flow.wait(5_000);
+    expect(flow.generates.map(({ body }) => body.request)).toEqual([GRID_REQUEST, '4*4 배열']);
+    await flow.reply(1, okPatches(GRID_PATCH));
+    flow.type(LOCAL_REQUEST);
+    await flow.click('ai');
+    expect(flow.generates).toHaveLength(2);
+    expect(flow.aiButton()).toBeNull();
+    expect(flow.target.style.getPropertyValue('color')).toBe('white');
+  });
+
+  it.each<[string, DaemonEnvelope]>([
+    ['an upstream error', { kind: 'error', status: 502, data: { error: 'upstream-error' } }],
+    [
+      'patches that change nothing',
+      okPatches({ target: 'children', declarations: [{ property: 'order', value: '1' }] }),
+    ],
+  ])('keeps the same button through a retry after %s (FR-7·NFR-2)', async (_name, envelope) => {
+    const flow = setup();
+    flow.type(PARTIAL_REQUEST);
+    await flow.wait(700);
+    const button = flow.aiButton();
+    await flow.click('ai');
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+    expect(button?.disabled).toBe(false);
+    await flow.reply(0, envelope);
+    expect(flow.phase()).toBe('failed');
+    expect(button?.getAttribute('aria-disabled')).toBe('false');
+    act(() => button?.click());
+    // 설정을 조회하는 동안에도 버튼과 회사 이름이 남는다.
+    expect(flow.status()).toContain('Anthropic AI로 미리보기를 만드는 중입니다');
+    expect(flow.aiButton()).toBe(button);
+    await flow.wait(0);
+    expect(flow.generates).toHaveLength(2);
+    expect(flow.aiButton()).toBe(button);
+  });
+
+  it.each([
+    ['설정 조회', '로컬 선언 있음', PARTIAL_REQUEST, 'tomato'],
+    ['설정 조회', '로컬 선언 없음', GRID_REQUEST, ''],
+    ['생성', '로컬 선언 있음', PARTIAL_REQUEST, 'tomato'],
+    ['생성', '로컬 선언 없음', GRID_REQUEST, ''],
+  ])(
+    '%s 인증 실패(%s)에도 버튼과 원인을 남기고 다시 요청한다 (FR-7)',
+    async (step, _local, request, color) => {
+      const configured: DaemonEnvelope = {
+        kind: 'ok',
+        status: 200,
+        data: { configured: true, provider: 'anthropic', model: 'm' },
+      };
+      const flow = setup({ config: configured });
+      flow.type(request);
+      await flow.wait(700);
+      const button = flow.aiButton();
+      const failures = () => view?.container.querySelectorAll('[data-preview-failure]').length;
+      const failureCount = failures();
+      expect(failureCount).toBeGreaterThan(0);
+      const inLookup = step === '설정 조회';
+      if (inLookup) {
+        flow.setConfig({ kind: 'pairing-required' });
+      }
+      await flow.click('ai');
+      if (!inLookup) {
+        await flow.reply(0, { kind: 'pairing-required' });
+      }
+      expect(flow.phase()).toBe('failed');
+      expect(flow.notice()?.textContent).toBe(AUTH_FAILED_MESSAGE);
+      expect(flow.aiButton()).toBe(button);
+      expect(button?.getAttribute('aria-disabled')).toBe('false');
+      expect(failures()).toBe(failureCount);
+      expect(flow.target.style.getPropertyValue('background-color')).toBe(color);
+
+      flow.setConfig(configured);
+      await flow.click('ai');
+      expect(flow.configCalls()).toBe(3);
+      expect(flow.generates).toHaveLength(inLookup ? 1 : 2);
+      expect(flow.phase()).toBe('generating');
+      expect(flow.aiButton()).toBe(button);
+    },
+  );
+
+  it('안내용 조회의 인증 실패는 조용히 둔다 (FR-7)', async () => {
+    const flow = setup({ config: { kind: 'pairing-required' } });
+    flow.type(PARTIAL_REQUEST);
+    await flow.wait(700);
+    expect(flow.configCalls()).toBe(1);
+    expect(flow.phase()).toBeNull();
+    expect(flow.aiButton()).toBeNull();
+  });
+
+  it('stays silent when the lookup for the notice fails, and drops a deleted key on click', async () => {
+    const flow = setup({ config: { kind: 'error', status: 0 } });
+    flow.type(PARTIAL_REQUEST);
+    await flow.wait(700);
+    expect(flow.phase()).toBeNull();
+    expect(flow.aiButton()).toBeNull();
+    expect(flow.status()).toContain('부분 적용');
+
+    flow.setConfig({
+      kind: 'ok',
+      status: 200,
+      data: { configured: true, provider: 'google', model: 'm' },
+    });
+    await flow.click('apply');
+    expect(flow.phase()).toBe('available');
+    flow.setConfig({
+      kind: 'ok',
+      status: 200,
+      data: { configured: false, provider: null, model: null },
+    });
+    await flow.click('ai');
+    expect(flow.phase()).toBe('not-configured');
+    expect(flow.aiButton()).toBeNull();
+    expect(flow.generates).toHaveLength(0);
+  });
+
+  it('shows the provider switched for the next lookup (FR-12·FR-18)', async () => {
+    const flow = setup();
+    flow.type(GRID_REQUEST);
+    await flow.wait(700);
+    expect(flow.status()).toContain('Anthropic에 보내요');
     flow.setConfig({
       kind: 'ok',
       status: 200,
@@ -269,7 +443,10 @@ describe('style preview flow (INT-20261224-123630)', () => {
     });
     flow.type(`${GRID_REQUEST}!`);
     await flow.wait(700);
-    expect(flow.generates).toHaveLength(2);
+    expect(flow.status()).toContain('OpenAI에 보내요');
+    expect(flow.generates).toHaveLength(0);
+    await flow.click('ai');
+    expect(flow.generates).toHaveLength(1);
     expect(flow.status()).toContain('OpenAI AI로');
   });
 
@@ -283,9 +460,11 @@ describe('style preview flow (INT-20261224-123630)', () => {
     await flow.click('apply');
     expect(flow.generates).toHaveLength(0);
     expect(flow.configCalls()).toBe(0);
+    expect(flow.phase()).toBeNull();
+    expect(flow.aiButton()).toBeNull();
   });
 
-  it('never calls the provider when unconfigured and picks up a new key on the next automatic run (AC-4·AC-16)', async () => {
+  it('never calls the provider when unconfigured and picks up a new key on the next local run (AC-4·AC-16)', async () => {
     const flow = setup({
       config: { kind: 'ok', status: 200, data: { configured: false, provider: null, model: null } },
     });
@@ -293,6 +472,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     await flow.wait(700);
     expect(flow.phase()).toBe('not-configured');
     expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
+    expect(flow.aiButton()).toBeNull();
     // 다시 조회해도 같은 안내를 지웠다 다시 알리지 않는다(NFR-8).
     const notice = flow.notice();
     const removed = vi.fn();
@@ -312,9 +492,12 @@ describe('style preview flow (INT-20261224-123630)', () => {
       status: 200,
       data: { configured: true, provider: 'google', model: 'm' },
     });
-    flow.type(PARTIAL_REQUEST);
-    await flow.wait(700);
+    await flow.click('apply');
     expect(flow.configCalls()).toBe(3);
+    expect(flow.status()).toContain('Google에 보내요');
+    expect(flow.generates).toHaveLength(0);
+    await flow.click('ai');
+    expect(flow.configCalls()).toBe(4);
     expect(flow.status()).toContain('Google AI로');
     expect(flow.generates).toHaveLength(1);
   });
@@ -323,6 +506,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const detached = setup({ token: 'i-missing' });
     detached.type(GRID_REQUEST);
     await detached.wait(700);
+    await detached.click('ai');
     expect(detached.generates).toHaveLength(0);
     expect(detached.status()).toContain('대상 요소를 찾지 못해');
     view?.unmount();
@@ -333,8 +517,10 @@ describe('style preview flow (INT-20261224-123630)', () => {
     ambiguous.page.append(ambiguous.target.cloneNode(true));
     ambiguous.type(PARTIAL_REQUEST);
     await ambiguous.wait(700);
+    expect(ambiguous.configCalls()).toBe(0);
     ambiguous.type(GRID_REQUEST);
     await ambiguous.wait(700);
+    await ambiguous.click('ai');
     expect(ambiguous.generates).toHaveLength(0);
     expect(ambiguous.status()).toContain('대상 요소가 1개가 아니어서');
   });
@@ -359,6 +545,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const flow = setup();
     flow.type(PARTIAL_REQUEST);
     await flow.wait(700);
+    await flow.click('ai');
     expect(flow.generates).toHaveLength(1);
     await interrupt(flow);
     expect(flow.generates[0]?.signal.aborted).toBe(true);
@@ -367,12 +554,47 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect([flow.status(), flow.target.style.cssText]).toEqual(before);
     expect(flow.parent.hasAttribute('style')).toBe(false);
     expect(flow.phase()).not.toBe('generating');
+    await flow.wait(5_000);
+    expect(flow.generates).toHaveLength(1);
+  });
+
+  it('ignores a config lookup that finishes after clearActive, then allows the same request', async () => {
+    const flow = setup();
+    const configured: DaemonEnvelope = {
+      kind: 'ok',
+      status: 200,
+      data: { configured: true, provider: 'google', model: 'm' },
+    };
+    flow.type(PARTIAL_REQUEST);
+    for (const action of ['apply', 'ai'] as const) {
+      flow.setConfig(configured);
+      await flow.click('apply');
+      expect(flow.phase()).toBe('available');
+      let finish: (envelope: DaemonEnvelope) => void = () => undefined;
+      flow.setConfig(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      await flow.click(action);
+      act(() => controller?.clearActive());
+      finish(configured);
+      await flow.wait(5_000);
+      expect(flow.phase()).toBeNull();
+      expect(flow.target.style.getPropertyValue('background-color')).toBe('');
+      expect(flow.generates).toHaveLength(0);
+    }
+    flow.setConfig(configured);
+    await flow.click('apply');
+    await flow.click('ai');
+    expect(flow.generates).toHaveLength(1);
   });
 
   it('keeps local values over LLM values in the preview and in confirmed edits (AC-12·AC-17)', async () => {
     const flow = setup();
     flow.type('안쪽 여백 10px, 3*3 배열로 해줘');
     await flow.wait(700);
+    await flow.click('ai');
     await flow.reply(
       0,
       okPatches(
@@ -414,6 +636,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const flow = setup();
     flow.type(GRID_REQUEST);
     await flow.wait(700);
+    await flow.click('ai');
     await flow.reply(0, okPatches(GRID_PATCH));
     await flow.click('confirm');
     expect(flow.onConfirm).not.toHaveBeenCalled();
@@ -425,6 +648,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const flow = setup();
     flow.type(PARTIAL_REQUEST);
     await flow.wait(700);
+    await flow.click('ai');
     const body = flow.generates[0]?.body;
     expect(PostStylePreviewGenerateRequestSchema.safeParse(body).success).toBe(true);
     expect(JSON.stringify(body)).not.toContain(MARK);
@@ -458,25 +682,28 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const flow = setup();
     flow.type(PARTIAL_REQUEST);
     await flow.wait(700);
+    await flow.click('ai');
     await flow.reply(0, envelope);
     expect(flow.status()).toContain(text);
     expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
     await flow.wait(60_000);
     expect(flow.generates).toHaveLength(1);
-    expect(flow.configCalls()).toBe(1);
+    expect(flow.configCalls()).toBe(2);
   });
 
   it('reports a client timeout and an unreachable daemon during config lookup (AC-16)', async () => {
     const flow = setup();
     flow.type(PARTIAL_REQUEST);
     await flow.wait(700);
+    await flow.click('ai');
     await flow.wait(10_000);
     expect(flow.status()).toContain('응답이 늦어');
     expect(flow.generates[0]?.signal.aborted).toBe(true);
     flow.setConfig({ kind: 'error', status: 0 });
-    await flow.click('apply');
+    await flow.click('ai');
     expect(flow.status()).toContain('데몬에 연결할 수 없어');
     expect(flow.generates).toHaveLength(1);
+    expect(flow.aiButton()).not.toBeNull();
     expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
   });
 });
@@ -544,6 +771,7 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
     const flow = setup();
     flow.type('테두리 빨간색, 3*3 배열로 해줘');
     await flow.wait(700);
+    await flow.click('ai');
     expect(flow.phase()).toBe('generating');
     expect(flow.generates).toHaveLength(1);
     await flow.reply(0, okPatches(GRID_PATCH));
@@ -557,6 +785,7 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
     const flow = setup();
     flow.type('테두리 빨간색, 3*3 배열로 해줘');
     await flow.wait(700);
+    await flow.click('ai');
     await flow.reply(
       0,
       okPatches({
