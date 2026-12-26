@@ -10,10 +10,10 @@ import {
   type McpListPendingResult,
   type StylePreviewPatch,
 } from '@csspicker/shared';
+import { startCliWrapper } from '../../fixtures/cli-wrapper';
 import { startDaemon, withoutLlmEnv } from '../../fixtures/daemon';
 import { startFakeLlmServer, type FakeLlmServer } from '../../fixtures/fake-llm-server';
-import { FIXTURES } from '../../fixtures/fixture-registry';
-import { allocatePort, waitForHttp } from '../../fixtures/ports';
+import { allocatePort } from '../../fixtures/ports';
 import { spawnManaged } from '../../fixtures/process-group';
 import { expect, startStack, test as base, type Stack } from '../../fixtures/stack';
 import { createTempHome, FAKE_LLM_KEYS, writeLlmConfig } from '../../fixtures/temp-home';
@@ -345,32 +345,8 @@ test('csspicker 래퍼의 프록시를 거쳐도 설정 조회·적용이 되고
   stack,
   llm,
 }) => {
-  const frontPort = await allocatePort();
-  const targetPort = await allocatePort();
-  const fixture = FIXTURES['single-html-static'];
-  // 같은 임시 홈의 실행 중인 데몬을 재사용한다.
-  const wrapper = spawnManaged({
-    command: process.execPath,
-    args: [
-      join(repoRoot, 'packages/cli/dist/bin.js'),
-      'dev',
-      '--no-open',
-      '--no-mcp',
-      '--port',
-      String(frontPort),
-      '--target-port',
-      String(targetPort),
-      '--',
-      process.execPath,
-      ...fixture.args(targetPort, 'turbopack'),
-    ],
-    cwd: fixture.cwd,
-    env: { ...withoutLlmEnv(process.env), HOME: stack.home.dir, USERPROFILE: stack.home.dir },
-    label: 'csspicker-dev',
-  });
+  const wrapper = await startCliWrapper(stack);
   try {
-    const url = `http://127.0.0.1:${frontPort}/`;
-    await waitForHttp(url, { timeoutMs: 30_000 });
     const page = await stack.context.newPage();
     const errors: string[] = [];
     page.on('console', (message) => {
@@ -382,7 +358,7 @@ test('csspicker 래퍼의 프록시를 거쳐도 설정 조회·적용이 되고
     const configResponse = page.waitForResponse((response) =>
       response.url().endsWith('/__csspicker/api/style-previews/config'),
     );
-    await page.goto(url);
+    await page.goto(wrapper.url);
     await waitForInspectorReady(page);
 
     const button = page.getByRole('button', { name: '구독하기' });

@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.247] - 2026-12-26
+
+### Changed
+
+- 루프백 주소 판정 단위 테스트와 CLI 프록시 경유 E2E 추가 (`INT-20261225-003528`)
+
 ## [0.1.246] - 2026-12-26
 
 ### Changed

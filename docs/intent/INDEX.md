@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 18 | 0 | 3 | 101 | 7 | **129** |
+| 건수 | 17 | 0 | 3 | 102 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -27,7 +27,6 @@
 | [INT-20261225-011040](planned/INT-20261225-011040-contextual-follow-up-requests/intent.md) | 앞 요청 이어받기 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011041](planned/INT-20261225-011041-style-request-autocomplete/intent.md) | 스타일 요청 입력 자동완성 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011042](planned/INT-20261225-011042-contrast-warning/intent.md) | 낮은 대비 경고 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-003528](planned/INT-20261225-003528-loopback-unit-proxy-e2e-coverage/intent.md) | loopback 단위 테스트와 CLI 프록시 경유 E2E 보강 | P3 | 0/1 | 2026-12-25 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -144,6 +143,7 @@
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |
 | [INT-20261208-135602](done/INT-20261208-135602-e2e-stale-preflight-message-format/intent.md) | E2E stale preflight 메시지 형식 개선 | 2026-12-08 | stale 산출물 줄을 `- <경로> — built at <시각> (local)`로 1줄 변경(경로·시각·stale 판정·`newer source`/`build`/shared note 보존, `packages/`·의존성·스크립트 변경 0건), `pnpm typecheck:e2e` exit 0·`pnpm test:e2e:core` 21 passed(2회)·`grep -rn "(built " e2e/` 0건·`npx oxfmt --check` 통과, Playwright 1.65.2 프레임 정규식 실측 산출물 줄 NO MATCH(개선)·`newer source` 줄 MATCH(범위 밖), AC-3는 Node 22 타입 스트리핑 문자열 단언+실출력 관찰로 대체(사유 기록), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
+| [INT-20261225-003528](done/INT-20261225-003528-loopback-unit-proxy-e2e-coverage/intent.md) | loopback 단위 테스트와 CLI 프록시 경유 E2E 보강 | 2026-12-25 | `loopback.ts` 직접 단위 테스트 42건과 `csspicker dev` 프록시 경유 E2E 3건(강제 해제·Host 차단·에이전트 설정) 추가, 래퍼 기동을 `e2e/fixtures/cli-wrapper.ts`로 공용화(제품 코드 0줄), shared 단위 415건, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 비밀번호만 있는 자격증명 사례 없음, Vite 래퍼 경유 E2E는 범위 밖 |
 
 ## Cancelled (취소)
 | ID | 제목 | 취소 사유 | 취소일 |
