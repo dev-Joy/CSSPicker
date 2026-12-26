@@ -8,8 +8,10 @@ import {
 } from '../lib/edit-store/types';
 import { canResetTab, selectSendable, selectVisibleItems } from '../lib/edit-store/selectors';
 import { UI_TERMS } from '../lib/ui-terms';
+import type { VerificationView } from '../lib/verify/use-applied-verification';
 import { QueueItemRow } from './QueueItemRow';
 import { Button, Panel, ToggleButton } from './ui';
+import { VerifySummary } from './VerifySummary';
 
 // FR-08·A6 — 배치 큐. 활성 탭 필터/전체 탭 보기 전환, 전송·Reset, 행별 부수조작을 묶는다.
 // claimed 는 일반 Undo/Reset 에서 잠기고 강제 해제는 행에서 확인 1회를 거친다(E-10).
@@ -45,6 +47,8 @@ export type BatchQueueProps = {
   readonly onReleaseRoot?: (origin: string) => void;
   /** INT-20261224-125449 — 편집 패널이 열린 초안의 changeId. */
   readonly editingChangeId?: string | null;
+  /** INT-20261225-011035 — 반영 결과 확인. */
+  readonly verification?: VerificationView;
 };
 
 export function BatchQueue({
@@ -71,6 +75,7 @@ export function BatchQueue({
   onBindRoot,
   onReleaseRoot,
   editingChangeId = null,
+  verification,
 }: BatchQueueProps) {
   const state: EditState = { ...INITIAL_EDIT_STATE, items, activeTabId, showAllTabs };
   const visible = selectVisibleItems(state);
@@ -132,6 +137,8 @@ export function BatchQueue({
         </div>
       </header>
 
+      {verification === undefined ? null : <VerifySummary {...verification} />}
+
       {visible.length === 0 ? (
         <p className="text-slate-600">대기열 항목이 없습니다.</p>
       ) : (
@@ -151,6 +158,10 @@ export function BatchQueue({
                 key={item.changeId}
                 item={item}
                 editing={item.changeId === editingChangeId}
+                verifyResult={
+                  item.serverId === undefined ? undefined : verification?.resultOf(item.serverId)
+                }
+                onRecheck={() => verification?.recheck(item.serverId ?? '')}
                 onTogglePreview={onTogglePreview}
                 onConfirmInstance={onConfirmInstance}
                 onUndo={onUndo}

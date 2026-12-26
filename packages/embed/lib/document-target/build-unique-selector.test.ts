@@ -58,4 +58,17 @@ describe('buildUniqueSelector (spec §6.1.11 AC-3)', () => {
     expect(special.unique).toBe(true);
     expect(doc.querySelector(special.selector)).toBe(doc.querySelector('em'));
   });
+
+  it('ignores classes on request so class edits keep the selector valid (INT-20261225-011035)', () => {
+    const doc = setBody(
+      '<main id="app"><p class="lead">a</p><p class="body">b</p></main><p class="tail">c</p>',
+    );
+    const target = doc.querySelector('.lead')!;
+    expect(buildUniqueSelector(target, doc, { ignoreClasses: true })).toEqual({
+      selector: '#app > p:nth-of-type(1)',
+      unique: true,
+      matchCount: 1,
+    });
+    expect(buildUniqueSelector(target, doc).selector).toBe('p.lead');
+  });
 });

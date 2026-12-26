@@ -37,10 +37,15 @@ import {
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
+import { useAppliedVerification } from '../lib/verify/use-applied-verification';
 import type { SendDraftsResult } from '../lib/edit-store/batch';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
 import { domMoveEditItemOf, domMoveShortcutOf, originOfUrl } from '../lib/edit-store/dom-move';
-import { selectMoveEditLocked, selectMoveHistory } from '../lib/edit-store/selectors';
+import {
+  selectMoveEditLocked,
+  selectMoveHistory,
+  selectSendable,
+} from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
 import type { DraftPatch } from '../lib/edit-store/types';
@@ -231,6 +236,14 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
   const { clearActive } = styleRequestPreview;
 
+  const verification = useAppliedVerification({
+    items: store.state.items,
+    doc: document,
+    anchorRef: fabRef,
+    timers: windowTimers,
+  });
+  const { resolve: resolveVerification, storedIds } = verification;
+
   const applyHoverPin = (next: HoverPinState): void => {
     hoverPinRef.current = next;
     setHoverPin(next);
@@ -288,12 +301,26 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       client,
       wsFactory: (url, protocols) => new WebSocket(url, protocols) as unknown as WsLike,
       timers: windowTimers,
-      getLocalUnresolvedIds: () => storeRef.current.getLocalUnresolvedIds(),
+      getLocalUnresolvedIds: () => [...storeRef.current.getLocalUnresolvedIds(), ...storedIds()],
       onEvent: (event) => {
         storeRef.current.onDaemonEvent(event);
         agentPreviewsRef.current.handleWsEvent(event);
+        if (event.type === 'change:applied') {
+          resolveVerification(event.payload.ids, []);
+        } else if (event.type === 'change:skipped') {
+          resolveVerification(
+            [],
+            event.payload.items.map(({ id }) => id),
+          );
+        }
       },
-      onSyncResolved: (resolved) => storeRef.current.onSyncResolved(resolved),
+      onSyncResolved: (resolved) => {
+        storeRef.current.onSyncResolved(resolved);
+        resolveVerification(resolved.appliedIds, [
+          ...resolved.skipped.map(({ id }) => id),
+          ...resolved.unknownIds,
+        ]);
+      },
       onPreviewsResync: (previews) => agentPreviewsRef.current.handleResync(previews),
       onStateChange: setDaemon,
       onReachabilityChange: (reachable) => {
@@ -314,7 +341,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       connectionRef.current = null;
       connection.stop();
     };
-  }, [client]);
+  }, [client, resolveVerification, storedIds]);
 
   const sendHighlight2D = useCallback(
     (node: { readonly nodeId: string; readonly rect: LayerRect } | null): void => {
@@ -853,9 +880,11 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     const currentSelected = selectedId;
     actionFocusRef.current = activeInPanel();
     setNotice(null); // 같은 실패가 반복돼도 다시 낭독되게 한다.
+    const prepared = verification.prepare(selectSendable(store.state));
     const result = await store.sendPending();
     setNotice({ role: result.kind === 'ok' ? 'status' : 'alert', text: noticeOfSend(result) });
     if (result.kind === 'ok' || result.kind === 'partial') {
+      verification.rememberSent(prepared, result.pairs);
       const pair = result.pairs.find((entry) => entry.fromId === currentSelected);
       if (pair !== undefined) {
         setSelectedId(pair.toId);
@@ -1056,6 +1085,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             activeTabId={store.state.activeTabId}
             editingChangeId={selection === null ? null : (selectedDraft?.changeId ?? null)}
             showAllTabs={store.state.showAllTabs}
+            verification={verification}
             onToggleAllTabs={store.toggleAllTabs}
             onSend={() => void handleSend()}
             onReset={() => store.resetTab()}

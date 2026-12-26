@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011035
 title: 반영 결과 자동 확인
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-26
 updated_at: 2026-12-25T01:10:35+09:00
 ---
 
@@ -29,7 +29,7 @@ updated_at: 2026-12-25T01:10:35+09:00
 
 ## 제약 (Constraints)
 - 화면을 읽기만 하고 소스 파일이나 큐 상태를 바꾸지 않는다. 다시 보내기도 자동으로 하지 않는다.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 640 * 1024`(655,360 bytes, 2026-12-25 사용자 승인으로 583,680에서 올림).
 - 검증: `pnpm --filter @csspicker/embed test`(AGENTS.md §4.7).
 - 가정: 새로고침 후에도 비교하려면 기대값을 보관해야 하며 방식은 spec에서 확정한다.
 - 가정: 개발 서버가 화면을 다시 그린 뒤 재는 시점은 spec에서 확정한다.
@@ -41,10 +41,10 @@ updated_at: 2026-12-25T01:10:35+09:00
 - D-03: 위험한 동작은 이 그룹 전체의 범위 밖이다: 사용자 확인 없는 소스 파일 수정, 사용자가 요청하지 않은 외부 전송, 안전 검증 완화, 뜻이 애매한 요청의 추측 적용, 요소 추가·삭제 — 근거: 사용자 지시 "위험한거 빼고" / 폐기 대안: 위험한 동작을 옵션으로 제공 (공통 — INT-20261225-011027)
 - 원 요구(추가분): "더!! 생각나는거 없어?" → 어시스턴트가 추가 기능을 제안 → "5,6,7,8,9도 해줘" (출처: 대화 요청, 2026-12-25)
 - D-04: 결과를 알리기만 하고 자동으로 재요청하지 않는다 — 근거: 토큰 절약과 사용자 통제 / 폐기 대안: 불일치 시 에이전트에 자동 재전송
-- 참조: `packages/embed/lib/edit-store/reducer.ts:297-300` `change:applied` 이벤트를 받으면 상태만 `applied`로 바꾼다. 화면 값 비교는 없다.
-- 참조: `packages/embed/lib/edit-store/reducer.ts:352` 재연결 동기화에서도 상태만 `applied`로 바꾼다.
-- 참조: `packages/embed/components/StatusBadge.tsx:20` `applied: '반영 완료'`
-- 참조: `packages/embed/lib/main-world/edit-context.ts:160-164` 기준값 수집이 `getPropertyValue`로 computed 값(`beforeComputed`)을 읽는다. 재사용 후보다.
+- 참조: `packages/embed/lib/edit-store/reducer.ts` `change:applied` 이벤트를 받으면 상태만 `applied`로 바꾼다. 화면 값 비교는 없다.
+- 참조: `packages/embed/lib/edit-store/reducer.ts` 재연결 동기화에서도 상태만 `applied`로 바꾼다.
+- 참조: `packages/embed/components/StatusBadge.tsx` `applied: '반영 완료'`
+- 참조: `packages/embed/lib/main-world/edit-context.ts` 기준값 수집이 `getPropertyValue`로 computed 값(`beforeComputed`)을 읽는다. 재사용 후보다.
 - 참조: 기존 intent 검색에서 반영 후 화면 값을 비교하는 기능은 찾지 못했다.
 - 범위 밖·전제: 소스 코드 비교, 스크린샷 비교, 자동 재전송. 이 기능은 어시스턴트의 제안이며 실제 사용자 데이터에 근거한 것이 아니다.
 - 환경·재현: CSSPicker 0.1.189, 2026-12-25 빌드, 파서 직접 실행 + teraplan `http://localhost:5173/user/login` 로그인 버튼(Playwright headless Chromium). 1차 177문장: 온전 68 / 일부 2 / 잘못 적용 4 / 실패 103. 추가 66문장(기대값 없이 출력 확인): 온전 10 / 일부 1 / 잘못 적용 1 / 나머지 실패. 이 문장들은 어시스턴트가 만든 가상 문장이며 실제 사용자 로그가 아니다. (공통 — INT-20261225-011027)
@@ -55,4 +55,13 @@ updated_at: 2026-12-25T01:10:35+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 요청값과 화면 값의 비교 규칙 (2026-12-26)
+- [x] T-02 [P2] 측정 회차와 확인 불가 판정 (2026-12-26)
+- [x] T-03 [P2] 새로고침 뒤에도 확인하는 기대값 보관 (2026-12-26)
+- [x] T-04 [P2] 요약·다른 값·`다시 확인` 표시 (2026-12-26)
+- [x] T-05 [P2] E2E와 번들 측정 (2026-12-26)
+
+## 결과
+- 완료일: 2026-12-26. 반영 완료 뒤 화면 값을 요청값과 비교해 건수와 다른 값을 보여 준다. 증명할 수 없는 값은 `확인 불가`다(재판정 끝에 `PASS_WITH_NOTES`).
+- 부모 값 비교는 구조만 있고 INT-20261225-011031에서 연결한다. 실제 개발 서버의 갱신 시간은 재지 않았다.
+- 상세: [result.md](result.md)

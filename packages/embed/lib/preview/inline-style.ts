@@ -369,6 +369,11 @@ export function applyInlineStylePreview(
   return { applied: true, appliedCount: self.size, ...extraFields };
 }
 
+/** 자연어 미리보기가 요소나 조상에 걸려 있는지 판정한다(INT-20261225-011035 FR-4). */
+export const isInlinePreviewActive = (doc: Document, element: Element): boolean =>
+  activeByDocument.get(doc)?.elements.some((snapshot) => snapshot.element.contains(element)) ??
+  false;
+
 export function clearInlineStylePreview(doc: Document, changeId?: string): void {
   const active = activeByDocument.get(doc);
   if (active === undefined) {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyInlineStylePreview,
   clearInlineStylePreview,
+  isInlinePreviewActive,
   type InlineStyleApplyInput,
 } from './inline-style';
 
@@ -485,5 +486,23 @@ describe('테두리 보임 판정 (INT-20261225-011027 FR-5·FR-6)', () => {
     withBorder('');
     expect(apply(['i-1'], [WIDTH, DOTTED]).applied).toBe(true);
     expect(apply(['i-1'], [RED]).applied).toBe(false);
+  });
+});
+
+describe('isInlinePreviewActive (INT-20261225-011035 FR-4)', () => {
+  it('미리보기가 걸린 요소와 그 자손만 참이다', () => {
+    const target = createMountElement('i-1');
+    const child = document.createElement('span');
+    target.append(child);
+    const other = createMountElement('i-2');
+    expect(isInlinePreviewActive(document, target)).toBe(false);
+    apply(['i-1'], [{ property: 'color', value: 'red' }]);
+    expect([target, child, other].map((node) => isInlinePreviewActive(document, node))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    clearInlineStylePreview(document);
+    expect(isInlinePreviewActive(document, target)).toBe(false);
   });
 });

@@ -14,6 +14,8 @@ export type BuildUniqueSelectorOptions = {
   readonly maxSegments?: number;
   /** selector 최대 길이(기본 DOCUMENT_TARGET_LIMITS.selector). */
   readonly maxLength?: number;
+  /** 클래스 없이 #id 와 :nth-of-type() 만 쓴다(기본 false). */
+  readonly ignoreClasses?: boolean;
 };
 
 const DEFAULT_MAX_SEGMENTS = 8;
@@ -54,6 +56,8 @@ export const buildUniqueSelector = (
 ): UniqueSelectorResult => {
   const maxSegments = options.maxSegments ?? DEFAULT_MAX_SEGMENTS;
   const maxLength = options.maxLength ?? DOCUMENT_TARGET_LIMITS.selector;
+  const classTokensOf = (candidate: Element): string[] =>
+    options.ignoreClasses === true ? [] : staticClassTokens(candidate);
   const count = (selector: string): number => {
     try {
       return doc.querySelectorAll(selector).length;
@@ -77,7 +81,7 @@ export const buildUniqueSelector = (
 
   // ② 정적 class 조합
   let last: string | undefined;
-  const tokens = staticClassTokens(element);
+  const tokens = classTokensOf(element);
   if (tokens.length > 0) {
     const classSelector = `${tagOf(element)}${tokens.map((t) => `.${escapeIdent(t)}`).join('')}`;
     if (classSelector.length <= maxLength) {
@@ -95,7 +99,7 @@ export const buildUniqueSelector = (
     const ancestorId = current === element ? undefined : uniqueIdSelector(current);
     const segment =
       ancestorId ??
-      `${tagOf(current)}${staticClassTokens(current)
+      `${tagOf(current)}${classTokensOf(current)
         .slice(0, MAX_PATH_CLASS_TOKENS)
         .map((t) => `.${escapeIdent(t)}`)
         .join('')}${nthOfTypeSuffix(current)}`;

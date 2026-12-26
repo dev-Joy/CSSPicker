@@ -1,5 +1,5 @@
 # Spec: 반영 결과 자동 확인
-- Intent: [INT-20261225-011035](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011035](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:35+09:00
 
 ## 1. 개요
@@ -21,17 +21,18 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 위치 | 현재 | 이번 변경 |
 | :--- | :--- | :--- |
-| `packages/embed/lib/edit-store/reducer.ts:297` `change:applied` | 상태만 `applied`로 바꿈 | 변경 없음. 확인 결과는 따로 보관 |
-| `packages/embed/lib/edit-store/reducer.ts:352` 재연결 동기화 | 상태만 `applied`로 바꿈 | 같은 확인을 시작하는 계기로 사용 |
-| `packages/embed/lib/edit-store/effects.ts:250` `ws/event` | 해당 항목의 미리보기를 지움 | 그대로 재사용 |
-| `packages/embed/lib/preview/inline-style.ts:100` `resolveSingleTarget` | 요소 하나 찾기 | 그대로 재사용 |
-| `packages/embed/lib/document-target/build-unique-selector.ts:50` `buildUniqueSelector` | 유일한 선택자 생성 | 전송 때 보조 선택자로 사용 |
-| `packages/embed/components/QueueItemRow.tsx:101` | 상태 배지 표시 | 아래에 결과 문구 추가 |
-| `packages/embed/components/BatchQueue.tsx:130` | 목록 표시 | 위에 요약 추가 |
-| `packages/embed/components/StatusBadge.tsx:20` `applied: '반영 완료'` | 배지 문구 | 유지. 에이전트의 표시와 화면 확인을 구분 |
-- 확인된 사실: 큐는 메모리에만 있다. 새로고침하면 목록이 사라진다. 지금 embed에는 이것을 저장하는 코드가 없다.
-- 확인된 사실: `packages/embed/lib/main-world/edit-context.ts:162`의 `beforeComputed`는 스타일시트에 적힌 속성만 담는다. 모든 속성의 이전 값을 알 수 있는 것은 아니다. 그래서 이 기능은 값을 화면에서 새로 읽는다.
-- 확인된 사실: 데몬은 끝난 항목을 1시간 보관한다(`TERMINAL_RETENTION_MS`). `GET /changes?ids=`로 상태를 다시 물을 수 있다(`packages/embed/embed/connection.ts:129`).
+| `packages/embed/lib/edit-store/reducer.ts` `change:applied` | 상태만 `applied`로 바꿈 | 변경 없음. 확인 결과는 따로 보관 |
+| `packages/embed/lib/edit-store/reducer.ts` `editReducer`의 재연결 동기화 | 상태만 `applied`로 바꿈 | 같은 확인을 시작하는 계기로 사용 |
+| `packages/embed/lib/edit-store/effects.ts` `ws/event` | 해당 항목의 미리보기를 지움 | 그대로 재사용 |
+| `packages/embed/lib/preview/inline-style.ts` `resolveSingleTarget` | 요소 하나 찾기 | 그대로 재사용 |
+| `packages/embed/lib/document-target/build-unique-selector.ts` `buildUniqueSelector` | 유일한 선택자 생성 | 전송 때 보조 선택자로 사용 |
+| `packages/embed/components/QueueItemRow.tsx` `StatusBadge` 사용부 | 상태 배지 표시 | 아래에 결과 문구 추가 |
+| `packages/embed/components/BatchQueue.tsx` 목록 위 | 목록 표시 | 위에 요약 추가 |
+| `packages/embed/components/StatusBadge.tsx` `applied: '반영 완료'` | 배지 문구 | 유지. 에이전트의 표시와 화면 확인을 구분 |
+- 새 파일은 `packages/embed/lib/verify/`의 `compare-values.ts`·`verify-applied.ts`·`use-applied-verification.ts`·`verify-storage.ts`와 `packages/embed/components/VerifySummary.tsx`다. 연결은 `packages/embed/embed/InspectorPanel.tsx`에서 하며 `session.ts`·`connection.ts`는 바꾸지 않는다.
+- 확인된 사실: 큐는 메모리에만 있다. 새로고침하면 목록이 사라진다. 착수 전 embed에는 이것을 저장하는 코드가 없다.
+- 확인된 사실: `packages/embed/lib/main-world/edit-context.ts`의 `beforeComputed`는 스타일시트에 적힌 속성만 담는다. 모든 속성의 이전 값을 알 수 있는 것은 아니다. 그래서 이 기능은 값을 화면에서 새로 읽는다.
+- 확인된 사실: 데몬은 끝난 항목을 1시간 보관한다(`TERMINAL_RETENTION_MS`). `GET /changes?ids=`로 상태를 다시 물을 수 있다(`packages/embed/embed/connection.ts`의 `resync`).
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1 (대상)**: 스타일 항목 중 기대값(`changes`의 `after`, `rawCss`의 선언)이 1개 이상인 것만 비교한다. 문장만 있는 항목은 전체 건수에서도 뺀다. 이동 항목과 건너뜀 항목은 비교하지 않는다. 건너뜀 사유는 지금처럼 보인다.
@@ -46,14 +47,14 @@
 - **FR-9 (표시)**: 큐 위에 `N건 중 M건 반영됨`을 보인다. 확인하지 못한 것이 있으면 ` · K건 확인 불가`를 붙인다. 다른 항목은 행 아래에 `padding: 요청 16px / 현재 12px`를 보인다. 색 이름이 아니라 글자로 뜻을 전한다.
 - **FR-10 (다시 확인)**: 다름·확인 불가 항목에 `다시 확인` 버튼을 둔다. 누르면 한 번만 잰다. 자동으로 에이전트에 다시 보내지 않는다.
 - **FR-11 (새로고침)**: 전송할 때 기대값을 이 탭의 `sessionStorage`에 둔다. 새로고침 뒤 데몬과 연결되면 상태를 다시 묻고, 반영 완료면 같은 방식으로 확인해 요약 한 줄과 다른 항목만 보인다. 큐 행은 되살리지 않는다.
-- **FR-12 (정리)**: 결과가 확정되거나 1시간이 지난 기록은 지운다. 최대 50건이며 넘으면 오래된 것부터 지운다. 페이지 주소의 경로가 다르면 재지 않고 남겨 둔다.
+- **FR-12 (정리)**: 맞음으로 확정되거나 1시간이 지난 기록은 지운다. 새로고침 전의 불일치·확인 불가 기록은 남긴다. 정적 HTML은 새로고침해야 화면이 바뀌기 때문이다. 새로고침 뒤에는 확정되면 지운다. 최대 50건이며 넘으면 오래된 것부터 지운다. 페이지 주소의 경로가 다르면 재지 않고 남겨 둔다.
 - **FR-13 (안내 읽기)**: 요약은 결과가 확정됐을 때 `aria-live`로 한 번만 읽힌다. `확인 중…`이 반복해서 읽히지 않는다.
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1**: 페이지의 요소·스타일·소스·큐 상태를 바꾸지 않는다. 비교용 임시 요소는 CSSPicker 자체 오버레이의 Shadow DOM 안에만 만들고 바로 지운다.
 - **NFR-2**: 새 네트워크 요청 종류 0건, AI 호출 0건. 이미 있는 상태 조회만 쓴다.
 - **NFR-3**: `sessionStorage`에 토큰, 메모, 요청 문장을 넣지 않는다. 저장이 막힌 브라우저에서도 새로고침 전 확인은 동작한다.
-- **NFR-4**: 번들 상한 583,680 bytes(현재 565473, 여유 18,207)를 지킨다. 예상 증가량은 약 3,500 bytes(추정, 시제품으로 재지 않음).
+- **NFR-4**: 번들 상한 640KiB(655,360 bytes)를 지킨다. 실측 증가는 약 14,300 bytes다(처음 추정 3,500).
 - **NFR-5**: 폭 320px에서 결과 문구가 줄바꿈되고 넘치지 않는다.
 
 ## 6. 인터페이스 · 데이터 스키마
@@ -63,27 +64,34 @@ type VerifyEntry = {
   id: string;                 // 데몬이 준 항목 id
   sentAt: number;
   path: string;               // location.pathname
-  selector: string | null;    // 유일할 때만
-  colorScheme?: 'light' | 'dark';
+  selectors: string[];        // 전송할 때 요소 하나만 가리킨 선택자. 앞에서부터 찾는다
   expected: Array<{ property: string; value: string; tokenValue?: string }>;  // tokenValue = afterTokenValue
-  parentExpected?: Array<{ property: string; value: string }>;  // parentChange가 있을 때만
+  parentExpected?: Array<{ property: string; value: string }>;  // parentChange가 있을 때만(011031이 채운다)
   state: 'default' | 'hover' | 'focus' | 'active';
+  overridden?: Record<string, string[]>;  // 같은 요소에 뒤에 보낸 요청 id → 그 요청이 바꾼 속성
+  target?: { target; documentTarget? };   // 기존 찾기 정보. 새로고침 전에만 쓰고 저장하지 않는다
 };
 type VerifyResult =
   | { kind: 'checking' }
   | { kind: 'match' }
   | { kind: 'mismatch'; diffs: Array<{ property: string; expected: string; actual: string }> }
-  | { kind: 'unknown'; reason: 'not-found' | 'ambiguous' | 'state' | 'preview-active' | 'busy' | 'not-comparable' };
+  | { kind: 'excluded' }      // 뒤 요청이 모두 덮어써 비교할 값이 없음. 건수에서 뺀다
+  | { kind: 'unknown'; reason: 'state'; state: VerifyEntry['state'] }
+  | { kind: 'unknown'; reason: 'not-found' | 'ambiguous' | 'preview-active' | 'busy' | 'not-comparable' };
 ```
+- 밝은·어두운 화면 기록(`colorScheme`)은 INT-20261225-011039에서 더한다.
 - 새로고침 전에는 메모리의 항목을 쓰고, 새로고침 뒤에만 `sessionStorage`의 `__csspicker_verify__`를 쓴다.
 - 공유 계약은 바꾸지 않는다.
 ### 6.2 비교 규칙 [확정]
 | 값 | 방법 |
 | :--- | :--- |
-| 색 | 둘 다 브라우저가 계산한 rgba로 바꿔 비교. `blue`와 `rgb(0, 0, 255)`는 같음 |
-| px·em·rem·`clamp()` | 임시 요소에 요청값을 넣어 px로 바꿔 비교. 차이 0.5px 이하면 같음. em 기준은 대상의 글자 크기이고 `font-size` 자신은 부모의 글자 크기 |
-| `%`(너비·여백) | 부모의 안쪽 너비로 px를 구해 비교. 차이 1px 이하면 같음. 다르고 부모가 flex·grid이거나 요소가 absolute·fixed면 `확인 불가` |
-| `%` 높이, `auto`, `fit-content` | 맞음을 증명할 수 없으면 `확인 불가` |
+| 색 | 브라우저가 계산한 값이 같으면 같음. 둘 다 `rgb` 표기인데 다르면 다름. 그 밖에는 rgba로 바꿔 비교하고, 1단계 차이는 `확인 불가`. 요청을 `hsl`·`hwb`로 적었으면 `rgb`끼리의 1단계 차이도 `확인 불가` |
+| px·em·rem·`clamp()` | 임시 요소에 요청값을 넣어 px로 바꿔 비교. 크기·여백·inset은 차이 0.5px 이하, 그 밖의 속성은 0.05px 이하면 같음. em 기준은 대상의 글자 크기이고 `font-size` 자신은 부모의 글자 크기 |
+| `%`(너비·여백) | 부모의 안쪽 너비로 px를 구해 비교. 차이 1px 이하면 같음. 기준 너비를 알 수 없는 배치(absolute·fixed, 세로쓰기, grid 부모 등)거나, 값이 다르고 부모가 flex면 `확인 불가` |
+| 모서리 반경 | 숫자가 다르면 `%`를 요소의 소수 크기(반올림 전, 변환 전)로 환산하고, 변보다 큰 값은 브라우저처럼 줄여 실제로 그려지는 반경끼리 비교. 크기를 모르거나 여러 줄로 나뉜 요소는 `확인 불가` |
+| `%` 높이·inset·`transform`, 크기의 `auto`·`fit-content` | `확인 불가` |
+| 함수·단위 | 임시 요소에서도 결과가 같은 것만 허용 목록에 두고, 목록에 없으면 `확인 불가` |
+| `display`·너비·높이 | 값이 다르고 부모가 블록 배치가 아니거나 요소가 absolute·fixed면 `확인 불가`. `display`는 float일 때도 같음 |
 | 짧은 표기(`padding: 8px 16px`) | 네 방향 등 개별 속성으로 펼쳐 모두 비교 |
 | `var(`가 든 값 | 011039의 선택 필드 `afterTokenValue`(적용할 때 계산한 색값)와 화면의 실제 색을 비교한다. 이 값이 없으면 `확인 불가`. 맞아도 변수 이름까지 쓰였는지는 말하지 않는다 |
 | 그 밖의 단어 값 | 브라우저가 계산한 값끼리 비교 |
@@ -97,7 +105,7 @@ type VerifyResult =
 | 4 | 데몬이 재시작되어 상태를 모름 | 확인하지 않는다. 기존 `동기화 불확실` 표시를 유지 |
 | 5 | 10초 뒤에 늦게 갱신됨 | `다시 확인`으로 잰다 |
 | 6 | 앱이 요소를 새로 그려 표시가 사라짐 | 보조 선택자로 찾는다. 없으면 `확인 불가` |
-| 7 | `var()` 색이 다르고 전송 때와 밝은·어두운 화면이 바뀜 | 변수 값이 달라졌을 수 있으므로 `확인 불가` |
+| 7 | `var()` 색이 다르고 전송 때와 밝은·어두운 화면이 바뀜 | INT-20261225-011039에서 처리한다. 지금은 `var()` 값이 모두 `확인 불가`라 해당 없음 |
 | 8 | 브라우저가 모르는 속성·값 | `확인 불가` |
 
 ## 8. 수용 기준 (AC-n)

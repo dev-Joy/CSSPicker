@@ -2,6 +2,16 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.251] - 2026-12-27
+
+### Added
+
+- 반영 완료 뒤 요청한 값과 화면 값을 비교해 결과를 표시 (`INT-20261225-011035`)
+
+### Changed
+
+- inspector 번들 상한을 640KiB로 조정
+
 ## [0.1.250] - 2026-12-26
 
 ### Added

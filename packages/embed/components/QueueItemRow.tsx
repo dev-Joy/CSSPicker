@@ -3,10 +3,12 @@ import { formatSourceLocation, isTerminal, normalizeStyleRequest } from '@csspic
 import type { ProjectRootBinding, ProjectRootCandidate } from '@csspicker/shared';
 import type { EditItem } from '../lib/edit-store/types';
 import { UI_TERMS } from '../lib/ui-terms';
+import type { VerifyResult } from '../lib/verify/verify-applied';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { SCOPE_LABELS } from './scope-labels';
 import { StatusBadge } from './StatusBadge';
 import { Button, Input, Panel } from './ui';
+import { VerifyOutcome } from './VerifySummary';
 
 // FR-08·§6.6·E-04·E-10·E-22 — 큐 한 행. 미리보기 On/Off·Undo·강제 해제 2단계·
 // unknown 재전송/삭제·definitionLocation 표시를 담당한다.
@@ -35,6 +37,9 @@ export type QueueItemRowProps = {
   readonly onReleaseRoot?: (origin: string) => void;
   /** INT-20261224-125449 — 편집 패널이 열린 초안의 행 표시. */
   readonly editing?: boolean;
+  /** INT-20261225-011035 — 화면 값 확인 결과. */
+  readonly verifyResult?: VerifyResult | undefined;
+  readonly onRecheck?: () => void;
 };
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
@@ -83,6 +88,8 @@ export function QueueItemRow({
   onBindRoot,
   onReleaseRoot,
   editing = false,
+  verifyResult,
+  onRecheck,
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [rootPathInput, setRootPathInput] = useState('');
@@ -121,6 +128,8 @@ export function QueueItemRow({
           projectRootUnresolved={rootUnresolved}
         />
       </div>
+
+      <VerifyOutcome result={verifyResult} onRecheck={() => onRecheck?.()} />
 
       <p className="text-xs text-slate-500">
         범위: {SCOPE_LABELS[item.reactTarget.scope]}

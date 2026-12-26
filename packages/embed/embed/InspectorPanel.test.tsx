@@ -1,6 +1,6 @@
 import { act } from 'react';
 import type { ReactTarget, StyleContext } from '@csspicker/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RUNTIME_MESSAGE_TYPES } from '../lib/constants';
 import type {
   BatchDeps,
@@ -1518,5 +1518,184 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       ['width', '100%', undefined],
       ['padding', '5%', undefined],
     ]);
+  });
+});
+
+describe('InspectorPanel — applied verification (INT-20261225-011035)', () => {
+  const APPLIED = createPendingChange({ id: 'server-1', status: 'applied' });
+
+  /** 패널을 Shadow root 에 띄우고 데몬 소켓을 연다. */
+  const setup = async (changes: readonly unknown[] = []) => {
+    const sockets: {
+      onopen: (() => void) | null;
+      onmessage: ((event: { data: unknown }) => void) | null;
+      onclose: (() => void) | null;
+    }[] = [];
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        onopen = null;
+        onmessage = null;
+        onclose = null;
+        close = (): void => undefined;
+        constructor() {
+          sockets.push(this);
+        }
+      },
+    );
+    const posts: unknown[] = [];
+    const asked: string[] = [];
+    const client: EmbedDaemonClient = {
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        if (message['path'] !== '/changes' || message['method'] !== 'POST') {
+          return { kind: 'ok' as const, status: 200, data: {} };
+        }
+        posts.push(message);
+        const { items } = message['body'] as { items: { clientChangeId: string }[] };
+        return {
+          kind: 'ok' as const,
+          status: 200,
+          data: {
+            changes: items.map(({ clientChangeId }) => createPendingChange({ clientChangeId })),
+          },
+        };
+      }),
+      requestJson: vi.fn(async (path: string) => {
+        asked.push(path);
+        const data = path.startsWith('/changes?ids=')
+          ? { changes, notFoundIds: [] }
+          : { changes: [], previews: [] };
+        return { kind: 'ok' as const, status: 200, data };
+      }),
+      wsConnectInfo: vi.fn(async () => ({ url: 'ws://localhost:5173/ws', protocols: [] })),
+      refreshBootstrapToken: vi.fn(async () => true),
+    };
+    const features: unknown[] = [];
+    const runtime = createEmbedRuntime({
+      client,
+      getFeatures: () => ({
+        handleMessage(message: unknown) {
+          features.push((message as { type: unknown }).type);
+          return true;
+        },
+      }),
+    });
+    const target = document.createElement('button');
+    target.setAttribute('data-cp-mount', 'i-a');
+    const host = document.createElement('div');
+    document.body.append(target, host);
+    const settle = (action: () => void): Promise<void> =>
+      act(async () => {
+        action();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    await settle(() => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+    });
+    const { container } = mounted as unknown as RenderResult;
+    host.attachShadow({ mode: 'open' }).append(container);
+    await settle(() => sockets[0]?.onopen?.());
+    return { sockets, posts, asked, features, runtime, target, container, settle };
+  };
+
+  const sendPadding = async (panel: Awaited<ReturnType<typeof setup>>): Promise<void> => {
+    const { runtime, container, settle } = panel;
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [{ property: 'padding-top', before: '4px', beforeComputed: '4px' }],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+    await settle(() => {
+      const input = container.querySelector('input[aria-label="패딩"]') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '20');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle(() => editPanelSend(container).click());
+  };
+
+  const waitForResult = (): Promise<void> =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+
+  const summaryOf = (container: HTMLElement) =>
+    container.querySelector('[data-verify-summary]')?.textContent;
+
+  beforeEach(() => sessionStorage.clear());
+
+  it('checks an applied item after its preview is removed and never sends again', async () => {
+    const panel = await setup();
+    await sendPadding(panel);
+    panel.target.style.paddingTop = '20px';
+    const measured = vi.spyOn(panel.target, 'getAnimations').mockImplementation(() => {
+      panel.features.push('measured');
+      return [];
+    });
+    await panel.settle(() =>
+      panel.sockets[0]?.onmessage?.({
+        data: JSON.stringify({
+          type: 'change:applied',
+          payload: { ids: ['server-1'] },
+          emittedAt: '2026-12-25T00:00:00.000Z',
+        }),
+      }),
+    );
+    expect(summaryOf(panel.container)).toBe('');
+    await waitForResult();
+    expect(summaryOf(panel.container)).toBe('1건 중 1건 반영됨');
+    expect(measured).toHaveBeenCalledTimes(1);
+    expect(panel.features.slice(-2)).toEqual([
+      FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM,
+      'measured',
+    ]);
+    expect(panel.posts).toHaveLength(1);
+  });
+
+  it('checks an item applied while the socket was closed', async () => {
+    const panel = await setup([APPLIED]);
+    await sendPadding(panel);
+    panel.target.style.paddingTop = '20px';
+    await panel.settle(() => panel.sockets[0]?.onopen?.());
+    expect(panel.asked).toContain('/changes?ids=server-1');
+    await waitForResult();
+    expect(summaryOf(panel.container)).toBe('1건 중 1건 반영됨');
+  });
+
+  it('asks for the stored item after a reload and shows only the summary', async () => {
+    const first = await setup();
+    await sendPadding(first);
+    mounted?.unmount();
+    cleanupDom();
+
+    const second = await setup([APPLIED]);
+    second.target.style.paddingTop = '20px';
+    expect(second.asked).toContain('/changes?ids=server-1');
+    await waitForResult();
+    expect(summaryOf(second.container)).toBe('1건 중 1건 반영됨');
+    expect(second.container.querySelectorAll('[data-change-id]')).toHaveLength(0);
+    expect(sessionStorage).toHaveLength(0);
   });
 });

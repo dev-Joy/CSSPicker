@@ -11,7 +11,7 @@
 
 ### Step 1. 착수 확인
 - 작업: 011028이 새 속성·단위를 더했는지 확인하고 §6.2 표에 빠진 값이 없는지 본다. spec의 `경로:라인`을 다시 확인하고 시작 크기를 기록한다. 011031의 `parentChange`가 이미 있는지 확인한다.
-- **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 3,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
+- **착수 조건**: 최신 코드를 빌드해 남은 여유(655,360 − 현재 크기)를 잰다. 이 건의 처음 추정 증가량 3,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다(583,680에서 655,360으로 올린 것은 2026-12-25 사용자 승인).
 - 검증: `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed build`. 롤백: 변경 없음.
 
 ### Step 2. 값 비교 함수
@@ -20,12 +20,12 @@
 - 검증: embed 테스트. 롤백: 새 파일 삭제. 충족: AC-3·AC-4.
 
 ### Step 3. 확인 실행기
-- 파일: `packages/embed/lib/verify/verify-applied.ts`(신규), `packages/embed/embed/session.ts`(화면 읽기 연결), 테스트.
+- 파일: `packages/embed/lib/verify/verify-applied.ts`·`use-applied-verification.ts`(신규), 테스트. 같은 페이지의 `document`를 직접 읽으므로 `session.ts`는 바꾸지 않는다.
 - 작업: 가짜 시계로 500ms·재시도·중단을 고정하고 FR-1~FR-7·FR-14를 구현한다. 미리보기 제거가 측정보다 먼저인지 호출 순서로 단언한다.
 - 검증: embed 테스트, `pnpm typecheck`. 롤백: 연결 코드 제거. 충족: AC-5~AC-9·AC-11·AC-13·AC-15.
 
 ### Step 4. 새로고침 보관
-- 파일: `packages/embed/lib/verify/verify-storage.ts`(신규), 전송·재연결 연결부(`InspectorPanel.tsx`, `connection.ts`), 테스트.
+- 파일: `packages/embed/lib/verify/verify-storage.ts`(신규), 전송·재연결 연결부(`InspectorPanel.tsx`), 테스트. `connection.ts`는 바꾸지 않는다.
 - 작업: 저장 금지 항목(토큰·메모·문장), 50건, 1시간, 저장 실패 테스트 → FR-11·FR-12.
 - 검증: embed 테스트. 롤백: 이 파일과 호출만 제거하면 새로고침 전 확인은 남는다. 충족: AC-10.
 
@@ -42,7 +42,12 @@
 ## 3. Intent 태스크 매핑
 | 태스크 | Step |
 | :--- | :--- |
-| T-01 [P2] (착수 시 분해 예정) | Step 1~6 전체. 비교 2, 확인 3, 보관 4, 표시 5 |
+| T-01 값 비교 | Step 1·2 |
+| T-02 확인 실행기 | Step 3 |
+| T-03 새로고침 보관 | Step 4 |
+| T-04 결과 표시 | Step 5 |
+| T-05 E2E와 번들 | Step 6 |
+- 모두 완료(2026-12-26, [result.md](result.md)). Step 6의 실제 갱신 시간 기록은 하지 않았다.
 
 ## 4. 검증 계획 (DoD)
 | 시나리오 | 확인 |
@@ -66,7 +71,7 @@
 - 게이트: 조건부-실행 / 근거: 저위험 조건 ①(파일 3개 초과)·③(FR+AC 3건 초과) 미충족 / 방식: 1-pass
 
 ## 5. 리스크 · 파급
-- 번들 예상 3,500 bytes(추정)를 여유 18,207 bytes에서 쓴다.
+- 번들은 약 14,300 bytes 늘었다(처음 추정 3,500). 상한은 655,360 bytes다.
 - D-04에 따라 불일치를 자동으로 다시 보내지 않는다. 버튼도 재측정만 한다.
 - `InspectorPanel.tsx`는 분리 작업(INT-20261225-003526)과 겹친다. 연결 코드만 넣는다.
 - 이 intent를 011031보다 먼저 구현하면 부모 값 비교가 연결되지 않은 채 남는다. 완료 보고에 적고 011031 구현 때 연결한다.
