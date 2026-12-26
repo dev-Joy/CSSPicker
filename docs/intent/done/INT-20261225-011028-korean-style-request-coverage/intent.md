@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011028
 title: 한국어 스타일 요청 해석 범위 확대
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-27
 updated_at: 2026-12-25T01:10:28+09:00
 ---
 
@@ -43,7 +43,7 @@ updated_at: 2026-12-25T01:10:28+09:00
 
 ## 제약 (Constraints)
 - 외부 의존성 0.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 640 * 1024`(655,360 bytes, 2026-12-25 사용자 승인으로 583,680에서 올림).
 - 안전 검증 자체는 약화하지 않는다. 기존 테스트를 유지한다.
 - 가정: 유형 5·7·9는 현재 동작을 단언하는 기존 테스트와 부딪힌다(아래 참조). 의도한 동작 변경에 해당하는 단언만 바꾸고 `배경색 red; width: 10px` 같은 위험 입력 거부는 유지한다. 바꿀 단언 목록은 spec에서 확정한다.
 - 가정: 새 문장 묶음의 목표치는 spec에서 확정한다.
@@ -59,14 +59,14 @@ updated_at: 2026-12-25T01:10:28+09:00
 - D-05: 배치·이동·3×3 배열은 그룹 B 범위 밖이다(배치 4종은 INT-20261225-011031, 호버 등 상태는 INT-20261225-011034에서 처리). 회전·`예쁘게`·`가독성 좋게`는 로컬 범위 밖이며 에이전트 또는 AI 미리보기로 처리한다 — 근거: 부모 요소 변경이나 판단이 필요해 문장 사전만으로 정할 수 없음 / 폐기 대안: 그룹 B에서 함께 처리
 - D-06: 오타 교정(`글짜색`, `배경섹`)은 범위 밖 — 근거: 오적용 위험 / 폐기 대안: 비슷한 글자 자동 교정
 - D-07: 잘못 적용 0건을 실패 감소보다 우선한다 — 근거: 실패는 사용자가 알 수 있지만 잘못 적용은 성공으로 보임 / 폐기 대안: 해석률 우선
-- 참조: `packages/embed/lib/style-request/dictionary.ts:48` `PROPERTY_KEYWORD_SOURCE` 속성 동의어 사전. `버튼,박스,카드,영역`이 `background-color` 키워드에 들어 있다.
-- 참조: `packages/embed/lib/style-request/dictionary.ts:79` `KOREAN_COLOR_KEYWORDS` 색 이름 사전
-- 참조: `packages/embed/lib/style-request/dictionary.ts:150` `AMBIGUOUS_EXPRESSIONS` `가운데 정렬`·`더 크게`·`조금`·`진한`·`연한` 등을 차단
-- 참조: `packages/embed/lib/style-request/parse-style-request.ts:216` `TRAILING_REQUEST_VERB_PATTERN` 말끝 패턴
-- 참조: `packages/embed/lib/style-request/parse-style-request.ts:688` `splitPropertyPhrases` 첫 토큰이 속성이나 정성 표현이 아니면 통째로 한 구절로 돌려줘(`:696-701`) 뒤의 되는 구절까지 전체 실패
-- 참조: `packages/embed/lib/style-request/parse-style-request.ts:156` `DANGEROUS_PATTERN` 따옴표·세미콜론이 있으면 전체를 `safety-rejected`로 거부
-- 참조: `packages/embed/lib/style-request/parse-style-request.ts:1269` `failure(outcome.reason, outcome.reason === 'unresolved-value')` `invalid-value`는 `deferredToAgent: false`
-- 참조: `packages/embed/lib/style-request/parse-style-request.test.ts:67`·`:71`·`:508`·`:1127`·`:1130`·`:1134` `더 크게`·`글자 더 크게`·`가운데 정렬`이 `relative-or-ambiguous`로 실패함을 단언. `:119` `color: "red"`와 `:612` `글자색 흰색, width: 10px;`의 `safety-rejected`를 단언. `:114` `배경색 red; width: 10px` 거부는 유지 대상
+- 참조: `packages/embed/lib/style-request/dictionary.ts` `PROPERTY_KEYWORD_SOURCE` 속성 동의어 사전. `버튼,박스,카드,영역`이 `background-color` 키워드에 들어 있다.
+- 참조: `packages/embed/lib/style-request/dictionary.ts` `KOREAN_COLOR_KEYWORDS` 색 이름 사전
+- 참조: `packages/embed/lib/style-request/dictionary.ts` `AMBIGUOUS_EXPRESSIONS` `가운데 정렬`·`더 크게`·`조금`·`진한`·`연한` 등을 차단
+- 참조: `packages/embed/lib/style-request/parse-style-request.ts` `TRAILING_REQUEST_VERB_PATTERN` 말끝 패턴
+- 참조: `packages/embed/lib/style-request/parse-style-request.ts` `splitPropertyPhrases` 첫 토큰이 속성이나 정성 표현이 아니면 통째로 한 구절로 돌려줘 뒤의 되는 구절까지 전체 실패
+- 참조: `packages/embed/lib/style-request/parse-style-request.ts` `DANGEROUS_PATTERN` 따옴표·세미콜론이 있으면 전체를 `safety-rejected`로 거부
+- 참조: `packages/embed/lib/style-request/parse-style-request.ts` `failure(outcome.reason, outcome.reason === 'unresolved-value')` `invalid-value`는 `deferredToAgent: false`
+- 참조: `packages/embed/lib/style-request/parse-style-request.test.ts` `더 크게`·`글자 더 크게`·`가운데 정렬`이 `relative-or-ambiguous`로 실패함을 단언. `color: "red"`와 `글자색 흰색, width: 10px;`의 `safety-rejected`를 단언. `배경색 red; width: 10px` 거부는 유지 대상
 - 참조: [request-corpus.md](request-corpus.md) 측정에 쓴 문장과 기대값 원문
 - 참조: 시제품(저장소 밖, 정규식 전처리 8종)을 순서대로 더했을 때 회복 건수: 테두리 구분 +3, 군말·말끝 +11, 동의어 +37, 정렬 표현 +6, 대상 이름 건너뛰기 +7, 거꾸로 어순 +5, 이어쓴 문장 나누기 +8, 기호 허용 +4 → 온전 약 151/177(85%). 같은 문장을 보고 만든 규칙이라 낙관적 수치이며 처음 보는 문장에서는 더 낮다.
 - 범위 밖·전제: 배치(INT-20261225-011031·INT-20261225-011033), 상태·화면 크기(INT-20261225-011034), 오타 교정(D-06), 테두리 부분 값 오적용(INT-20261225-011027), 앞 요청 이어받기(INT-20261225-011040).
@@ -78,4 +78,12 @@ updated_at: 2026-12-25T01:10:28+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 코퍼스와 확정 기대값을 단위 테스트로 고정 (2026-12-27)
+- [x] T-02 [P2] 부정 처리와 문장 정리 (2026-12-27)
+- [x] T-03 [P2] 동의어·어순·숫자·이어쓰기 확대 (2026-12-27)
+- [x] T-04 [P2] 번들·속도와 새 문장 묶음 측정 (2026-12-27)
+
+## 결과
+- 완료일: 2026-12-27. 1차 177문장의 온전 해석이 175건, 잘못 적용은 0건이다(정합성 재판정 `PASS_WITH_NOTES`).
+- 독립 문장의 첫 측정은 적용 가능한 40문장 중 17개(42.5%, 이전 파서 17.5%)로 기대한 60%에 못 미쳤다. 파서 증가는 +9,211 bytes로 처음 기준 9,000을 넘어 9,300으로 올렸다.
+- 상세: [result.md](result.md)

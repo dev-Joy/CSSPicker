@@ -159,7 +159,7 @@ export const LENGTH_UNITS_BY_PROPERTY: Readonly<Record<string, readonly string[]
   padding: BASE_LENGTH_UNITS,
   margin: BASE_LENGTH_UNITS,
   'border-radius': BASE_LENGTH_UNITS,
-  'font-size': BASE_LENGTH_UNITS,
+  'font-size': [...BASE_LENGTH_UNITS, 'pt'],
   'border-width': BORDER_LENGTH_UNITS,
   'box-shadow': BORDER_LENGTH_UNITS,
 };

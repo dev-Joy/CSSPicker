@@ -225,7 +225,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     const flow = setup();
     const groups = () => view?.container.querySelectorAll('[data-failure-group]').length;
     const fail = async () => {
-      flow.type('투명도 50');
+      flow.type('투명도 150');
       await flow.wait(700);
       expect(groups()).toBe(1);
     };
@@ -246,7 +246,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
 
   it('이어 입력하는 동안 안내를 바꾸지 않고 멈춘 뒤 한 번 바꾼다 (INT-20261225-011029 AC-8)', async () => {
     const flow = setup();
-    flow.type('투명도 50');
+    flow.type('투명도 150');
     await flow.wait(700);
     const live = view?.container.querySelector('[aria-live="polite"]') as HTMLElement;
     const observer = new MutationObserver(() => undefined);
@@ -256,16 +256,16 @@ describe('style preview flow (INT-20261224-123630)', () => {
       characterData: true,
       attributes: true,
     });
-    for (const value of ['투명도 5', '투명도 ', '투명도 60']) {
+    for (const value of ['투명도 5', '투명도 ', '투명도 160']) {
       flow.type(value);
       expect(observer.takeRecords()).toHaveLength(0);
       act(() => vi.advanceTimersByTime(600));
       expect(observer.takeRecords()).toHaveLength(0);
     }
-    expect(live.textContent).toContain('투명도 50');
+    expect(live.textContent).toContain('투명도 150');
     act(() => vi.advanceTimersByTime(100));
     await flow.wait(0);
-    expect(live.textContent).toContain('투명도 60');
+    expect(live.textContent).toContain('투명도 160');
     observer.takeRecords();
     const settled = live.innerHTML;
     await flow.wait(5_000);

@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateSafePreviewDeclaration } from '@csspicker/shared';
 import { parseStyleRequest } from './parse-style-request';
+import {
+  BASE_REQUESTS,
+  EXTRA_REQUESTS,
+  UNSEEN_REQUESTS,
+  type StyleRequestCase,
+} from '../testing/style-request-corpus';
 import { STYLE_REQUEST_FAILURE_GUIDES, STYLE_REQUEST_PLACEHOLDER } from './style-request-guides';
 
 vi.mock('@csspicker/shared', async (importOriginal) => {
@@ -64,14 +70,7 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
   });
 
   it('delegates relative or ambiguous phrases to the agent (AC-02·D-08)', () => {
-    for (const input of [
-      '더 크게',
-      '조금 어둡게',
-      '예쁘게',
-      '적당히 둥글게',
-      '가운데 정렬',
-      '중앙 정렬',
-    ]) {
+    for (const input of ['더 크게', '조금 어둡게', '예쁘게', '적당히 둥글게']) {
       const result = parseStyleRequest(input);
       expect(result.declarations).toEqual([]);
       expect(result.failures).toEqual([
@@ -81,6 +80,13 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
   });
 
   it('only parses text-align when 글자/텍스트 정렬 is explicit (AC-02)', () => {
+    for (const input of ['가운데 정렬', '중앙 정렬', '가운데 정렬!']) {
+      const result = parseStyleRequest(input);
+      expect(result.declarations.map(({ property, value }) => [property, value])).toEqual([
+        ['text-align', 'center'],
+      ]);
+      expect(result.failures).toEqual([]);
+    }
     expect(parseStyleRequest('글자 정렬 가운데').declarations[0]).toEqual({
       property: 'text-align',
       value: 'center',
@@ -117,7 +123,6 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
       'color: red !important',
       'color: red }',
       'width: <script>',
-      'color: "red"',
       'position: absolute',
       'z-index: 10',
       '--custom: red',
@@ -131,6 +136,9 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
   });
 
   it('parses allowed CSS prop: value notation', () => {
+    expect(parseStyleRequest('color: "red"').declarations).toEqual([
+      { property: 'color', value: 'red', source: 'color: "red"' },
+    ]);
     expect(parseStyleRequest('background-color: tomato').declarations[0]).toEqual({
       property: 'background-color',
       value: 'tomato',
@@ -608,10 +616,11 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
 
   it('rejects the whole request when safe and dangerous segments are mixed', () => {
     const mixedComma = parseStyleRequest('글자색 흰색, width: 10px;');
-    expect(mixedComma.declarations).toEqual([]);
-    expect(mixedComma.failures).toEqual([
-      { input: '글자색 흰색, width: 10px;', reason: 'safety-rejected', deferredToAgent: false },
+    expect(mixedComma.declarations).toEqual([
+      { property: 'color', value: 'white', source: '글자색 흰색' },
+      { property: 'width', value: '10px', source: 'width: 10px' },
     ]);
+    expect(mixedComma.failures).toEqual([]);
 
     const mixedSpace = parseStyleRequest('글자색 흰색 버튼색 파랗게 color: red !important');
     expect(mixedSpace.declarations).toEqual([]);
@@ -1132,8 +1141,6 @@ describe('parseStyleRequest (INT-20261224-123629 AC-1~AC-5)', () => {
       '모서리 적당히 둥글게',
       '조금 어둡게',
       '예쁘게',
-      '가운데 정렬',
-      '중앙 정렬',
     ]) {
       const result = parseStyleRequest(input);
       expect(result.declarations).toEqual([]);
@@ -1250,4 +1257,446 @@ describe('입력란에 보이는 예시 (INT-20261225-011029 AC-2)', () => {
       }
     },
   );
+});
+
+describe('평소 말투 해석 (INT-20261225-011028)', () => {
+  const applied = (input: string): Record<string, string> =>
+    Object.fromEntries(
+      parseStyleRequest(input).declarations.map(({ property, value }) => [property, value]),
+    );
+
+  /** wrong: 기대에 없는 선언이 나온 문장. complete: 기대한 선언이 모두 나온 문장. */
+  const measure = (cases: readonly StyleRequestCase[]) => {
+    const wrong: string[] = [];
+    let complete = 0;
+    let completeApplied = 0;
+    for (const [input, expected] of cases) {
+      const actual = applied(input);
+      const extra = Object.entries(actual).filter(([key, value]) => expected[key] !== value);
+      if (extra.length > 0) {
+        wrong.push(`${input} → ${JSON.stringify(actual)}`);
+      } else if (Object.keys(actual).length === Object.keys(expected).length) {
+        complete += 1;
+        completeApplied += Object.keys(expected).length > 0 ? 1 : 0;
+      }
+    }
+    return { wrong, complete, completeApplied };
+  };
+
+  it('1차 177문장: 잘못 적용 0, 온전 169 이상, 적용이 정답인 문장 145 이상 (AC-1·AC-2)', () => {
+    expect(BASE_REQUESTS.length).toBe(177);
+    const { wrong, complete, completeApplied } = measure(BASE_REQUESTS);
+    expect(wrong).toEqual([]);
+    expect(complete).toBeGreaterThanOrEqual(169);
+    expect(completeApplied).toBeGreaterThanOrEqual(145);
+  });
+
+  it('추가 66문장: 잘못 적용 0 (AC-1)', () => {
+    expect(EXTRA_REQUESTS.length).toBe(66);
+    const { wrong, complete } = measure(EXTRA_REQUESTS);
+    expect(wrong).toEqual([]);
+    expect(complete).toBe(66);
+  });
+
+  it('구현자가 쓴 61문장: 잘못 적용 0 (AC-1)', () => {
+    expect(UNSEEN_REQUESTS.length).toBe(61);
+    expect(measure(UNSEEN_REQUESTS).wrong).toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>, number]>([
+    ['모서리 20px로 둥글게', { 'border-radius': '20px' }, 0],
+    ['글자 굵기 700 굵게', { 'font-weight': '700' }, 0],
+    ['모서리 0 둥글게', { 'border-radius': '8px' }, 0],
+    ['45도 회전하고 배경 노란색', { 'background-color': 'yellow' }, 1],
+    ['글자 크게, 네이버처럼, 배경 흰색', { 'font-size': '1.25em', 'background-color': 'white' }, 1],
+    ['bg는 white로 해주고 text는 black', { 'background-color': 'white', color: 'black' }, 0],
+    ['글자색은 바꾸지 말고 배경만 노란색', { 'background-color': 'yellow' }, 0],
+    ['모서리 0', { 'border-radius': '0px' }, 0],
+    ['글자색 파란색 🙏\n배경 흰색', { color: 'blue', 'background-color': 'white' }, 0],
+    ['글자색 파란색 🙏🏻', { color: 'blue' }, 0],
+    ['배경 파란색 크게', { 'background-color': 'blue' }, 1],
+    ['테두리 빨간색 크게', { 'border-color': 'red' }, 1],
+    ['배경 파랑, 크게', { 'background-color': 'blue' }, 1],
+    ['테두리색 빨강 테두리색 회색 크게', { 'border-color': 'gray' }, 1],
+    ['배경 노을색, 크게', {}, 2],
+    ['배경 연두색으로 하고 안쪽 여백 넓게', { 'background-color': 'limegreen' }, 1],
+    ['배경 연두색으로 하고 못생긴 그림 바꿔줘', { 'background-color': 'limegreen' }, 1],
+    ['크고 굵게', { 'font-size': '1.25em', 'font-weight': 'bold' }, 0],
+    ['글자색 진한 보라색', { color: 'darkviolet' }, 0],
+    ['글자색 진한 청록색', { color: 'darkcyan' }, 0],
+    ['배경 연한 분홍', { 'background-color': 'lightpink' }, 0],
+    ['배경 연한 하늘색', { 'background-color': 'lightskyblue' }, 0],
+    ['배경 연한 보라색', { 'background-color': 'lavender' }, 0],
+    ['글자 크게 하고 색은 파랑', { 'font-size': '1.25em', color: 'blue' }, 0],
+    ['배경 하양으로 하고 색은 파랑', { 'background-color': 'white' }, 1],
+  ])('%s (AC-4~AC-7·AC-11·AC-12)', (input, expected, failures) => {
+    expect(applied(input)).toEqual(expected);
+    expect(parseStyleRequest(input).failures).toHaveLength(failures);
+  });
+
+  it.each([
+    '글자 굵게 안 하지 말고',
+    '배경 파란색 아니다 초록색',
+    '글자색 빨간색으로 하지 마',
+    '테두리 없애지 마',
+    '배경 안 파랗게',
+    '글자색 파란색이 아니라 빨간색',
+    '배경 빨간색 싫어 파란색',
+    '글자색 빨강 배경색 노랑 하지 마',
+    '글자색 빨강 배경 파랑 말고 초록',
+    '글자색은 바꾸지 말고 빨강',
+    '글자색은 그대로 두고 빨강',
+    '글자 말고 빨강',
+    '모바일에서 글자 크게 하고 배경 흰색',
+    '호버 시 배경 빨강으로 하고 글자 흰색',
+    '글자색 노을색',
+    '글자 가운데로 옮겨줘',
+    '흰색 글자 파란 배경',
+  ])('%s: 적용하지 않는다 (AC-6·AC-10·AC-13)', (input) => {
+    const { declarations, failures } = parseStyleRequest(input);
+    expect(declarations).toEqual([]);
+    expect(failures.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    // 조건은 나눈 조각 전체에 걸린다
+    '호버 시 배경 빨강 + 글자 흰색',
+    '호버 시 배경 빨강 & 글자 흰색',
+    '호버 시 배경 빨강/글자 흰색',
+    '모바일에서 배경 흰색/글자 검정',
+    '핸드폰은 배경 흰색으로 하고 글자 검정',
+    '휴대폰에서 배경 흰색 + 글자 검정',
+    '스마트폰 배경 흰색으로 하고 글자 검정',
+    '아이폰에서 배경 흰색으로 하고 글자 검정',
+    '갤럭시에서는 배경 흰색 & 글자 검정',
+    '좁은 화면 배경 흰색으로 하고 글자 검정',
+    '넓은 화면에서 배경 흰색으로 하고 글자 검정',
+    '768px 이하 배경 흰색으로 하고 글자 검정',
+    '1024px 초과 배경 흰색 + 글자 검정',
+    '1024px에서 패딩 20px로 하고 배경 파랑',
+    '낮에는 배경 흰색으로 하고 글자 검정',
+    '에러면 배경 빨강으로 하고 글자 흰색',
+    '로그인했으면 배경 파랑 + 글자 흰색',
+    '품절일 때는 글자 회색 + 배경 흰색',
+    '사이드바에서 배경 빨강 + 글자 흰색',
+    '배경 빨강으로 하고 글자 흰색으로 밤에만',
+    // 속성 앞의 모르는 대상도 뒤 조각까지 걸린다
+    '제목은 글자색 빨강으로 하고 배경 파랑',
+    '왼쪽 버튼 배경 빨강 + 글자 흰색',
+    // `에` 앞이 색이 아니면 장소다
+    '위에 테두리 빨강',
+    '밤에 배경 검정',
+    '왼쪽 위에 모서리 20px',
+    '제목에 글자색 빨강',
+    '두 번째 카드에 배경 빨강',
+    // 화살표로 여러 값을 합치지 않는다
+    '모서리 10px 5px→20px',
+    '테두리색 빨강→파랑',
+    '패딩 10px=20px',
+    // 부정 표시
+    '글자색 빨강 ㄴㄴ',
+    '글자색 빨강 ❌',
+    '🚫 배경 파랑',
+    '배경 파랑 ✖️',
+    '배경 파랑 ⛔',
+    '글자색 빨강 + 배경 파랑 ❌',
+    // 부정이 앞 요청에 걸리는지 모른다
+    '굵게 하고 배경 말고 글자 빨강',
+    '굵게 하고 배경은 그대로 두고 글자 빨강',
+    '글자색 빨강 + 배경 파랑 둘 다 하지 마',
+    '글자색 빨강/배경 파랑 하지 마',
+    // 앞 구절을 모르면 단독 크기도 모른다
+    '45도 회전하고 크게',
+    '이미지 바꾸고 크게',
+    '아이콘 빨강으로 하고 크게',
+    '아이콘 빨강으로 하고 작게',
+    // 택일·번복
+    '글자색 빨강/파랑',
+    '글자색 빨강 + 파랑',
+    '파랑/빨강 글자색',
+    '글자 크게/작게',
+    '글자 굵게/얇게',
+    '글자 크게 하고 나서 다시 작게',
+    '글자 크게 했다가 작게',
+    '글자색은 빨강이고 색은 파랑',
+  ])('%s: 뜻이 불확실하면 적용하지 않고 원문을 보인다 (D-04)', (input) => {
+    const { declarations, failures } = parseStyleRequest(input);
+    expect(declarations).toEqual([]);
+    expect(failures.length).toBeGreaterThan(0);
+    for (const failure of failures) {
+      expect(input).toContain(failure.input);
+    }
+  });
+
+  it.each([
+    '둘 중 하나',
+    '둘 다 별로',
+    '그만',
+    '할까 말까',
+    '무효',
+    '필요없음',
+    '🚷',
+    '하지 마',
+    '모바일만',
+    '별로 안 땡김',
+  ])('기호로 나눈 조각 뒤에 모르는 말 `%s` 이 남으면 전체를 적용하지 않는다 (D-07)', (tail) => {
+    for (const joint of [' + ', ' & ', '/']) {
+      for (const input of [
+        `배경 빨강${joint}글자 흰색 ${tail}`,
+        `${tail} 배경 빨강${joint}글자 흰색`,
+        `배경 빨강 ${tail}${joint}글자 흰색`,
+      ]) {
+        const { declarations, failures } = parseStyleRequest(input);
+        expect(declarations, input).toEqual([]);
+        expect(failures.length, input).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it.each([
+    // 대상 이름이 둘 이상이면 어느 요소의 값인지 정할 수 없다
+    '카드 배경은 흰색으로 하고 버튼 배경은 파란색으로 해줘',
+    '카드 배경은 흰색, 버튼 배경은 파란색',
+    '버튼 글자 흰색으로 하고 카드 모서리 둥글게 해줘',
+    '제목 글자색 빨강, 버튼 배경 파랑으로 해줘',
+    '버튼 배경 파랑으로 해줘, 제목은 글자색 빨강',
+    // `말고` 뒤가 앞말의 속성을 이어받았는데 다른 속성으로 읽힌다
+    '글자 굵게 말고 보통으로',
+    '글씨 굵게 하지 말고 보통으로 해줘',
+    '글자 볼드 말고 기본으로',
+    '글자 얇게 말고 보통으로',
+    '버튼 글자 굵게 말고 보통',
+    '글자 빨강 말고 보통으로',
+    '글자 빨강 말고 20px',
+    '글자 빨강 말고 두껍게',
+    '글자 빨강 말고 뾰족하게',
+    '배경 빨강 말고 반투명하게',
+    '글자 굵게 말고 가운데 정렬 하고 글자 흰색',
+    // 부정이 앞 조각까지 걸린다
+    '글자색을 파랑으로 하고 싶지 않아',
+    '글자색을 파랑으로 하고 싶지 않은데',
+    '글자색을 파랑으로 하고 별로야',
+    '글자색을 파랑으로 하고 안 돼',
+    '글자색을 파랑으로 하고 안돼',
+    '글자색을 파랑으로 하고 아니야',
+    '글자색을 파랑으로 하고 못 하겠어',
+    '글자색을 파랑으로 바꾸고 싫어',
+    '글자색을 파랑으로 하고 안할래',
+    '글자색을 파랑으로 하고 ❌',
+    '버튼 빨강 카드 파랑 싫어',
+    // `말고` 앞의 요청을 버려도 되는지 알 수 없다
+    '테두리 1px 실선 빨강 말고 파랑',
+    '테두리 1px 실선 빨강 말고 테두리 파랑',
+    '테두리 2px 빨강 말고 3px',
+    '패딩 10px 20px 말고 30px',
+    '외곽선 두께 3px 굵게 8px',
+    '배경만 빨강으로 하지 말고 글자도 빨강',
+    '배경 빨강만 말고 글자도 흰색',
+    '배경만 바꾸지 말고 글자도 흰색',
+    '배경 빨강으로 하지 말고 글자도 흰색',
+    '배경 빨강 잊지 말고 글자는 흰색',
+    '배경 빨강 빼먹지 말고 글자는 흰색',
+    '너비 100px 넘지 말고 높이 50px',
+    '배경 빨강 그대로 두고 글자 흰색',
+    // 앞말은 바꾸라는 뜻이 아니라 그대로 두라는 뜻이다
+    '빨간 배경은 두고 글자만 파랑',
+    '흰 배경은 두고 글자만 크게',
+    '배경 빨강 두고 글자만 파랑',
+    '패딩 10px 두고 마진만 20px',
+    '빨간 배경은 놔두고 글자만 파랑',
+    '빨간 배경은 남겨두고 글자만 파랑',
+    '빨간 배경은 냅두고 글자만 파랑',
+    '빨간 배경은 유지하고 글자만 파랑',
+    '빨간 배경은 건드리지 말고 글자만 파랑',
+    '배경 빨강 건드리지 말고 파랑',
+    '둥근 모서리는 유지하고 글자만 파랑',
+    '둥근 모서리 지금처럼 하고 글자만 파랑',
+    '둥근 모서리 놔두고 글자만 파랑',
+    '둥근 모서리 빼고 글자만 파랑',
+    '둥근 모서리 대신 글자만 파랑',
+    // 같은 속성에 다른 값
+    '바탕 빨강으로 하고 바탕 파랑',
+    '바탕 빨강, 배경 파랑',
+    '배경 빨강, 바탕 파랑',
+    '바탕 빨강으로 하고 글자 흰색 둘 다 별로',
+  ])('%s: 대상이나 값이 엇갈리면 적용하지 않는다 (D-04)', (input) => {
+    const { declarations, failures } = parseStyleRequest(input);
+    expect(declarations).toEqual([]);
+    expect(failures.length).toBeGreaterThan(0);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['테두리 1px 실선 연한 회색', { border: '1px solid lightgray' }],
+    ['테두리 1px solid 연한 회색', { border: '1px solid lightgray' }],
+    ['테두리 2px 점선 연한 회색', { border: '2px dotted lightgray' }],
+    ['테두리 1px 실선 진한 회색', { border: '1px solid dimgray' }],
+    ['글자가 작은데 크게 해줘', { 'font-size': '1.25em' }],
+    ['글자가 큰데 작게 해줘', { 'font-size': '0.875em' }],
+    ['모서리가 둥근데 각지게 해줘', { 'border-radius': '0px' }],
+    ['글자 크게 하고 작게', { 'font-size': '0.875em' }],
+    // 테두리의 `굵게` 는 글자 굵기가 아니며, 수치를 말했으면 수치를 쓴다
+    ['테두리 1px에서 2px 굵게', { 'border-width': '2px' }],
+    ['외곽선 2px 굵게', { 'border-width': '2px' }],
+    ['버튼 테두리 2px 굵게', { 'border-width': '2px' }],
+    ['테두리 빨강으로 바꾸고 굵게', { 'border-color': 'red', 'border-width': 'thick' }],
+    ['외곽선 빨강, 굵게', { 'border-color': 'red', 'border-width': 'thick' }],
+    ['외곽선 빨강 글자 굵게', { 'border-color': 'red', 'font-weight': 'bold' }],
+    ['테두리 두께 1px에서 3px로 두껍게', { 'border-width': '3px' }],
+    // 사이에 다른 속성이 있으면 `굵게` 는 테두리 수치를 꾸미는 말이 아니다
+    [
+      '버튼 테두리 회색 글자 크기 20px 굵게',
+      { 'border-color': 'gray', 'font-size': '20px', 'font-weight': 'bold' },
+    ],
+    [
+      '버튼 테두리 1px 실선 회색 글자 크기 14px 굵게 해줘',
+      { border: '1px solid gray', 'font-size': '14px', 'font-weight': 'bold' },
+    ],
+    [
+      '배경 빨강에 테두리 흰색 글자 크기 20px 굵게',
+      {
+        'background-color': 'red',
+        'border-color': 'white',
+        'font-size': '20px',
+        'font-weight': 'bold',
+      },
+    ],
+    [
+      '카드 테두리 1px 모서리 8px 글자 크기 16px 굵게',
+      {
+        'border-width': '1px',
+        'border-radius': '8px',
+        'font-size': '16px',
+        'font-weight': 'bold',
+      },
+    ],
+    [
+      '테두리 회색 글자 크기 20px 굵게 배경 진한 파랑',
+      {
+        'border-color': 'gray',
+        'font-size': '20px',
+        'font-weight': 'bold',
+        'background-color': 'darkblue',
+      },
+    ],
+    ['모서리 완전 둥글게 말고 각지게', { 'border-radius': '0px' }],
+    ['글자 크게 하지 말고 굵게', { 'font-weight': 'bold' }],
+    ['배경 빨강 말고 파란 글자', { color: 'blue' }],
+    ['글자 크기는 놔두고 배경만 회색으로', { 'background-color': 'gray' }],
+    ['배경은 두고 글자만 파랑', { color: 'blue' }],
+    // `~로 두고` 는 그 값으로 바꾸라는 뜻이다
+    ['배경 빨강으로 두고 글자 흰색', { 'background-color': 'red', color: 'white' }],
+    // `볼드` 는 글자에만 쓰는 말이라 테두리 두께가 아니다
+    ['테두리 빨강으로 바꾸고 볼드체로', { 'border-color': 'red', 'font-weight': 'bold' }],
+    ['테두리 빨강으로 바꾸고 볼드로', { 'border-color': 'red', 'font-weight': 'bold' }],
+    ['배경 빨강 말고 파랑으로 하고 글자 흰색', { 'background-color': 'blue', color: 'white' }],
+    ['글자 굵게 말고 얇게', { 'font-weight': 'lighter' }],
+    ['테두리 2px 말고 굵게', { 'border-width': 'thick' }],
+    [
+      '바탕 빨강으로 하고 테두리 두께 3px 두껍게',
+      { 'background-color': 'red', 'border-width': '3px' },
+    ],
+    ['테두리 2px 굵게', { 'border-width': '2px', 'font-weight': 'bold' }],
+    ['배경 빨강 말고 투명도 0.5', { opacity: '0.5' }],
+    ['배경 바꾸지 말고 글자 빨강', { color: 'red' }],
+    ['뾰족하게', { 'border-radius': '0px' }],
+    ['글자 볼드체로', { 'font-weight': 'bold' }],
+    ['배경 빨강 쫌', { 'background-color': 'red' }],
+    ['버튼 배경 빨강으로 하고 버튼 글자 흰색', { 'background-color': 'red', color: 'white' }],
+  ])('%s: 뜻이 하나인 말은 실패 없이 적용한다', (input, expected) => {
+    expect(applied(input)).toEqual(expected);
+    expect(parseStyleRequest(input).failures).toEqual([]);
+  });
+
+  it.each([
+    '배경 빨강으로 하고 마진 auto 그리고 글자 흰색',
+    '배경 빨강으로 하고 패딩 10px 크고 굵게',
+  ])('%s: `그리고`·`크고` 는 유지하라는 말이 아니므로 앞 요청은 적용한다', (input) => {
+    expect(applied(input)).toEqual({ 'background-color': 'red' });
+    expect(parseStyleRequest(input).failures).toHaveLength(1);
+  });
+
+  it('허용하지 않는 값은 그 조각만 실패하고 이어지는 요청은 적용한다 (FR-7)', () => {
+    const input = '배경 빨강 마진 auto 하고 글자 흰색';
+    expect(applied(input)).toEqual({ 'background-color': 'red', color: 'white' });
+    expect(parseStyleRequest(input).failures.map((failure) => failure.input)).toEqual([
+      '마진 auto',
+    ]);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['패딩 10px→20px', { padding: '20px' }],
+    ['패딩 10px ➡️ 20px', { padding: '20px' }],
+    ['패딩 10px->20px', { padding: '20px' }],
+    ['글자색->파란색', { color: 'blue' }],
+    ['글자색 파란색으로 하면 좋겠어', { color: 'blue' }],
+    ['모서리 20px 하고 둥글게', { 'border-radius': '20px' }],
+    ['배경은 건드리지 말고 글자색 파랑', { color: 'blue' }],
+    ['배경 회색에 테두리 1px 실선 검정', { 'background-color': 'gray', border: '1px solid black' }],
+  ])('%s: 조건·부정 규칙에 막히지 않는다', (input, expected) => {
+    expect(applied(input)).toEqual(expected);
+    expect(parseStyleRequest(input).failures).toEqual([]);
+  });
+
+  it.each([
+    ['배경 빨강에 텍스트는 컬러풀하게', '텍스트는 컬러풀하게'],
+    ['글자색 = 노을색', '글자색 = 노을색'],
+    ['글자색 "노을색"', '글자색 "노을색"'],
+    ['배경 r=ed', '배경 r=ed'],
+    ['글자 굵게 하고 바탕 컬러는 "노을색"으로 해줘', '바탕 컬러는 "노을색"으로 해줘'],
+    ['왼쪽 위 모서리 20px 하고 배경 빨강', '왼쪽 위 모서리 20px'],
+    ['배경　　노을색', '배경　　노을색'],
+  ])('%s: 실패 문구는 사용자가 쓴 말이다', (input, expected) => {
+    expect(parseStyleRequest(input).failures.map((failure) => failure.input)).toEqual([expected]);
+  });
+
+  it.each(['투명도 150%', '패딩 -10px'])('%s: invalid-value 로 남긴다 (AC-7)', (input) => {
+    const { declarations, failures } = parseStyleRequest(input);
+    expect(declarations).toEqual([]);
+    expect(failures.map(({ reason }) => reason)).toEqual(['invalid-value']);
+  });
+
+  it.each(['글자색 "파란색', '배경색 red; width: 10px', '배경 url(https://example.com/a.png)'])(
+    '%s: 안전 거부하고 원문을 남긴다 (AC-9)',
+    (input) => {
+      expect(parseStyleRequest(input)).toEqual({
+        declarations: [],
+        failures: [{ input, reason: 'safety-rejected', deferredToAgent: false }],
+      });
+    },
+  );
+
+  it('나눈 조각의 실패에는 바꿔 읽은 말이 아니라 입력한 말을 보인다 (§7)', () => {
+    expect(parseStyleRequest('바탕 사이즈 크게 하고 글자 빨강').failures).toEqual([
+      { input: '바탕 사이즈 크게', reason: 'unresolved-value', deferredToAgent: true },
+    ]);
+  });
+
+  /** 다른 프로세스가 CPU 를 쓰는 동안의 지연을 빼려고 다섯 번 중 가장 빠른 값을 잰다. */
+  const fastestMs = (input: string): number =>
+    Math.min(
+      ...Array.from({ length: 5 }, () => {
+        const startedAt = performance.now();
+        parseStyleRequest(input);
+        return performance.now() - startedAt;
+      }),
+    );
+
+  it.each([
+    ['공백', `글자색 빨강${' '.repeat(486)}배경 파랑`],
+    ['전각 공백', `글자색 빨강${'\u3000'.repeat(486)}배경 파랑`],
+    ['모르는 말 사이 공백', `배경 빨강${' '.repeat(240)}뿅${' '.repeat(240)}하고 굵게`],
+    ['되풀이한 기호', '글자색=빨강 '.repeat(70)],
+  ])('긴 %s 도 100ms 안에 해석한다 (NFR-3)', (_name, input) => {
+    expect(fastestMs(input)).toBeLessThan(100);
+  });
+
+  it('500자를 100ms 안에 끝까지 해석한다 (AC-8)', () => {
+    const last = '모서리 12px';
+    const unit = '글자색 파란색으로 부탁해 바꾸고 배경 진한 회색으로 하고 45도 회전하고 ';
+    const input = `${unit.repeat(20).slice(0, 500 - last.length - 2)}, ${last}`;
+    expect(input).toHaveLength(500);
+    const { declarations } = parseStyleRequest(input);
+    expect(fastestMs(input)).toBeLessThan(100);
+    expect(declarations.at(-1)).toMatchObject({ property: 'border-radius', value: '12px' });
+  });
 });

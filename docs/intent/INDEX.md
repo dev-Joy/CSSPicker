@@ -5,13 +5,12 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 11 | 0 | 3 | 108 | 7 | **129** |
+| 건수 | 10 | 0 | 3 | 109 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261225-003526](planned/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-011028](planned/INT-20261225-011028-korean-style-request-coverage/intent.md) | 한국어 스타일 요청 해석 범위 확대 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011031](planned/INT-20261225-011031-layout-controls-flex-grid/intent.md) | 배치 컨트롤과 로컬 배치 해석(flex·grid·gap) | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011032](planned/INT-20261225-011032-common-css-presets-and-levels/intent.md) | 자주 쓰는 CSS 추가와 정도 선택 버튼 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011033](planned/INT-20261225-011033-layout-followup-wrap-push-fill/intent.md) | 배치 후속(줄바꿈·한쪽 밀기·채우기·칸 병합) | P2 | 0/1 | 2026-12-25 |
@@ -134,6 +133,7 @@
 | [INT-20261225-003529](done/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | 2026-12-25 | `.cp-embed-panel`에 `scroll-padding: 8px` 추가로 스크롤 경계의 포커스 링 잘림 제거(수정 전 dock 3종×컨트롤 2종×위·아래 12건 4px, 활성 `.cp-pick` 위쪽 1건 6px → 0), E2E K-8 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003530 합계), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES(1차 FAIL은 NFR-2 문언 정정); 잔여: 체크박스·라디오·레인지와 활성 `.cp-pick` 아래쪽 미측정 |
 | [INT-20261225-003530](done/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | 2026-12-25 | `AgentPreviewPanel` 헤더의 제목에 `min-w-0`, 상태 배지에 `shrink-0 whitespace-nowrap`을 지정해 긴 제목에서도 배지 한 줄 유지(`Badge.tsx` 불변), 단위 2건·E2E N-6 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003529 합계), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
 | [INT-20261225-011027](done/INT-20261225-011027-style-request-misapplied-declarations/intent.md) | 테두리·상대 크기 요청이 잘못 적용되는 문제 수정 | 2026-12-26 | 테두리는 말한 색·두께·모양만 바꾸고 숫자+크기 표현은 실패로 안내, 테두리가 안 보이는 요소는 `no-border`로 건너뜀, 177문장 잘못 적용 4 → 0, 실화면 AC-1~10 통과, 기존 테스트 변경 0줄, 게이트 `조건부-실행` 1-pass 통과; 잔여: 두께 전환 효과 중 중간값, `배경 파란색 크게`는 011028 소관 |
+| [INT-20261225-011028](done/INT-20261225-011028-korean-style-request-coverage/intent.md) | 한국어 스타일 요청 해석 범위 확대 | 2026-12-27 | 동의어·말끝·어순·이어쓰기·기호·부정·숫자 표현을 로컬에서 해석, 177문장 온전 94 → 175·잘못 적용 0, 추가 66/66, 뜻이 불확실하면 적용 0건, 게이트 `필수(하드)` 2-pass·재판정 PASS_WITH_NOTES; 잔여: 독립 문장 첫 측정 17/40(42.5%, 이전 17.5%)로 기대 60% 미달, 파서 +9,211 bytes(허용 9,300으로 상향), 쉼표 뒤 부정은 011034 |
 | [INT-20261225-011029](done/INT-20261225-011029-style-request-input-guidance/intent.md) | 스타일 요청 입력란 안내·실패 문구 개선 | 2026-12-26 | 새 placeholder와 상시 쉼표 안내, 실패 이유별 묶음·고쳐 쓰기 예시·에이전트 전달 안내, 화면 예시를 파서 테스트로 고정, 문구는 `style-request-guides.ts`로 분리, 게이트 `조건부-실행` 1-pass 통과; 잔여: 스크린리더 실제 낭독 미확인, 320px E2E는 재시도로 통과 |
 | [INT-20261225-011030](done/INT-20261225-011030-ai-preview-explicit-trigger/intent.md) | AI 미리보기를 사용자가 요청할 때만 호출 | 2026-12-26 | AI 미리보기를 `AI로 미리보기` 버튼을 누를 때만 호출(입력 멈춤·Enter·`미리보기 적용` 0건), 누르기 전 회사·요금 안내, 같은 문장 중복 호출 방지, README 5.5·5.6 변경, INT-20261224-123630 D-04 번복, 게이트 `조건부-실행` 1-pass 통과; 잔여: 회사별 실제 호출 미확인, 320px E2E는 재시도로 통과 |
 | [INT-20261225-011035](done/INT-20261225-011035-applied-result-verification/intent.md) | 반영 결과 자동 확인 | 2026-12-26 | 반영 완료 뒤 화면 계산값을 요청값과 비교해 `N건 중 M건 반영됨`과 다른 값을 표시, 증명할 수 없으면 `확인 불가`, 새로고침 뒤에도 탭 안에서 이어 확인, 자동 재전송 없음, 번들 상한 640KiB, `applied-verification` E2E 7/7(별도 작업 트리), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; 잔여: 부모 값 연결은 011031, 토큰 값은 011039, 실제 갱신 시간 미측정 |

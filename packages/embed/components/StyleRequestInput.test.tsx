@@ -451,8 +451,8 @@ describe('StyleRequestInput 실패 안내 (INT-20261225-011029)', () => {
       1,
     ],
     ['예쁘게 해줘', ['처럼'], 1],
-    ['투명도 50', ['"투명도 0.5"나 "모서리 8px"처럼'], 1],
-    ['글자색 "파란색"', ['따옴표나 특수 기호를 빼고'], 0],
+    ['투명도 150', ['"투명도 0.5"나 "모서리 8px"처럼'], 1],
+    ['글자색 "파란색', ['따옴표나 특수 기호를 빼고'], 0],
     ['position: fixed, 예쁘게', ['따옴표나 특수 기호를 빼고', '바꿀 부분을 적어보세요'], 1],
   ])('%s: 고쳐 쓰는 방법과 전달 여부를 알린다 (AC-3~5)', (input, guides, handoffCount) => {
     const { groups, handoffs } = renderFailures(parseStyleRequest(input).failures);

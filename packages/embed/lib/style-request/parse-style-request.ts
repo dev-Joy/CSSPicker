@@ -24,6 +24,20 @@ import {
   TEXT_MULTIVALUE_KEYWORDS,
   type InlinePreviewProperty,
 } from './dictionary';
+import {
+  COLOR_JOIN_PATTERN,
+  CONNECTIVE_PATTERN,
+  cutPiece,
+  normalizeInput,
+  originalOf,
+  resolveNegation,
+  SCOPE_PATTERN,
+  splitPiece,
+  SYMBOL_PATTERN,
+  type Piece,
+  type PropertyOutline,
+} from './normalize-request';
+import { DIRECTION_PATTERN, rewritePhrase } from './rewrite-phrase';
 
 // INT-20261218-123839 — 자연어 스타일 요청 로컬 규칙 파서(동기·결정적, D-04·D-08).
 // 명시적 속성·값만 CSS 선언으로 변환하고, 상대·모호·미해석 표현은 실패/에이전트 위임으로 분류한다.
@@ -254,8 +268,7 @@ const stripTrailingParticles = (raw: string): string => {
 
 const hasExplicitTextAlignKeyword = (phrase: string): boolean =>
   PROPERTY_KEYWORDS.some(
-    (entry) =>
-      entry.property === 'text-align' && matchesKeywordAtStart(phrase, entry.keyword),
+    (entry) => entry.property === 'text-align' && matchesKeywordAtStart(phrase, entry.keyword),
   );
 
 const isRelativeOrAmbiguous = (phrase: string): boolean => {
@@ -409,42 +422,34 @@ type PropertyKeywordMatch = {
   readonly tokenCount: number;
 };
 
+const PROPERTY_KEYWORD_TOKENS = PROPERTY_KEYWORDS.map((entry) => {
+  const keywordTokens = entry.keyword.trim().split(/\s+/u);
+  return { entry, keywordTokens, firstPart: (keywordTokens[0] ?? '').toLowerCase() };
+});
+
+/** 마지막 말은 앞부분만, 그 앞의 말은 모두 같아야 한다. */
+const matchesPartsAt = (
+  tokens: readonly SpaceToken[],
+  index: number,
+  parts: readonly string[],
+): boolean =>
+  index + parts.length <= tokens.length &&
+  parts.every((part, offset) => {
+    const text = stripTokenTrailingPunctuation(tokens[index + offset]?.text ?? '');
+    return offset === parts.length - 1
+      ? matchesTokenPrefix(text, part)
+      : text.toLowerCase() === part.toLowerCase();
+  });
+
 const matchPropertyKeywordAt = (
   tokens: readonly SpaceToken[],
   index: number,
 ): PropertyKeywordMatch | null => {
-  for (const entry of PROPERTY_KEYWORDS) {
-    const keywordTokens = entry.keyword.trim().split(/\s+/u);
-    const tokenCount = keywordTokens.length;
-    if (tokenCount === 0 || index + tokenCount > tokens.length) {
-      continue;
+  const first = stripTokenTrailingPunctuation(tokens[index]?.text ?? '').toLowerCase();
+  for (const { entry, keywordTokens, firstPart } of PROPERTY_KEYWORD_TOKENS) {
+    if (first.startsWith(firstPart) && matchesPartsAt(tokens, index, keywordTokens)) {
+      return { entry, tokenCount: keywordTokens.length };
     }
-    let matched = true;
-    for (let offset = 0; offset < tokenCount - 1; offset += 1) {
-      const token = tokens[index + offset];
-      const keywordPart = keywordTokens[offset];
-      if (
-        token === undefined ||
-        keywordPart === undefined ||
-        stripTokenTrailingPunctuation(token.text).toLowerCase() !== keywordPart.toLowerCase()
-      ) {
-        matched = false;
-        break;
-      }
-    }
-    if (!matched) {
-      continue;
-    }
-    const lastToken = tokens[index + tokenCount - 1];
-    const lastKeywordPart = keywordTokens[tokenCount - 1];
-    if (
-      lastToken === undefined ||
-      lastKeywordPart === undefined ||
-      !matchesTokenPrefix(stripTokenTrailingPunctuation(lastToken.text), lastKeywordPart)
-    ) {
-      continue;
-    }
-    return { entry, tokenCount };
   }
   return null;
 };
@@ -492,41 +497,8 @@ const matchBoundaryCandidateAt = (
   tokens: readonly SpaceToken[],
   index: number,
   candidates: readonly BoundaryCandidateKeyword[] = BOUNDARY_CANDIDATE_KEYWORDS,
-): BoundaryCandidateKeyword | null => {
-  for (const candidate of candidates) {
-    const { parts, tokenCount } = candidate;
-    if (index + tokenCount > tokens.length) {
-      continue;
-    }
-    let matched = true;
-    for (let offset = 0; offset < tokenCount - 1; offset += 1) {
-      const token = tokens[index + offset];
-      const keywordPart = parts[offset];
-      if (
-        token === undefined ||
-        keywordPart === undefined ||
-        stripTokenTrailingPunctuation(token.text).toLowerCase() !== keywordPart.toLowerCase()
-      ) {
-        matched = false;
-        break;
-      }
-    }
-    if (!matched) {
-      continue;
-    }
-    const lastToken = tokens[index + tokenCount - 1];
-    const lastPart = parts[tokenCount - 1];
-    if (
-      lastToken === undefined ||
-      lastPart === undefined ||
-      !matchesTokenPrefix(stripTokenTrailingPunctuation(lastToken.text), lastPart)
-    ) {
-      continue;
-    }
-    return candidate;
-  }
-  return null;
-};
+): BoundaryCandidateKeyword | null =>
+  candidates.find(({ parts }) => matchesPartsAt(tokens, index, parts)) ?? null;
 
 const normalizeStateModifierText = (text: string): string =>
   text
@@ -990,50 +962,26 @@ const parseFontWeightValue = (raw: string): ParseOutcome<string> => {
   return failValue('unresolved-value');
 };
 
-const parseTextAlignValue = (raw: string): ParseOutcome<string> => {
-  const compact = normalizeLookupKey(raw);
-  const keyword = lookupOwn(TEXT_ALIGN_KEYWORDS, compact);
-  if (keyword === undefined) {
-    return failValue('unresolved-value');
-  }
-  return ok(keyword);
-};
-
-const parseDisplayValue = (raw: string): ParseOutcome<string> => {
-  const compact = normalizeLookupKey(raw);
-  const keyword = lookupOwn(DISPLAY_KEYWORDS, compact);
-  if (keyword === undefined) {
-    return failValue('unresolved-value');
-  }
-  return ok(keyword);
+const parseKeywordValue = (
+  keywords: Readonly<Record<string, string>>,
+  raw: string,
+): ParseOutcome<string> => {
+  const keyword = lookupOwn(keywords, normalizeLookupKey(raw));
+  return keyword === undefined ? failValue('unresolved-value') : ok(keyword);
 };
 
 const parseOpacityValue = (raw: string): ParseOutcome<string> => {
   const value = stripTrailingParticles(raw);
-  if (value.length === 0) {
-    return failValue('unresolved-value');
+  const isPercent = value.endsWith('%');
+  const numeric = isPercent ? value.slice(0, -1).trim() : value;
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(numeric)) {
+    return failValue(isPercent ? 'invalid-value' : 'unresolved-value');
   }
-  if (value.endsWith('%')) {
-    const numeric = value.slice(0, -1).trim();
-    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(numeric)) {
-      return failValue('invalid-value');
-    }
-    const number = Number(numeric);
-    if (!Number.isFinite(number) || number < 0 || number > 100) {
-      return failValue('invalid-value');
-    }
-    const normalized = numeric.startsWith('+') ? numeric.slice(1) : numeric;
-    return ok(`${normalized}%`);
-  }
-  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) {
-    return failValue('unresolved-value');
-  }
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < 0 || number > 1) {
+  const number = Number(numeric);
+  if (number < 0 || number > (isPercent ? 100 : 1)) {
     return failValue('invalid-value');
   }
-  const normalized = value.startsWith('+') ? value.slice(1) : value;
-  return ok(normalized);
+  return ok(`${numeric.replace('+', '')}${isPercent ? '%' : ''}`);
 };
 
 const parseBoxShadowValue = (raw: string): ParseOutcome<string> => {
@@ -1125,13 +1073,13 @@ const parseValueForProperty = (
     case 'font-weight':
       return parseFontWeightValue(value);
     case 'text-align':
-      return parseTextAlignValue(value);
+      return parseKeywordValue(TEXT_ALIGN_KEYWORDS, value);
     case 'box-shadow':
       return parseBoxShadowValue(value);
     case 'opacity':
       return parseOpacityValue(value);
     case 'display':
-      return parseDisplayValue(value);
+      return parseKeywordValue(DISPLAY_KEYWORDS, value);
     default:
       return failValue('unresolved-value');
   }
@@ -1152,8 +1100,7 @@ const parseDeclarationsForProperty = (
 const parseCssNotation = (
   phrase: string,
 ): { readonly matched: true; readonly property: string; readonly rawValue: string } | null => {
-  const match =
-    /^(--[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/u.exec(phrase);
+  const match = /^(--[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/u.exec(phrase);
   if (match === null) {
     return null;
   }
@@ -1278,10 +1225,7 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
     }
     const outcome = parseDeclarationsForProperty(matchedEntry.property, remainder);
     if (!outcome.ok) {
-      if (
-        matchedEntry.property === 'color' &&
-        TEXT_MULTIVALUE_KEYWORDS.has(matchedEntry.keyword)
-      ) {
+      if (matchedEntry.property === 'color' && TEXT_MULTIVALUE_KEYWORDS.has(matchedEntry.keyword)) {
         const fallback = parseTextMultivalueFallback(remainder);
         if (fallback !== null) {
           return emit([fallback]);
@@ -1301,48 +1245,379 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
   return failure('unresolved-value', true);
 };
 
+const TEXT_PROPERTIES: ReadonlySet<string> = new Set([
+  'color',
+  'font-size',
+  'font-weight',
+  'text-align',
+]);
+
+/** `모서리 20px로 둥글게` 의 `둥글게` 는 앞에서 말한 수치를 꾸미는 말이라 기본값으로 덮지 않는다. */
+const isModifierOfPrevious = (
+  phrase: string,
+  previous: ParsedStyleDeclaration | undefined,
+): boolean => {
+  const preset = qualitativeImplicitDeclaration(phrase);
+  return (
+    preset !== null &&
+    preset.property === previous?.property &&
+    (preset.value === '8px' || preset.value === 'bold') &&
+    /\d/u.test(previous.source) &&
+    !/^0(?:\D|$)/u.test(previous.value)
+  );
+};
+
+/** 앞 구절을 해석하지 못했다는 표시. 뒤의 단독 `크게`·`색은` 이 무엇을 가리키는지 알 수 없다. */
+const UNKNOWN_PROPERTY = '';
+
+type ChunkResult = {
+  readonly declarations: readonly ParsedStyleDeclaration[];
+  readonly failures: readonly StyleRequestFailure[];
+  /** 마지막으로 말한 속성. 다음 구절의 단독 `크게`·`색은` 이 무엇을 가리키는지 정한다. */
+  readonly lastProperty: string | null;
+  /** 해석하지 못한 구절. */
+  readonly unknown: readonly string[];
+};
+
+const isColor = (value: string): boolean => parseColorValue(value) !== null;
+
+const rewrite = (text: string): string => rewritePhrase(text, isColor);
+
+const outlineProperties = (text: string): PropertyOutline => {
+  const phrase = rewrite(text);
+  const tokens = tokenizeSpaceOutsideParensWithOffsets(phrase);
+  let count = 0;
+  let index = 0;
+  while (index < tokens.length) {
+    const match = matchPropertyKeywordAt(tokens, index);
+    count += match === null ? 0 : 1;
+    index += match?.tokenCount ?? 1;
+  }
+  const leading =
+    PROPERTY_KEYWORDS.find((entry) => matchesKeywordAtStart(phrase, entry.keyword))?.keyword ??
+    null;
+  const value = leading === null ? '' : stripLeadingParticles(phrase.slice(leading.length));
+  return { leading, value, count };
+};
+
+const lastWords = (text: string, count: number): string[] =>
+  text.slice(-60).trim().split(/\s+/u).slice(-count);
+
+const endsWithProperty = (text: string): boolean => {
+  const words = lastWords(text, 3);
+  // 대부분 마지막 한 단어로 정해지므로 짧은 쪽부터 본다.
+  return words.some((_word, index) => {
+    const { leading, value } = outlineProperties(words.slice(-1 - index).join(' '));
+    return leading !== null && value.length === 0;
+  });
+};
+
+const isColorJoin = (before: string, after: string): boolean =>
+  isColor(lastWords(before, 1).join('')) &&
+  outlineProperties(lastWords(before, 5).join(' ')).count > 0 &&
+  outlineProperties(after.slice(0, 60)).leading !== null;
+
+/** 테두리 수치 바로 뒤의 `굵게` 는 수치를 꾸미는 말이다. 사이에 다른 속성이 있으면 그 속성의 말이라 둔다. */
+const dropBorderEmphasis = (text: string): string =>
+  text.replace(
+    /(테두리.*? [\d.]+[a-z]*로?) (?:두껍|굵|얇)게(?!\S| [\d.])/u,
+    (match, border: string) => (outlineProperties(border).count === 1 ? border : match),
+  );
+
+/** 앞뒤 조각에도 걸리는 조건·부정이 남았는지. */
+const isScoped = (phrases: readonly string[]): boolean =>
+  phrases.some((phrase) => SCOPE_PATTERN.test(phrase));
+
+const readPhrase = (text: string): SinglePhraseResult => evaluatePhrase(rewrite(text));
+
+/** 모두 해석되는 말이 바꾸는 속성. 색만 있으면 빈 문자열, 모르는 말이면 null. */
+const propertyOf = (text: string): string | null => {
+  const result = readPhrase(text);
+  return result.ok ? (result.declarations[0]?.property ?? '') : isColor(text) ? '' : null;
+};
+
+/** 속성 앞의 모르는 말은 대상·조건일 수 있다. 방향은 그 조각에만 걸린다. */
+const hasLeadingQualifier = (text: string): boolean => {
+  const { leading, count } = outlineProperties(text);
+  return leading === null && count > 0 && !DIRECTION_PATTERN.test(text);
+};
+
+/**
+ * 아는 말과 모르는 말이 섞인 구절인지. 모르는 말이 부정·조건·대상이면 다른 조각에도 걸린다
+ * (`제목은 글자색 빨강으로 하고 배경 파랑`, `… 글자 흰색 둘 다 별로`).
+ */
+const isEntangled = (phrase: string): boolean => {
+  const evaluates = (words: readonly string[]): boolean =>
+    readPhrase(words.join(' ').replace(/[은는이가을를도]$/u, '')).ok;
+  const words = phrase.split(/\s+/u);
+  const skipsLead = outlineProperties(phrase).leading === null && !DIRECTION_PATTERN.test(phrase);
+  return words.some(
+    (_word, index) =>
+      index > 0 &&
+      (evaluates(words.slice(0, index)) || (skipsLead && evaluates(words.slice(index)))),
+  );
+};
+
+/** 한 요청 안의 서로 다른 대상이 둘 이상이면 대상 이름을 뗄 수 없다. */
+const hasManyTargets = (parts: readonly Piece[]): boolean => {
+  const names = new Set<string>();
+  for (const { text } of parts) {
+    const found =
+      text.match(/버튼|카드|박스(?!\s*[그쉐])|영역|제목|본문|이미지|아이콘|링크|메뉴/gu) ?? [];
+    for (const name of found) {
+      names.add(name);
+    }
+    if (found.length === 0 && !isColor(text.split(' ')[0] ?? '') && hasLeadingQualifier(text)) {
+      names.add('');
+    }
+  }
+  return names.size > 1;
+};
+
+/** 같은 속성(`border` 는 세부 속성 포함)에 다른 값을 두 번 말해 앞 값이 버려지는지. */
+const hasConflict = (declarations: readonly ParsedStyleDeclaration[]): boolean =>
+  declarations.some((left, index) =>
+    declarations
+      .slice(index + 1)
+      .some(
+        (right) =>
+          left.value !== right.value &&
+          (left.property === right.property ||
+            /^border(?: border-[wsc]|-[wsc]\w+ border$)/u.test(
+              `${left.property} ${right.property}`,
+            )),
+      ),
+  );
+
+const isBetter = (next: ChunkResult, base: ChunkResult): boolean =>
+  next.failures.length < base.failures.length ||
+  (next.failures.length === base.failures.length &&
+    next.declarations.length > base.declarations.length);
+
 export function parseStyleRequest(input: string): StyleRequestParseResult {
-  if (hasDangerousSyntax(input.replace(/[\r\n]/g, ' '))) {
+  const normalized = normalizeInput(input);
+  if (hasDangerousSyntax(normalized.replace(/[\r\n]/g, ' '))) {
     return {
       declarations: [],
       failures: [{ input: input.trim(), reason: 'safety-rejected', deferredToAgent: false }],
     };
   }
-  const declarations: ParsedStyleDeclaration[] = [];
-  const failures: StyleRequestFailure[] = [];
-  const candidates: ParsedStyleDeclaration[] = [];
   const phraseCache = new Map<string, SinglePhraseResult>();
   const evaluateCached = (phrase: string): SinglePhraseResult => {
     const cached = phraseCache.get(phrase);
     if (cached !== undefined) {
       return cached;
     }
-    const result = evaluatePhrase(phrase);
+    // 긴 공백에서 정규식이 느려지지 않게 한 칸으로 줄여 해석한다.
+    const result = evaluatePhrase(phrase.replace(/\s+/gu, ' '));
     phraseCache.set(phrase, result);
     return result;
   };
-  const consumePhrase = (phrase: string): SinglePhraseResult => {
-    const result = evaluateCached(phrase);
-    phraseCache.delete(phrase);
-    return result;
+
+  /** 나눈 결과는 원래 글의 부분 문자열이고 순서도 같다. */
+  const locate = (source: Piece, parts: readonly string[]): Piece[] => {
+    let cursor = 0;
+    return parts.map((part) => {
+      const at = Math.max(source.text.indexOf(part, cursor), cursor);
+      cursor = at + part.length;
+      return cutPiece(source, at, cursor);
+    });
   };
 
-  for (const chunk of splitTopLevel(input)) {
+  const failWhole = (source: Piece): ChunkResult => ({
+    declarations: [],
+    failures: [
+      { input: originalOf(source, input), reason: 'unresolved-value', deferredToAgent: true },
+    ],
+    lastProperty: UNKNOWN_PROPERTY,
+    unknown: [],
+  });
+
+  /** `isWide` 는 넓힌 해석인지. 이때 테두리 이야기에 이어진 `굵게` 는 글자가 아니라 테두리 두께다. */
+  const runChunk = (
+    chunk: Piece,
+    previousProperty: string | null,
+    isWide: boolean,
+  ): ChunkResult => {
+    const chunkDeclarations: ParsedStyleDeclaration[] = [];
+    const chunkFailures: StyleRequestFailure[] = [];
+    const unknown: string[] = [];
+    let lastProperty = previousProperty;
     const { phrases, deferredTail } =
-      parseCssNotation(chunk) === null
-        ? splitPropertyPhrases(chunk, evaluateCached)
-        : { phrases: [chunk], deferredTail: null };
-    for (const phrase of phrases) {
-      const result = consumePhrase(phrase);
-      if (result.ok) {
-        candidates.push(...result.declarations);
-      } else {
-        failures.push(result.failure);
+      parseCssNotation(chunk.text) === null
+        ? splitPropertyPhrases(chunk.text, evaluateCached)
+        : { phrases: [chunk.text], deferredTail: null };
+    const originals = locate(
+      chunk,
+      deferredTail === null ? phrases : [...phrases, deferredTail.input],
+    ).map((part) => originalOf(part, input));
+    for (const [index, phrase] of phrases.entries()) {
+      const source = originals[index] ?? phrase;
+      const result = evaluateCached(phrase);
+      if (!result.ok) {
+        chunkFailures.push({ ...result.failure, input: source });
+        unknown.push(phrase);
+        lastProperty = UNKNOWN_PROPERTY;
+        continue;
       }
+      // `배경 파란색 크게` 의 `크게` 는 글자 크기라고 볼 근거가 없다(FR-12).
+      if (
+        lastProperty !== null &&
+        !TEXT_PROPERTIES.has(lastProperty) &&
+        qualitativeImplicitDeclaration(phrase)?.property === 'font-size'
+      ) {
+        chunkFailures.push({
+          input: source,
+          reason: 'relative-or-ambiguous',
+          deferredToAgent: true,
+        });
+        continue;
+      }
+      const isBorder = /^border(?!-r)/u.test(lastProperty ?? '');
+      // `볼드` 는 글자에만 쓰는 말이라 테두리 두께로 읽지 않는다.
+      const values =
+        isWide && isBorder && /^굵\S*$/u.test(phrase)
+          ? [{ property: 'border-width', value: 'thick' }]
+          : result.declarations;
+      if (isModifierOfPrevious(phrase, chunkDeclarations.at(-1))) {
+        continue;
+      }
+      // `글자가 작은데 크게` 의 앞말은 요청이 아니라 지금 상태다.
+      if (/데$/u.test(phrases[index - 1] ?? '')) {
+        const last = chunkDeclarations.at(-1);
+        if (values.some((entry) => entry.property === last?.property)) {
+          chunkDeclarations.pop();
+        }
+      }
+      chunkDeclarations.push(...values.map((entry) => ({ ...entry, source })));
+      const nextProperty = values.at(-1)?.property ?? lastProperty;
+      lastProperty = isBorder && nextProperty === 'border-radius' ? lastProperty : nextProperty;
     }
     if (deferredTail !== null) {
-      failures.push({ ...deferredTail, deferredToAgent: true });
+      chunkFailures.push({
+        ...deferredTail,
+        input: originals.at(-1) ?? deferredTail.input,
+        deferredToAgent: true,
+      });
+      unknown.push(deferredTail.input);
+      lastProperty = UNKNOWN_PROPERTY;
     }
+    return { declarations: chunkDeclarations, failures: chunkFailures, lastProperty, unknown };
+  };
+
+  /** 나눈 조각 하나를 해석한다. 실패가 남을 때만 평소 말투를 사전 표현으로 바꿔 비교한다. */
+  const runPart = (part: Piece, previousProperty: string | null): ChunkResult => {
+    const plain = dropBorderEmphasis(part.text);
+    const base = runChunk(part, previousProperty, true);
+    if (base.failures.length === 0 && plain === part.text) {
+      return base;
+    }
+    const phrase = dropBorderEmphasis(rewrite(plain));
+    const text = TEXT_PROPERTIES.has(previousProperty ?? '')
+      ? phrase.replace(/^색상?(?=[은을는\s])/u, '글자색')
+      : phrase;
+    const next = runChunk({ at: part.at, text }, previousProperty, true);
+    // 화면에 되보일 수 있는 문구에는 바꿔 읽은 말이 아니라 입력한 말을 남긴다.
+    const source = originalOf(part, input);
+    return isBetter(next, base) || plain !== part.text
+      ? {
+          ...next,
+          declarations: next.declarations.map((entry) => ({ ...entry, source })),
+          failures: next.failures.map((failure) => ({ ...failure, input: source })),
+        }
+      : base;
+  };
+
+  const chunks = locate({ at: 0, text: normalized }, splitTopLevel(normalized));
+  const manyTargets = hasManyTargets(
+    chunks.flatMap((chunk) => splitPiece(chunk, CONNECTIVE_PATTERN)),
+  );
+  let isExtended = false;
+
+  /** 기존 해석을 먼저 쓰고, 실패가 남을 때만 나누고 바꿔 읽은 해석을 비교한다(FR-1). */
+  const resolveChunk = (raw: Piece, previousProperty: string | null): ChunkResult => {
+    const base = runChunk(raw, previousProperty, isExtended);
+    if (
+      base.unknown.length === 0 ||
+      parseCssNotation(raw.text) !== null ||
+      hasStateModifier(raw.text)
+    ) {
+      return base;
+    }
+    const rejected = base.declarations.length === 0 ? base : failWhole(raw);
+    if (manyTargets) {
+      return isScoped(base.unknown) ? rejected : base;
+    }
+    // 속성 이름 바로 뒤의 `=`·`→` 는 값을 잇는 표시다. 그 밖에는 뜻을 몰라 그대로 둔다.
+    const text = raw.text.replace(/[=→]/gu, (mark, at: number) =>
+      endsWithProperty(raw.text.slice(0, at)) ? ' ' : mark,
+    );
+    const chunk = resolveNegation({ at: raw.at, text }, outlineProperties, propertyOf);
+    if (chunk === null) {
+      return rejected;
+    }
+    const pieces = splitPiece(chunk, SYMBOL_PATTERN);
+    // 기호로 나누거나 앞말을 버렸으면 모두 해석했을 때만 쓴다. 남은 말이 전체에 걸릴 수 있다.
+    const isStrict = pieces.length > 1 || chunk.text !== text;
+    const declarations: ParsedStyleDeclaration[] = [];
+    const failures: StyleRequestFailure[] = [];
+    const unknown: string[] = [];
+    let lastProperty = previousProperty;
+    let isCut = false;
+    for (const part of pieces
+      .flatMap((piece) => splitPiece(piece, CONNECTIVE_PATTERN))
+      .flatMap((piece) => splitPiece(piece, COLOR_JOIN_PATTERN, isColorJoin))) {
+      const result = runPart(part, lastProperty);
+      // 이어 주는 말 바로 앞에 남은 말은 앞 요청을 뒤집을 수 있다(`둥근 모서리 지금처럼 하고`).
+      // 물려받은 속성 이름으로 읽은 결과는 앞말과 같은 속성이어야 한다(`글자 굵게 말고 보통으로`).
+      // `굵게`·`크게` 처럼 혼자서도 속성이 정해지는 말은 스스로 속성을 말한 것으로 본다.
+      const { leading } = outlineProperties(part.text);
+      const said = qualitativeImplicitDeclaration(
+        rewrite(part.text.slice(leading?.length ?? 0)),
+      )?.property;
+      if (
+        isCut ||
+        (chunk.inherited !== undefined &&
+          (declarations.length === 0 || leading === null) &&
+          result.declarations.some(
+            ({ property }) => property !== chunk.inherited && property !== said,
+          ))
+      ) {
+        return rejected;
+      }
+      isCut =
+        result.declarations.length > 0 &&
+        result.failures.some(({ reason }) => reason === 'unresolved-value');
+      declarations.push(...result.declarations);
+      failures.push(...result.failures);
+      unknown.push(...result.unknown);
+      lastProperty = result.lastProperty;
+    }
+    if ((isStrict && failures.length > 0) || isScoped(unknown) || hasConflict(declarations)) {
+      return rejected;
+    }
+    const extended = { declarations, failures, lastProperty, unknown };
+    if (!isBetter(extended, base)) {
+      return base;
+    }
+    if (unknown.some(isEntangled)) {
+      return rejected;
+    }
+    isExtended = true;
+    return extended;
+  };
+
+  const candidates: ParsedStyleDeclaration[] = [];
+  const failures: StyleRequestFailure[] = [];
+  let lastProperty: string | null = null;
+  for (const chunk of chunks) {
+    const result = resolveChunk(chunk, lastProperty);
+    candidates.push(...result.declarations);
+    failures.push(...result.failures);
+    lastProperty = result.lastProperty;
+  }
+  if (isExtended && hasConflict(candidates)) {
+    return failWhole({ at: 0, text: normalized });
   }
 
   const byProperty = new Map<string, ParsedStyleDeclaration>();
@@ -1350,8 +1625,5 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
     byProperty.delete(candidate.property);
     byProperty.set(candidate.property, candidate);
   }
-  for (const declaration of byProperty.values()) {
-    declarations.push(declaration);
-  }
-  return { declarations, failures };
+  return { declarations: [...byProperty.values()], failures };
 }
