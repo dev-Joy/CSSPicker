@@ -480,3 +480,109 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
   });
 });
+
+describe('테두리 요청 (INT-20261225-011027)', () => {
+  const BORDER = '1px solid rgb(8, 145, 178)';
+  const confirmButton = (): HTMLButtonElement =>
+    view?.container.querySelector(
+      'button[data-style-request-preview-action="confirm"]',
+    ) as HTMLButtonElement;
+
+  it('색만 바꾸고 고쳐 입력·취소·요소 전환 때 원래 값으로 돌아온다 (AC-1·AC-9)', async () => {
+    const flow = setup();
+    flow.target.style.border = BORDER;
+    const before = flow.target.style.cssText;
+    flow.type('테두리 빨간색');
+    await flow.wait(700);
+    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('red');
+    expect(flow.target.style.getPropertyValue('border-top-width')).toBe('1px');
+    expect(flow.target.style.getPropertyValue('border-top-style')).toBe('solid');
+
+    flow.type('테두리 파란색');
+    await flow.wait(700);
+    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('blue');
+    await flow.click('cancel');
+    expect(flow.target.style.cssText).toBe(before);
+
+    await flow.click('apply');
+    expect(flow.target.style.cssText).not.toBe(before);
+    flow.select('change-2');
+    expect(flow.target.style.cssText).toBe(before);
+  });
+
+  it('색과 모양을 나눠 말해도 두께가 남고 2개 속성으로 알린다 (AC-4·AC-8)', async () => {
+    const flow = setup();
+    flow.target.style.border = BORDER;
+    flow.type('테두리 빨간색, 테두리 점선으로');
+    await flow.wait(700);
+    expect(flow.target.style.getPropertyValue('border-top-style')).toBe('dotted');
+    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('red');
+    expect(flow.target.style.getPropertyValue('border-top-width')).toBe('1px');
+    expect(flow.status()).toContain('2개 속성');
+  });
+
+  it('테두리가 없으면 안내하고 확정을 막으며, 섞인 요청은 나머지만 저장한다 (AC-5)', async () => {
+    const flow = setup();
+    flow.type('테두리 빨간색');
+    await flow.wait(700);
+    expect(flow.target.hasAttribute('style')).toBe(false);
+    expect(flow.status()).toContain('테두리가 없는 부분이 있어요');
+    expect(confirmButton().disabled).toBe(true);
+    expect(flow.configCalls()).toBe(0);
+
+    flow.type('테두리 빨간색, 배경 흰색');
+    await flow.wait(700);
+    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('');
+    expect(flow.status()).toContain('테두리가 없는 부분이 있어요');
+    await flow.click('confirm');
+    expect(flow.onConfirm).toHaveBeenCalledWith('change-1', [
+      { property: 'background-color', value: 'white', source: '배경 흰색' },
+    ]);
+  });
+
+  it('로컬 선언을 전부 건너뛰어도 남은 표현은 AI 로 이어진다', async () => {
+    const flow = setup();
+    flow.type('테두리 빨간색, 3*3 배열로 해줘');
+    await flow.wait(700);
+    expect(flow.phase()).toBe('generating');
+    expect(flow.generates).toHaveLength(1);
+    await flow.reply(0, okPatches(GRID_PATCH));
+    expect(flow.phase()).toBe('applied');
+    expect(flow.parent.style.getPropertyValue('display')).toBe('grid');
+    expect(flow.target.hasAttribute('style')).toBe(false);
+    expect(flow.status()).toContain('테두리가 없는 부분이 있어요');
+  });
+
+  it('AI 가 테두리를 만들면 건너뛴 로컬 색도 적용하고 저장한다', async () => {
+    const flow = setup();
+    flow.type('테두리 빨간색, 3*3 배열로 해줘');
+    await flow.wait(700);
+    await flow.reply(
+      0,
+      okPatches({
+        target: 'self',
+        declarations: [{ property: 'border', value: '2px solid blue' }],
+      }),
+    );
+    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('red');
+    expect(flow.target.style.getPropertyValue('border-top-width')).toBe('2px');
+    expect(flow.status()).not.toContain('테두리가 없는 부분이 있어요');
+    await flow.click('confirm');
+    expect(flow.onConfirm.mock.calls[0]?.[1].map(({ property }) => property)).toEqual([
+      'border',
+      'border-color',
+    ]);
+  });
+
+  it('전부 건너뛴 상태에서 다시 실행해도 키 미설정 안내를 지웠다 다시 알리지 않는다', async () => {
+    const flow = setup({
+      config: { kind: 'ok', status: 200, data: { configured: false, provider: null, model: null } },
+    });
+    flow.type('테두리 빨간색, 3*3 배열로 해줘');
+    await flow.wait(700);
+    expect(flow.phase()).toBe('not-configured');
+    const notice = flow.notice();
+    await flow.click('apply');
+    expect(flow.notice()).toBe(notice);
+  });
+});

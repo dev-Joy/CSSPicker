@@ -106,6 +106,28 @@ type LlmRun = {
 const isLlmCandidate = (failure: StyleRequestFailure): boolean =>
   failure.deferredToAgent && !hasStateModifier(failure.input);
 
+/** INT-20261225-011027 FR-5 — 적용하지 않은 테두리 선언을 확정 대상에서 빼고 구절마다 실패 1건으로 알린다. */
+const withoutSkipped = (
+  active: ActivePreview,
+  skippedProperties: readonly string[],
+): ActivePreview => {
+  const isSkipped = ({ property }: ParsedStyleDeclaration): boolean =>
+    skippedProperties.includes(property);
+  const sources = new Set(active.declarations.filter(isSkipped).map(({ source }) => source));
+  return {
+    ...active,
+    declarations: active.declarations.filter((declaration) => !isSkipped(declaration)),
+    failures: [
+      ...active.failures,
+      ...[...sources].map((input): StyleRequestFailure => ({
+        input,
+        reason: 'no-border',
+        deferredToAgent: false,
+      })),
+    ],
+  };
+};
+
 const withLlm = (
   state: StyleRequestPreviewState | null,
   llm: StyleRequestLlmState | undefined,
@@ -497,14 +519,18 @@ export const useStyleRequestPreview = (
         return;
       }
       const result = parsed.value;
-      const active = activeRef.current;
+      const current = activeRef.current;
       if (
-        active === null ||
-        active.changeId !== result.changeId ||
-        (result.requestSeq !== undefined && result.requestSeq !== active.requestSeq)
+        current === null ||
+        current.changeId !== result.changeId ||
+        (result.requestSeq !== undefined && result.requestSeq !== current.requestSeq)
       ) {
         return;
       }
+      const { skippedProperties = [] } = result;
+      const active =
+        skippedProperties.length === 0 ? current : withoutSkipped(current, skippedProperties);
+      activeRef.current = active;
       const provider = active.llm?.provider ?? null;
       const llmFailed: StyleRequestLlmState = {
         phase: 'failed',
@@ -536,18 +562,23 @@ export const useStyleRequestPreview = (
         );
         return;
       }
-      activeRef.current = null;
+      // 로컬 선언을 전부 건너뛴 것은 대상 문제가 아니므로 남은 표현의 AI 요청을 이어 가게 둔다.
+      const onlySkipped = result.reason === 'nothing-applied' && skippedProperties.length > 0;
+      if (!onlySkipped) {
+        activeRef.current = null;
+      }
       const status: StyleRequestPreviewStatus =
         result.reason === 'detached' || result.reason === 'ambiguous' ? result.reason : 'failed';
-      setState({
-        active: false,
-        status,
-        appliedCount: 0,
-        failures: active.failures,
-        ...(result.reason === 'nothing-applied' && active.llm !== undefined
-          ? { llm: llmFailed }
-          : {}),
-      });
+      setState((previous) =>
+        withLlm(
+          { active: false, status, appliedCount: 0, failures: active.failures },
+          result.reason === 'nothing-applied' && active.llm !== undefined
+            ? llmFailed
+            : onlySkipped
+              ? previous?.llm
+              : undefined,
+        ),
+      );
     });
     return unsubscribe;
   }, [subscribe]);

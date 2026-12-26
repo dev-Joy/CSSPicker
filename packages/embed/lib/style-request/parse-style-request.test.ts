@@ -1158,3 +1158,70 @@ describe('parseStyleRequest (INT-20261224-123629 AC-1~AC-5)', () => {
     ]);
   });
 });
+
+describe('잘못 적용되는 선언 (INT-20261225-011027)', () => {
+  const pairs = (input: string): string[] =>
+    parseStyleRequest(input).declarations.map(({ property, value }) => `${property}: ${value}`);
+
+  it.each<[string, string[]]>([
+    ['테두리 빨간색으로 해줘', ['border-color: red']],
+    ['테두리 빨간색', ['border-color: red']],
+    ['border: red', ['border-color: red']],
+    ['테두리 두껍게', ['border-width: thick']],
+    ['테두리 점선으로', ['border-style: dotted']],
+    ['테두리색 빨간색', ['border-color: red']],
+    ['테두리 2px solid 빨강', ['border: 2px solid red']],
+    ['테두리 1px 회색', ['border-width: 1px', 'border-color: gray']],
+    ['테두리 1px 실선', ['border-width: 1px', 'border-style: solid']],
+    ['테두리 0 none', ['border-width: 0px', 'border-style: none']],
+    ['테두리 없음', ['border: none']],
+    ['테두리 빨간색, 테두리 점선으로', ['border-color: red', 'border-style: dotted']],
+    ['테두리 빨간색, 테두리 파란색', ['border-color: blue']],
+    ['글자 20px 굵게', ['font-size: 20px', 'font-weight: bold']],
+  ])('%s: 말한 값만 낸다 (AC-1~AC-4·AC-6~AC-8)', (input, expected) => {
+    expect(pairs(input)).toEqual(expected);
+    expect(parseStyleRequest(input).failures).toEqual([]);
+  });
+
+  it('한 구절에서 나온 선언은 같은 source 를 갖는다 (FR-3)', () => {
+    expect(parseStyleRequest('테두리 1px 회색').declarations.map(({ source }) => source)).toEqual([
+      '테두리 1px 회색',
+      '테두리 1px 회색',
+    ]);
+  });
+
+  it('선언 하나라도 거부되면 구절 전체를 거부한다 (FR-3)', () => {
+    safeSpy.mockImplementation((property) =>
+      property === 'border-color' ? { ok: false, reason: 'external-url' } : { ok: true },
+    );
+    try {
+      expect(parseStyleRequest('테두리 1px 회색')).toEqual({
+        declarations: [],
+        failures: [{ input: '테두리 1px 회색', reason: 'safety-rejected', deferredToAgent: false }],
+      });
+    } finally {
+      safeSpy.mockReset();
+    }
+  });
+
+  it.each([
+    '글자 2px 크게',
+    '패딩 5px 크게',
+    '글자 2px 더 크게',
+    '글자 2px 크게 배경 빨강',
+    '글자 20px 더 굵게',
+    '글자 굵기 700 크게',
+  ])('%s: 숫자 뒤 크기 표현은 구절 전체가 실패한다 (AC-7)', (input) => {
+    expect(parseStyleRequest(input)).toEqual({
+      declarations: [],
+      failures: [{ input, reason: 'relative-or-ambiguous', deferredToAgent: true }],
+    });
+  });
+
+  it('쉼표로 나눈 다른 구절은 적용하고 CSS 표기는 잘못된 값으로 남긴다', () => {
+    expect(pairs('글자 2px 크게, 배경 빨강')).toEqual(['background-color: red']);
+    expect(parseStyleRequest('font-size: 2px 크게').failures).toEqual([
+      { input: 'font-size: 2px 크게', reason: 'invalid-value', deferredToAgent: false },
+    ]);
+  });
+});

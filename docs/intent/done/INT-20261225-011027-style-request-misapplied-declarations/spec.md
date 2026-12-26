@@ -1,5 +1,5 @@
 # Spec: 테두리·상대 크기 요청이 잘못 적용되는 문제 수정
-- Intent: [INT-20261225-011027](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011027](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:27+09:00
 
 ## 1. 개요
@@ -15,16 +15,16 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 위치 | 확인한 사실 |
 | :--- | :--- |
-| `packages/embed/lib/style-request/parse-style-request.ts:809` | `parseBorderValue`가 있는 값만 이어 붙여 `border`로 돌려준다. 빠진 값은 CSS 초기값이 되어 테두리가 사라진다 |
-| `packages/embed/lib/style-request/parse-style-request.ts:1178` | `SinglePhraseResult`는 선언 1개만 담는다. `evaluatePhrase`(`:1182`)에 검증 후 선언을 만드는 같은 코드가 5번 있다 |
-| `packages/embed/lib/style-request/parse-style-request.ts:768` | `크게` 등을 만나면 앞부분이 해석될 때 구절을 나눈다. 그래서 `2px`와 `크게`가 갈라진다 |
-| `packages/embed/lib/style-request/parse-style-request.ts:1334` | 같은 속성은 마지막 선언만 남긴다 |
-| `packages/embed/lib/style-request/use-style-request-preview.ts:392` | 적용 개수는 선언 개수다. 선언이 2개면 `2개 속성`으로 나오므로 바꿀 것이 없다 |
-| `packages/embed/lib/style-request/use-style-request-preview.ts:446` | 확정은 `active.declarations` 배열 전체를 저장한다. 선언이 늘어도 그대로 동작한다 |
-| `packages/embed/embed/InspectorPanel.tsx:201` | 확정한 속성을 뒤로 옮겨 저장해 단축 속성과 겹쳐도 나중 값이 이긴다 |
-| `packages/embed/lib/preview/inline-style.ts:288` | AI 선언을 먼저, 로컬 선언을 나중에 적용한다 |
-| `packages/embed/lib/style-request/llm-declarations.ts:41` | `withoutLocallyCovered`는 로컬 `border`가 있으면 AI의 `border-*`를 버린다. 로컬이 `border-color`뿐이면 AI의 `border-width`·`border-style`·`border`는 남고, 로컬 색이 뒤에 적용돼 이긴다. 바꿀 필요가 없다 |
-| `packages/embed/lib/messages/types.ts:254`, `packages/embed/lib/messages/schemas.ts:531`, `packages/embed/lib/messages/install-content.ts:546` | 미리보기 적용 결과를 훅에 돌려주는 경로. 결과 검증기는 아는 필드만 옮긴다 |
+| `packages/embed/lib/style-request/parse-style-request.ts` | `parseBorderValue`가 있는 값만 이어 붙여 `border`로 돌려준다. 빠진 값은 CSS 초기값이 되어 테두리가 사라진다 |
+| `packages/embed/lib/style-request/parse-style-request.ts` | `SinglePhraseResult`는 선언 1개만 담는다. `evaluatePhrase`에 검증 후 선언을 만드는 같은 코드가 5번 있다 |
+| `packages/embed/lib/style-request/parse-style-request.ts` | 구절 나누기에서 `크게` 등을 만나면 앞부분이 해석될 때 구절을 나눈다. 그래서 `2px`와 `크게`가 갈라진다 |
+| `packages/embed/lib/style-request/parse-style-request.ts` | `parseStyleRequest`의 `byProperty`가 같은 속성은 마지막 선언만 남긴다 |
+| `packages/embed/lib/style-request/use-style-request-preview.ts` | `apply`의 적용 개수(`appliedCount`)는 선언 개수다. 선언이 2개면 `2개 속성`으로 나오므로 바꿀 것이 없다 |
+| `packages/embed/lib/style-request/use-style-request-preview.ts` | `confirm`은 `active.declarations` 배열 전체를 저장한다. 선언이 늘어도 그대로 동작한다 |
+| `packages/embed/embed/InspectorPanel.tsx` | `useStyleRequestPreview`에 넘기는 확정 처리에서 확정한 속성을 뒤로 옮겨 저장해 단축 속성과 겹쳐도 나중 값이 이긴다 |
+| `packages/embed/lib/preview/inline-style.ts` | `self`를 만들 때 AI 선언을 먼저, 로컬 선언을 나중에 적용한다 |
+| `packages/embed/lib/style-request/llm-declarations.ts` | `withoutLocallyCovered`는 로컬 `border`가 있으면 AI의 `border-*`를 버린다. 로컬이 `border-color`뿐이면 AI의 `border-width`·`border-style`·`border`는 남고, 로컬 색이 뒤에 적용돼 이긴다. 바꿀 필요가 없다 |
+| `packages/embed/lib/messages/types.ts`, `packages/embed/lib/messages/schemas.ts`, `packages/embed/lib/messages/install-content.ts` | 미리보기 적용 결과를 훅에 돌려주는 경로. 결과 검증기는 아는 필드만 옮긴다 |
 
 - 공유 계약(`packages/shared`)은 바꾸지 않는다.
 
@@ -37,7 +37,7 @@
 - **FR-6**: 일부 변에만 테두리가 있으면 색은 적용한다. 두께만 또는 모양만 말한 선언은 말하지 않은 변에 테두리를 만들 수 있으므로 FR-5와 같이 처리한다. 값이 `0px`·`none`·`hidden`이면 테두리를 만들지 않으므로 적용한다.
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-1 번들**: 예상 증가 약 1,000 bytes(추정). 파서 부분은 시제품으로 23,315 → 23,555 bytes(+240)를 쟀다. 측정 조건: rolldown 1.3.4 minify, 파서와 사전만 묶음. 나머지는 적용 단계와 문구의 추정이다. 상한은 `packages/embed/scripts/build-embed.mjs:18` 583,680 bytes, 현재 565473 bytes, 여유 18,207 bytes.
+- **NFR-1 번들**: 예상 증가 약 1,000 bytes(추정). 파서 부분은 시제품으로 23,315 → 23,555 bytes(+240)를 쟀다. 측정 조건: rolldown 1.3.4 minify, 파서와 사전만 묶음. 나머지는 적용 단계와 문구의 추정이다. 상한은 `packages/embed/scripts/build-embed.mjs` 583,680 bytes, 현재 565473 bytes, 여유 18,207 bytes.
 - **NFR-2**: 외부 의존성을 더하지 않고 안전 검증을 바꾸지 않는다.
 - **NFR-3**: 파서는 문장만 받는 동기 함수로 유지한다. 화면 상태는 적용 단계에서만 읽는다.
 

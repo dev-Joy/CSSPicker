@@ -1269,6 +1269,25 @@ describe('installContentFeatures dom_move boundaries (FR-09)', () => {
       features.destroy();
     });
 
+    it('forwards skipped border declarations in RESULT (INT-20261225-011027)', () => {
+      const { sendRuntime, features } = setup();
+      features.handleMessage({
+        type: 'INLINE_STYLE_PREVIEW_SET',
+        payload: setPayload('change-1', [{ property: 'border-color', value: 'red' }]),
+      });
+      expect(sendRuntime).toHaveBeenCalledWith({
+        type: 'INLINE_STYLE_PREVIEW_RESULT',
+        payload: {
+          changeId: 'change-1',
+          applied: false,
+          appliedCount: 0,
+          reason: 'nothing-applied',
+          skippedProperties: ['border-color'],
+        },
+      });
+      features.destroy();
+    });
+
     it('ignores SET/CLEAR on non-top frames without RESULT (FR-04·FR-10)', () => {
       const { target, sendRuntime, features } = setup(false);
       features.handleMessage({

@@ -63,6 +63,7 @@ export const STYLE_REQUEST_FAILURE_REASONS = [
   'relative-or-ambiguous',
   'invalid-value',
   'safety-rejected',
+  'no-border',
 ] as const;
 
 export type StyleRequestFailureReason = (typeof STYLE_REQUEST_FAILURE_REASONS)[number];
@@ -639,6 +640,26 @@ const isValueLikeToken = (text: string): boolean => {
   return isNumericValueToken(value) || parseColorValue(value) !== null;
 };
 
+// 숫자 바로 뒤의 크기 표현은 절대값인지 증감인지 문장만으로 정할 수 없다(INT-20261225-011027 FR-4).
+const SIZE_AFTER_NUMBER_PATTERN =
+  /^(?:더|조금|약간|크[게고며]|크는데|큰|작[게고며은]|넓[게은]|좁[게은]|길게|짧게)/u;
+
+const isSizeAfterNumber = (tokens: readonly SpaceToken[], index: number): boolean => {
+  const previous = tokens[index - 1];
+  const current = tokens[index];
+  return (
+    previous !== undefined &&
+    current !== undefined &&
+    SIZE_AFTER_NUMBER_PATTERN.test(current.text) &&
+    isNumericValueToken(stripTrailingParticles(previous.text))
+  );
+};
+
+const hasSizeAfterNumber = (phrase: string): boolean => {
+  const tokens = tokenizeSpaceOutsideParensWithOffsets(phrase);
+  return tokens.some((_token, index) => isSizeAfterNumber(tokens, index));
+};
+
 const isCleanCandidateSegment = (
   tokens: readonly SpaceToken[],
   start: number,
@@ -766,7 +787,7 @@ const splitPropertyPhrases = (
       continue;
     }
     if (boundaryKind === 'candidate') {
-      if (index > segmentStartIndex) {
+      if (index > segmentStartIndex && !isSizeAfterNumber(tokens, index)) {
         const prefix = sliceTokens(segmentStartIndex, index - 1);
         if (prefix !== null && evaluate(prefix).ok) {
           phrases.push(prefix);
@@ -806,7 +827,10 @@ const parseMultiLengths = (
   return ok(parsed.join(' '));
 };
 
-const parseBorderValue = (raw: string): ParseOutcome<string> => {
+type PropertyValue = { readonly property: InlinePreviewProperty; readonly value: string };
+
+/** 말한 값만 낸다. 일부만 `border` 로 내면 빠진 값이 CSS 초기값이 되어 테두리가 사라진다. */
+const parseBorderValue = (raw: string): ParseOutcome<readonly PropertyValue[]> => {
   const value = stripTrailingParticles(raw);
   if (value.length === 0) {
     return failValue('unresolved-value');
@@ -859,9 +883,23 @@ const parseBorderValue = (raw: string): ParseOutcome<string> => {
   if (width === undefined && style === undefined && color === undefined) {
     return failValue('unresolved-value');
   }
-  return ok(
-    [width, style, color].filter((part): part is string => part !== undefined).join(' '),
-  );
+  if (width !== undefined && style !== undefined && color !== undefined) {
+    return ok([{ property: 'border', value: `${width} ${style} ${color}` }]);
+  }
+  if (style === 'none' && width === undefined && color === undefined) {
+    return ok([{ property: 'border', value: style }]);
+  }
+  const declarations: PropertyValue[] = [];
+  if (width !== undefined) {
+    declarations.push({ property: 'border-width', value: width });
+  }
+  if (style !== undefined) {
+    declarations.push({ property: 'border-style', value: style });
+  }
+  if (color !== undefined) {
+    declarations.push({ property: 'border-color', value: color });
+  }
+  return ok(declarations);
 };
 
 const parseBorderWidthValue = (raw: string): ParseOutcome<string> => {
@@ -1077,8 +1115,6 @@ const parseValueForProperty = (
       return parseLengthToken(value, property, { allowAuto: true, allowNegative: false });
     case 'height':
       return parseLengthToken(value, property, { allowAuto: true, allowNegative: false });
-    case 'border':
-      return parseBorderValue(value);
     case 'border-width':
       return parseBorderWidthValue(value);
     case 'border-style':
@@ -1098,6 +1134,18 @@ const parseValueForProperty = (
     default:
       return failValue('unresolved-value');
   }
+};
+
+/** 구절 하나가 선언 여러 개를 낼 수 있는 속성은 여기서 나눈다. */
+const parseDeclarationsForProperty = (
+  property: InlinePreviewProperty,
+  rawValue: string,
+): ParseOutcome<readonly PropertyValue[]> => {
+  if (property === 'border') {
+    return parseBorderValue(rawValue);
+  }
+  const outcome = parseValueForProperty(property, rawValue);
+  return outcome.ok ? ok([{ property, value: outcome.value }]) : outcome;
 };
 
 const parseCssNotation = (
@@ -1176,7 +1224,7 @@ const parseTextMultivalueFallback = (
 };
 
 type SinglePhraseResult =
-  | { readonly ok: true; readonly declaration: ParsedStyleDeclaration }
+  | { readonly ok: true; readonly declarations: readonly ParsedStyleDeclaration[] }
   | { readonly ok: false; readonly failure: StyleRequestFailure };
 
 const evaluatePhrase = (phrase: string): SinglePhraseResult => {
@@ -1184,24 +1232,24 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
     ok: false,
     failure: { input: phrase, reason, deferredToAgent: deferred },
   });
+  /** 하나라도 안전 검증에 걸리면 구절 전체를 거부한다(일부만 적용하지 않는다). */
+  const emit = (declarations: readonly PropertyValue[]): SinglePhraseResult =>
+    declarations.every(({ property, value }) => validateSafePreviewDeclaration(property, value).ok)
+      ? { ok: true, declarations: declarations.map((entry) => ({ ...entry, source: phrase })) }
+      : failure('safety-rejected', false);
 
   const cssNotation = parseCssNotation(phrase);
   if (cssNotation !== null) {
     if (!INLINE_PREVIEW_PROPERTY_SET.has(cssNotation.property)) {
       return failure('safety-rejected', false);
     }
-    const property = cssNotation.property as InlinePreviewProperty;
-    const outcome = parseValueForProperty(property, cssNotation.rawValue);
-    if (!outcome.ok) {
-      return failure(outcome.reason, false);
-    }
-    const safe = validateSafePreviewDeclaration(property, outcome.value);
-    if (!safe.ok) {
-      return failure('safety-rejected', false);
-    }
-    return { ok: true, declaration: { property, value: outcome.value, source: phrase } };
+    const outcome = parseDeclarationsForProperty(
+      cssNotation.property as InlinePreviewProperty,
+      cssNotation.rawValue,
+    );
+    return outcome.ok ? emit(outcome.value) : failure(outcome.reason, false);
   }
-  if (isRelativeOrAmbiguous(phrase)) {
+  if (isRelativeOrAmbiguous(phrase) || hasSizeAfterNumber(phrase)) {
     return failure('relative-or-ambiguous', true);
   }
   if (matchesOutOfScope(phrase)) {
@@ -1209,32 +1257,11 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
   }
   const implicitDisplay = displayImplicitValue(phrase);
   if (implicitDisplay !== null) {
-    const safe = validateSafePreviewDeclaration('display', implicitDisplay);
-    if (!safe.ok) {
-      return failure('safety-rejected', false);
-    }
-    return {
-      ok: true,
-      declaration: { property: 'display', value: implicitDisplay, source: phrase },
-    };
+    return emit([{ property: 'display', value: implicitDisplay }]);
   }
   const implicitQualitative = qualitativeImplicitDeclaration(phrase);
   if (implicitQualitative !== null) {
-    const safe = validateSafePreviewDeclaration(
-      implicitQualitative.property,
-      implicitQualitative.value,
-    );
-    if (!safe.ok) {
-      return failure('safety-rejected', false);
-    }
-    return {
-      ok: true,
-      declaration: {
-        property: implicitQualitative.property,
-        value: implicitQualitative.value,
-        source: phrase,
-      },
-    };
+    return emit([implicitQualitative]);
   }
   let matchedEntry: (typeof PROPERTY_KEYWORDS)[number] | undefined;
   for (const entry of PROPERTY_KEYWORDS) {
@@ -1248,7 +1275,7 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
     if (remainder.length === 0) {
       return failure('unresolved-value', true);
     }
-    const outcome = parseValueForProperty(matchedEntry.property, remainder);
+    const outcome = parseDeclarationsForProperty(matchedEntry.property, remainder);
     if (!outcome.ok) {
       if (
         matchedEntry.property === 'color' &&
@@ -1256,26 +1283,12 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
       ) {
         const fallback = parseTextMultivalueFallback(remainder);
         if (fallback !== null) {
-          const safe = validateSafePreviewDeclaration(fallback.property, fallback.value);
-          if (!safe.ok) {
-            return failure('safety-rejected', false);
-          }
-          return {
-            ok: true,
-            declaration: { property: fallback.property, value: fallback.value, source: phrase },
-          };
+          return emit([fallback]);
         }
       }
       return failure(outcome.reason, outcome.reason === 'unresolved-value');
     }
-    const safe = validateSafePreviewDeclaration(matchedEntry.property, outcome.value);
-    if (!safe.ok) {
-      return failure('safety-rejected', false);
-    }
-    return {
-      ok: true,
-      declaration: { property: matchedEntry.property, value: outcome.value, source: phrase },
-    };
+    return emit(outcome.value);
   }
   const asciiToken = /^([A-Za-z][A-Za-z0-9-]*)\s+/u.exec(phrase);
   if (asciiToken !== null) {
@@ -1321,7 +1334,7 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
     for (const phrase of phrases) {
       const result = consumePhrase(phrase);
       if (result.ok) {
-        candidates.push(result.declaration);
+        candidates.push(...result.declarations);
       } else {
         failures.push(result.failure);
       }

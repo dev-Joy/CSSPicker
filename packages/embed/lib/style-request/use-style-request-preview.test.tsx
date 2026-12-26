@@ -319,3 +319,61 @@ describe('useStyleRequestPreview (INT-20261218-123839 FR-03~FR-07)', () => {
     expect(latest?.state).toMatchObject({ active: false, status: 'detached', appliedCount: 0 });
   });
 });
+
+describe('건너뛴 테두리 선언 (INT-20261225-011027 FR-5)', () => {
+  const emitResult = (
+    bus: ReturnType<typeof createBus>,
+    payload: Record<string, unknown>,
+  ): void => {
+    act(() =>
+      bus.emit({
+        type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+        payload: { changeId: 'change-1', ...payload },
+      }),
+    );
+  };
+
+  it('확정에서 빼고 실패로 알린다 (AC-5)', () => {
+    const { bus, onConfirmDeclarations } = setup();
+    act(() => latest?.apply('테두리 빨간색, 배경 흰색'));
+    emitResult(bus, { applied: true, appliedCount: 1, skippedProperties: ['border-color'] });
+    expect(latest?.state).toEqual({
+      active: true,
+      status: 'partial',
+      appliedCount: 1,
+      failures: [{ input: '테두리 빨간색', reason: 'no-border', deferredToAgent: false }],
+    });
+    act(() => latest?.confirm());
+    expect(onConfirmDeclarations).toHaveBeenCalledWith('change-1', [
+      { property: 'background-color', value: 'white', source: '배경 흰색' },
+    ]);
+  });
+
+  it('같은 구절의 선언 2개는 실패 1건이고, 전부 건너뛰면 저장하지 않는다', () => {
+    const { bus, onConfirmDeclarations } = setup();
+    act(() => latest?.apply('테두리 1px 회색'));
+    emitResult(bus, {
+      applied: false,
+      appliedCount: 0,
+      reason: 'nothing-applied',
+      skippedProperties: ['border-width', 'border-color'],
+    });
+    expect(latest?.state).toEqual({
+      active: false,
+      status: 'failed',
+      appliedCount: 0,
+      failures: [{ input: '테두리 1px 회색', reason: 'no-border', deferredToAgent: false }],
+    });
+    act(() => latest?.confirm());
+    expect(onConfirmDeclarations).not.toHaveBeenCalled();
+  });
+
+  it('두 선언이 모두 적용되면 2개를 저장한다 (AC-4)', () => {
+    const { bus, onConfirmDeclarations } = setup();
+    act(() => latest?.apply('테두리 1px 회색'));
+    emitResult(bus, { applied: true, appliedCount: 2 });
+    expect(latest?.state).toMatchObject({ status: 'applied', appliedCount: 2 });
+    act(() => latest?.confirm());
+    expect(onConfirmDeclarations.mock.calls[0]?.[1]).toHaveLength(2);
+  });
+});

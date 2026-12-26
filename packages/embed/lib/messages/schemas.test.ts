@@ -643,6 +643,19 @@ describe('style preview LLM messages (INT-20261224-123630)', () => {
     expect(parseInlineStylePreviewResult({ ...result, llm: { self: 1 } }).ok).toBe(false);
   });
 
+  it('parses optional skippedProperties and rejects malformed ones (INT-20261225-011027)', () => {
+    const result = {
+      changeId: 'c1',
+      applied: true,
+      appliedCount: 1,
+      skippedProperties: ['border-color'],
+    };
+    expect(parseInlineStylePreviewResult(result)).toEqual({ ok: true, value: result });
+    for (const skippedProperties of ['border-color', [1], null]) {
+      expect(parseInlineStylePreviewResult({ ...result, skippedProperties }).ok).toBe(false);
+    }
+  });
+
   it('parses context request and result', () => {
     const request = { tabId: 1, changeId: 'c1', requestSeq: 2, targets };
     expect(parseStylePreviewContextRequest(request)).toEqual({ ok: true, value: request });

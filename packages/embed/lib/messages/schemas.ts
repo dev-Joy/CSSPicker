@@ -547,6 +547,13 @@ export const parseInlineStylePreviewResult = (
   if (!isOptionalInteger(requestSeq) || (llm !== undefined && !isInlineStyleLlmResult(llm))) {
     return fail();
   }
+  const skippedProperties = value['skippedProperties'];
+  if (
+    skippedProperties !== undefined &&
+    !(Array.isArray(skippedProperties) && skippedProperties.every(isNonEmptyString))
+  ) {
+    return fail();
+  }
   return ok({
     ...(isInteger(tabId) ? { tabId } : {}),
     changeId: value['changeId'],
@@ -555,6 +562,7 @@ export const parseInlineStylePreviewResult = (
     ...(reason === undefined ? {} : { reason }),
     ...(requestSeq === undefined ? {} : { requestSeq }),
     ...(llm === undefined ? {} : { llm }),
+    ...(skippedProperties === undefined ? {} : { skippedProperties: [...skippedProperties] }),
   });
 };
 

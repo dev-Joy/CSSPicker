@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.248] - 2026-12-26
+
+### Fixed
+
+- `테두리 빨간색`처럼 한 가지만 말해도 두께와 모양까지 바뀌던 문제와 모호한 크기 표현이 일부만 적용되던 문제 수정 (`INT-20261225-011027`)
+
 ## [0.1.247] - 2026-12-26
 
 ### Changed

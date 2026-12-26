@@ -33,6 +33,8 @@ const FAILURE_REASON_LABELS: Readonly<Record<StyleRequestFailureReason, string>>
   'relative-or-ambiguous': '상대·모호한 표현',
   'invalid-value': '잘못된 값',
   'safety-rejected': '안전 검증 거부',
+  'no-border':
+    '테두리가 없는 부분이 있어요. "테두리 1px 실선 빨강"처럼 두께와 모양을 함께 적어보세요',
 };
 
 const PROVIDER_LABELS: Readonly<Record<LlmProviderId, string>> = {

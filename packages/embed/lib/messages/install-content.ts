@@ -580,6 +580,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
             ...(result.reason === undefined ? {} : { reason: result.reason }),
             ...(requestSeq === undefined ? {} : { requestSeq }),
             ...(result.llm === undefined ? {} : { llm: result.llm }),
+            ...(result.skippedProperties === undefined
+              ? {}
+              : { skippedProperties: result.skippedProperties }),
           },
         }),
       );

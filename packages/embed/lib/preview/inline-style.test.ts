@@ -400,3 +400,90 @@ describe('LLM patches (INT-20261224-123630 FR-15~FR-17)', () => {
     expect(parent.hasAttribute('style')).toBe(false);
   });
 });
+
+describe('테두리 보임 판정 (INT-20261225-011027 FR-5·FR-6)', () => {
+  const RED = { property: 'border-color', value: 'red' };
+  const DOTTED = { property: 'border-style', value: 'dotted' };
+  const WIDTH = { property: 'border-width', value: '2px' };
+  const withBorder = (cssText: string): HTMLElement => {
+    const element = createMountElement('i-1');
+    element.style.cssText = cssText;
+    return element;
+  };
+
+  it.each([
+    ['테두리 없음', ''],
+    ['모양만 있고 두께 0', 'border: 0px solid black;'],
+  ])('%s: 일부 값만 말한 선언은 적용하지 않는다 (AC-5)', (_name, cssText) => {
+    const element = withBorder(cssText);
+    const before = element.style.cssText;
+    for (const declaration of [RED, DOTTED, WIDTH]) {
+      expect(apply(['i-1'], [declaration])).toEqual({
+        applied: false,
+        appliedCount: 0,
+        reason: 'nothing-applied',
+        skippedProperties: [declaration.property],
+      });
+      expect(element.style.cssText).toBe(before);
+    }
+    expect(apply(['i-1'], [RED, { property: 'background-color', value: 'white' }])).toEqual({
+      applied: true,
+      appliedCount: 1,
+      skippedProperties: ['border-color'],
+    });
+    expect(element.style.getPropertyValue('background-color')).toBe('white');
+  });
+
+  it('네 변에 테두리가 있으면 말한 값만 바꾼다 (AC-1·AC-2)', () => {
+    const element = withBorder('border: 1px solid rgb(8, 145, 178);');
+    expect(apply(['i-1'], [RED])).toEqual({ applied: true, appliedCount: 1 });
+    expect(element.style.getPropertyValue('border-top-color')).toBe('red');
+    expect(element.style.getPropertyValue('border-top-width')).toBe('1px');
+    expect(element.style.getPropertyValue('border-top-style')).toBe('solid');
+    expect(apply(['i-1'], [DOTTED])).toEqual({ applied: true, appliedCount: 1 });
+    expect(element.style.getPropertyValue('border-top-width')).toBe('1px');
+  });
+
+  it('위쪽에만 있으면 색은 적용하고 모양·두께는 건너뛴다 (AC-10)', () => {
+    const element = withBorder('border-top: 1px solid black;');
+    expect(apply(['i-1'], [RED])).toEqual({ applied: true, appliedCount: 1 });
+    expect(element.style.getPropertyValue('border-top-color')).toBe('red');
+    for (const declaration of [DOTTED, WIDTH]) {
+      expect(apply(['i-1'], [declaration])).toMatchObject({
+        applied: false,
+        skippedProperties: [declaration.property],
+      });
+    }
+    expect(element.style.getPropertyValue('border-bottom-style')).toBe('');
+  });
+
+  it('두께와 모양을 함께 말했거나 border 가 있으면 판정하지 않는다 (FR-5)', () => {
+    withBorder('');
+    expect(apply(['i-1'], [WIDTH, DOTTED, RED])).toEqual({ applied: true, appliedCount: 3 });
+    const llmPatches = [
+      { target: 'self' as const, declarations: [{ property: 'border', value: '1px solid blue' }] },
+    ];
+    const merged = apply(['i-1'], [RED], { llmPatches });
+    expect(merged).toMatchObject({ applied: true, appliedCount: 2 });
+    expect(merged.skippedProperties).toBeUndefined();
+  });
+
+  it('테두리를 만들지 않는 0·none·hidden 은 적용한다 (FR-6)', () => {
+    withBorder('');
+    for (const [property, value] of [
+      ['border-width', '0px'],
+      ['border-width', '0 0px'],
+      ['border-style', 'none'],
+      ['border-style', 'hidden none'],
+    ] as const) {
+      expect(apply(['i-1'], [{ property, value }])).toEqual({ applied: true, appliedCount: 1 });
+    }
+    expect(apply(['i-1'], [{ property: 'border-width', value: '0px 1px' }]).applied).toBe(false);
+  });
+
+  it('이전 미리보기가 만든 테두리는 판정에 쓰지 않는다', () => {
+    withBorder('');
+    expect(apply(['i-1'], [WIDTH, DOTTED]).applied).toBe(true);
+    expect(apply(['i-1'], [RED]).applied).toBe(false);
+  });
+});

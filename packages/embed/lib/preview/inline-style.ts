@@ -34,6 +34,8 @@ export type InlineStyleApplyResult = {
   readonly appliedCount: number;
   readonly reason?: InlineStylePreviewReason;
   readonly llm?: InlineStyleLlmResult;
+  /** 테두리가 보이지 않아 적용하지 않은 로컬 선언의 속성(INT-20261225-011027). */
+  readonly skippedProperties?: readonly string[];
 };
 
 type StyleValue = {
@@ -242,6 +244,48 @@ const applyPlans = (plans: readonly ElementPlan[]): readonly ElementSnapshot[] |
   }
 };
 
+const BORDER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+const PARTIAL_BORDER_PROPERTIES = ['border-color', 'border-width', 'border-style'] as const;
+const NO_BORDER_VALUE_PATTERN = /^(?:(?:0(?:\.0+)?(?:[a-z]+|%)?|none|hidden)(?:\s+|$))+$/iu;
+
+const countVisibleBorderSides = (element: Element): number => {
+  const computed = element.ownerDocument.defaultView?.getComputedStyle(element);
+  if (computed === undefined) {
+    return 0;
+  }
+  return BORDER_SIDES.filter((side) => {
+    const style = computed.getPropertyValue(`border-${side}-style`);
+    const width = Number.parseFloat(computed.getPropertyValue(`border-${side}-width`));
+    return style !== '' && style !== 'none' && style !== 'hidden' && width > 0;
+  }).length;
+};
+
+/**
+ * INT-20261225-011027 FR-5·FR-6 — 적용해도 보이지 않거나 말하지 않은 변에 테두리를 만들 로컬 선언을 고른다.
+ * 이전 미리보기를 지운 뒤, 새 값을 적용하기 전에 불러야 한다.
+ */
+const findSkippedBorderProperties = (
+  element: Element,
+  self: ReadonlyMap<string, string>,
+  local: ReadonlyMap<string, string>,
+): readonly string[] => {
+  const requested = PARTIAL_BORDER_PROPERTIES.filter((property) => local.has(property));
+  if (
+    requested.length === 0 ||
+    self.has('border') ||
+    (self.has('border-width') && self.has('border-style'))
+  ) {
+    return [];
+  }
+  const visibleSides = countVisibleBorderSides(element);
+  return requested.filter((property) =>
+    property === 'border-color'
+      ? visibleSides === 0
+      : visibleSides < BORDER_SIDES.length &&
+        !NO_BORDER_VALUE_PATTERN.test(local.get(property) ?? ''),
+  );
+};
+
 export function applyInlineStylePreview(
   doc: Document,
   input: InlineStyleApplyInput,
@@ -286,6 +330,10 @@ export function applyInlineStylePreview(
 
   const plans: ElementPlan[] = [];
   const self = new Map([...llmSelf, ...local]);
+  const skippedProperties = findSkippedBorderProperties(element, self, local);
+  for (const property of skippedProperties) {
+    self.delete(property);
+  }
   if (self.size > 0) {
     plans.push({ element, declarations: self });
   }
@@ -306,16 +354,19 @@ export function applyInlineStylePreview(
     truncatedChildren: llmChildren.size > 0 ? related.truncatedChildren : 0,
     parentRejected: llmParent.size > 0 && parent === null,
   };
-  const llmField = input.llmPatches === undefined ? {} : { llm };
+  const extraFields = {
+    ...(input.llmPatches === undefined ? {} : { llm }),
+    ...(skippedProperties.length === 0 ? {} : { skippedProperties }),
+  };
   const elements = applyPlans(plans);
   if (elements === null) {
     return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
   }
   if (elements.length === 0) {
-    return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...llmField };
+    return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...extraFields };
   }
   activeByDocument.set(doc, { changeId: input.changeId, elements });
-  return { applied: true, appliedCount: self.size, ...llmField };
+  return { applied: true, appliedCount: self.size, ...extraFields };
 }
 
 export function clearInlineStylePreview(doc: Document, changeId?: string): void {

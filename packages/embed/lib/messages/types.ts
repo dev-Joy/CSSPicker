@@ -259,6 +259,7 @@ export type InlineStylePreviewResultPayload = {
   readonly reason?: InlineStylePreviewReason;
   readonly requestSeq?: number;
   readonly llm?: InlineStyleLlmResult;
+  readonly skippedProperties?: readonly string[];
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */
