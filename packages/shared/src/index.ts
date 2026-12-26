@@ -81,6 +81,16 @@ export {
   validateStylePreviewDeclaration,
   type StylePreviewDeclarationResult,
 } from './style-preview-safety.js';
+export { BASE_RESPONSE_HEADERS, sendJson, type JsonResponseTarget } from './http-json.js';
+export {
+  LOG_LEVELS,
+  createSharedLogger,
+  type LogLevel,
+  type LogMeta,
+  type LogSink,
+  type SharedLogger,
+  type SharedLoggerOptions,
+} from './logger.js';
 export { isLoopbackHost, normalizeOriginKey } from './normalize/origin-key.js';
 export { isLoopbackReferer, isLoopbackWebOrigin } from './normalize/loopback.js';
 export { isProtectedArea } from './normalize/protected-area.js';
@@ -100,6 +110,17 @@ export {
   isTerminal,
   type TerminalStatus,
 } from './queue/transitions.js';
+export { REDACTED, redactSecrets, redactTokenShapes } from './redact.js';
+export {
+  checkPidAlive,
+  parseRuntimeFileContent,
+  resolvePairingTokenFilePath,
+  resolveRuntimeDirPath,
+  resolveRuntimeFilePath,
+  type KillFn,
+  type PathJoinFn,
+  type RuntimeParseResult,
+} from './runtime-util.js';
 export {
   BootstrapTokenResponseSchema,
   type BootstrapTokenResponse,

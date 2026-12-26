@@ -1,5 +1,5 @@
 # Spec: daemon·mcp-server·cli 중복 인프라 유틸 단일화
-- Intent: [INT-20261225-003525](intent.md) | Status: active | 작성일: 2026-12-25
+- Intent: [INT-20261225-003525](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T00:35:25+09:00
 
 ## 1. 개요
@@ -33,7 +33,7 @@
 | `packages/mcp-server` 로거 | `packages/mcp-server/src/logger.ts` (`REDACTED`, `createLogger`, `redact`, `[csspicker-mcp]`) | `@csspicker/shared`의 `createSharedLogger`·`REDACTED` 기반 얇은 Node 바인딩(`process.stderr.write`, `[csspicker-mcp]`)으로 전환, 동명 로컬 선언 제거 |
 | `packages/cli` 마스킹 | `packages/cli/src/redact.ts` `redactTokenShapes`, 호출부 `packages/cli/src/daemon.ts`·`packages/cli/src/generic-dev.ts` | `redactTokenShapes`(`/\b[0-9a-f]{64}\b/gi`) 구현을 `@csspicker/shared`로 이전, `cli/src/redact.ts`는 shared re-export 한 줄로 바꿔 호출부(`daemon.ts`, `generic-dev.ts`)를 그대로 둔다(동명 로컬 선언 제거) |
 | `packages/daemon` 런타임/PID | `packages/daemon/src/runtime-file.ts` (`runtimeDirPath`, `runtimeFilePath`, `readRuntimeFile`, `KillFn`, `isPidAlive`), `packages/daemon/src/token.ts` (`pairingTokenFilePath`) | 경로 조합·파싱·PID 확인·`KillFn`을 `@csspicker/shared`로 위임, `token.ts`는 절대경로 오류를 유지하며 `resolvePairingTokenFilePath`에 위임(빠진 호출부 추가 — 현재 코드 기준 교정(회귀 방지)), 비동기 `FsDeps`·`null` 반환·`kill` DI 계약 유지 |
-| `packages/mcp-server` 런타임/PID | `packages/mcp-server/src/runtime-discovery.ts` (`isPidAlive`, `runtimeDirPath`, `runtimeFilePath`, `pairingTokenFilePath`, `loadRuntime`) | 경로 조합·파싱·`isPidAlive`를 `@csspicker/shared`로 위임, 동기 읽기 및 사유별 `McpToolError` 반환 계약 유지 (`INT-20261225-003527`과 순차 작업) |
+| `packages/mcp-server` 런타임/PID | `packages/mcp-server/src/runtime-discovery.ts` (`isPidAlive`, `runtimeDirPath`, `runtimeFilePath`, `pairingTokenFilePath`, `loadRuntime`) | 경로 조합·파싱·`isPidAlive`를 `@csspicker/shared`로 위임하고 비공개 `runtimeDirPath`는 절대경로 검사만 하는 `assertAbsoluteHome`으로 대체, 동기 읽기 및 사유별 `McpToolError` 반환 계약 유지 (`INT-20261225-003527`과 순차 작업) |
 | `packages/cli` 런타임/PID | `packages/cli/src/daemon.ts` (`isPidAlive`, `readLocalDaemon`) | 비공개 `isPidAlive` 로컬 구현 제거 후 `@csspicker/shared` 위임, `readLocalDaemon`의 경로/파싱을 공유 유틸로 위임 |
 | `packages/daemon` HTTP JSON | `packages/daemon/src/http/json.ts` (`BASE_RESPONSE_HEADERS`, `sendJson`) | `@csspicker/shared`의 `BASE_RESPONSE_HEADERS`·`sendJson`으로 위임(`headersSent` 방어 추가, `nosniff` 및 핵심 헤더 보호 유지) |
 | `packages/cli` HTTP JSON | `packages/cli/src/http-utils.ts` (`sendJson`, `headersSent`이면 `destroy()` 후 반환) | `@csspicker/shared`의 `sendJson`으로 위임(`headersSent` 방어 유지 + `nosniff`·핵심 헤더 보호 상향 통일) |
@@ -113,7 +113,7 @@ export type RuntimeParseResult =
 
 export function parseRuntimeFileContent(raw: string): RuntimeParseResult;
 ```
-- **어댑터 전략**: `daemon`의 `runtimeDirPath`/`runtimeFilePath`/`pairingTokenFilePath`/`isPidAlive`와 `mcp-server`의 `runtimeDirPath`/`runtimeFilePath`/`pairingTokenFilePath`/`isPidAlive`는 기존 호출 시그니처의 선언을 유지하고 내부만 shared에 위임한다. `cli/src/daemon.ts`의 비공개 `isPidAlive`는 삭제하고 `checkPidAlive`를 직접 호출한다.
+- **어댑터 전략**: `daemon`의 `runtimeDirPath`/`runtimeFilePath`/`pairingTokenFilePath`/`isPidAlive`와 `mcp-server`의 `runtimeFilePath`/`pairingTokenFilePath`/`isPidAlive`는 기존 호출 시그니처의 선언을 유지하고 내부만 shared에 위임한다. `mcp-server`의 비공개 `runtimeDirPath`는 유지하지 않는다. 절대경로 검사만 `assertAbsoluteHome`으로 남기고, 경로 조합은 `resolveRuntimeFilePath`·`resolvePairingTokenFilePath`가 맡는다. `cli/src/daemon.ts`의 비공개 `isPidAlive`는 삭제하고 `checkPidAlive`를 직접 호출한다.
 - **현재 코드 기준 교정(회귀 방지)**: shared export 이름은 `checkPidAlive`로 확정한다. `isPidAlive`로 두면 위 선언과 `no-duplicate-shared-schema`가 충돌한다.
 - **현재 코드 기준 교정(회귀 방지)**: `RuntimeParseResult`에 `error`를 두지 않는다. 쓰는 곳이 없고 `JSON.parse` 오류 문구에 파일 내용이 섞일 수 있어 `reason`만 반환한다.
 - **구현 시 규칙**: `shared/src/index.ts` export 이름과 같은 로컬 `function`/`const`/`type` 선언을 다른 패키지에 두지 않는다(`export { ... } from '@csspicker/shared'` re-export는 허용).
@@ -143,7 +143,7 @@ export function sendJson(
   1. `if (res.headersSent) { res.destroy(); return; }` — 현재 코드 기준 교정(회귀 방지): CLI의 기존 동작이며, 단순 반환은 응답을 매달리게 할 수 있다.
   2. `const payload = JSON.stringify(body);`
   3. `const contentLength = new TextEncoder().encode(payload).byteLength;` (Node `Buffer` 미사용, 브라우저/DOM·Node 22 공용)
-  4. 헤더 병합 시 `extraHeaders`의 대소문자 무관 충돌 키(`content-type`, `content-length`, `x-content-type-options`)를 필터링하고 `BASE_RESPONSE_HEADERS` → 필터링한 `extraHeaders` → `Content-Type`·`Content-Length`·`nosniff` 순서로 병합해 핵심 헤더 덮어쓰기를 차단한다. `Cache-Control`은 지금처럼 `extraHeaders`로 덮어쓸 수 있다.
+  4. 헤더 병합 시 `extraHeaders`의 대소문자 무관 충돌 키(`content-type`, `content-length`, `x-content-type-options`)를 필터링하고 `BASE_RESPONSE_HEADERS` → 필터링한 `extraHeaders` → `Content-Type`·`Content-Length` 순서로 병합해(`nosniff`는 `BASE_RESPONSE_HEADERS` 값이 그대로 남는다) 핵심 헤더 덮어쓰기를 차단한다. `Cache-Control`은 지금처럼 `extraHeaders`로 덮어쓸 수 있다.
   5. `res.writeHead(statusCode, headers); res.end(payload);`
 - **현재 코드 기준 교정(회귀 방지)**: `BASE_RESPONSE_HEADERS`는 기존 값인 `no-store` + `nosniff`를 유지하고 `Content-Type`은 `sendJson` 안에서 넣는다. `Content-Type`으로 바꾸면 `no-store`가 사라지고, 이 상수를 펼쳐 쓰는 `routes/screenshots.ts`도 영향을 받는다.
 - `packages/daemon/src/http/json.ts`와 `packages/cli/src/http-utils.ts`는 `@csspicker/shared`의 `sendJson`(`daemon`은 `BASE_RESPONSE_HEADERS`도)을 re-export해 기존 호출부 import를 그대로 둔다(로컬 동명 선언 제거).

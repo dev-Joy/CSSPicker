@@ -54,7 +54,7 @@
    - 롤백: 단계별 `git checkout` 또는 브랜치 리셋.
 
 ## 3. Intent 태스크 매핑
-- `intent.md` 현재 상태: `active` 전이 시 아래 매핑대로 `T-01`~`T-06`으로 분해 완료(2026-12-25).
+- `intent.md` 현재 상태: `T-01`~`T-06` 모두 완료(2026-12-25, [result.md](result.md)).
 
 | Intent 태스크 | Plan Step | 매핑 내용 |
 | :--- | :--- | :--- |

@@ -1,11 +1,14 @@
 import type { ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 import type { z } from 'zod';
-import type {
-  InvalidRequestError,
-  TooManyRequestsError,
-  TooManyRequestsReason,
+import {
+  sendJson,
+  type InvalidRequestError,
+  type TooManyRequestsError,
+  type TooManyRequestsReason,
 } from '@csspicker/shared';
+
+export { BASE_RESPONSE_HEADERS, sendJson } from '@csspicker/shared';
 
 // spec §6.4.4 — 본문 zod 검증 실패 시 400 { error: 'invalid-request', issues }. CORS 헤더는 발행하지 않는다.
 export const CHANGES_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -73,27 +76,6 @@ export const readJson = (req: Readable, maxBytes: number): Promise<unknown> =>
       resolve(parsed);
     });
   });
-
-export const BASE_RESPONSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-});
-
-export const sendJson = (
-  res: ServerResponse,
-  status: number,
-  body: unknown,
-  extraHeaders: Readonly<Record<string, string>> = {},
-): void => {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    ...BASE_RESPONSE_HEADERS,
-    ...extraHeaders,
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(payload),
-  });
-  res.end(payload);
-};
 
 export const sendZodError = (res: ServerResponse, error: z.ZodError): void => {
   const body: InvalidRequestError = { error: 'invalid-request', issues: error.issues };

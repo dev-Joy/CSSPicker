@@ -1,6 +1,7 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import {
   RUN_KILL_GRACE_MS,
+  redactSecrets,
   type InvalidRequestError,
   type PendingChange,
   type PostRunRequest,
@@ -19,7 +20,7 @@ import type { ProjectRootResolver } from '../root/project-root-resolver.js';
 import { AGENT_ADAPTERS, isPromptTooLong } from './adapters.js';
 import { selectActiveAgent, type AgentConfigStore } from './agent-config-store.js';
 import type { AgentDiscovery, ResolvedAgent } from './discovery.js';
-import { createRunLogStream, redactSecrets, type RunLogStream } from './log-stream.js';
+import { createRunLogStream, type RunLogStream } from './log-stream.js';
 import { terminateProcess, type KillTreeFn } from './process-control.js';
 import { buildAgentPrompt } from './prompt-builder.js';
 

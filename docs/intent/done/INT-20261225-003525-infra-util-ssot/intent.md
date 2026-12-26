@@ -1,7 +1,7 @@
 ---
 id: INT-20261225-003525
 title: daemon·mcp-server·cli 중복 인프라 유틸 단일화
-status: active
+status: done
 priority: P2
 created: 2026-12-25
 updated: 2026-12-25
@@ -48,9 +48,14 @@ updated_at: 2026-12-25T00:35:25+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 기존 구현·호출부 대조와 `packages/shared` export 이름·시그니처 확정
-- [ ] T-02 [P2] `packages/shared` 순수 유틸 4모듈 구현과 단위 테스트 (depends: T-01)
-- [ ] T-03 [P2] `packages/daemon` 전환과 중복 선언 제거 (depends: T-02)
-- [ ] T-04 [P2] `packages/mcp-server` 전환과 중복 선언 제거 (depends: T-02)
-- [ ] T-05 [P2] `packages/cli` 전환과 중복 선언 제거 (depends: T-02)
-- [ ] T-06 [P2] 전체 typecheck·test·불변성·빌드와 2-pass 정합성 검증 (depends: T-03, T-04, T-05)
+- [x] T-01 [P2] 기존 구현·호출부 대조와 `packages/shared` export 이름·시그니처 확정 (2026-12-25)
+- [x] T-02 [P2] `packages/shared` 순수 유틸 4모듈 구현과 단위 테스트 (depends: T-01) (2026-12-25)
+- [x] T-03 [P2] `packages/daemon` 전환과 중복 선언 제거 (depends: T-02) (2026-12-25)
+- [x] T-04 [P2] `packages/mcp-server` 전환과 중복 선언 제거 (depends: T-02) (2026-12-25)
+- [x] T-05 [P2] `packages/cli` 전환과 중복 선언 제거 (depends: T-02) (2026-12-25)
+- [x] T-06 [P2] 전체 typecheck·test·불변성·빌드와 2-pass 정합성 검증 (depends: T-03, T-04, T-05) (2026-12-25)
+
+## 결과
+- 완료일: 2026-12-25. 비밀 마스킹·로거·런타임 경로와 파싱·PID 확인·`sendJson`의 정의를 `packages/shared` 한 곳으로 모았고, daemon·mcp-server·cli는 위임이나 re-export만 한다(정합성 2-pass `PASS_WITH_NOTES`).
+- 로그 접두어와 오류 계약은 그대로다. CLI의 JSON 응답에는 `nosniff`가 추가됐다.
+- 상세: [result.md](result.md)

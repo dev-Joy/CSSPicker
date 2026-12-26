@@ -1,12 +1,19 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
-import { CLAIM_TOKEN_BYTES, PAIRING_TOKEN_BYTES, PAIRING_TOKEN_FILE_NAME } from '@csspicker/shared';
+import {
+  CLAIM_TOKEN_BYTES,
+  PAIRING_TOKEN_BYTES,
+  PAIRING_TOKEN_FILE_NAME,
+  resolvePairingTokenFilePath,
+} from '@csspicker/shared';
 import { nodeFsDeps, type FsDeps } from './fs-deps.js';
-import { runtimeDirPath, writePrivateFileAtomic } from './runtime-file.js';
+import { assertAbsoluteHome, writePrivateFileAtomic } from './runtime-file.js';
 
 // spec §6.1.10 · §6.4.3 — 영속 토큰 ~/.csspicker/pairing-token (0600, 32바이트 hex 64자)
-export const pairingTokenFilePath = (homeDir: string): string =>
-  join(runtimeDirPath(homeDir), PAIRING_TOKEN_FILE_NAME);
+export const pairingTokenFilePath = (homeDir: string): string => {
+  assertAbsoluteHome(homeDir);
+  return resolvePairingTokenFilePath(homeDir, join);
+};
 
 /** CSPRNG 32바이트를 hex(64자)로 인코딩한다. */
 export const generatePairingToken = (): string => randomBytes(PAIRING_TOKEN_BYTES).toString('hex');

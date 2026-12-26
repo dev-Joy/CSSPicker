@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import {
-  PAIRING_TOKEN_FILE_NAME,
-  RUNTIME_DIR_NAME,
-  RUNTIME_FILE_NAME,
-  RuntimeFileSchema,
+  checkPidAlive,
+  parseRuntimeFileContent,
+  resolvePairingTokenFilePath,
+  resolveRuntimeFilePath,
   type McpToolError,
   type RuntimeFile,
 } from '@csspicker/shared';
@@ -22,35 +22,29 @@ export type RuntimeLoadResult =
   | { readonly ok: false; readonly error: McpToolError };
 
 /** signal 0 으로 생존 확인. EPERM 은 프로세스가 존재하므로 살아 있음으로 본다. */
-export const isPidAlive = (pid: number): boolean => {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException | undefined)?.code === 'EPERM';
-  }
-};
+export const isPidAlive = (pid: number): boolean =>
+  checkPidAlive(pid, (p, s) => process.kill(p, s));
 
 const defaultDeps: RuntimeDiscoveryDeps = {
   readFile: (path) => readFileSync(path, 'utf8'),
   isPidAlive,
 };
 
-const runtimeDirPath = (homeDir: string): string => {
+const assertAbsoluteHome = (homeDir: string): void => {
   if (!isAbsolute(homeDir)) {
     throw new Error('homeDir must be an absolute path');
   }
-  return join(homeDir, RUNTIME_DIR_NAME);
 };
 
-export const runtimeFilePath = (homeDir: string): string =>
-  join(runtimeDirPath(homeDir), RUNTIME_FILE_NAME);
+export const runtimeFilePath = (homeDir: string): string => {
+  assertAbsoluteHome(homeDir);
+  return resolveRuntimeFilePath(homeDir, join);
+};
 
-export const pairingTokenFilePath = (homeDir: string): string =>
-  join(runtimeDirPath(homeDir), PAIRING_TOKEN_FILE_NAME);
+export const pairingTokenFilePath = (homeDir: string): string => {
+  assertAbsoluteHome(homeDir);
+  return resolvePairingTokenFilePath(homeDir, join);
+};
 
 const notRunning = (message: string): RuntimeLoadResult => ({
   ok: false,
@@ -87,15 +81,13 @@ export const loadRuntime = (
         : `CSSPicker daemon runtime file ${path} could not be read (${code ?? 'unknown error'})`,
     );
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return notRunning(`CSSPicker daemon runtime file ${path} is not valid JSON`);
-  }
-  const parsed = RuntimeFileSchema.safeParse(json);
-  if (!parsed.success) {
-    return notRunning(`CSSPicker daemon runtime file ${path} does not match the expected schema`);
+  const parsed = parseRuntimeFileContent(raw);
+  if (!parsed.ok) {
+    return notRunning(
+      parsed.reason === 'invalid_json'
+        ? `CSSPicker daemon runtime file ${path} is not valid JSON`
+        : `CSSPicker daemon runtime file ${path} does not match the expected schema`,
+    );
   }
   if (!pidAlive(parsed.data.pid)) {
     return notRunning(

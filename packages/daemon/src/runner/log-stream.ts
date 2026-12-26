@@ -3,10 +3,10 @@ import {
   RUN_LOG_CHUNK_BYTES,
   RUN_LOG_FLUSH_MS,
   RUN_LOG_MAX_BYTES,
+  redactSecrets,
   type RunLogEntry,
   type RunLogStreamName,
 } from '@csspicker/shared';
-import { REDACTED } from '../logger.js';
 
 // INT-20261215-140846 FR-05 · NFR-01 · NFR-05 — stdout/stderr 배칭(100ms)·4KiB 분할·256KiB 상한·ANSI 제거·토큰 마스킹.
 
@@ -42,16 +42,6 @@ const ANSI_PATTERN =
   /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g;
 
 export const stripAnsi = (text: string): string => text.replace(ANSI_PATTERN, '');
-
-export const redactSecrets = (text: string, secrets: readonly string[]): string => {
-  let result = text;
-  for (const secret of secrets) {
-    if (secret.length > 0) {
-      result = result.split(secret).join(REDACTED);
-    }
-  }
-  return result;
-};
 
 /** text 꼬리 중 어떤 비밀값의 (완전하지 않은) 접두와 일치하는 최장 길이. */
 export const partialSecretSuffixLength = (text: string, secrets: readonly string[]): number => {

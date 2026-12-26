@@ -1,8 +1,12 @@
 import { isAbsolute, join } from 'node:path';
 import {
-  RUNTIME_DIR_NAME,
   RUNTIME_FILE_NAME,
   RuntimeFileSchema,
+  checkPidAlive,
+  parseRuntimeFileContent,
+  resolveRuntimeDirPath,
+  resolveRuntimeFilePath,
+  type KillFn,
   type RuntimeFile,
 } from '@csspicker/shared';
 import { applyOwnerOnlyAcl, type AclDeps } from './file-permissions.js';
@@ -13,7 +17,7 @@ import { nodeFsDeps, type FsDeps } from './fs-deps.js';
 export const RUNTIME_DIR_MODE = 0o700;
 export const PRIVATE_FILE_MODE = 0o600;
 
-const assertAbsoluteHome = (homeDir: string): void => {
+export const assertAbsoluteHome = (homeDir: string): void => {
   if (!isAbsolute(homeDir)) {
     throw new Error('homeDir must be an absolute path');
   }
@@ -21,11 +25,13 @@ const assertAbsoluteHome = (homeDir: string): void => {
 
 export const runtimeDirPath = (homeDir: string): string => {
   assertAbsoluteHome(homeDir);
-  return join(homeDir, RUNTIME_DIR_NAME);
+  return resolveRuntimeDirPath(homeDir, join);
 };
 
-export const runtimeFilePath = (homeDir: string): string =>
-  join(runtimeDirPath(homeDir), RUNTIME_FILE_NAME);
+export const runtimeFilePath = (homeDir: string): string => {
+  assertAbsoluteHome(homeDir);
+  return resolveRuntimeFilePath(homeDir, join);
+};
 
 /** `~/.csspicker` 를 0700으로 보장한다. */
 export const ensureRuntimeDir = async (
@@ -94,8 +100,8 @@ export const readRuntimeFile = async (
     if (!(await fs.exists(path))) {
       return null;
     }
-    const parsed = RuntimeFileSchema.safeParse(JSON.parse(await fs.readFile(path, 'utf8')));
-    return parsed.success ? parsed.data : null;
+    const parsed = parseRuntimeFileContent(await fs.readFile(path, 'utf8'));
+    return parsed.ok ? parsed.data : null;
   } catch {
     return null;
   }
@@ -119,17 +125,6 @@ export const removeRuntimeFile = async (
   }
 };
 
-export type KillFn = (pid: number, signal: 0) => unknown;
-
 /** signal 0 으로 생존 확인. EPERM 은 프로세스가 존재하므로 살아 있음으로 본다. */
-export const isPidAlive = (pid: number, kill: KillFn = (p, s) => process.kill(p, s)): boolean => {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-  try {
-    kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException | undefined)?.code === 'EPERM';
-  }
-};
+export const isPidAlive = (pid: number, kill: KillFn = (p, s) => process.kill(p, s)): boolean =>
+  checkPidAlive(pid, kill);

@@ -5,11 +5,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   DAEMON_HOST,
   HealthResponseSchema,
-  PAIRING_TOKEN_FILE_NAME,
-  RUNTIME_DIR_NAME,
-  RUNTIME_FILE_NAME,
-  RuntimeFileSchema,
   TOKEN_HEADER,
+  checkPidAlive,
+  parseRuntimeFileContent,
+  resolvePairingTokenFilePath,
+  resolveRuntimeFilePath,
 } from '@csspicker/shared';
 import type { CliEnv } from './dev-types.js';
 import { redactTokenShapes } from './redact.js';
@@ -43,18 +43,6 @@ const DEFAULT_HEALTH_TIMEOUT_MS = 1_500;
 const DEFAULT_START_TIMEOUT_MS = 10_000;
 const DEFAULT_POLL_INTERVAL_MS = 120;
 const MAX_STDERR_SUMMARY = 1_000;
-
-const isPidAlive = (pid: number): boolean => {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException | undefined)?.code === 'EPERM';
-  }
-};
 
 const fileExists = async (path: string): Promise<boolean> => {
   try {
@@ -164,13 +152,12 @@ export const readLocalDaemon = async (
   if (!isAbsolute(homeDir)) {
     return null;
   }
-  const runtimeDir = join(homeDir, RUNTIME_DIR_NAME);
   let rawRuntime: string;
   let token: string;
   try {
     const [runtimeText, tokenText] = await Promise.all([
-      readFile(join(runtimeDir, RUNTIME_FILE_NAME), 'utf8'),
-      readFile(join(runtimeDir, PAIRING_TOKEN_FILE_NAME), 'utf8'),
+      readFile(resolveRuntimeFilePath(homeDir, join), 'utf8'),
+      readFile(resolvePairingTokenFilePath(homeDir, join), 'utf8'),
     ]);
     rawRuntime = runtimeText;
     token = tokenText.trim();
@@ -180,14 +167,8 @@ export const readLocalDaemon = async (
   if (token.length === 0) {
     return null;
   }
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(rawRuntime);
-  } catch {
-    return null;
-  }
-  const parsed = RuntimeFileSchema.safeParse(parsedJson);
-  if (!parsed.success || !isPidAlive(parsed.data.pid)) {
+  const parsed = parseRuntimeFileContent(rawRuntime);
+  if (!parsed.ok || !checkPidAlive(parsed.data.pid, (p, s) => process.kill(p, s))) {
     return null;
   }
   const fetchFn = options.fetchFn ?? fetch;
