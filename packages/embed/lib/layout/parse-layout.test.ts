@@ -77,7 +77,6 @@ describe('배치 문장 해석 (INT-20261225-011031 §6.5)', () => {
 
   it.each([
     '줄간격 넓게',
-    '글자 간격 2px',
     '버튼 왼쪽으로 3*3 배열로 해줘',
     '한 줄에 여러 개씩',
     '가로로 위에 나란히',
@@ -169,6 +168,7 @@ describe('배치 문장 해석 (INT-20261225-011031 §6.5)', () => {
     expect(read('grid-template-columns: repeat(3, minmax(0, 1fr))').css).toHaveLength(1);
     expect(read('gap: url(x)').css).toEqual([]);
     expect(read('가운데 정렬')).toMatchObject({ css: ['text-align: center'], intents: [] });
+    expect(read('글자 간격 2px')).toMatchObject({ css: ['letter-spacing: 2px'], intents: [] });
     expect(read('가로 200px').css).toEqual(['width: 200px']);
     expect(read('세로 길이 40px').css).toEqual(['height: 40px']);
   });

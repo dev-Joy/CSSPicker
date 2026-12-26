@@ -13,8 +13,13 @@ import {
   STYLE_REQUEST_FAILURE_GUIDES,
   STYLE_REQUEST_PLACEHOLDER,
 } from '../lib/style-request/style-request-guides';
+import {
+  styleChoiceKey,
+  type StyleChoicePick,
+  type StyleRequestChoice,
+} from '../lib/style-request/style-choice';
 import { UI_TERMS } from '../lib/ui-terms';
-import { StyleRequestChoices } from './StyleRequestChoices';
+import { StyleLevelChoices, StyleRequestChoices } from './StyleRequestChoices';
 import { Button, Textarea } from './ui';
 
 // INT-20261206-005538 FR — 자연어 스타일 변경 요청(styleRequest). 예: "배경색을 토마토색으로".
@@ -35,6 +40,7 @@ export type StyleRequestInputProps = {
   readonly onPreviewCancel?: () => void;
   readonly onPreviewConfirm?: () => void;
   readonly onPreviewChoose?: (answer: LayoutAnswers) => void;
+  readonly onPreviewPick?: (choice: StyleRequestChoice, answer: StyleChoicePick) => void;
   readonly previewState?: StyleRequestPreviewState;
 };
 
@@ -123,6 +129,7 @@ export function StyleRequestInput({
   onPreviewCancel,
   onPreviewConfirm,
   onPreviewChoose,
+  onPreviewPick,
   previewState,
 }: StyleRequestInputProps) {
   const hasPreviewUi =
@@ -142,7 +149,8 @@ export function StyleRequestInput({
     previewState !== undefined &&
     (previewState.appliedCount > 0 || (llm?.phase !== 'generating' && llm?.phase !== 'applied')) &&
     // 고를 것이나 안내가 있으면 실패가 아니다.
-    (previewState.status !== 'failed' || !(layout?.choices.length || layout?.notes.length));
+    (previewState.status !== 'failed' ||
+      !(layout?.choices.length || layout?.notes.length || previewState.choices));
   const guideOf = ({ hint, reason }: StyleRequestFailure): string =>
     hint ?? STYLE_REQUEST_FAILURE_GUIDES[reason];
   const targetText = !previewState?.active
@@ -265,7 +273,7 @@ export function StyleRequestInput({
               {llmTextOf(llm)}
             </p>
           )}
-          {[targetText, ...(layout?.notes ?? [])].map((text) =>
+          {[targetText, ...(layout?.notes ?? []), ...(previewState?.notes ?? [])].map((text) =>
             text === undefined ? null : (
               <p key={text} className="text-xs text-slate-600">
                 {text}
@@ -315,6 +323,15 @@ export function StyleRequestInput({
           {onPreviewChoose === undefined || !layout?.choices.length ? null : (
             <StyleRequestChoices choices={layout.choices} onChoose={onPreviewChoose} />
           )}
+          {onPreviewPick === undefined
+            ? null
+            : previewState?.choices?.map((open) => (
+                <StyleLevelChoices
+                  key={styleChoiceKey(open.choice)}
+                  {...open}
+                  onPick={(answer) => onPreviewPick(open.choice, answer)}
+                />
+              ))}
         </div>
       ) : null}
     </div>

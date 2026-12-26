@@ -53,7 +53,7 @@ export const covers = (key: string, property: string): boolean => {
     (part !== undefined &&
       (key === 'border' ||
         (side !== undefined && [`border-${side}`, `border-${part}`].includes(key)))) ||
-    /^(gap>(row|column)-gap|padding>padding-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius)$/.test(
+    /^(gap>(row|column)-gap|(padding|margin)>\3-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius)$/.test(
       `${key}>${property}`,
     )
   );
@@ -73,7 +73,7 @@ export type CollectChangesOptions = {
  * - 원래 값(또는 computed)과 같으면 원복으로 보고 제외한다.
  * - beforeComputed 는 항상 채운다(기준선에 없으면 빈 문자열).
  * - overlapping(스타일을 가져온 항목)이면 뒤 shorthand 에 덮인 값은 빼고, 앞 shorthand 를 덮어야 하는 원복은 남긴다.
- *   `gap` 은 배치 조작이 개별 값과 섞어 만들므로 항상 그렇게 한다.
+ *   `gap` 은 배치 조작이 개별 값과 섞어 만들므로 항상 그렇게 하고, `padding`·`margin` 은 원복만 항상 남긴다.
  * - isFirst(배치)가 답하면 화면에 걸리지 않은 @media 의 작성 값 대신 계산값과 비교한 그 판정을 쓴다.
  * - isShared 인 속성은 다른 항목도 같은 요소에서 바꿨으므로 처음 값이라도 남겨야 그 값을 이긴다.
  */
@@ -106,7 +106,11 @@ export const collectChanges = (
     if (
       isSame &&
       isShared?.(property) !== true &&
-      !changes.some((change) => overrides(change.property, property))
+      !changes.some(
+        (change) =>
+          overrides(change.property, property) ||
+          (/^(?:padding|margin)$/.test(change.property) && covers(change.property, property)),
+      )
     ) {
       continue;
     }

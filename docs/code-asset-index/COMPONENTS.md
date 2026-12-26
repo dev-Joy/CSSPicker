@@ -50,6 +50,7 @@
 | `ScopeSelector` | [`packages/embed/components/ScopeSelector.tsx`](../../packages/embed/components/ScopeSelector.tsx) | ScopeSelector(...) - UI 컴포넌트 |
 | `StatusBadge` | [`packages/embed/components/StatusBadge.tsx`](../../packages/embed/components/StatusBadge.tsx) | StatusBadge(...) - UI 컴포넌트 |
 | `StyleRequestChoices` | [`packages/embed/components/StyleRequestChoices.tsx`](../../packages/embed/components/StyleRequestChoices.tsx) | StyleRequestChoices({ choices, onChoose }: StyleRequestChoicesProps) - UI 컴포넌트 |
+| `StyleLevelChoices` | [`packages/embed/components/StyleRequestChoices.tsx`](../../packages/embed/components/StyleRequestChoices.tsx) | StyleLevelChoices({ choice, pick, onPick }: StyleLevelChoicesProps) - UI 컴포넌트 |
 | `StyleRequestInput` | [`packages/embed/components/StyleRequestInput.tsx`](../../packages/embed/components/StyleRequestInput.tsx) | StyleRequestInput(...) - UI 컴포넌트 |
 | `UnitSelect` | [`packages/embed/components/UnitSelect.tsx`](../../packages/embed/components/UnitSelect.tsx) | UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) - UI 컴포넌트 |
 | `ValueSlider` | [`packages/embed/components/ValueSlider.tsx`](../../packages/embed/components/ValueSlider.tsx) | ValueSlider({ property, value, unit, onChange }: ValueSliderProps) - UI 컴포넌트 |
@@ -326,6 +327,9 @@
 | `chooseLayoutTarget` | [`packages/embed/lib/layout/layout-target.ts`](../../packages/embed/lib/layout/layout-target.ts) | chooseLayoutTarget(...) - 부모와 선택 요소 중 배치를 바꿀 대상을 정한다 |
 | `parseLayoutPhrase` | [`packages/embed/lib/layout/parse-layout.ts`](../../packages/embed/lib/layout/parse-layout.ts) | parseLayoutPhrase(phrase) - 구절을 배치 의도로 해석한다 |
 | `resolveLayout` | [`packages/embed/lib/layout/resolve-layout.ts`](../../packages/embed/lib/layout/resolve-layout.ts) | resolveLayout(box, intents) - 현재 배치 값과 의도로 CSS 선언을 계산한다 |
+| `isAllowedLocalValue` | [`packages/embed/lib/style-request/dictionary.ts`](../../packages/embed/lib/style-request/dictionary.ts) | isAllowedLocalValue(property, value) - 로컬 전용 속성이 정해진 값인지 확인한다 |
+| `parseCommonPhrase` | [`packages/embed/lib/style-request/parse-common.ts`](../../packages/embed/lib/style-request/parse-common.ts) | parseCommonPhrase(phrase, valueOf, colorOf) - 여러 선언이 되거나 값을 고르게 할 구절을 해석한다 |
+| `resolveChoice` | [`packages/embed/lib/style-request/style-choice.ts`](../../packages/embed/lib/style-request/style-choice.ts) | resolveChoice(choice, pick) - 고른 답이 모두 모이면 CSS 선언을 만든다 |
 | `buildAgentPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildAgentPreviewRule(...) - FR-08 — 에이전트 프리뷰 규칙 직렬화. `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며, |
 | `buildPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
 | `rekeyPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | rekeyPreviewRule(...) - PREVIEW_REKEY — 규칙 문자열의 `[data-cp-preview~="<from>"]` 셀렉터를 `toId` 로 치환한다. hover 병기(`[data-cp-force-hover="true"]`)는 같은 베이스 셀렉터를 공유하므로 함께 치환된다. |
@@ -755,6 +759,7 @@ _등록된 자산이 없습니다._
 | `InlineStyleDeclarationInput` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStyleDeclarationInput - 타입 별칭 정의 |
 | `InlineStylePreviewTarget` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStylePreviewTarget - 타입 별칭 정의 |
 | `LayoutIntent` | [`packages/embed/lib/layout/layout-intent.ts`](../../packages/embed/lib/layout/layout-intent.ts) | type LayoutIntent - 배치 컨트롤과 문장 해석이 함께 쓰는 의도 타입 |
+| `StyleRequestChoice` | [`packages/embed/lib/style-request/style-choice.ts`](../../packages/embed/lib/style-request/style-choice.ts) | type StyleRequestChoice - 버튼으로 고르게 할 정도·여백·맞춤·그라데이션 |
 | `RelatedTargets` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type RelatedTargets - 타입 별칭 정의 |
 | `AgentPreviewRuleInput` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type AgentPreviewRuleInput - 타입 별칭 정의 |
 | `PreviewRuleChange` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type PreviewRuleChange - 타입 별칭 정의 |

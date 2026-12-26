@@ -628,6 +628,15 @@ describe('dom_move FR-09 payload guards', () => {
       expect(parseInlineStylePreviewResult({ ...result, parentChildCount: '2' }).ok).toBe(false);
     });
 
+    it('passes the image fit question and the overflow answer (INT-20261225-011032)', () => {
+      const base = { tabId: 7, changeId: 'c1', declarations: [], targets: { scope: 'instance' } };
+      expect(parseInlineStylePreviewSet({ ...base, asksFit: true })).toMatchObject({
+        value: { asksFit: true },
+      });
+      const result = { changeId: 'c1', applied: true, appliedCount: 1, overflows: false };
+      expect(parseInlineStylePreviewResult(result)).toEqual({ ok: true, value: result });
+    });
+
     it('parses INLINE_STYLE_PREVIEW_CLEAR with optional changeId', () => {
       expect(parseInlineStylePreviewClear({ tabId: 7 })).toEqual({
         ok: true,

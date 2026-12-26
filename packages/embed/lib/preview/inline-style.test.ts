@@ -780,3 +780,108 @@ describe('배치 의도 (INT-20261225-011031 FR-3·FR-7·FR-9·FR-10)', () => {
     expect(plan([], { llmPatches })).toMatchObject({ llm: { parent: 2 }, parentChildCount: 2 });
   });
 });
+
+describe('로컬 전용 속성 (INT-20261225-011032 FR-9·FR-10·FR-12)', () => {
+  const mount = (tag = 'div'): HTMLElement => {
+    document.body.innerHTML = `<${tag} data-cp-mount="i-1"></${tag}>`;
+    return document.body.firstElementChild as HTMLElement;
+  };
+
+  it.each([
+    'radial-gradient(blue, white)',
+    'linear-gradient(blue, white)',
+    'linear-gradient(to top, blue, white)',
+    'linear-gradient(to bottom, blue, white, red)',
+    'linear-gradient(to bottom, blue, notacolor)',
+    'linear-gradient(to bottom, var(--x), white)',
+    'linear-gradient(to bottom, rgb(calc(1), 2, 3), white)',
+    'linear-gradient(to bottom, blue, white), url(a.png)',
+    'url(a.png)',
+    'image-set(a.png)',
+  ])('배경 %s 를 적용 단계에서 거부한다 (AC-13)', (value) => {
+    const element = mount();
+    expect(apply(['i-1'], [{ property: 'background-image', value }])).toMatchObject({
+      applied: false,
+      reason: 'safety-rejected',
+    });
+    expect(element.getAttribute('style')).toBeNull();
+  });
+
+  it('정해진 형식만 적용하고 다른 값은 거부한다', () => {
+    mount();
+    for (const color of ['blue', '#fff', 'rgba(0, 0, 0, 0.5)', 'hsl(120deg, 50%, 50%)']) {
+      const value = `linear-gradient(to bottom right, ${color}, white)`;
+      expect(apply(['i-1'], [{ property: 'background-image', value }]).applied).toBe(true);
+    }
+    for (const [property, value] of [
+      ['overflow', 'scroll'],
+      ['text-overflow', 'clip'],
+      ['text-decoration', 'line-through'],
+      ['object-fit', 'fill'],
+    ] as const) {
+      expect(apply(['i-1'], [{ property, value }]).reason).toBe('safety-rejected');
+    }
+  });
+
+  it('넘치는지 알린다 (AC-10)', () => {
+    const element = mount();
+    const overflow = [{ property: 'overflow', value: 'auto' }];
+    expect(apply(['i-1'], overflow).overflows).toBe(false);
+    Object.defineProperty(element, 'scrollHeight', { value: 50, configurable: true });
+    expect(apply(['i-1'], overflow).overflows).toBe(true);
+    // 말줄임은 가로로 넘칠 때만 보인다.
+    const ellipsis = [...overflow, { property: 'text-overflow', value: 'ellipsis' }];
+    expect(apply(['i-1'], ellipsis).overflows).toBe(false);
+    expect(apply(['i-1'], [{ property: 'color', value: 'red' }]).overflows).toBeUndefined();
+  });
+
+  it('이전 미리보기를 걷은 상태가 아니라 새 미리보기를 다 건 뒤에 넘침을 읽는다', () => {
+    const element = mount();
+    const heights: string[] = [];
+    Object.defineProperty(element, 'scrollHeight', {
+      configurable: true,
+      get: () => {
+        heights.push(element.style.cssText);
+        return 0;
+      },
+    });
+    const tall = { property: 'height', value: '900px' };
+    apply(['i-1'], [tall]);
+    expect(heights).toEqual([]);
+    apply(['i-1'], [{ property: 'overflow', value: 'auto' }, tall]);
+    expect(heights).toEqual([element.style.cssText]);
+    expect(heights[0]).toContain('900px');
+  });
+
+  it('이미지가 아니면 맞춤을 건너뛴다 (AC-11)', () => {
+    const fit = [{ property: 'object-fit', value: 'cover' }];
+    for (const tag of ['div', 'picture']) {
+      const element = mount(tag);
+      expect(apply(['i-1'], fit)).toMatchObject({
+        applied: false,
+        skippedProperties: ['object-fit'],
+      });
+      expect(apply(['i-1'], [], { asksFit: true }).skippedProperties).toEqual(['object-fit']);
+      expect(element.getAttribute('style')).toBeNull();
+    }
+    const image = mount('img');
+    expect(apply(['i-1'], [], { asksFit: true }).skippedProperties).toBeUndefined();
+    expect(apply(['i-1'], fit).applied).toBe(true);
+    expect(image.style.getPropertyValue('object-fit')).toBe('cover');
+  });
+
+  it('한쪽 여백은 말한 순서대로 적용하고 AI 여백보다 뒤에 둔다 (FR-3)', () => {
+    const element = mount();
+    const paddings = [
+      { property: 'padding', value: '20px' },
+      { property: 'padding-top', value: '5px' },
+    ];
+    apply(['i-1'], paddings);
+    expect(element.style.padding).toBe('5px 20px 20px');
+    const llmPatches: InlineStyleApplyInput['llmPatches'] = [
+      { target: 'self', declarations: [{ property: 'padding', value: '8px' }] },
+    ];
+    apply(['i-1'], [{ property: 'padding-top', value: '5px' }], { llmPatches });
+    expect(element.style.padding).toBe('5px 8px 8px');
+  });
+});

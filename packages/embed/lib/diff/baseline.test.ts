@@ -95,4 +95,13 @@ describe('createBaseline / collectChanges', () => {
       resolvedTokenValue: '#3b82f6',
     });
   });
+
+  it.each(['padding', 'margin'])('%s 뒤의 한쪽 값은 처음 값과 같아도 남긴다', (space) => {
+    const baseline = createBaseline([], [{ property: `${space}-top`, beforeComputed: '5px' }]);
+    const read = (...edits: [string, string][]): string[] =>
+      collectChanges(baseline, new Map(edits), () => undefined).map(({ property }) => property);
+    expect(read([space, '20px'], [`${space}-top`, '5px'])).toEqual([space, `${space}-top`]);
+    expect(read([`${space}-top`, '9px'], [space, '20px'])).toEqual([`${space}-top`, space]);
+    expect(read([`${space}-top`, '5px'])).toEqual([]);
+  });
 });

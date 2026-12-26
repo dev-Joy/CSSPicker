@@ -5,7 +5,7 @@ import {
 } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { collectPreviewContext } from './collect-preview-context';
-import { INLINE_PREVIEW_PROPERTIES } from './dictionary';
+import { INLINE_PREVIEW_PROPERTIES, LOCAL_ONLY_PREVIEW_PROPERTIES } from './dictionary';
 
 const MARK = 'SECRETMARK';
 
@@ -77,10 +77,11 @@ describe('collectPreviewContext (INT-20261224-123630 FR-13)', () => {
     expect(parsesAsRequest(context)).toBe(true);
   });
 
-  it('keeps every local parser property inside the shared LLM allowlist (AC-9)', () => {
-    expect(INLINE_PREVIEW_PROPERTIES).toHaveLength(25);
+  it('keeps every local parser property except the five local-only ones inside the shared LLM allowlist (AC-9)', () => {
+    expect(INLINE_PREVIEW_PROPERTIES).toHaveLength(42);
     expect(
       INLINE_PREVIEW_PROPERTIES.filter((property) => !STYLE_PREVIEW_PROPERTIES.includes(property)),
-    ).toEqual([]);
+    ).toEqual(LOCAL_ONLY_PREVIEW_PROPERTIES);
+    expect(LOCAL_ONLY_PREVIEW_PROPERTIES).toHaveLength(5);
   });
 });

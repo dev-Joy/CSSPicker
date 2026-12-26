@@ -14,6 +14,7 @@ import {
   FONT_SIZE_KEYWORDS,
   FONT_WEIGHT_KEYWORDS,
   INLINE_PREVIEW_PROPERTY_SET,
+  isAllowedLocalValue,
   KOREAN_COLOR_KEYWORDS,
   LENGTH_UNITS_BY_PROPERTY,
   OUT_OF_SCOPE_KEYWORDS,
@@ -39,7 +40,14 @@ import {
   type Piece,
   type PropertyOutline,
 } from './normalize-request';
+import { parseCommonPhrase } from './parse-common';
 import { DIRECTION_PATTERN, rewritePhrase } from './rewrite-phrase';
+import {
+  styleChoiceKey,
+  type OpenStyleChoice,
+  type StyleRequestChoice,
+  type UnsourcedChoice,
+} from './style-choice';
 
 // INT-20261218-123839 — 자연어 스타일 요청 로컬 규칙 파서(동기·결정적, D-04·D-08).
 // 명시적 속성·값만 CSS 선언으로 변환하고, 상대·모호·미해석 표현은 실패/에이전트 위임으로 분류한다.
@@ -90,6 +98,8 @@ export type ParsedStyleDeclaration = {
   readonly source: string;
   /** INT-20261225-011031 — 배치 의도. 해석하는 동안만 선언 자리를 차지하고 결과에서는 layoutIntents 로 뺀다. */
   readonly intent?: LayoutIntent;
+  /** INT-20261225-011032 — 이 말에서 고르게 할 것. 결과에서는 choices 로 뺀다. */
+  readonly choice?: UnsourcedChoice;
 };
 
 export type StyleRequestFailure = {
@@ -104,6 +114,7 @@ export type StyleRequestParseResult = {
   readonly declarations: readonly ParsedStyleDeclaration[];
   readonly failures: readonly StyleRequestFailure[];
   readonly layoutIntents?: readonly LayoutIntent[];
+  readonly choices?: readonly StyleRequestChoice[];
 };
 
 export const STYLE_REQUEST_PREVIEW_STATUSES = [
@@ -141,6 +152,9 @@ export type StyleRequestPreviewState = {
   readonly llm?: StyleRequestLlmState;
   readonly layout?: InlineStyleLayoutResult;
   readonly parentChildCount?: number;
+  /** 고르기 버튼과 지금까지 고른 답. */
+  readonly choices?: readonly OpenStyleChoice[];
+  readonly notes?: readonly string[];
 };
 
 type ParseOutcome<T> =
@@ -1050,7 +1064,35 @@ const parseValueForProperty = (
   if (value.length === 0) {
     return failValue('unresolved-value');
   }
+  const [, space, side] = /^(padding|margin)-(.*)$/.exec(property) ?? [];
+  if (space !== undefined && side !== undefined) {
+    const isMargin = space === 'margin';
+    return parseLengthToken(value, space, { allowAuto: isMargin, allowNegative: isMargin });
+  }
   switch (property) {
+    case 'max-width':
+      return /^(?:none|없음)$/i.test(value)
+        ? ok('none')
+        : parseLengthToken(value, property, { allowAuto: false, allowNegative: false });
+    case 'line-height': {
+      if (!(Number.parseFloat(value) > 0)) {
+        return failValue(/\d/.test(value) ? 'invalid-value' : 'unresolved-value');
+      }
+      const outcome = parseLengthToken(value, property, { allowAuto: false, allowNegative: false });
+      // 단위 없는 수는 배수다. 길이로 읽으며 붙은 px 를 뗀다.
+      return outcome.ok && !/[a-z%]/i.test(value) ? ok(outcome.value.slice(0, -2)) : outcome;
+    }
+    case 'letter-spacing':
+      return /[a-z]$/i.test(value)
+        ? parseLengthToken(value, property, { allowAuto: false, allowNegative: true })
+        : failValue('invalid-value');
+    case 'white-space':
+      return value === 'nowrap' ? ok(value) : failValue('invalid-value');
+    case 'overflow':
+    case 'text-overflow':
+    case 'text-decoration':
+    case 'object-fit':
+      return isAllowedLocalValue(property, value) ? ok(value) : failValue('invalid-value');
     case 'background-color':
     case 'color': {
       const color = parseColorValue(value);
@@ -1186,20 +1228,45 @@ type SinglePhraseResult =
   | { readonly ok: true; readonly declarations: readonly ParsedStyleDeclaration[] }
   | { readonly ok: false; readonly failure: StyleRequestFailure };
 
+const SPACING_PATTERN = /^(?:줄 ?[간높]|자간|글[자씨] ?간격|line-height|letter-spacing)/i;
+const SPACING_HINT = '"줄간격 1.8", "자간 2px"처럼 숫자로 적어 주세요';
+
 const evaluatePhrase = (phrase: string): SinglePhraseResult => {
-  const failure = (reason: StyleRequestFailureReason, deferred: boolean): SinglePhraseResult => ({
+  const failure = (
+    reason: StyleRequestFailureReason,
+    deferred: boolean,
+    hint = SPACING_PATTERN.test(phrase) ? SPACING_HINT : undefined,
+  ): SinglePhraseResult => ({
     ok: false,
-    failure: { input: phrase, reason, deferredToAgent: deferred },
+    failure: {
+      input: phrase,
+      reason,
+      deferredToAgent: deferred,
+      ...(hint === undefined ? {} : { hint }),
+    },
   });
   /** 하나라도 안전 검증에 걸리면 구절 전체를 거부한다(일부만 적용하지 않는다). */
   const emit = (declarations: readonly PropertyValue[]): SinglePhraseResult =>
     declarations.every(({ property, value }) => validateSafePreviewDeclaration(property, value).ok)
-      ? { ok: true, declarations: declarations.map((entry) => ({ ...entry, source: phrase })) }
+      ? {
+          ok: true,
+          declarations: declarations.map((entry) => ({
+            ...entry,
+            source: phrase,
+            // 수치 없이 말한 `둥글게` 는 적용하고 정도도 고르게 한다.
+            ...(entry.property === 'border-radius' && entry.value === '8px' && !/\d/.test(phrase)
+              ? { choice: { kind: 'level', target: 'radius' } as const }
+              : {}),
+          })),
+        }
       : failure('safety-rejected', false);
 
   const cssNotation = parseCssNotation(phrase);
   if (cssNotation !== null) {
-    if (!INLINE_PREVIEW_PROPERTY_SET.has(cssNotation.property)) {
+    if (
+      !INLINE_PREVIEW_PROPERTY_SET.has(cssNotation.property) ||
+      cssNotation.property === 'background-image'
+    ) {
       return failure('safety-rejected', false);
     }
     const outcome = parseDeclarationsForProperty(
@@ -1207,6 +1274,28 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
       cssNotation.rawValue,
     );
     return outcome.ok ? emit(outcome.value) : failure(outcome.reason, false);
+  }
+  const common = parseCommonPhrase(
+    phrase,
+    (property, raw) => {
+      const outcome = parseValueForProperty(property, raw);
+      return outcome.ok ? outcome.value : null;
+    },
+    parseColorValue,
+  );
+  if (common !== null) {
+    if ('hint' in common) {
+      return failure('unsupported-property', true, common.hint);
+    }
+    if ('css' in common) {
+      return emit(common.css.map(([property, value]) => ({ property, value })));
+    }
+    const { choice } = common;
+    const value = JSON.stringify(choice);
+    return {
+      ok: true,
+      declarations: [{ property: styleChoiceKey(choice), value, source: phrase, choice }],
+    };
   }
   const layout = parseLayoutPhrase(phrase);
   if (layout !== null && 'intent' in layout) {
@@ -1480,7 +1569,9 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
     const unknown: string[] = [];
     let lastProperty = previousProperty;
     const { phrases, deferredTail } =
-      parseCssNotation(chunk.text) === null
+      parseCssNotation(chunk.text) === null &&
+      // `배경 파란색 그라데이션` 을 배경색과 그라데이션으로 나누지 않는다.
+      !(chunk.text.includes('그라데이션') && evaluateCached(chunk.text).ok)
         ? splitPropertyPhrases(chunk.text, evaluateCached)
         : { phrases: [chunk.text], deferredTail: null };
     const originals = locate(
@@ -1668,9 +1759,18 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
   const layoutIntents = resolved.flatMap(({ intent, source }) =>
     intent === undefined ? [] : [{ ...intent, source }],
   );
+  const isPlain = ({ property }: ParsedStyleDeclaration): boolean => !property.includes(':');
+  const choices = resolved.flatMap(({ choice, source }, index) =>
+    choice === undefined
+      ? []
+      : [{ ...choice, source, at: resolved.slice(0, index).filter(isPlain).length }],
+  );
   return {
-    declarations: resolved.filter(({ intent }) => intent === undefined),
+    declarations: resolved
+      .filter(isPlain)
+      .map(({ property, value, source }) => ({ property, value, source })),
     failures,
     ...(layoutIntents.length === 0 ? {} : { layoutIntents }),
+    ...(choices.length === 0 ? {} : { choices }),
   };
 }

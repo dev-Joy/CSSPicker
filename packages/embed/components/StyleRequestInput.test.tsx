@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 import { parseStyleRequest } from '../lib/style-request/parse-style-request';
+import { SHADOW_VALUE_OF } from '../lib/playground/catalog';
+import type { StyleChoicePick, StyleRequestChoice } from '../lib/style-request/style-choice';
 import { StyleRequestInput, type StyleRequestInputProps } from './StyleRequestInput';
 
 const setTextareaValue = (textarea: HTMLTextAreaElement, value: string): void => {
@@ -569,5 +571,118 @@ describe('배치 결과 (INT-20261225-011031 FR-3·FR-4·FR-8)', () => {
     });
     expect(show(llmOf(2, 0)).text).not.toContain('저장되지 않고');
     expect(show(llmOf(2, 1)).text).toContain('자식 변경은 확정해도 저장되지 않고');
+  });
+});
+
+describe('고르기 버튼 (INT-20261225-011032)', () => {
+  const show = (
+    choice: StyleRequestChoice,
+    pick: StyleChoicePick = {},
+    state: Partial<StyleRequestPreviewState> = {},
+  ) => {
+    const onPreviewPick = vi.fn();
+    const { container } = render(
+      <Controlled
+        onPreviewPick={onPreviewPick}
+        previewState={{
+          active: false,
+          status: 'failed',
+          appliedCount: 0,
+          failures: [],
+          choices: [{ choice, pick }],
+          ...state,
+        }}
+      />,
+    );
+    const group = container.querySelector('[data-style-request-choice]') as HTMLElement;
+    const buttons = Array.from(group.querySelectorAll('button'));
+    return { container, group, buttons, onPreviewPick };
+  };
+  const textOf = (buttons: readonly HTMLElement[]) => buttons.map((button) => button.textContent);
+  const pressedOf = (buttons: readonly HTMLElement[]) =>
+    buttons.map((button) => button.getAttribute('aria-pressed'));
+
+  it('실패 대신 값이 적힌 정도 버튼을 보이고 고른 것을 알린다', () => {
+    const choice: StyleRequestChoice = { kind: 'level', target: 'shadow', source: '그림자 넣어줘' };
+    const { container, group, buttons, onPreviewPick } = show(choice, { level: '1' });
+    expect(container.textContent).not.toContain('미리보기 실패');
+    expect(group.getAttribute('aria-label')).toContain('그림자 넣어줘');
+    expect(textOf(buttons)).toEqual([
+      `약하게 ${SHADOW_VALUE_OF.soft}`,
+      `보통 ${SHADOW_VALUE_OF.medium}`,
+      `강하게 ${SHADOW_VALUE_OF.strong}`,
+    ]);
+    expect(pressedOf(buttons)).toEqual(['false', 'true', 'false']);
+    act(() => buttons[2]?.click());
+    expect(onPreviewPick.mock.calls).toEqual([[choice, { level: '2' }]]);
+  });
+
+  it('둥글게는 적용된 보통이 눌려 있다', () => {
+    const { buttons } = show({ kind: 'level', target: 'radius', source: '둥글게' });
+    expect(textOf(buttons)).toEqual(['약하게 4px', '보통 8px', '강하게 16px']);
+    expect(pressedOf(buttons)).toEqual(['false', 'true', 'false']);
+  });
+
+  it('여백은 안쪽·바깥쪽을 먼저 묻는다', () => {
+    const space = { kind: 'level', target: 'space', source: '여백 넓게' } as const;
+    const sides = ['안쪽 여백', '바깥쪽 여백'];
+    expect(textOf(show(space).buttons)).toEqual(sides);
+    expect(textOf(show(space, { side: 'margin' }).buttons)).toEqual([
+      ...sides,
+      '약하게 8px',
+      '보통 16px',
+      '강하게 24px',
+    ]);
+    expect(show({ ...space, property: 'padding' }).buttons).toHaveLength(3);
+    const side = show({ kind: 'space-side', sides: ['top'], value: '10px', source: '위쪽 여백' });
+    expect(textOf(side.buttons)).toEqual(sides);
+  });
+
+  it('이미지 맞춤은 차이를 글로 보인다', () => {
+    const { buttons } = show({ kind: 'object-fit', source: '사진' });
+    expect(textOf(buttons)).toEqual(['꽉 채우기(일부 잘림)', '전체 보이기(빈 곳 생김)']);
+  });
+
+  it('그라데이션은 빠진 것만 묻는다 (FR-11)', () => {
+    const all = show({ kind: 'gradient', colors: ['', ''], source: '그라데이션' });
+    expect(textOf(all.buttons)).toEqual([
+      '위아래',
+      '좌우',
+      '대각선',
+      '첫째 색 검정',
+      '둘째 색 검정',
+    ]);
+    expect(all.group.querySelectorAll('input[type="color"]')).toHaveLength(2);
+    const one = show({
+      kind: 'gradient',
+      direction: 'to right',
+      colors: ['blue', ''],
+      source: '그라데이션',
+    });
+    expect(textOf(one.buttons)).toEqual(['둘째 색 검정']);
+    const inputs = one.group.querySelectorAll<HTMLInputElement>('input[type="color"]');
+    expect(Array.from(inputs, (input) => input.getAttribute('aria-label'))).toEqual(['둘째 색']);
+  });
+
+  it('색을 고르지 않았음을 보이고 검정도 고를 수 있다 (FR-11)', () => {
+    const choice: StyleRequestChoice = {
+      kind: 'gradient',
+      direction: 'to right',
+      colors: ['', 'blue'],
+      source: '그라데이션',
+    };
+    const open = show(choice);
+    expect(open.group.textContent).toContain('첫째 색(미선택)');
+    expect(pressedOf(open.buttons)).toEqual(['false']);
+    act(() => open.buttons[0]?.click());
+    expect(open.onPreviewPick.mock.calls).toEqual([[choice, { from: '#000000' }]]);
+    const picked = show(choice, { from: '#000000' });
+    expect(picked.group.textContent).not.toContain('미선택');
+    expect(pressedOf(picked.buttons)).toEqual(['true']);
+  });
+
+  it('안내를 보인다', () => {
+    const { container } = show({ kind: 'object-fit', source: '사진' }, {}, { notes: ['안내문'] });
+    expect(container.textContent).toContain('안내문');
   });
 });

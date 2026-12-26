@@ -1,5 +1,5 @@
 # Spec: 자주 쓰는 CSS 추가와 정도 선택 버튼
-- Intent: [INT-20261225-011032](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011032](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:32+09:00
 
 ## 1. 개요
@@ -25,21 +25,24 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 영역 | 위치 | 바뀌는 점 |
 | :--- | :--- | :--- |
-| 사전 | `packages/embed/lib/style-request/dictionary.ts:4`·`:26`·`:48`·`:72`·`:150` | 속성과 말 추가, 해석하게 된 말을 범위 밖에서 제외 |
-| 파서 | `packages/embed/lib/style-request/parse-style-request.ts:82`·`:113`·`:281`·`:314`·`:1182`·`:1290` | 새 값 해석, 고를 것(`choices`) 반환 |
-| 적용 검사 | `packages/embed/lib/preview/inline-style.ts:65`·`:70`·`:82` | 로컬 전용 속성의 값 검사 |
-| 화면 | `packages/embed/components/StyleRequestInput.tsx:166`·`:206` | 정도·방향·색 고르기 버튼, 안내 |
-| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts:354`·`:440` | 고른 값을 같은 미리보기에 합침 |
-| 그림자 값 | `packages/embed/lib/playground/catalog.ts:14` | 기존 `SHADOW_VALUE_OF` 재사용, 값 변경 없음 |
-| 테스트 단언 | `packages/embed/lib/style-request/collect-preview-context.test.ts:74`·`:75` | 로컬 전용 5개만 예외로 인정 |
+| 사전 | `packages/embed/lib/style-request/dictionary.ts` `INLINE_PREVIEW_PROPERTIES`·`LOCAL_ONLY_PREVIEW_PROPERTIES`·`isAllowedLocalValue`·`OUT_OF_SCOPE_KEYWORDS` | 속성과 말 추가, 로컬 전용 값 검사, 해석하게 된 말을 범위 밖에서 제외 |
+| 파서 | `packages/embed/lib/style-request/parse-style-request.ts` `parseStyleRequest`, `packages/embed/lib/style-request/parse-common.ts` `parseCommonPhrase`(신규), `packages/embed/lib/style-request/normalize-request.ts` `resolveNegation` | 새 값 해석, 고를 것(`choices`) 반환 |
+| 고르기 | `packages/embed/lib/style-request/style-choice.ts` `StyleRequestChoice`·`LEVEL_VALUES`·`resolveChoice`(신규) | 고를 것과 답, 정도 값, 선언 생성 |
+| 적용 검사 | `packages/embed/lib/preview/inline-style.ts` `applyInlineStylePreview` | 로컬 전용 속성의 값 검사, 이미지 여부와 넘침 여부 회신 |
+| 메시지 | `packages/embed/lib/messages/types.ts`·`schemas.ts` | 선택 필드 `asksFit`(요청), `overflows`(회신) |
+| 처음 값 비교 | `packages/embed/lib/diff/baseline.ts` `covers`·`collectChanges` | 전체 여백 뒤의 한쪽 여백은 처음 값과 같아도 남김(FR-3) |
+| 화면 | `packages/embed/components/StyleRequestChoices.tsx` `StyleLevelChoices`, `StyleRequestInput.tsx`, `EditPanel.tsx` | 정도·방향·색 고르기 버튼, 안내 |
+| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts` `useStyleRequestPreview` | 고른 값을 같은 미리보기에 합침 |
+| 그림자 값 | `packages/embed/lib/playground/catalog.ts` | 기존 `SHADOW_VALUE_OF` 재사용, 값 변경 없음 |
+| 테스트 단언 | `packages/embed/lib/style-request/collect-preview-context.test.ts` | 로컬 전용 5개만 예외로 인정 |
 
-- 바꾸지 않는 곳: `packages/shared/src/style-preview-safety.ts:5`, 데몬 AI 프롬프트(`packages/daemon/src/style-preview/prompt.ts:19`), 공유 계약, DB(없음).
+- 바꾸지 않는 곳: `packages/shared/src/style-preview-safety.ts`, 데몬 AI 프롬프트(`packages/daemon/src/style-preview/prompt.ts`), 공유 계약, DB(없음).
 - 저장은 기존 `changes`를 쓴다. 변경 항목의 속성 이름은 허용 목록으로 제한하지 않으므로 계약 변경이 없다.
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1 글자 속성**: `줄간격`·`line-height`는 `line-height`, `자간`·`글자 간격`·`letter-spacing`은 `letter-spacing`, `밑줄`·`underline`은 `text-decoration`으로 해석한다. `글자 간격`을 `gap`으로 읽지 않는다.
 - **FR-2 한쪽 여백**: `패딩`/`마진`(또는 `안쪽 여백`/`바깥 여백`)과 위·아래·왼쪽·오른쪽·위아래·좌우를 함께 말하면 해당 방향 속성만 만든다. 순서는 `패딩 위쪽 5px`와 `위쪽 패딩 5px` 모두 받는다.
-- **FR-3 단축 속성 보존**: 한쪽 여백은 `padding`/`margin`을 다시 쓰지 않는다. 같은 문장에 둘 다 있으면 말한 순서대로 적용한다.
+- **FR-3 단축 속성 보존**: 한쪽 여백은 `padding`/`margin`을 다시 쓰지 않는다. 같은 문장에 둘 다 있으면 말한 순서대로 적용한다. 전체 값 뒤에 말한 한쪽 값은 처음 값과 같아도 변경에서 빼지 않는다.
 - **FR-4 안쪽/바깥쪽 고르기**: `위쪽 여백 10px`처럼 어느 여백인지 모르면 `안쪽 여백`/`바깥쪽 여백` 버튼을 보여 준다. 고르기 전 적용 0건이다.
 - **FR-5 최대 너비**: `최대 너비 300px`는 `max-width`만 바꾼다. `너비` 규칙보다 먼저 확인한다.
 - **FR-6 정도 버튼**: `그림자 넣어줘`, `그림자 살짝`, `여백 넓게`에 정도 버튼을 보여 준다. 누르면 바로 미리보기되고 다시 누르면 마지막 값만 남는다. 값은 §6.2를 따른다. 여백은 안쪽/바깥쪽을 먼저 고른다.
@@ -55,7 +58,7 @@
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1**: 이 작업의 해석과 버튼은 AI 호출 0건이다.
 - **NFR-2**: 모든 선언은 `validateSafePreviewDeclaration`을 통과한다. 로컬 전용 5개 속성은 §6.1의 값 검사를 추가로 통과한다. AI가 쓸 수 있는 속성은 늘지 않는다.
-- **NFR-3**: embed 번들은 583,680 bytes를 넘지 않는다. 현재 565,473 bytes, 여유 18,207 bytes. 이 작업의 증가량은 약 3,500 bytes로 추정한다(측정 전).
+- **NFR-3**: embed 번들은 737,280 bytes(720KiB)를 넘지 않는다. 처음 상한은 583,680 bytes였고 사용자 승인으로 올렸다. 구현 뒤 크기는 639,427 bytes다. 증가량은 처음에 3,500 bytes로 추정했으나 실제로는 11,022 bytes다.
 - **NFR-4**: 버튼은 키보드로 누를 수 있고 선택 상태를 보조기기에 알린다. 좁은 패널에서 줄이 바뀌고 넘치지 않는다.
 - **NFR-5**: 새 외부 의존성은 0건이다.
 
@@ -74,7 +77,7 @@
 
 - 위 5종은 표의 값만 만든다. CSS 표기도 같은 값만 받으며, `background-image:` 표기는 모두 거부한다.
 - `white-space`는 말줄임의 `nowrap`에만 쓴다.
-- 적용 단계(`inline-style.ts:65`)에서도 같은 값 검사를 한다.
+- 적용 단계(`inline-style.ts`)에서도 같은 값 검사를 한다.
 
 | 속성 | 단위·범위 |
 | :--- | :--- |
@@ -107,21 +110,24 @@ linear-gradient(<방향>, <색1>, <색2>)
 
 ### 6.4 파서 결과 (확정)
 ```typescript
-type StyleRequestChoice = { readonly source: string } & (
-  | { readonly kind: 'level'; readonly target: 'shadow' | 'space' | 'radius' }
+type StyleRequestChoice = { readonly source: string; readonly at?: number } & ( // at: 이 말보다 앞에 있는 선언 수
+  | { readonly kind: 'level'; readonly target: 'shadow' | 'space' | 'radius';
+      readonly sides?: readonly ('top' | 'right' | 'bottom' | 'left')[]; // 여백에만. 비어 있으면 네 방향
+      readonly property?: 'padding' | 'margin' }                        // 안쪽·바깥쪽을 말했을 때만
   | { readonly kind: 'space-side'; readonly sides: readonly ('top' | 'right' | 'bottom' | 'left')[]; readonly value: string }
   | { readonly kind: 'object-fit' }
   | { readonly kind: 'gradient'; readonly direction?: string; readonly colors: readonly string[] });
 ```
+- 그라데이션의 `colors`는 항상 2칸이다. 말하지 않았거나 모르는 색은 빈 문자열이다.
 - `StyleRequestParseResult`에 `choices`를 더한다. 구절 하나가 선언 여러 개를 내는 방식은 INT-20261225-011027의 구조를 쓴다.
 - 고르기 화면은 INT-20261225-011031의 축·대상 고르기와 같은 버튼 모양을 쓴다.
-- 넘침 여부와 태그 이름은 미리보기 결과 회신의 선택 필드로 패널 안에서만 전달한다(초안).
+- 이미지 여부는 요청의 `asksFit`으로 묻고, 이미지가 아니면 회신의 `skippedProperties`에 `object-fit`이 들어온다. 넘침 여부는 회신의 `overflows`다. 모두 선택 필드이며 패널과 페이지 사이에서만 쓴다.
 
 ## 7. 예외 · 엣지 케이스
 | 상황 | 처리 |
 | :--- | :--- |
-| `패딩 20px, 패딩 위쪽 5px` | 위쪽 5px, 나머지 20px |
-| `패딩 위쪽 5px, 패딩 20px` | 나중에 말한 20px이 네 방향에 적용 |
+| `패딩 20px, 패딩 위쪽 5px` | 위쪽 5px, 나머지 20px. 위쪽의 처음 값이 5px이어도 말한 한쪽 값이 이기며 변경에 남는다 |
+| `패딩 위쪽 5px, 패딩 20px` | 나중에 말한 20px이 네 방향에 적용. `위쪽 패딩 넓게, 패딩 20px`도 같아 위쪽 정도를 골라도 20px이다 |
 | `밑줄 빼줘` | `text-decoration: none`. 취소선 등 다른 장식도 사라지므로 `글자 장식을 모두 없앱니다`를 표시 |
 | `밑줄 두껍게`, `취소선` | 적용 0건, 기존 실패 안내 |
 | 정도 버튼과 문장 값이 같은 속성 | 마지막에 한 조작이 이김 |
@@ -131,6 +137,8 @@ type StyleRequestChoice = { readonly source: string } & (
 | `배경 그라데이션 url(a.png)` | 입력 전체 안전 거부 |
 | `길면 ... 처리해줘`의 점 | `...`과 `…`을 같은 말로 읽음 |
 | 자식 글자가 여러 줄인 상자에 말줄임 | 선택 요소에만 적용. 자식은 바꾸지 않음 |
+| `위에서 위로`처럼 모순된 그라데이션 방향 | `to bottom`(위아래)으로 읽음(한계) |
+| `그림자 넣고 배경 빨강`, `밑줄 빼고 굵게`, `패딩 위쪽 5px 아래쪽 10px`, `줄간격 1.5배`, `카드에 그림자 넣어줘` | 적용 0건이고 안내만 나옴(한계) |
 
 - **용어**: `자간`과 `글자 간격`은 같은 말이다. `간격`만 말하면 INT-20261225-011031의 `gap`이다. `가로 간격`도 `gap`이다.
 
@@ -149,8 +157,8 @@ type StyleRequestChoice = { readonly source: string } & (
 - **AC-12**: `그라데이션 배경`은 방향과 색 2개를 고르기 전 적용 0건이다. `위에서 아래로 파란색에서 흰색 그라데이션`은 바로 `linear-gradient(to bottom, blue, white)`가 된다.
 - **AC-13**: `배경 그라데이션 url(a.png)`, `background-image: linear-gradient(red, blue)`, `background-image: url(a.png)`는 모두 거부된다. 적용 단계에 직접 넣은 다른 함수도 거부된다.
 - **AC-14**: `글자색 파란색, 밑줄, 줄간격 1.5`는 3개, `underline 해주고 line-height 1.5`는 2개 선언이 된다.
-- **AC-15**: 공유 AI 허용 목록과 `style-preview-safety.test.ts:71`·`:131`의 거부 단언이 바뀌지 않는다. AI 응답의 `overflow`·`background-image`는 계속 버려진다.
-- **AC-16**: 이 문장들에서 AI 자동 호출은 0건이고, 번들은 583,680 bytes 이하다.
+- **AC-15**: 공유 AI 허용 목록과 `style-preview-safety.test.ts`의 거부 단언이 바뀌지 않는다. AI 응답의 `overflow`·`background-image`는 계속 버려진다.
+- **AC-16**: 이 문장들에서 AI 자동 호출은 0건이고, 번들은 737,280 bytes(720KiB) 이하다.
 
 ## 9. 가정과 리스크
 ### 확정된 결정

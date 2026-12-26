@@ -9,7 +9,9 @@ import {
   type InlineStylePreviewSetPayload,
   type PreviewTargets,
 } from '../messages/types';
+import { SHADOW_VALUE_OF } from '../playground/catalog';
 import type { ParsedStyleDeclaration } from './parse-style-request';
+import type { StyleChoicePick, StyleRequestChoice } from './style-choice';
 import {
   useStyleRequestPreview,
   type StyleRequestPreviewController,
@@ -646,5 +648,259 @@ describe('배치 의도 (INT-20261225-011031)', () => {
       ['display', 'flex'],
       ['flex-direction', 'row'],
     ]);
+  });
+
+  describe('고르기 (INT-20261225-011032 FR-6·FR-10·FR-13·FR-14)', () => {
+    const IMAGE = '<section id="box"><p></p><img data-cp-mount="i-1"></section>';
+    const pickLast = (pick: StyleChoicePick): void => {
+      const choice = latest?.state?.choices?.at(-1)?.choice;
+      if (choice === undefined) {
+        throw new Error('고르기가 없다');
+      }
+      act(() => latest?.pick(choice, pick));
+    };
+    const selfOf = (box: HTMLElement) => box.lastElementChild as HTMLElement;
+
+    it('고르기 전에는 적용하지 않고 마지막에 고른 값만 저장한다 (AC-7)', () => {
+      const { box, sent, onConfirm } = setupLayout();
+      act(() => latest?.apply('그림자 넣어줘'));
+      expect(sent).toEqual([]);
+      expect(latest?.state).toMatchObject({ active: false, choices: [{ pick: {} }] });
+      act(() => latest?.confirm());
+      expect(onConfirm).not.toHaveBeenCalled();
+      pickLast({ level: '0' });
+      pickLast({ level: '2' });
+      expect(selfOf(box).style.boxShadow).toBe(SHADOW_VALUE_OF.strong);
+      expect(latest?.state).toMatchObject({ appliedCount: 1, choices: [{ pick: { level: '2' } }] });
+      act(() => latest?.confirm());
+      expect(onConfirm.mock.calls).toEqual([
+        [
+          'change-1',
+          [{ property: 'box-shadow', value: SHADOW_VALUE_OF.strong, source: '그림자 넣어줘' }],
+        ],
+      ]);
+      expect(latest?.state).toBeNull();
+    });
+
+    it('여백은 안쪽·바깥쪽을 고른 뒤 정도를 고른다', () => {
+      const { box } = setupLayout();
+      act(() => latest?.apply('글자색 빨강, 여백 넓게'));
+      expect(selfOf(box).style.color).toBe('red');
+      pickLast({ side: 'margin' });
+      expect(selfOf(box).style.margin).toBe('');
+      pickLast({ level: '2' });
+      expect(selfOf(box).style.margin).toBe('24px');
+      expect(latest?.state?.appliedCount).toBe(2);
+    });
+
+    /** 버튼을 누르는 순서를 모두 만든다. 같은 고르기의 답끼리도 순서를 바꾼다. */
+    const ordersOf = <T,>(items: readonly T[]): T[][] =>
+      items.length === 0
+        ? [[]]
+        : items.flatMap((item, at) =>
+            ordersOf(items.filter((_, index) => index !== at)).map((rest) => [item, ...rest]),
+          );
+    const PADDING = { side: 'padding' };
+    const STRONG = { level: '2' };
+    const TOP_WINS = [
+      ['패딩 넓게, 패딩 위쪽 5px', [[0, STRONG]], '24px'],
+      ['여백 20px, 패딩 위쪽 5px', [[0, PADDING]], '20px'],
+      [
+        '여백 20px, 위쪽 여백 5px',
+        [
+          [0, PADDING],
+          [1, PADDING],
+        ],
+        '20px',
+      ],
+      [
+        '여백 넓게, 위쪽 여백 5px',
+        [
+          [0, PADDING],
+          [0, STRONG],
+          [1, PADDING],
+        ],
+        '24px',
+      ],
+      [
+        '여백 넓게, 패딩 위쪽 5px, 글자색 빨강',
+        [
+          [0, PADDING],
+          [0, STRONG],
+        ],
+        '24px',
+      ],
+      ['패딩 20px, 위쪽 여백 5px', [[0, PADDING]], '20px'],
+      [
+        '글자색 빨강, 패딩 넓게, 위쪽 여백 5px',
+        [
+          [0, STRONG],
+          [1, PADDING],
+        ],
+        '24px',
+      ],
+    ] as const;
+    // 전체 값을 나중에 말하면 네 방향에 적용한다(spec §7).
+    const WHOLE_WINS = [
+      ['패딩 위쪽 5px, 패딩 넓게', [[0, STRONG]], '24px'],
+      [
+        '위쪽 여백 5px, 여백 20px',
+        [
+          [0, PADDING],
+          [1, PADDING],
+        ],
+        '20px',
+      ],
+      ['위쪽 여백 5px, 패딩 20px', [[0, PADDING]], '20px'],
+    ] as const;
+    const pickIn = (order: readonly (readonly [number, StyleChoicePick])[]): void => {
+      for (const [at, answer] of order) {
+        const choice = latest?.state?.choices?.[at]?.choice as StyleRequestChoice;
+        act(() => latest?.pick(choice, answer));
+      }
+    };
+    it.each([
+      ...TOP_WINS.flatMap(([text, picks, rest]) =>
+        ordersOf<readonly [number, StyleChoicePick]>(picks).map(
+          (order) => [text, order, '5px', rest] as const,
+        ),
+      ),
+      ...WHOLE_WINS.flatMap(([text, picks, rest]) =>
+        ordersOf<readonly [number, StyleChoicePick]>(picks).map(
+          (order) => [text, order, rest, rest] as const,
+        ),
+      ),
+    ])('%s: %j 순서로 눌러도 말한 순서대로 적용한다 (FR-3)', (text, order, top, rest) => {
+      const { box, onConfirm } = setupLayout();
+      act(() => latest?.apply(text));
+      pickIn(order);
+      const { style } = selfOf(box);
+      expect([
+        style.paddingTop,
+        style.paddingRight,
+        style.paddingBottom,
+        style.paddingLeft,
+      ]).toEqual([top, rest, rest, rest]);
+      act(() => latest?.confirm());
+      const saved = document.createElement('p').style;
+      for (const { property, value } of onConfirm.mock.calls[0]?.[1] ?? []) {
+        saved.setProperty(property, value);
+      }
+      expect([saved.paddingTop, saved.paddingLeft]).toEqual([top, rest]);
+    });
+
+    it('같은 속성은 마지막에 고른 값이 이기고 말한 자리 가운데 뒤쪽에 놓인다', () => {
+      const { box } = setupLayout();
+      act(() => latest?.apply('위쪽 패딩 넓게, 패딩 20px, 패딩 위쪽 5px'));
+      pickIn([[0, STRONG]]);
+      expect(selfOf(box).style.paddingTop).toBe('24px');
+      expect(selfOf(box).style.paddingLeft).toBe('20px');
+      act(() => latest?.apply('여백 넓게, 패딩 넓게'));
+      pickIn([
+        [1, { level: '0' }],
+        [0, PADDING],
+        [0, STRONG],
+      ]);
+      expect(selfOf(box).style.padding).toBe('24px');
+      pickIn([[1, { level: '1' }]]);
+      expect(selfOf(box).style.padding).toBe('16px');
+    });
+
+    it('둥글게의 8px 을 고른 값 하나로 바꾼다 (AC-8)', () => {
+      const { box } = setupLayout();
+      act(() => latest?.apply('둥글게'));
+      expect(selfOf(box).style.borderRadius).toBe('8px');
+      pickLast({ level: '0' });
+      expect(selfOf(box).style.borderRadius).toBe('4px');
+      expect(latest?.state?.appliedCount).toBe(1);
+    });
+
+    it('입력을 바꾸거나 취소하거나 다른 요소를 고르면 답과 버튼을 지운다 (AC-9)', () => {
+      const { sent, onConfirm, select } = setupLayout();
+      const open = () => {
+        act(() => latest?.apply('그림자 넣어줘'));
+        expect(latest?.state?.choices).toMatchObject([{ pick: {} }]);
+        pickLast({ level: '1' });
+      };
+      open();
+      act(() => latest?.schedule('그림자 넣어줘 부'));
+      expect(latest?.state?.choices).toBeUndefined();
+      open();
+      act(() => latest?.schedule(''));
+      expect(latest?.state).toBeNull();
+      open();
+      act(() => latest?.cancel());
+      expect(latest?.state).toBeNull();
+      open();
+      select('change-2');
+      expect(latest?.state).toBeNull();
+      act(() => latest?.apply('그림자 넣어줘'));
+      act(() => latest?.confirm());
+      expect(sent).toHaveLength(4);
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('이미지가 아니면 고르기 대신 이유를 알린다 (AC-11)', () => {
+      const { box } = setupLayout();
+      act(() => latest?.apply('사진 안 찌그러지게'));
+      expect(selfOf(box).hasAttribute('style')).toBe(false);
+      expect(latest?.state).toMatchObject({
+        active: false,
+        failures: [{ input: '사진 안 찌그러지게', deferredToAgent: false }],
+      });
+      expect(latest?.state?.failures[0]?.hint).toContain('사진');
+      expect(latest?.state?.choices).toBeUndefined();
+    });
+
+    it('이미지에는 고른 맞춤을 적용한다 (AC-11)', () => {
+      const { box } = setupLayout({}, IMAGE);
+      act(() => latest?.apply('사진 안 찌그러지게'));
+      expect(latest?.state).toMatchObject({ active: false, failures: [], choices: [{}] });
+      pickLast({ fit: 'cover' });
+      expect(selfOf(box).style.getPropertyValue('object-fit')).toBe('cover');
+      expect(latest?.state).toMatchObject({ active: true, failures: [], choices: [{}] });
+    });
+
+    it('넘치지 않거나 장식을 지우면 알린다 (AC-10·§7)', () => {
+      setupLayout();
+      act(() => latest?.apply('말줄임, 밑줄 빼줘'));
+      expect(latest?.state?.notes).toEqual([
+        '지금은 내용이 넘치지 않아 차이가 안 보일 수 있습니다',
+        '글자 장식을 모두 없앱니다',
+      ]);
+      act(() => latest?.apply('글자색 빨강'));
+      expect(latest?.state?.notes).toBeUndefined();
+    });
+
+    it('고르기만 남으면 AI 설정도 조회하지 않고, 고른 값은 AI 값보다 앞선다 (FR-14)', async () => {
+      const daemon = {
+        getStylePreviewConfig: vi.fn().mockResolvedValue({
+          kind: 'ok',
+          config: { configured: true, provider: 'openai' },
+        }),
+        generateStylePreview: vi.fn().mockResolvedValue({
+          kind: 'ok',
+          response: {
+            droppedCount: 0,
+            patches: [
+              { target: 'self', declarations: [{ property: 'padding-top', value: '3px' }] },
+            ],
+          },
+        }),
+      };
+      const { box, onConfirm } = setupLayout({ daemon });
+      await act(async () => latest?.apply('패딩 넓게'));
+      pickLast({ level: '1' });
+      expect(daemon.getStylePreviewConfig).not.toHaveBeenCalled();
+      await act(async () => latest?.requestAi('패딩 넓게, 보기 좋게 꾸며줘'));
+      expect(selfOf(box).style.paddingTop).toBe('3px');
+      pickLast({ level: '2' });
+      expect(selfOf(box).style.padding).toBe('24px');
+      act(() => latest?.confirm());
+      expect(daemon.generateStylePreview).toHaveBeenCalledTimes(1);
+      expect(
+        onConfirm.mock.calls[0]?.[1].map(({ property }: ParsedStyleDeclaration) => property),
+      ).toEqual(['padding']);
+    });
   });
 });

@@ -36,6 +36,13 @@ import {
   type StyleRequestPreviewState,
   type StyleRequestPreviewStatus,
 } from './parse-style-request';
+import {
+  resolveChoice,
+  styleChoiceKey,
+  type OpenStyleChoice,
+  type StyleChoicePick,
+  type StyleRequestChoice,
+} from './style-choice';
 
 // INT-20261218-123839 — EditPanel 자연어 스타일 요청 인라인 미리보기 상태·메시지 컨트롤러(FR-03~FR-07).
 // 확장 SidePanel·스크립트 embed 모두 같은 embed 내부 메시지 경로를 사용한다.
@@ -96,6 +103,8 @@ export type StyleRequestPreviewController = {
   applyLayout(...intents: readonly LayoutIntent[]): void;
   /** 물어본 것에 답하고 다시 적용한다. */
   choose(answer: LayoutAnswers): void;
+  /** 정도·방향처럼 고르게 한 값 하나에 답하고 다시 적용한다. */
+  pick(choice: StyleRequestChoice, answer: StyleChoicePick): void;
   /** 컨트롤로 정한 배치만 지운다. */
   resetLayout(): void;
   cancel(): void;
@@ -109,6 +118,7 @@ type ActivePreview = {
   readonly declarations: readonly ParsedStyleDeclaration[];
   readonly failures: readonly StyleRequestFailure[];
   readonly intents: readonly LayoutIntent[];
+  readonly choices: readonly OpenStyleChoice[];
   /** 적용 결과를 받은 뒤에만 있다. */
   readonly layout?: InlineStyleLayoutResult;
   readonly parentChildCount?: number;
@@ -132,6 +142,7 @@ type LlmRun = {
   readonly value: string;
   readonly parsed: StyleRequestParseResult;
   readonly intents: readonly LayoutIntent[];
+  readonly choices: readonly OpenStyleChoice[];
   readonly changeId: string;
   readonly requestSeq: number;
 };
@@ -148,23 +159,51 @@ const layoutFailureOf = ({ source, hint, reason }: LayoutFailure): StyleRequestF
   ...(hint === undefined ? {} : { hint }),
 });
 
-/** INT-20261225-011027 FR-5 — 적용하지 않은 테두리 선언을 확정 대상에서 빼고 구절마다 실패 1건으로 알린다. */
+const FIT = 'object-fit';
+const NOT_IMAGE_HINT = '사진이나 영상에만 쓸 수 있어요. 사진을 직접 골라 주세요';
+const NOT_OVERFLOWING_NOTE = '지금은 내용이 넘치지 않아 차이가 안 보일 수 있습니다';
+const NO_DECORATION_NOTE = '글자 장식을 모두 없앱니다';
+
+const withoutChoices = (
+  state: StyleRequestPreviewState | null,
+): StyleRequestPreviewState | null => {
+  if (state?.choices === undefined) {
+    return state;
+  }
+  const { choices: _choices, ...rest } = state;
+  return rest;
+};
+
+/** INT-20261225-011027 FR-5 — 적용하지 않은 테두리·이미지 맞춤을 확정 대상에서 빼고 구절마다 실패 1건으로 알린다. */
 const withoutSkipped = (
   active: ActivePreview,
   skippedProperties: readonly string[],
 ): ActivePreview => {
   const isSkipped = ({ property }: ParsedStyleDeclaration): boolean =>
     skippedProperties.includes(property);
-  const sources = new Set(active.declarations.filter(isSkipped).map(({ source }) => source));
+  const isFit = ({ choice }: OpenStyleChoice): boolean => choice.kind === FIT;
+  const skipped = new Map(
+    [
+      ...active.declarations.filter(isSkipped),
+      ...(skippedProperties.includes(FIT)
+        ? active.choices.filter(isFit).map(({ choice }) => ({ ...choice, property: FIT }))
+        : []),
+    ].map(({ source, property }) => [source, property]),
+  );
   return {
     ...active,
+    choices: skippedProperties.includes(FIT)
+      ? active.choices.filter((open) => !isFit(open))
+      : active.choices,
     declarations: active.declarations.filter((declaration) => !isSkipped(declaration)),
     failures: [
       ...active.failures,
-      ...[...sources].map((input): StyleRequestFailure => ({
+      ...Array.from(skipped, ([input, property]): StyleRequestFailure => ({
         input,
-        reason: 'no-border',
         deferredToAgent: false,
+        ...(property === FIT
+          ? { reason: 'unsupported-property', hint: NOT_IMAGE_HINT }
+          : { reason: 'no-border' }),
       })),
     ],
   };
@@ -221,6 +260,8 @@ export const useStyleRequestPreview = (
   /** 컨트롤을 마지막으로 눌렀을 때 문장에 있던 의도. 그 뒤에 적은 것만 컨트롤을 이긴다. */
   const seenIntentsRef = useRef<readonly string[]>([]);
   const answersRef = useRef<LayoutAnswers>({});
+  /** 지금 문장에서 고른 답. 나중에 고른 것이 뒤에 온다. */
+  const picksRef = useRef<ReadonlyMap<string, StyleChoicePick>>(new Map());
 
   useEffect(() => {
     optionsRef.current = options;
@@ -262,11 +303,19 @@ export const useStyleRequestPreview = (
     setState(withoutGenerating);
   }, []);
 
+  /** 문장이 바뀌면 고른 답은 더 쓰지 않는다. */
+  const rememberValue = useCallback((value: string): void => {
+    if (value !== valueRef.current) {
+      picksRef.current = new Map();
+    }
+    valueRef.current = value;
+  }, []);
+
   const forgetInput = useCallback((): void => {
-    valueRef.current = '';
+    rememberValue('');
     controlsRef.current = [];
     seenIntentsRef.current = [];
-  }, []);
+  }, [rememberValue]);
 
   const releaseActive = useCallback((): void => {
     const active = activeRef.current;
@@ -300,6 +349,7 @@ export const useStyleRequestPreview = (
         ...(active.intents.length === 0
           ? {}
           : { intents: active.intents, answers: answersRef.current }),
+        ...(active.choices.some(({ choice }) => choice.kind === FIT) ? { asksFit: true } : {}),
         ...(active.llm === undefined ? {} : { llmPatches: active.llm.patches }),
       });
     },
@@ -320,7 +370,7 @@ export const useStyleRequestPreview = (
 
   const runLlm = useCallback(
     async (
-      { value, parsed, intents, changeId, requestSeq }: LlmRun,
+      { value, parsed, intents, choices, changeId, requestSeq }: LlmRun,
       controller: AbortController,
       generate: boolean,
     ): Promise<void> => {
@@ -438,6 +488,7 @@ export const useStyleRequestPreview = (
         declarations: parsed.declarations,
         failures: parsed.failures,
         intents,
+        choices,
         llm: { provider, self, parent, patches, droppedCount },
       });
     },
@@ -464,7 +515,7 @@ export const useStyleRequestPreview = (
   const runLocal = useCallback(
     (value: string, isLayoutOnly = false): LlmRun | null => {
       const text = value.trim();
-      valueRef.current = value;
+      rememberValue(value);
       // 생성 중이거나 이미 적용한 AI 결과를 같은 문장으로 지우지 않는다.
       const isSameAi = text === aiValueRef.current;
       if (isSameAi && !isLayoutOnly) {
@@ -479,8 +530,38 @@ export const useStyleRequestPreview = (
         return null;
       }
       const { changeId, targets, daemon, layoutBlocked = false } = optionsRef.current;
-      const result = parseStyleRequest(value);
-      const textIntents = result.layoutIntents ?? [];
+      const spoken = parseStyleRequest(value);
+      const textIntents = spoken.layoutIntents ?? [];
+      const choices = (spoken.choices ?? []).map((choice) => ({
+        choice,
+        pick: picksRef.current.get(styleChoiceKey(choice)) ?? {},
+      }));
+      const turns = [...picksRef.current.keys()];
+      const placed = [
+        ...spoken.declarations.map((entry, at) => ({ entry, at, turn: -1 })),
+        ...choices.flatMap(({ choice, pick }) =>
+          resolveChoice(choice, pick).map((entry) => ({
+            entry,
+            at: (choice.at ?? 0) - 0.5,
+            turn: turns.indexOf(styleChoiceKey(choice)),
+          })),
+        ),
+      ];
+      // 순서는 문장을 따르고(FR-3), 같은 속성만 마지막에 고른 값 하나를 가장 뒤 자리에 남긴다.
+      const byProperty = new Map<string, (typeof placed)[number]>();
+      for (const next of placed.sort((a, b) => a.at - b.at)) {
+        const { property } = next.entry;
+        const previous = byProperty.get(property);
+        byProperty.delete(property);
+        byProperty.set(
+          property,
+          previous !== undefined && previous.turn > next.turn ? previous : next,
+        );
+      }
+      const result = {
+        ...spoken,
+        declarations: Array.from(byProperty.values(), ({ entry }) => entry),
+      };
       const parsed = layoutBlocked
         ? {
             ...result,
@@ -503,6 +584,8 @@ export const useStyleRequestPreview = (
               ),
             );
       const { declarations, failures } = parsed;
+      const openChoices = choices.length === 0 ? {} : { choices };
+      const asksFit = choices.some(({ choice }) => choice.kind === FIT);
       const requestSeq = requestSeqRef.current;
       const needsLlm =
         llm === undefined &&
@@ -519,14 +602,14 @@ export const useStyleRequestPreview = (
             : next,
         );
 
-      if (declarations.length === 0 && intents.length === 0 && llm === undefined) {
-        if (failures.length === 0) {
+      if (declarations.length === 0 && intents.length === 0 && llm === undefined && !asksFit) {
+        if (failures.length === 0 && choices.length === 0) {
           return null;
         }
         const previous = activeRef.current;
         activeRef.current = null;
         sendClear(previous?.changeId);
-        showLocal({ active: false, status: 'failed', appliedCount: 0, failures });
+        showLocal({ active: false, status: 'failed', appliedCount: 0, failures, ...openChoices });
       } else {
         if (changeId === null || targets === undefined) {
           return null;
@@ -536,6 +619,7 @@ export const useStyleRequestPreview = (
           status: failures.length > 0 ? 'partial' : 'applied',
           appliedCount: declarations.length,
           failures,
+          ...openChoices,
         });
         sendSet({
           changeId,
@@ -543,6 +627,7 @@ export const useStyleRequestPreview = (
           declarations,
           failures,
           intents,
+          choices,
           ...(llm === undefined ? {} : { llm }),
         });
         if (activeRef.current === null) {
@@ -551,10 +636,10 @@ export const useStyleRequestPreview = (
         }
       }
       return needsLlm && changeId !== null
-        ? { value, parsed, intents, changeId, requestSeq }
+        ? { value, parsed, intents, choices, changeId, requestSeq }
         : null;
     },
-    [invalidate, sendClear, sendSet],
+    [invalidate, rememberValue, sendClear, sendSet],
   );
 
   const apply = useCallback(
@@ -592,6 +677,14 @@ export const useStyleRequestPreview = (
     apply(valueRef.current, true);
   };
 
+  const pick = (choice: StyleRequestChoice, answer: StyleChoicePick): void => {
+    const key = styleChoiceKey(choice);
+    const picks = new Map(picksRef.current);
+    picks.delete(key);
+    picksRef.current = picks.set(key, { ...picksRef.current.get(key), ...answer });
+    apply(valueRef.current, true);
+  };
+
   const clearActive = useCallback((): void => {
     invalidate();
     forgetInput();
@@ -619,7 +712,10 @@ export const useStyleRequestPreview = (
         }
         return;
       }
-      valueRef.current = value;
+      if (value !== valueRef.current) {
+        setState(withoutChoices);
+      }
+      rememberValue(value);
       // 적용이 끝난 AI 결과는 같은 문장으로 돌아오면 유지한다. 중단한 호출은 다시 요청할 수 있다.
       const appliedValue = abortRef.current === null ? aiValueRef.current : null;
       invalidate();
@@ -631,7 +727,7 @@ export const useStyleRequestPreview = (
       }, STYLE_REQUEST_DEBOUNCE_MS);
       timerRef.current = { timers, handle };
     },
-    [apply, clearActive, invalidate],
+    [apply, clearActive, invalidate, rememberValue],
   );
 
   const cancel = useCallback((): void => {
@@ -661,7 +757,7 @@ export const useStyleRequestPreview = (
     const selfLayout = layout?.declarations ?? [];
     const parentLayout = layout?.parentDeclarations ?? [];
     const declarations = [
-      ...withoutLocallyCovered(llm?.self ?? [], selfLayout),
+      ...withoutLocallyCovered(llm?.self ?? [], [...active.declarations, ...selfLayout]),
       ...active.declarations,
       ...selfLayout,
     ];
@@ -769,7 +865,16 @@ export const useStyleRequestPreview = (
       const layoutState = {
         ...(layout === undefined ? {} : { layout }),
         ...(parentChildCount === undefined ? {} : { parentChildCount }),
+        ...(active.choices.length === 0 ? {} : { choices: active.choices }),
       };
+      const notes = [
+        ...(result.overflows === false ? [NOT_OVERFLOWING_NOTE] : []),
+        ...(active.declarations.some(
+          ({ property, value }) => property === 'text-decoration' && value === 'none',
+        )
+          ? [NO_DECORATION_NOTE]
+          : []),
+      ];
       const provider = active.llm?.provider ?? null;
       const llmFailed: StyleRequestLlmState = {
         phase: 'failed',
@@ -798,6 +903,7 @@ export const useStyleRequestPreview = (
               appliedCount: result.appliedCount,
               failures,
               ...layoutState,
+              ...(notes.length === 0 ? {} : { notes }),
             },
             active.llm === undefined
               ? previous?.llm
@@ -815,7 +921,7 @@ export const useStyleRequestPreview = (
       // 배치를 고르기 전이거나 바꿀 값이 없는 것도 마찬가지다.
       const onlySkipped =
         result.reason === 'nothing-applied' &&
-        (skippedProperties.length > 0 || layout !== undefined);
+        (skippedProperties.length > 0 || layout !== undefined || active.choices.length > 0);
       if (!onlySkipped) {
         activeRef.current = null;
       }
@@ -848,6 +954,7 @@ export const useStyleRequestPreview = (
     requestAi,
     applyLayout,
     choose,
+    pick,
     resetLayout,
     cancel,
     confirm,

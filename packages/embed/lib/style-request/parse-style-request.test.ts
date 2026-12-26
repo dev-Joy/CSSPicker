@@ -1319,7 +1319,8 @@ describe('평소 말투 해석 (INT-20261225-011028)', () => {
     ['배경 파랑, 크게', { 'background-color': 'blue' }, 1],
     ['테두리색 빨강 테두리색 회색 크게', { 'border-color': 'gray' }, 1],
     ['배경 노을색, 크게', {}, 2],
-    ['배경 연두색으로 하고 안쪽 여백 넓게', { 'background-color': 'limegreen' }, 1],
+    // 여백은 실패가 아니라 정도 버튼으로 묻는다(INT-20261225-011032 FR-6).
+    ['배경 연두색으로 하고 안쪽 여백 넓게', { 'background-color': 'limegreen' }, 0],
     ['배경 연두색으로 하고 못생긴 그림 바꿔줘', { 'background-color': 'limegreen' }, 1],
     ['크고 굵게', { 'font-size': '1.25em', 'font-weight': 'bold' }, 0],
     ['글자색 진한 보라색', { color: 'darkviolet' }, 0],

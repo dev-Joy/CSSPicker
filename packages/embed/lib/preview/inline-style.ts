@@ -10,7 +10,7 @@ import type {
   InlineStylePreviewReason,
   PreviewTargets,
 } from '../messages/types';
-import { INLINE_PREVIEW_PROPERTY_SET } from '../style-request/dictionary';
+import { INLINE_PREVIEW_PROPERTY_SET, isAllowedLocalValue } from '../style-request/dictionary';
 import { sanitizeLlmDeclarations, withoutLocallyCovered } from '../style-request/llm-declarations';
 import { PREVIEW_STYLE_SELECTOR } from './engine';
 import { PREVIEW_ATTR } from './rule';
@@ -35,6 +35,8 @@ export type InlineStyleApplyInput = {
   readonly llmPatches?: readonly StylePreviewPatch[];
   readonly intents?: readonly LayoutIntent[];
   readonly answers?: LayoutAnswers;
+  /** 이미지 맞춤을 고르게 하려 한다. 이미지가 아니면 건너뛴 것으로 알린다. */
+  readonly asksFit?: boolean;
 };
 
 export type InlineStyleApplyResult = {
@@ -42,10 +44,12 @@ export type InlineStyleApplyResult = {
   readonly appliedCount: number;
   readonly reason?: InlineStylePreviewReason;
   readonly llm?: InlineStyleLlmResult;
-  /** 테두리가 보이지 않아 적용하지 않은 로컬 선언의 속성(INT-20261225-011027). */
+  /** 테두리가 보이지 않거나 이미지가 아니어서 적용하지 않은 로컬 선언의 속성(INT-20261225-011027). */
   readonly skippedProperties?: readonly string[];
   readonly layout?: InlineStyleLayoutResult;
   readonly parentChildCount?: number;
+  /** `overflow` 를 적용했을 때만 있다. 말줄임이면 가로만 본다. */
+  readonly overflows?: boolean;
   /** 배치로 바꾼 부모와 선택 요소. 강조 표시에 쓴다. */
   readonly layoutElements?: { readonly parent: Element; readonly self: Element };
 };
@@ -96,7 +100,7 @@ const isSafeDeclaration = (declaration: InlineStyleDeclarationInput): boolean =>
   if (/!important/i.test(value)) {
     return false;
   }
-  return validateSafePreviewDeclaration(property, value).ok;
+  return isAllowedLocalValue(property, value) && validateSafePreviewDeclaration(property, value).ok;
 };
 
 export const styleOf = (element: Element): CSSStyleDeclaration | null => {
@@ -597,8 +601,13 @@ function planPreview(
   doc: Document,
   input: InlineStyleApplyInput,
 ): InlineStyleApplyResult | (() => InlineStyleApplyResult) {
-  const { llmPatches = [], intents = [], answers = {} } = input;
-  if (input.declarations.length === 0 && llmPatches.length === 0 && intents.length === 0) {
+  const { llmPatches = [], intents = [], answers = {}, asksFit = false } = input;
+  if (
+    input.declarations.length === 0 &&
+    llmPatches.length === 0 &&
+    intents.length === 0 &&
+    !asksFit
+  ) {
     return { applied: false, appliedCount: 0 };
   }
   const local = new Map<string, string>();
@@ -649,7 +658,11 @@ function planPreview(
 
   const plans: ElementPlan[] = [];
   const self = new Map([...llmSelf, ...local]);
-  const skippedProperties = findSkippedBorderProperties(element, self, local);
+  const isMedia = /^(?:img|video)$/.test(element.localName);
+  const skippedProperties = [
+    ...findSkippedBorderProperties(element, self, local),
+    ...((asksFit || local.has('object-fit')) && !isMedia ? ['object-fit'] : []),
+  ];
   for (const property of skippedProperties) {
     self.delete(property);
   }
@@ -691,10 +704,16 @@ function planPreview(
       return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...extraFields };
     }
     activeByDocument.set(doc, { changeId: input.changeId, elements });
+    // 새 미리보기를 다 건 뒤에 읽으므로 걷힌 상태로 레이아웃이 계산되지 않는다.
+    const overflows =
+      local.has('overflow') &&
+      (element.scrollWidth > element.clientWidth ||
+        (!local.has('text-overflow') && element.scrollHeight > element.clientHeight));
     return {
       applied: true,
       appliedCount: self.size + localOf.parent.length,
       ...extraFields,
+      ...(local.has('overflow') ? { overflows } : {}),
       ...(parent === null
         ? {}
         : { parentChildCount: Math.max(resolveRelatedTargets(parent).childCount, 1) }),

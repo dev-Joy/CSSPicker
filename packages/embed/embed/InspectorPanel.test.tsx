@@ -1398,6 +1398,38 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     expect(notices.at(-1)).toContain('부모 위치를 찾지 못해 값은 저장하지 않고');
   });
 
+  it('고른 정도와 그라데이션을 말한 순서대로 저장하고 미리보기 규칙으로 남긴다 (INT-20261225-011032 AC-4)', async () => {
+    const { sent } = await setupPanel({ respond: respondPreview });
+    const container = mounted?.container as HTMLElement;
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    const press = async (text: string): Promise<void> => {
+      await act(async () => {
+        Array.from(container.querySelectorAll('button'))
+          .find((entry) => entry.textContent?.startsWith(text))
+          ?.click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    await act(async () => {
+      fireTextarea(
+        textarea,
+        '패딩 20px, 패딩 위쪽 5px, 위에서 아래로 파란색에서 흰색 그라데이션, 그림자 넣어줘',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await press('미리보기 적용');
+    await press('약하게');
+    await press('확정');
+    expect(messagesOfType(sent, 'PREVIEW_SET').at(-1)?.['payload']).toMatchObject({
+      cssRule: expect.stringMatching(
+        /padding: 20px !important; padding-top: 5px !important; background-image: linear-gradient\(to bottom, blue, white\) !important; box-shadow: 0 4px 12px/,
+      ),
+    });
+    expect(container.querySelector('[data-style-request-choice]')).toBeNull();
+  });
+
   it('saves a layout control as a parent change, sends it and resets it (INT-20261225-011031)', async () => {
     const bodies: unknown[] = [];
     const client: EmbedDaemonClient = {

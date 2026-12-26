@@ -521,7 +521,7 @@ export const parseInlineStylePreviewSet = (
   const fields = parseInlineTargetFields(value);
   const llmPatches = StylePreviewPatchSchema.array().optional().safeParse(value['llmPatches']);
   // 배치 의도는 같은 창의 패널이 만들고, 적용할 값은 적용 직전에 다시 검증한다.
-  const { intents, answers } = value;
+  const { intents, answers, asksFit } = value;
   if (
     !fields.ok ||
     !llmPatches.success ||
@@ -536,6 +536,7 @@ export const parseInlineStylePreviewSet = (
     ...(llmPatches.data === undefined ? {} : { llmPatches: llmPatches.data }),
     ...(intents === undefined ? {} : { intents: intents as unknown as readonly LayoutIntent[] }),
     ...(answers === undefined ? {} : { answers: answers as LayoutAnswers }),
+    ...(asksFit === true ? { asksFit } : {}),
   });
 };
 
@@ -631,7 +632,7 @@ export const parseInlineStylePreviewResult = (
   }
   const requestSeq = value['requestSeq'];
   const llm = value['llm'];
-  const { layout, parentChildCount } = value;
+  const { layout, parentChildCount, overflows } = value;
   if (
     !isOptionalInteger(requestSeq) ||
     !isOptionalInteger(parentChildCount) ||
@@ -659,6 +660,7 @@ export const parseInlineStylePreviewResult = (
     ...(skippedProperties === undefined ? {} : { skippedProperties: [...skippedProperties] }),
     ...(layout === undefined ? {} : { layout: layout as InlineStyleLayoutResult }),
     ...(parentChildCount === undefined ? {} : { parentChildCount }),
+    ...(typeof overflows === 'boolean' ? { overflows } : {}),
   });
 };
 

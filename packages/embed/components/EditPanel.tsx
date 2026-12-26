@@ -67,7 +67,10 @@ export type EditPanelProps = {
   readonly onStyleRequestPreviewCancel?: () => void;
   readonly onStyleRequestPreviewConfirm?: () => void;
   /** INT-20261225-011031 — 배치 컨트롤과 되묻기. */
-  readonly layout?: Pick<StyleRequestPreviewController, 'applyLayout' | 'choose' | 'resetLayout'>;
+  readonly layout?: Pick<
+    StyleRequestPreviewController,
+    'applyLayout' | 'choose' | 'pick' | 'resetLayout'
+  >;
   readonly styleRequestPreview?: StyleRequestPreviewState;
   /** INT-20261225-011036 — 실패한 문장 모으기. */
   readonly unparsedLog?: UnparsedLogView;
@@ -235,7 +238,9 @@ export function EditPanel({
         {...(onStyleRequestPreviewConfirm === undefined
           ? {}
           : { onPreviewConfirm: onStyleRequestPreviewConfirm })}
-        {...(layout === undefined ? {} : { onPreviewChoose: layout.choose })}
+        {...(layout === undefined
+          ? {}
+          : { onPreviewChoose: layout.choose, onPreviewPick: layout.pick })}
         {...(styleRequestPreview === undefined ? {} : { previewState: styleRequestPreview })}
       />
       <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />

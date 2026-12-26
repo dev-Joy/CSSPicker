@@ -260,6 +260,7 @@ export type InlineStylePreviewSetPayload = {
   readonly requestSeq?: number;
   readonly intents?: readonly LayoutIntent[];
   readonly answers?: LayoutAnswers;
+  readonly asksFit?: boolean;
 };
 
 /** INT-20261225-011031 — 배치 의도를 계산해 적용한 결과. 화면 상태에 달린 이유는 failures 로만 알린다. */
@@ -320,6 +321,7 @@ export type InlineStylePreviewResultPayload = {
   readonly layout?: InlineStyleLayoutResult;
   /** 부모를 바꿨을 때 부모의 직계 자식 수. */
   readonly parentChildCount?: number;
+  readonly overflows?: boolean;
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */

@@ -1,0 +1,93 @@
+import { SHADOW_VALUE_OF } from '../playground/catalog';
+
+// INT-20261225-011032 §6.2·§6.4 — 추측하지 않고 버튼으로 고르게 하는 값.
+
+export type SpaceSide = 'top' | 'right' | 'bottom' | 'left';
+
+export type StyleRequestChoice = {
+  readonly source: string;
+  /** 문장에서 이 말보다 앞에 있는 선언 수. 고른 값을 말한 자리에 넣는 데 쓴다. */
+  readonly at?: number;
+} & (
+  | {
+      readonly kind: 'level';
+      readonly target: 'shadow' | 'space' | 'radius';
+      /** 여백에만 쓴다. 비어 있으면 네 방향이다. */
+      readonly sides?: readonly SpaceSide[];
+      /** 안쪽·바깥쪽을 말했을 때만 있다. */
+      readonly property?: 'padding' | 'margin';
+    }
+  | { readonly kind: 'space-side'; readonly sides: readonly SpaceSide[]; readonly value: string }
+  | { readonly kind: 'object-fit' }
+  /** 색은 항상 2개이고, 말하지 않았거나 모르는 색은 빈 문자열이다. */
+  | { readonly kind: 'gradient'; readonly direction?: string; readonly colors: readonly string[] }
+);
+
+type Unsourced<T> = T extends unknown ? Omit<T, 'source' | 'at'> : never;
+
+export type UnsourcedChoice = Unsourced<StyleRequestChoice>;
+
+/** 고르기 하나에 사용자가 고른 답. level 은 약하게부터 0~2 다. */
+export type StyleChoicePick = {
+  readonly side?: string;
+  readonly level?: string;
+  readonly fit?: string;
+  readonly direction?: string;
+  readonly from?: string;
+  readonly to?: string;
+};
+
+export type OpenStyleChoice = {
+  readonly choice: StyleRequestChoice;
+  readonly pick: StyleChoicePick;
+};
+
+export const LEVEL_VALUES: Readonly<Record<string, readonly string[]>> = {
+  shadow: [SHADOW_VALUE_OF.soft, SHADOW_VALUE_OF.medium, SHADOW_VALUE_OF.strong],
+  space: ['8px', '16px', '24px'],
+  radius: ['4px', '8px', '16px'],
+};
+
+export const styleChoiceKey = (choice: UnsourcedChoice): string => {
+  const { kind, target, property, sides } = choice as Record<string, unknown>;
+  return `choice:${[kind, target, property, sides].join(':')}`;
+};
+
+/** 답이 모두 모이면 선언을 만들고, 모자라면 빈 배열을 돌려준다. */
+export const resolveChoice = (
+  choice: StyleRequestChoice,
+  pick: StyleChoicePick,
+): readonly { readonly property: string; readonly value: string; readonly source: string }[] => {
+  let properties: readonly string[];
+  let value: string | undefined;
+  if (choice.kind === 'object-fit') {
+    properties = ['object-fit'];
+    value = pick.fit;
+  } else if (choice.kind === 'gradient') {
+    const parts = [
+      choice.direction ?? pick.direction,
+      choice.colors[0] || pick.from,
+      choice.colors[1] || pick.to,
+    ];
+    properties = ['background-image'];
+    value = parts.every(Boolean) ? `linear-gradient(${parts.join(', ')})` : undefined;
+  } else {
+    value =
+      choice.kind === 'level' ? LEVEL_VALUES[choice.target]?.[Number(pick.level)] : choice.value;
+    if (choice.kind === 'level' && choice.target !== 'space') {
+      properties = [choice.target === 'shadow' ? 'box-shadow' : 'border-radius'];
+    } else {
+      const side = (choice.kind === 'level' ? choice.property : undefined) ?? pick.side;
+      const { sides = [] } = choice;
+      properties =
+        side === undefined
+          ? []
+          : sides.length === 0
+            ? [side]
+            : sides.map((name) => `${side}-${name}`);
+    }
+  }
+  return value === undefined
+    ? []
+    : properties.map((property) => ({ property, value, source: choice.source }));
+};

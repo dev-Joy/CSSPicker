@@ -113,11 +113,32 @@ export const resolveNegation = (
   const { leading, value } = outline(before);
   const property = propertyOf(before);
   const next = outline(after.text);
+  const isSpace = /^(?:(?:padding|margin)-|choice:(?:level:space|space-side))/u.test(
+    property ?? '',
+  );
+  // 여백은 값(마지막 말)만 바꿔 말한 방향을 지킨다(`패딩 위쪽 5px 말고 10px`).
+  const [first = ''] = after.text.split(/고\s/u);
+  const spaceStem = isSpace && outline(first).count === 0 ? before.replace(/\S+\s*$/u, '') : '';
   if (
     before.includes('만') ||
     /(?<!투명)도(?:\s|$)/u.test(`${before} ${after.text}`) ||
-    (!isLayout(before) && /(?<!완전|완전히)\s/u.test(value.replace(/\(.*\)/u, ''))) ||
+    (spaceStem === '' &&
+      !isLayout(before) &&
+      /(?<!완전|완전히)\s/u.test(value.replace(/\(.*\)/u, ''))) ||
     ((leading === null || value.length > 0) && (match[1] !== undefined || property === null))
+  ) {
+    return null;
+  }
+  if (spaceStem !== '') {
+    return /\d/u.test(spaceStem) || /^(?:위|아래|왼|오른|좌우|양옆|상|하단)/u.test(after.text)
+      ? null
+      : { at: chunk.at, text: spaceStem + after.text };
+  }
+  if (
+    isSpace &&
+    next.leading !== null &&
+    /(?:top|right|bottom|left)$/u.test(property ?? '') &&
+    /패딩|여백|마진|padding|margin/iu.test(after.text)
   ) {
     return null;
   }
@@ -129,9 +150,7 @@ export const resolveNegation = (
   }
   if (next.leading !== null) {
     // `뾰족하게`·`반투명` 처럼 속성을 말하지 않은 말은 앞말과 다른 속성일 수 있다.
-    return ` ${after.text.split(/고\s/u)[0]}`.includes(` ${next.leading.slice(0, 2)}`)
-      ? after
-      : null;
+    return ` ${first}`.includes(` ${next.leading.slice(0, 2)}`) ? after : null;
   }
   if (isLayout(before)) {
     return null;

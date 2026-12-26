@@ -232,7 +232,13 @@ describe('changes of a copied style that overlaps a shorthand', () => {
       { padding: '10px', 'padding-top': '10px' },
       { padding: '20px', 'padding-top': '10px', 'border-top-color': 'red', border: 'none' },
     );
-    expect(changesOf(item)).toEqual(['padding: 20px', 'border-top-color: red', 'border: none']);
+    expect(changesOf(item)).toEqual([
+      'padding: 20px',
+      // 빼면 위쪽도 20px 이 된다(INT-20261225-011032 FR-3).
+      'padding-top: 10px',
+      'border-top-color: red',
+      'border: none',
+    ]);
   });
 });
 
