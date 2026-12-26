@@ -233,3 +233,64 @@ describe('createPreviewController', () => {
     expect(harness.engine.has(HOVER_PIN_KEY)).toBe(true);
   });
 });
+
+describe('부모 규칙 (INT-20261225-011031 FR-13)', () => {
+  const PARENT_RULE = '[data-cp-preview~="c1::parent"] { gap: 10px !important; }';
+  const setup = () => {
+    const box = document.createElement('section');
+    document.body.append(box);
+    box.append(mount('i-a'), mount('i-a'));
+    const harness = createHarness();
+    const set = (parentCssRule?: string) =>
+      harness.controller.set({
+        changeId: 'c1',
+        cssRule: '',
+        targets: { scope: 'instance', mountTokens: ['i-a'] },
+        ...(parentCssRule === undefined ? {} : { parentCssRule }),
+      });
+    return { box, set, ...harness };
+  };
+
+  it('marks the parent once and follows toggle, rekey and remove', () => {
+    const { box, set, controller, engine } = setup();
+    expect(set(PARENT_RULE)).toEqual({ marked: 2, detached: false });
+    expect(box.getAttribute(PREVIEW_ATTR)).toBe('c1::parent');
+    expect(engine.serialize()).toBe(PARENT_RULE);
+    controller.toggle('c1', false);
+    expect(engine.serialize()).toBe('');
+    controller.rekey('c1', 'server-1');
+    expect(box.getAttribute(PREVIEW_ATTR)).toBe('server-1::parent');
+    controller.toggle('server-1', true);
+    expect(engine.serialize()).toBe(PARENT_RULE.replace('c1', 'server-1'));
+    controller.remove('server-1');
+    expect(engine.serialize()).toBe('');
+    expect(hasPreviewMark(document, 'server-1::parent')).toBe(false);
+  });
+
+  it('drops the parent rule when it is no longer sent, on reset and on clear', () => {
+    const { set, controller, engine } = setup();
+    const isClean = () => engine.serialize() === '' && !hasPreviewMark(document, 'c1::parent');
+    set(PARENT_RULE);
+    set();
+    expect(isClean()).toBe(true);
+    set(PARENT_RULE);
+    controller.resetTab(['c1']);
+    expect(isClean()).toBe(true);
+    set(PARENT_RULE);
+    controller.clear();
+    expect(isClean()).toBe(true);
+  });
+
+  it('never marks body', () => {
+    mount('i-a');
+    const { engine, controller } = createHarness();
+    controller.set({
+      changeId: 'c1',
+      cssRule: '',
+      targets: { scope: 'instance', mountTokens: ['i-a'] },
+      parentCssRule: PARENT_RULE,
+    });
+    expect(document.body.hasAttribute(PREVIEW_ATTR)).toBe(false);
+    expect(engine.has('c1::parent')).toBe(true);
+  });
+});

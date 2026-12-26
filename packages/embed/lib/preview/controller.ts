@@ -10,7 +10,7 @@ import {
   resolveTargetElements,
 } from './targets';
 import type { AgentPreviewPatch, PreviewTargets } from '../messages/types';
-import { PREVIEW_ATTR, buildAgentPreviewRule, rekeyPreviewRule } from './rule';
+import { PREVIEW_ATTR, buildAgentPreviewRule, parentPreviewKey, rekeyPreviewRule } from './rule';
 
 // FR-06·FR-08 — 프리뷰 엔진과 문서 타깃 마킹을 묶는 창구.
 // 마지막 Pick 의 mount 토큰을 기본값으로 두고, PREVIEW_SET payload 가 있으면 그것을 우선한다.
@@ -26,6 +26,7 @@ export type PreviewContext = {
 export type PreviewSetInput = {
   readonly changeId: string;
   readonly cssRule: string;
+  readonly parentCssRule?: string;
   readonly targets: PreviewTargets;
 };
 
@@ -79,8 +80,33 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
     if (changeId === HOVER_PIN_KEY || changeId.startsWith(AGENT_PREVIEW_KEY_PREFIX)) {
       return;
     }
-    engine.delete(changeId);
-    clearPreviewMarks(doc, changeId);
+    for (const key of [changeId, parentPreviewKey(changeId)]) {
+      engine.delete(key);
+      clearPreviewMarks(doc, key);
+    }
+  };
+
+  const rekeyOne = (fromId: string, toId: string): void => {
+    const previous = engine.entries();
+    if (!previous.some((entry) => entry.changeId === fromId)) {
+      rekeyPreviewMarks(doc, fromId, toId);
+      return;
+    }
+    // 규칙 문자열의 셀렉터도 새 changeId 로 맞춰야 DOM 마크와 프리뷰가 일치한다(FR-06).
+    engine.clear();
+    for (const entry of previous) {
+      if (entry.changeId === toId) {
+        continue; // 재키잉 대상과 충돌하는 이전 규칙은 버린다.
+      }
+      if (entry.changeId === fromId) {
+        engine.set(toId, rekeyPreviewRule(entry.cssRule, fromId, toId));
+        engine.toggle(toId, entry.enabled);
+        continue;
+      }
+      engine.set(entry.changeId, entry.cssRule);
+      engine.toggle(entry.changeId, entry.enabled);
+    }
+    rekeyPreviewMarks(doc, fromId, toId);
   };
 
   const clearAgentPreview = (previewId?: string): void => {
@@ -107,11 +133,27 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
         ...(slotSelector === undefined ? {} : { slotSelector }),
       });
       const marked = markPreviewElements(elements, input.changeId);
-      engine.set(input.changeId, input.cssRule);
+      if (input.cssRule === '') {
+        engine.delete(input.changeId);
+      } else {
+        engine.set(input.changeId, input.cssRule);
+      }
+      const parentKey = parentPreviewKey(input.changeId);
+      clearPreviewMarks(doc, parentKey);
+      if (input.parentCssRule === undefined) {
+        engine.delete(parentKey);
+      } else {
+        const parents = elements.flatMap(({ parentElement: parent }) =>
+          parent === null || parent === doc.body || parent === doc.documentElement ? [] : [parent],
+        );
+        markPreviewElements([...new Set(parents)], parentKey);
+        engine.set(parentKey, input.parentCssRule);
+      }
       return { marked, detached: marked === 0 };
     },
     toggle(changeId, enabled) {
       engine.toggle(changeId, enabled);
+      engine.toggle(parentPreviewKey(changeId), enabled);
     },
     remove(changeId) {
       removeRule(changeId);
@@ -125,26 +167,8 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
       if (fromId === toId) {
         return;
       }
-      const previous = engine.entries();
-      if (!previous.some((entry) => entry.changeId === fromId)) {
-        rekeyPreviewMarks(doc, fromId, toId);
-        return;
-      }
-      // 규칙 문자열의 셀렉터도 새 changeId 로 맞춰야 DOM 마크와 프리뷰가 일치한다(FR-06).
-      engine.clear();
-      for (const entry of previous) {
-        if (entry.changeId === toId) {
-          continue; // 재키잉 대상과 충돌하는 이전 규칙은 버린다.
-        }
-        if (entry.changeId === fromId) {
-          engine.set(toId, rekeyPreviewRule(entry.cssRule, fromId, toId));
-          engine.toggle(toId, entry.enabled);
-          continue;
-        }
-        engine.set(entry.changeId, entry.cssRule);
-        engine.toggle(entry.changeId, entry.enabled);
-      }
-      rekeyPreviewMarks(doc, fromId, toId);
+      rekeyOne(fromId, toId);
+      rekeyOne(parentPreviewKey(fromId), parentPreviewKey(toId));
     },
     clear() {
       const preserved = engine

@@ -4,7 +4,11 @@ import {
   type WsServerEvent,
 } from '@csspicker/shared';
 import type { AnchorResultCache } from '../cache/anchor-result-cache.js';
-import type { ChangeResolutionPatch, ChangeStore } from '../change-store.js';
+import {
+  parentResolutionOf,
+  type ChangeResolutionPatch,
+  type ChangeStore,
+} from '../change-store.js';
 import type { Logger } from '../logger.js';
 import type { ChangePipeline } from '../pipeline/change-pipeline.js';
 import type { ManualBindingStore } from './manual-bindings.js';
@@ -61,6 +65,7 @@ export const createProjectRootRevalidator = (
         warnings,
         ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
         ...(result.styleReference === undefined ? {} : { styleReference: result.styleReference }),
+        ...parentResolutionOf(result.parentChange),
       };
       if (!deps.store.updateResolution(change.id, patch)) {
         continue;
@@ -71,6 +76,7 @@ export const createProjectRootRevalidator = (
         ...(result.verification === undefined ? {} : { verification: result.verification }),
         warnings,
         ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
+        ...parentResolutionOf(result.parentChange),
       };
       const group = groups.get(change.tabId) ?? [];
       group.push(item);

@@ -25,6 +25,7 @@ import {
   type AgentPreviewPatch,
   type AgentPreviewResultPayload,
   type AgentPreviewSetPayload,
+  type AuthoredDeclaration,
   type DomMoveClearHistoryPayload,
   type DomMoveCommittedPayload,
   type DomMoveHistoryUpdatedPayload,
@@ -41,6 +42,7 @@ import {
   type EditContextRequestPayload,
   type EditContextResult,
   type Highlight2DNodePayload,
+  type InlineStyleLayoutResult,
   type InlineStyleLlmResult,
   type InlineStylePreviewClearPayload,
   type InlineStylePreviewResultPayload,
@@ -67,6 +69,8 @@ import {
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
 } from './types';
+import type { ComputedDeclaration } from '../diff/baseline';
+import type { LayoutAnswers, LayoutIntent } from '../layout/layout-intent';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
 import { isFiniteNumber, isInteger, isNonEmptyString, isRecord } from '../is-record';
 
@@ -205,6 +209,15 @@ const isAuthoredDeclaration = (
   (value['matchedToken'] === undefined || typeof value['matchedToken'] === 'string') &&
   (value['resolvedTokenValue'] === undefined || typeof value['resolvedTokenValue'] === 'string');
 
+const isComputedList = (value: unknown): value is readonly ComputedDeclaration[] =>
+  Array.isArray(value) &&
+  value.every(
+    (entry) =>
+      isRecord(entry) &&
+      typeof entry['property'] === 'string' &&
+      typeof entry['beforeComputed'] === 'string',
+  );
+
 const isCssVariableEntry = (value: unknown): boolean =>
   CssVariableEntrySchema.safeParse(value).success;
 
@@ -269,6 +282,7 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
   const styleProps = value['styleProps'];
   const parsedStyleProps =
     styleProps === undefined ? undefined : StylePropsSchema.safeParse(styleProps);
+  const parent = parseContextParent(value['parent']);
   return ok({
     pickId: value['pickId'],
     viewportWidth: value['viewportWidth'],
@@ -279,12 +293,37 @@ export const parseEditContextResult = (value: unknown): ParseResult<EditContextR
     instanceCount: value['instanceCount'] as number | null,
     instanceCountTruncated: value['instanceCountTruncated'],
     authored: value['authored'] as EditContextResult['authored'],
+    ...(isComputedList(value['computed']) ? { computed: value['computed'] } : {}),
     portalBoundaryIndexes: value['portalBoundaryIndexes'] as number[],
     targetKeySet: value['targetKeySet'] as string[],
     ...(parsedTarget === undefined ? {} : { reactTarget: parsedTarget }),
     ...(parsedRect === undefined ? {} : { rect: parsedRect }),
     ...(parsedStyleProps?.success === true ? { styleProps: parsedStyleProps.data } : {}),
+    ...(parent === undefined ? {} : { parent }),
   });
+};
+
+/** 부모 정보가 잘못돼도 선택 요소의 편집은 계속한다. */
+const parseContextParent = (value: unknown): EditContextResult['parent'] => {
+  if (!isRecord(value) || !Array.isArray(value['authored'])) {
+    return undefined;
+  }
+  const reactTarget = ReactTargetSchema.safeParse(value['reactTarget']);
+  const documentTarget = DocumentTargetSchema.optional().safeParse(value['documentTarget']);
+  if (
+    !reactTarget.success ||
+    !documentTarget.success ||
+    !value['authored'].every(isAuthoredDeclaration) ||
+    !isComputedList(value['computed'])
+  ) {
+    return undefined;
+  }
+  return {
+    reactTarget: reactTarget.data,
+    ...(documentTarget.data === undefined ? {} : { documentTarget: documentTarget.data }),
+    authored: value['authored'] as AuthoredDeclaration[],
+    computed: value['computed'],
+  };
 };
 
 const isEditContextErrorCode = (value: unknown): value is EditContextErrorCode =>
@@ -342,6 +381,9 @@ export const parsePreviewSet = (value: unknown): ParseResult<PreviewSetPayload> 
     tabId: value['tabId'],
     changeId: value['changeId'],
     cssRule: value['cssRule'],
+    ...(typeof value['parentCssRule'] === 'string'
+      ? { parentCssRule: value['parentCssRule'] }
+      : {}),
     targets,
   });
 };
@@ -478,13 +520,22 @@ export const parseInlineStylePreviewSet = (
   }
   const fields = parseInlineTargetFields(value);
   const llmPatches = StylePreviewPatchSchema.array().optional().safeParse(value['llmPatches']);
-  if (!fields.ok || !llmPatches.success) {
+  // 배치 의도는 같은 창의 패널이 만들고, 적용할 값은 적용 직전에 다시 검증한다.
+  const { intents, answers } = value;
+  if (
+    !fields.ok ||
+    !llmPatches.success ||
+    (intents !== undefined && !(Array.isArray(intents) && intents.every(isRecord))) ||
+    (answers !== undefined && !isRecord(answers))
+  ) {
     return fail();
   }
   return ok({
     ...fields.value,
     declarations,
     ...(llmPatches.data === undefined ? {} : { llmPatches: llmPatches.data }),
+    ...(intents === undefined ? {} : { intents: intents as unknown as readonly LayoutIntent[] }),
+    ...(answers === undefined ? {} : { answers: answers as LayoutAnswers }),
   });
 };
 
@@ -556,6 +607,8 @@ const isInlineStyleLlmResult = (value: unknown): value is InlineStyleLlmResult =
   typeof value['parentRejected'] === 'boolean' &&
   LLM_RESULT_COUNTS.every((key) => isInteger(value[key]));
 
+const LAYOUT_RESULT_LISTS = ['declarations', 'parentDeclarations', 'notes', 'failures', 'choices'];
+
 export const parseInlineStylePreviewResult = (
   value: unknown,
 ): ParseResult<InlineStylePreviewResultPayload> => {
@@ -578,7 +631,14 @@ export const parseInlineStylePreviewResult = (
   }
   const requestSeq = value['requestSeq'];
   const llm = value['llm'];
-  if (!isOptionalInteger(requestSeq) || (llm !== undefined && !isInlineStyleLlmResult(llm))) {
+  const { layout, parentChildCount } = value;
+  if (
+    !isOptionalInteger(requestSeq) ||
+    !isOptionalInteger(parentChildCount) ||
+    (llm !== undefined && !isInlineStyleLlmResult(llm)) ||
+    (layout !== undefined &&
+      !(isRecord(layout) && LAYOUT_RESULT_LISTS.every((key) => Array.isArray(layout[key]))))
+  ) {
     return fail();
   }
   const skippedProperties = value['skippedProperties'];
@@ -597,6 +657,8 @@ export const parseInlineStylePreviewResult = (
     ...(requestSeq === undefined ? {} : { requestSeq }),
     ...(llm === undefined ? {} : { llm }),
     ...(skippedProperties === undefined ? {} : { skippedProperties: [...skippedProperties] }),
+    ...(layout === undefined ? {} : { layout: layout as InlineStyleLayoutResult }),
+    ...(parentChildCount === undefined ? {} : { parentChildCount }),
   });
 };
 

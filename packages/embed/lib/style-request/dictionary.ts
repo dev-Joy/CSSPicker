@@ -19,6 +19,14 @@ export const INLINE_PREVIEW_PROPERTIES = [
   'box-shadow',
   'opacity',
   'display',
+  'flex-direction',
+  'gap',
+  'row-gap',
+  'column-gap',
+  'justify-content',
+  'align-items',
+  'justify-items',
+  'grid-template-columns',
 ] as const;
 
 export type InlinePreviewProperty = (typeof INLINE_PREVIEW_PROPERTIES)[number];

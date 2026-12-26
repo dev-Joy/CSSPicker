@@ -856,6 +856,28 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     expect(still.changes[0]?.status).toBe('pending');
   });
 
+  it('persists the cross-confirmed parent (INT-20261225-011031)', async () => {
+    daemon = await setup();
+    const base = item('http://localhost:4000');
+    const [change] = await post(daemon, [
+      {
+        ...base,
+        parentChange: {
+          reactTarget: base.reactTarget,
+          changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+          affectedCount: 2,
+        },
+      } as typeof base,
+    ]);
+    await pending(daemon, `?workspaceRoot=${encodeURIComponent(projectA)}`);
+    const stored = GetChangesResponseSchema.parse(
+      (await daemon.request({ path: `/changes?ids=${change?.id}` })).json(),
+    ).changes[0];
+    expect(stored).toMatchObject({
+      parentChange: { affectedCount: 2, verification: { projectRoot: projectA } },
+    });
+  });
+
   it('applies limit after the isolation filter (filter → limit → claim)', async () => {
     daemon = await setup();
     const [b1, a1, a2] = await post(daemon, [

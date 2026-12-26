@@ -34,6 +34,17 @@ const createSheets = () => [
 ];
 
 describe('edit context', () => {
+  it('flow-end 로 읽히는 계산값을 flex-end 로 보관한다', () => {
+    document.body.innerHTML = '<p class="end" style="align-items: flow-end"></p>';
+    const element = document.body.children[0] as Element;
+    const sheets = [sheet([styleRule('.end', 'align-items: flex-end;')], ownerNode())];
+    expect(
+      collectAuthoredDeclarations({ doc: document, element, sheets, variables: [] }),
+    ).toContainEqual(
+      expect.objectContaining({ property: 'align-items', beforeComputed: 'flex-end' }),
+    );
+  });
+
   it('collects viewport, color scheme, authored values and instanceCount=20 (AC-05·AC-06)', () => {
     const tree = createMountTree(document, { rows: 20 });
     trees.push(tree);

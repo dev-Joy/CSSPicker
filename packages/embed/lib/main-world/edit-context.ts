@@ -6,6 +6,7 @@ import {
   type CssRuleLike,
   type StyleSheetLike,
 } from '../style/detect-style-system';
+import { flexSideOf } from '../layout/resolve-layout';
 import type { AuthoredDeclaration, EditContextResult } from '../messages/types';
 import { authoredTokenOf, collectCssVariables, readStyleDeclarations } from './css-variables';
 import {
@@ -161,7 +162,7 @@ export const collectAuthoredDeclarations = (deps: CollectAuthoredDeps): Authored
 
   return Array.from(authored, ([property, before]) => {
     const token = authoredTokenOf(before, deps.variables);
-    const beforeComputed = computedStyle?.getPropertyValue(property) ?? '';
+    const beforeComputed = flexSideOf(computedStyle?.getPropertyValue(property) ?? '');
     return token === null
       ? { property, before, beforeComputed }
       : {

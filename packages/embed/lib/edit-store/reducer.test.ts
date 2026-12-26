@@ -1,7 +1,14 @@
-import type { WsServerEvent } from '@csspicker/shared';
+import { ChangeStatusSchema, type WsServerEvent } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
 import { editReducer } from './reducer';
-import { INITIAL_EDIT_STATE, type EditState } from './types';
+import {
+  INITIAL_EDIT_STATE,
+  draftInputOf,
+  type DraftPatch,
+  type EditItem,
+  type EditState,
+} from './types';
+import { createBaseline } from '../diff/baseline';
 import { UUID_A, UUID_B, createEditItem } from '../testing/edit-item';
 
 const ws = (event: WsServerEvent): { type: 'ws/event'; event: WsServerEvent } => ({
@@ -564,5 +571,397 @@ describe('editReducer — project root state (INT-20261217-182318)', () => {
       '데몬에 연결할 수 없습니다.',
     );
     expect(failed.projectRoots?.candidatesByOrigin[origin]?.candidates).toHaveLength(1);
+  });
+});
+
+describe('부모 배치 변경 (INT-20261225-011031 FR-11·FR-14)', () => {
+  const { reactTarget } = createEditItem();
+  const parentTarget = {
+    reactTarget: { ...reactTarget, slotSelector: 'parent' },
+    baseline: createBaseline([], [{ property: 'flex-direction', beforeComputed: 'row' }]),
+  };
+  const update = (item: EditItem, parent: DraftPatch['parent']): EditItem => {
+    const next = editReducer(
+      { ...INITIAL_EDIT_STATE, items: [item] },
+      {
+        type: 'draft/update',
+        changeId: item.changeId,
+        patch: { ...(parent === undefined ? {} : { parent }) },
+      },
+    ).items[0];
+    if (next === undefined) {
+      throw new Error('item expected');
+    }
+    return next;
+  };
+  const set = (item: EditItem, values: Record<string, string>, affectedCount = 2): EditItem =>
+    update(item, {
+      declarations: Object.entries(values).map(([property, value]) => ({ property, value })),
+      affectedCount,
+    });
+  const valuesOf = (item: EditItem) =>
+    item.parentChange?.changes.map(({ property, after }) => [property, after]);
+  const base = createEditItem({ changeId: UUID_A, changes: [], parentTarget });
+
+  it('stores parent values with the parent source and keeps the last value', () => {
+    const first = set(base, { display: 'flex', 'flex-direction': 'column', gap: '4px' });
+    expect(first.parentChange).toMatchObject({
+      reactTarget: { slotSelector: 'parent' },
+      affectedCount: 2,
+    });
+    expect(first.changes).toEqual([]);
+    const second = set(first, { 'flex-direction': 'row', gap: '10px' }, 3);
+    expect(valuesOf(second)).toEqual([
+      ['display', 'flex'],
+      ['gap', '10px'],
+    ]);
+    expect(second.parentChange?.affectedCount).toBe(3);
+    expect(valuesOf(set(second, { 'row-gap': '1px' }))).toEqual([
+      ['display', 'flex'],
+      ['gap', '10px'],
+      ['row-gap', '1px'],
+    ]);
+  });
+
+  it('drops values that no longer mean anything and an empty change', () => {
+    const column = set(base, { display: 'flex', 'flex-direction': 'column' });
+    expect(valuesOf(set(column, { display: 'grid', 'grid-template-columns': 'none' }))).toEqual([
+      ['display', 'grid'],
+      ['grid-template-columns', 'none'],
+    ]);
+    expect(set(base, { 'flex-direction': 'row' })).not.toHaveProperty('parentChange');
+    expect(update(column, null)).not.toHaveProperty('parentChange');
+  });
+
+  it('keeps a single gap that restores its first value over the shorthand', () => {
+    const target = {
+      ...parentTarget,
+      baseline: createBaseline(
+        [],
+        [
+          { property: 'row-gap', beforeComputed: '4px' },
+          { property: 'column-gap', beforeComputed: '4px' },
+        ],
+      ),
+    };
+    const item = createEditItem({ changeId: UUID_A, changes: [], parentTarget: target });
+    const expected = [
+      ['gap', '12px'],
+      ['column-gap', '4px'],
+    ];
+    expect(valuesOf(set(item, { gap: '12px', 'column-gap': '4px' }))).toEqual(expected);
+    expect(valuesOf(set(set(item, { gap: '12px' }), { 'column-gap': '4px' }))).toEqual(expected);
+    expect(set(item, { 'column-gap': '4px' })).not.toHaveProperty('parentChange');
+  });
+
+  it('compares the parent with the shown value, not with an inactive rule', () => {
+    const target = {
+      ...parentTarget,
+      baseline: createBaseline(
+        [{ property: 'flex-direction', before: 'column', beforeComputed: 'row' }],
+        [{ property: 'flex-direction', beforeComputed: 'row' }],
+      ),
+    };
+    const item = createEditItem({ changeId: UUID_A, changes: [], parentTarget: target });
+    expect(valuesOf(set(item, { 'flex-direction': 'column' }))).toEqual([
+      ['flex-direction', 'column'],
+    ]);
+    expect(set(item, { 'flex-direction': 'row' })).not.toHaveProperty('parentChange');
+  });
+
+  describe('같은 요소를 부모로 고친 항목과 직접 고친 항목', () => {
+    const picked = createBaseline(
+      [{ property: 'flex-direction', before: 'row', beforeComputed: 'row' }],
+      [],
+    );
+    const child = createEditItem({ changeId: UUID_A, changes: [], parentTarget });
+    const parentItem = createEditItem({
+      changeId: UUID_B,
+      changes: [],
+      reactTarget: { ...parentTarget.reactTarget, scope: 'component' },
+      baseline: picked,
+    });
+    const run = (items: readonly EditItem[], changeId: string, patch: DraftPatch) =>
+      editReducer({ ...INITIAL_EDIT_STATE, items }, { type: 'draft/update', changeId, patch });
+    const parentPatch = (value: string): DraftPatch => ({
+      parent: { declarations: [{ property: 'flex-direction', value }], affectedCount: 2 },
+    });
+    const selfPatch = (value: string): DraftPatch => ({
+      edits: { 'flex-direction': value },
+      appendEdits: true,
+    });
+    const revalidate = (items: readonly EditItem[], id: string) =>
+      editReducer(
+        { ...INITIAL_EDIT_STATE, items },
+        ws({
+          type: 'change:revalidated',
+          payload: {
+            tabId: child.tabId,
+            updates: [
+              {
+                id,
+                reactTarget: {
+                  ...parentTarget.reactTarget,
+                  location: { ...reactTarget.location, file: 'src/Real.tsx', line: 99 },
+                },
+                warnings: [],
+              },
+            ],
+          },
+        }),
+      ).items;
+
+    it('자식이 바꾼 값을 부모 항목에서 처음 값으로 되돌리면 저장한다', () => {
+      const { items } = run([child, parentItem], UUID_A, parentPatch('column'));
+      expect(run(items, UUID_B, selfPatch('row')).items[1]?.changes).toMatchObject([
+        { property: 'flex-direction', after: 'row' },
+      ]);
+      expect(run([child, parentItem], UUID_B, selfPatch('row')).items[1]?.changes).toEqual([]);
+    });
+
+    it('부모 항목이 바꾼 값을 자식에서 되돌리면 저장하고, 재검증 뒤에도 같은 요소로 본다', () => {
+      const { items } = run([child, parentItem], UUID_B, selfPatch('column'));
+      expect(valuesOf(run(items, UUID_A, parentPatch('row')).items[0] as EditItem)).toEqual([
+        ['flex-direction', 'row'],
+      ]);
+      const sent = items.map((item) =>
+        item.changeId === UUID_B
+          ? { ...item, status: 'pending' as const, serverId: 'server-9' }
+          : item,
+      );
+      const twice = revalidate(revalidate(sent, 'server-9'), 'server-9');
+      expect(twice[1]?.reactTarget.location.file).toBe('src/Real.tsx');
+      expect(valuesOf(run(twice, UUID_A, parentPatch('row')).items[0] as EditItem)).toEqual([
+        ['flex-direction', 'row'],
+      ]);
+    });
+  });
+
+  it.each([
+    ['고정 폭과 다른 폭', '100px 100px', '200px 200px', true],
+    ['고정 폭과 같은 폭', '100px 100px', '100px 100px', false],
+    ['고정 폭과 한 줄에 2개', '100px 100px', 'repeat(2, minmax(0, 1fr))', true],
+    ['1fr 두 칸과 한 줄에 2개', 'repeat(2, 1fr)', 'repeat(2, minmax(0, 1fr))', false],
+    ['1fr 두 칸과 한 줄에 3개', '1fr 1fr', 'repeat(3, minmax(0, 1fr))', true],
+    ['작성 값을 모르면 한 줄에 2개', null, 'repeat(2, minmax(0, 1fr))', true],
+  ])('%s: 처음 칸과 비교한다', (_name, before, after, isSaved) => {
+    const property = 'grid-template-columns';
+    const baseline = createBaseline([{ property, before, beforeComputed: '100px 100px' }], []);
+    const item = createEditItem({ changes: [], baseline, parentTarget: { reactTarget, baseline } });
+    expect(set(item, { [property]: after }).parentChange !== undefined).toBe(isSaved);
+    const self = editReducer(
+      { ...INITIAL_EDIT_STATE, items: [item] },
+      {
+        type: 'draft/update',
+        changeId: item.changeId,
+        patch: { edits: { [property]: after }, appendEdits: true },
+      },
+    ).items[0];
+    expect(self?.changes.length === 1).toBe(isSaved);
+  });
+
+  it('미리보기로 확정한 배치만 화면 값과 비교하고, 그 밖의 편집은 작성 값과 비교한다', () => {
+    const baseline = createBaseline(
+      [
+        { property: 'display', before: 'flex', beforeComputed: 'block' },
+        { property: 'color', before: 'red', beforeComputed: 'blue' },
+      ],
+      [],
+    );
+    const item = createEditItem({ changes: [], baseline });
+    const patched = (from: EditItem, patch: DraftPatch): EditItem =>
+      editReducer(
+        { ...INITIAL_EDIT_STATE, items: [from] },
+        { type: 'draft/update', changeId: from.changeId, patch },
+      ).items[0] as EditItem;
+    const properties = (entry: EditItem) => entry.changes.map(({ property }) => property);
+    const edits = { display: 'flex', color: 'red' };
+    const confirmed = patched(item, { edits, appendEdits: true });
+    expect(properties(confirmed)).toEqual(['display']);
+    expect(properties(patched(item, { edits }))).toEqual([]);
+    // 다른 속성을 고쳐도 남고, 그 속성을 직접 고치면 기존 비교로 돌아간다.
+    const other = patched(confirmed, { edits: { width: '10px' } });
+    expect(properties(other)).toEqual(['display', 'width']);
+    const direct = patched(patched(other, { edits: { display: 'grid' } }), { edits });
+    expect(properties(direct)).toEqual(['width']);
+  });
+
+  describe('다른 항목의 미리보기가 걸린 요소를 고른 항목', () => {
+    const gaps = (beforeComputed: string) =>
+      ['gap', 'row-gap', 'column-gap'].map((property) => ({
+        property,
+        before: '10px',
+        beforeComputed,
+      }));
+    const place = { ...reactTarget, slotSelector: 'box' };
+    const second = createEditItem({
+      changeId: UUID_B,
+      changes: [],
+      reactTarget: place,
+      baseline: createBaseline(gaps('20px'), []),
+      layoutBaseline: createBaseline(gaps('10px'), []),
+    });
+    const confirmed = (
+      from: EditItem,
+      others: readonly EditItem[],
+      ...values: readonly (readonly [string, string])[]
+    ): EditItem =>
+      values.reduce<EditItem>(
+        (item, [property, value]) =>
+          editReducer(
+            { ...INITIAL_EDIT_STATE, items: [...others, item] },
+            {
+              type: 'draft/update',
+              changeId: item.changeId,
+              patch: { edits: { [property]: value }, appendEdits: true },
+            },
+          ).items.at(-1) as EditItem,
+        from,
+      );
+    const savedOf = (item: EditItem) =>
+      item.changes.map(({ property, after }) => [property, after]);
+    const first = createEditItem({
+      reactTarget: place,
+      changes: [{ property: 'gap', before: '10px', beforeComputed: '10px', after: '20px' }],
+    });
+
+    it('앞 항목이 사라지면 처음 화면 값과, 남아 있으면 앞 항목의 값을 이기도록 저장한다', () => {
+      expect(savedOf(confirmed(second, [], ['gap', '20px']))).toEqual([['gap', '20px']]);
+      expect(savedOf(confirmed(second, [], ['gap', '10px']))).toEqual([]);
+      expect(savedOf(confirmed(second, [first], ['gap', '10px']))).toEqual([['gap', '10px']]);
+    });
+
+    describe.each([
+      ...ChangeStatusSchema.options.map((status) => ({
+        name: status as string,
+        fields: { status } as Partial<EditItem>,
+        isGone: status === 'applied' || status === 'skipped',
+      })),
+      {
+        name: '서버가 모르는 항목',
+        fields: { status: 'pending', previewEnabled: false, unknownAfterSync: true } as const,
+        isGone: true,
+      },
+      {
+        name: '사용자가 끈 항목',
+        fields: { status: 'pending', previewEnabled: false } as const,
+        isGone: false,
+      },
+    ])('앞 항목의 상태 $name', ({ fields, isGone }) => {
+      const kept = isGone ? [] : [['gap', '10px']];
+
+      it('선택 요소를 처음 값으로 되돌린다', () => {
+        const other = { ...first, ...fields };
+        expect(savedOf(confirmed(second, [other], ['gap', '20px'], ['gap', '10px']))).toEqual(kept);
+      });
+
+      it('부모를 처음 값으로 되돌린다', () => {
+        const parentTarget = { reactTarget: place, baseline: createBaseline(gaps('10px'), []) };
+        const child = createEditItem({ changeId: UUID_B, changes: [], parentTarget });
+        const others = [
+          { ...first, ...fields },
+          createEditItem({
+            changes: [],
+            parentTarget,
+            parentChange: { reactTarget: place, changes: [...first.changes], affectedCount: 2 },
+            ...fields,
+          }),
+        ];
+        for (const other of others) {
+          const items = ['20px', '10px'].reduce<readonly EditItem[]>(
+            (current, value) =>
+              editReducer(
+                { ...INITIAL_EDIT_STATE, items: current },
+                {
+                  type: 'draft/update',
+                  changeId: UUID_B,
+                  patch: {
+                    parent: { declarations: [{ property: 'gap', value }], affectedCount: 2 },
+                  },
+                },
+              ).items,
+            [other, child],
+          );
+          expect(
+            (items.at(-1)?.parentChange?.changes ?? []).map(({ property, after }) => [
+              property,
+              after,
+            ]),
+          ).toEqual(kept);
+        }
+      });
+    });
+
+    it('간격을 방향마다 처음 값으로 되돌리면 앞서 확정한 gap 도 남지 않는다', () => {
+      const steps = [
+        ['gap', '20px'],
+        ['column-gap', '10px'],
+      ] as const;
+      expect(savedOf(confirmed(second, [], ...steps))).toEqual(steps);
+      expect(savedOf(confirmed(second, [], ...steps, ['row-gap', '10px']))).toEqual([]);
+      expect(savedOf(confirmed(second, [], ...steps, ['row-gap', '4px']))).toEqual([
+        ['row-gap', '4px'],
+      ]);
+    });
+  });
+
+  it('display 없이 방향이나 칸만 받아도 화면에 쓰이는 앞 값은 남긴다', () => {
+    const grid = set(base, { display: 'grid', 'grid-template-columns': '1fr 1fr' });
+    expect(valuesOf(set(grid, { 'flex-direction': 'column' }))).toContainEqual([
+      'grid-template-columns',
+      '1fr 1fr',
+    ]);
+    const flex = set(grid, { display: 'flex', 'flex-direction': 'column' });
+    expect(valuesOf(flex)).toEqual([
+      ['display', 'flex'],
+      ['flex-direction', 'column'],
+    ]);
+  });
+
+  it('stores nothing without the parent source', () => {
+    expect(set(createEditItem({ changeId: UUID_A }), { gap: '4px' })).not.toHaveProperty(
+      'parentChange',
+    );
+  });
+
+  it('sends the parent change and takes over the revalidated parent source', () => {
+    const item = set(base, { gap: '4px' });
+    expect(draftInputOf(item)).toMatchObject({
+      parentChange: { affectedCount: 2, changes: [{ property: 'gap', after: '4px' }] },
+    });
+    const pending = { ...item, status: 'pending' as const, serverId: 'server-1' };
+    const verification = {
+      confidence: 'ambiguous' as const,
+      projectRoot: '/repo',
+      rootResolutionSource: 'manual-binding' as const,
+      originalLine: 1,
+      originalColumn: 1,
+      matchCount: 0,
+    };
+    const next = editReducer(
+      { ...INITIAL_EDIT_STATE, items: [pending] },
+      ws({
+        type: 'change:revalidated',
+        payload: {
+          tabId: pending.tabId,
+          updates: [
+            {
+              id: 'server-1',
+              reactTarget: pending.reactTarget,
+              warnings: [],
+              parentResolution: {
+                reactTarget: { ...reactTarget, slotSelector: 'moved' },
+                verification,
+              },
+            },
+          ],
+        },
+      }),
+    ).items[0];
+    expect(next?.parentChange).toMatchObject({
+      reactTarget: { slotSelector: 'moved' },
+      verification,
+      affectedCount: 2,
+    });
   });
 });

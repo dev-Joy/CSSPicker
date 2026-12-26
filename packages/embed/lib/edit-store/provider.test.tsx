@@ -310,6 +310,21 @@ describe('EditStoreProvider', () => {
     expect(resent?.changeId).not.toBe('unknown-item');
   });
 
+  it('keeps the parent change and its source on resend (INT-20261225-011031)', () => {
+    setup(createBatch());
+    const { reactTarget } = createEditItem();
+    const parent = {
+      parentTarget: { reactTarget, baseline: createBaseline([], []) },
+      parentChange: {
+        reactTarget,
+        affectedCount: 2,
+        changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+      },
+    };
+    act(() => store?.resendUnknown(createEditItem({ changeId: 'old', ...parent })));
+    expect(store?.state.items.find((item) => item.changeId !== 'old')).toMatchObject(parent);
+  });
+
   it('keeps documentTarget on resend (INT-20261211-140648)', () => {
     setup(createBatch());
     const documentTarget = {

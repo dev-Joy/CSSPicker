@@ -1,11 +1,14 @@
 import { isAbsolute, join, posix } from 'node:path';
 import {
   isDomMovePendingChange,
+  isProtectedArea,
   type ChangeWarning,
   type ComponentNode,
   type DomMoveMutation,
+  type ParentChange,
   type PendingChange,
   type ReactTarget,
+  type SourceAnchorVerification,
   type SourceLocation,
 } from '@csspicker/shared';
 import { syncLocationWithVerification } from '../anchor/code-anchor-verifier.js';
@@ -72,6 +75,8 @@ const locationsOf = (change: PendingChange): SourceLocation[] => {
     if (referenceReactTarget !== undefined) {
       locations.push(referenceReactTarget.location);
     }
+  } else if (change.parentChange !== undefined) {
+    locations.push(change.parentChange.reactTarget.location);
   }
   return locations;
 };
@@ -304,7 +309,13 @@ export const createWorkspaceIsolationFilter = (
     hasWorkspaceRoot: boolean,
     parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
   ): Promise<boolean> => {
-    if (change.verification?.reason === 'path-outside-project-root') {
+    const parentReason = isDomMovePendingChange(change)
+      ? undefined
+      : change.parentChange?.verification?.reason;
+    if (
+      change.verification?.reason === 'path-outside-project-root' ||
+      parentReason === 'path-outside-project-root'
+    ) {
       return true;
     }
     const confirmed = isConfirmed(change);
@@ -409,6 +420,38 @@ export const createWorkspaceIsolationFilter = (
     };
   };
 
+  const sanitizeVerification = async (
+    verification: SourceAnchorVerification | undefined,
+    ctx: RebaseContext,
+  ): Promise<SourceAnchorVerification | undefined> => {
+    if (verification === undefined) {
+      return verification;
+    }
+    let next: SourceAnchorVerification = verification;
+    if (verification.candidateFiles !== undefined) {
+      const filtered: string[] = [];
+      for (const file of verification.candidateFiles) {
+        if (!(await isAuxiliaryFileOutside(file, ctx))) {
+          filtered.push(file);
+        }
+      }
+      if (filtered.length !== verification.candidateFiles.length) {
+        const { candidateFiles: _removed, ...rest } = verification;
+        next = filtered.length === 0 ? rest : { ...verification, candidateFiles: filtered };
+      }
+    }
+    if (verification.resolvedRelativeFile !== undefined) {
+      const outcome = await rebaseForWorkspaceRoot(verification.resolvedRelativeFile, ctx);
+      if (outcome.kind === 'outside') {
+        const { resolvedRelativeFile: _removed, ...rest } = next;
+        next = rest;
+      } else if (outcome.kind === 'rebased') {
+        next = { ...next, resolvedRelativeFile: outcome.file };
+      }
+    }
+    return next;
+  };
+
   const sanitizeForMcp = async (
     change: PendingChange,
     ctx: RebaseContext,
@@ -427,33 +470,7 @@ export const createWorkspaceIsolationFilter = (
       nextChain.push(nextNode);
     }
 
-    let nextVerification = change.verification;
-    if (change.verification?.candidateFiles !== undefined) {
-      const filtered: string[] = [];
-      for (const file of change.verification.candidateFiles) {
-        if (!(await isAuxiliaryFileOutside(file, ctx))) {
-          filtered.push(file);
-        }
-      }
-      if (filtered.length !== change.verification.candidateFiles.length) {
-        if (filtered.length === 0) {
-          const { candidateFiles: _removed, ...rest } = change.verification;
-          nextVerification = rest;
-        } else {
-          nextVerification = { ...change.verification, candidateFiles: filtered };
-        }
-      }
-    }
-    if (change.verification?.resolvedRelativeFile !== undefined) {
-      const base = nextVerification ?? change.verification;
-      const outcome = await rebaseForWorkspaceRoot(change.verification.resolvedRelativeFile, ctx);
-      if (outcome.kind === 'outside') {
-        const { resolvedRelativeFile: _removed, ...rest } = base;
-        nextVerification = rest;
-      } else if (outcome.kind === 'rebased') {
-        nextVerification = { ...base, resolvedRelativeFile: outcome.file };
-      }
-    }
+    const nextVerification = await sanitizeVerification(change.verification, ctx);
 
     if (isDomMovePendingChange(change)) {
       const { mutation } = change;
@@ -537,11 +554,29 @@ export const createWorkspaceIsolationFilter = (
       }
     }
 
+    const parent = change.parentChange;
+    let nextParent = parent;
+    if (parent !== undefined) {
+      const reactTarget = await sanitizeSubReactTarget(parent.reactTarget, ctx);
+      if (reactTarget === null) {
+        return null;
+      }
+      const verification = await sanitizeVerification(parent.verification, ctx);
+      if (reactTarget !== parent.reactTarget || verification !== parent.verification) {
+        nextParent = {
+          ...parent,
+          reactTarget,
+          ...(verification === undefined ? {} : { verification }),
+        };
+      }
+    }
+
     if (
       nextLocation === change.reactTarget.location &&
       !chainChanged &&
       nextVerification === change.verification &&
-      nextReference === reference
+      nextReference === reference &&
+      nextParent === parent
     ) {
       return change;
     }
@@ -555,6 +590,7 @@ export const createWorkspaceIsolationFilter = (
       },
       ...(nextVerification === undefined ? {} : { verification: nextVerification }),
       ...(nextReference === undefined ? {} : { styleReference: nextReference }),
+      ...(nextParent === undefined ? {} : { parentChange: nextParent }),
     };
   };
 
@@ -580,16 +616,11 @@ export const createWorkspaceIsolationFilter = (
     }
   };
 
-  /** §6.6.5-2 미확정 항목 교차 확정 + 앵커 재검증. 하위 실존이 아니면 null(제외). */
-  const crossConfirm = async (
-    change: PendingChange,
+  /** 하위 실존 후보로 앵커를 다시 검증한다. 하위에 없거나 단일 확정이 아니면 null. */
+  const confirmTarget = async (
+    { location, fingerprint }: ReactTarget,
     root: string,
-  ): Promise<PendingChange | null> => {
-    // E-07: 비로컬 Origin 은 수동 바인딩만 허용 — 교차 확정 대상 아님
-    if (change.verification?.reason === 'non-local-origin') {
-      return null;
-    }
-    const location = change.reactTarget.location;
+  ): Promise<SourceAnchorVerification | null> => {
     if (location.source === 'unresolved') {
       return null;
     }
@@ -605,7 +636,6 @@ export const createWorkspaceIsolationFilter = (
     if (candidates.length === 0) {
       return null;
     }
-    const fingerprint = change.reactTarget.fingerprint;
     const verification = await options.verify({
       candidates,
       projectRoot: root,
@@ -615,17 +645,63 @@ export const createWorkspaceIsolationFilter = (
     });
     // 추측 금지(§6.6.1-2 "유일하게 실존하면 확정"): 앵커가 단일 파일로 확정(exact/anchored)할 때만 교차 확정.
     // ambiguous 면 이 workspaceRoot 에서 제외하고 store 도 바꾸지 않는다(미확정 유지).
-    if (verification.confidence === 'ambiguous') {
-      return null;
+    return verification.confidence === 'ambiguous' ? null : verification;
+  };
+
+  /** §6.1.18 — 부모만 불확실하면 항목은 두고 부모를 ambiguous 로 둔다. */
+  const crossConfirmParent = async (parent: ParentChange, root: string): Promise<ParentChange> => {
+    const { reactTarget } = parent;
+    const { location } = reactTarget;
+    const verification = await confirmTarget(reactTarget, root);
+    if (verification === null || isProtectedArea(verification.resolvedFile ?? '', root)) {
+      return {
+        ...parent,
+        verification: {
+          confidence: 'ambiguous',
+          projectRoot: root,
+          rootResolutionSource: 'workspace-root-cross-check',
+          originalLine: location.line,
+          originalColumn: location.column,
+          matchCount: 0,
+          reason: 'no-fingerprint-match',
+        },
+      };
     }
     return {
-      ...change,
+      ...parent,
       reactTarget: {
-        ...change.reactTarget,
+        ...reactTarget,
         location: syncLocationWithVerification(location, verification),
       },
       verification,
     };
+  };
+
+  /** §6.6.5-2 미확정 항목 교차 확정 + 앵커 재검증. 하위 실존이 아니면 null(제외). */
+  const crossConfirm = async (
+    change: PendingChange,
+    root: string,
+  ): Promise<PendingChange | null> => {
+    // E-07: 비로컬 Origin 은 수동 바인딩만 허용 — 교차 확정 대상 아님
+    if (change.verification?.reason === 'non-local-origin') {
+      return null;
+    }
+    const verification = await confirmTarget(change.reactTarget, root);
+    if (verification === null) {
+      return null;
+    }
+    const confirmed: PendingChange = {
+      ...change,
+      reactTarget: {
+        ...change.reactTarget,
+        location: syncLocationWithVerification(change.reactTarget.location, verification),
+      },
+      verification,
+    };
+    if (isDomMovePendingChange(confirmed) || confirmed.parentChange === undefined) {
+      return confirmed;
+    }
+    return { ...confirmed, parentChange: await crossConfirmParent(confirmed.parentChange, root) };
   };
 
   return {

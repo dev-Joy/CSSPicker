@@ -35,6 +35,30 @@ describe('QueueItemRow', () => {
     expect(row?.textContent).not.toContain('편집 중');
   });
 
+  it('summarizes the parent change (INT-20261225-011031 FR-14)', () => {
+    const parentChange = {
+      reactTarget: createEditItem().reactTarget,
+      affectedCount: 2,
+      changes: [
+        { property: 'display', before: null, beforeComputed: 'block', after: 'flex' },
+        { property: 'gap', before: null, beforeComputed: 'normal', after: '10px' },
+      ],
+    };
+    const only = render(
+      <QueueItemRow {...baseProps} item={createEditItem({ changes: [], parentChange })} />,
+    );
+    expect(only.container.textContent).toContain('부모: display: flex, gap: 10px');
+    expect(only.container.textContent).not.toContain('변경 없음');
+    cleanupDom();
+    const item = createEditItem({
+      changes: [{ property: 'color', before: null, beforeComputed: 'red', after: 'blue' }],
+      parentChange,
+    });
+    expect(render(<QueueItemRow {...baseProps} item={item} />).container.textContent).toContain(
+      'color: blue, 부모: display: flex, gap: 10px',
+    );
+  });
+
   it('summarizes styleRequest-only items instead of "변경 없음" (INT-20261206-005538 FR-11)', () => {
     const short = render(
       <QueueItemRow

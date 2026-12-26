@@ -1,6 +1,7 @@
 import { canTransition } from '@csspicker/shared';
 import type { ChangeRevalidatedItem, ChangeStatus, CssValueUnit } from '@csspicker/shared';
-import { collectChanges } from '../diff/baseline';
+import { collectChanges, covers } from '../diff/baseline';
+import { LAYOUT_BOX_PROPERTIES, SUPERSEDED_BY, isFirstLayoutValue } from '../layout/resolve-layout';
 import { applyUnit } from '../diff/units';
 import { definitionLocationTextOf } from './batch';
 import { hasDomMoveHistory, idOf, matches } from './selectors';
@@ -30,8 +31,94 @@ const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: nu
   return applyUnit(trimmed, unit, rootFontSizePx) ?? trimmed;
 };
 
+const isLayoutProperty = (property: string): boolean =>
+  property === 'gap' || LAYOUT_BOX_PROPERTIES.some((name) => name === property);
+
+type Placed = Pick<EditItem, 'reactTarget' | 'documentTarget' | 'pickedPlace'>;
+
+/** 고른 순간의 소스 위치와 선택자로 만든 요소 식별자. */
+const placeOf = ({ reactTarget, documentTarget, pickedPlace }: Placed): string =>
+  pickedPlace ??
+  JSON.stringify([reactTarget.location, reactTarget.slotSelector, documentTarget?.selector]);
+
+/** effects 가 미리보기를 지우는 때와 같다. 서버가 모르는 항목은 꺼진 채로 남는다. */
+const isPreviewGone = ({ status, unknownAfterSync, previewEnabled }: EditItem): boolean =>
+  status === 'applied' ||
+  status === 'skipped' ||
+  (unknownAfterSync === true && previewEnabled === false);
+
+/** `target` 요소에서 다른 항목도 바꾼 속성인지 판정한다. `withDirect` 면 그 요소를 직접 고친 항목도 본다. */
+const sharedWith = (
+  item: EditItem,
+  target: Placed,
+  items: readonly EditItem[],
+  withDirect: boolean,
+): ((property: string) => boolean) => {
+  const place = placeOf(target);
+  const shared = items
+    .filter(
+      (other) =>
+        other.changeId !== item.changeId && other.tabId === item.tabId && !isPreviewGone(other),
+    )
+    .flatMap((other) => [
+      ...(other.parentTarget !== undefined && placeOf(other.parentTarget) === place
+        ? (other.parentChange?.changes ?? [])
+        : []),
+      ...(withDirect && placeOf(other) === place ? other.changes : []),
+    ])
+    .map((change) => change.property);
+  return (property) => shared.some((other) => covers(other, property) || covers(property, other));
+};
+
+/**
+ * 부모 값을 합치고 처음 값과 같아진 속성을 뺀다. 남은 값이 없으면 필드를 없앤다.
+ */
+const withParent = (
+  item: EditItem,
+  parent: DraftPatch['parent'],
+  items: readonly EditItem[],
+): EditItem => {
+  const { parentChange, ...rest } = item;
+  if (parent === undefined || parent === null || item.parentTarget === undefined) {
+    return rest;
+  }
+  const { baseline, ...target } = item.parentTarget;
+  const values = new Map(parentChange?.changes.map(({ property, after }) => [property, after]));
+  for (const { property, value } of parent.declarations) {
+    for (const old of [property, ...(property === 'gap' ? ['row-gap', 'column-gap'] : [])]) {
+      values.delete(old);
+    }
+    values.set(property, value);
+  }
+  const display = values.get('display') ?? baseline.get('display')?.beforeComputed ?? '';
+  // AI 는 `display` 없이 방향이나 칸만 줄 수 있다. 확정한 뒤에도 화면에 쓰이는 값은 버리지 않는다.
+  const used = display.endsWith('flex') ? 'flex-direction' : 'grid-template-columns';
+  if (
+    /(?:flex|grid)$/.test(display) &&
+    parent.declarations.some((entry) => entry.property === used)
+  ) {
+    for (const old of SUPERSEDED_BY[used] ?? []) {
+      values.delete(old);
+    }
+  }
+  if (values.has('row-gap') && values.has('column-gap')) {
+    values.delete('gap');
+  }
+  const changes = collectChanges(baseline, values, () => undefined, {
+    isShared: sharedWith(item, item.parentTarget, items, true),
+    isFirst: (property, after) => isFirstLayoutValue(property, after, baseline, display),
+  });
+  return changes.length === 0
+    ? rest
+    : { ...rest, parentChange: { ...target, changes, affectedCount: parent.affectedCount } };
+};
+
 /** edits/units 로 changes 를 다시 계산하고 scope·pseudoState·rawCss·note·styleRequest 를 반영한다(FR-04). */
-const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
+const applyDraftPatch = (
+  item: EditItem,
+  patch: DraftPatch,
+  items: readonly EditItem[],
+): EditItem => {
   let next = item;
   if (patch.edits !== undefined || patch.units !== undefined) {
     const edits = { ...(patch.replaceEdits === true ? {} : item.edits) };
@@ -43,6 +130,13 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
       edits[property] = value;
     }
     const units = { ...item.units, ...patch.units };
+    // 미리보기로 확정한 배치는 화면 값과 비교한다. 그 뒤 직접 고친 속성은 기존 비교로 돌아간다.
+    const layoutEdits = [
+      ...(item.layoutEdits ?? []).filter((property) => edits[property] === item.edits[property]),
+      ...(patch.appendEdits === true ? Object.keys(patch.edits ?? {}) : []).filter(
+        isLayoutProperty,
+      ),
+    ];
     const rootFontSizePx = item.rootFontSizePx ?? EDIT_ROOT_FONT_SIZE_PX;
     const afterByProperty = new Map<string, string>();
     for (const [property, raw] of Object.entries(edits)) {
@@ -50,13 +144,31 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
     }
     const styleReference =
       patch.styleReference === undefined ? item.styleReference : patch.styleReference;
-    const changes = collectChanges(
-      item.baseline,
-      afterByProperty,
-      (property) => units[property],
-      Boolean(styleReference),
-    );
-    next = { ...next, edits, units, changes };
+    // 나중에 확정한 두 방향이 앞선 gap 을 모두 덮는다.
+    const layoutOrder = Object.keys(edits).filter((property) => layoutEdits.includes(property));
+    const gapAt = layoutOrder.indexOf('gap');
+    if (
+      gapAt >= 0 &&
+      ['row-gap', 'column-gap'].every((property) => layoutOrder.indexOf(property) > gapAt)
+    ) {
+      afterByProperty.delete('gap');
+    }
+    const layoutBaseline = item.layoutBaseline ?? item.baseline;
+    const display =
+      afterByProperty.get('display') ?? layoutBaseline.get('display')?.beforeComputed ?? '';
+    const isShared = sharedWith(item, item, items, false);
+    // 직접 고친 항목끼리는 미리보기로 확정한 배치만 함께 본다. 다른 편집은 기존 동작 그대로다.
+    const isLayoutShared = sharedWith(item, item, items, true);
+    const changes = collectChanges(item.baseline, afterByProperty, (property) => units[property], {
+      overlapping: Boolean(styleReference),
+      isShared: (property) =>
+        isShared(property) || (layoutEdits.includes(property) && isLayoutShared(property)),
+      isFirst: (property, after) =>
+        layoutEdits.includes(property)
+          ? isFirstLayoutValue(property, after, layoutBaseline, display)
+          : undefined,
+    });
+    next = { ...next, edits, units, changes, layoutEdits };
     if (item.styleReference !== undefined && patch.replaceEdits !== true) {
       const direct = Object.keys(patch.edits ?? {});
       const kept = item.styleReference.direct?.filter((property) => !direct.includes(property));
@@ -105,6 +217,9 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   if (patch.styleReference !== undefined) {
     const { styleReference: _removed, ...rest } = next;
     next = patch.styleReference === null ? rest : { ...rest, styleReference: patch.styleReference };
+  }
+  if (patch.parent !== undefined) {
+    next = withParent(next, patch.parent, items);
   }
   if (patch.detachedTarget !== undefined) {
     next = { ...next, detachedTarget: patch.detachedTarget };
@@ -226,6 +341,7 @@ const applyRevalidated = (item: EditItem, update: ChangeRevalidatedItem): EditIt
   let next: EditItem = {
     ...item,
     reactTarget: update.reactTarget,
+    pickedPlace: placeOf(item),
     ...(update.verification === undefined ? {} : { verification: update.verification }),
   };
   if (update.warnings.length === 0) {
@@ -244,6 +360,9 @@ const applyRevalidated = (item: EditItem, update: ChangeRevalidatedItem): EditIt
     }
   } else {
     next = { ...next, definitionLocationText };
+  }
+  if (next.parentChange !== undefined && update.parentResolution !== undefined) {
+    next = { ...next, parentChange: { ...next.parentChange, ...update.parentResolution } };
   }
   if (item.kind === 'dom_move' && update.mutation !== undefined) {
     next = { ...next, domMove: update.mutation };
@@ -292,12 +411,14 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
 
     case 'draft/update':
       return updateItem(state, action.changeId, (item) =>
-        item.status === 'draft' ? applyDraftPatch(item, action.patch) : item,
+        item.status === 'draft' ? applyDraftPatch(item, action.patch, state.items) : item,
       );
 
     case 'item/update':
     case 'item/updateMeta':
-      return updateItem(state, action.changeId, (item) => applyDraftPatch(item, action.patch));
+      return updateItem(state, action.changeId, (item) =>
+        applyDraftPatch(item, action.patch, state.items),
+      );
 
     case 'draft/resetTab': {
       const dropped = dropTabDrafts(state, action.tabId);

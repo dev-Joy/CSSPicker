@@ -39,6 +39,42 @@ describe('buildAgentPrompt', () => {
     expect(prompt.match(/<\/csspicker-changes>/g)).toHaveLength(1);
     expect(prompt).toContain('\\u003c/csspicker-changes\\u003e');
   });
+  it('passes the parent as its own source and appends its rule last (INT-20261225-011031)', () => {
+    const base = pendingChange({ changes: [] });
+    const verification = {
+      confidence: 'anchored' as const,
+      rootResolutionSource: 'manual-binding' as const,
+      resolvedRelativeFile: 'src/Row.tsx',
+      resolvedLine: 9,
+      originalLine: 8,
+      originalColumn: 1,
+      matchCount: 1,
+    };
+    const prompt = buildAgentPrompt({
+      projectRoot: '/r',
+      changes: [
+        {
+          ...base,
+          parentChange: {
+            reactTarget: base.reactTarget,
+            changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+            affectedCount: 3,
+            verification,
+          },
+        } as typeof base,
+      ],
+    });
+    expect(prompt).toContain('"source": "src/Row.tsx:9"');
+    expect(prompt).toContain('"confidence": "anchored"');
+    expect(prompt).toContain('"matchCount": 1');
+    expect(prompt).toContain('"affectedCount": 3');
+    expect(prompt).toContain('"after": "10px"');
+    expect(PROMPT_FIXED_RULES.at(-1)).toContain('parentChange');
+    expect(PROMPT_FIXED_RULES.at(-1)).toContain('parent-target-unresolved');
+    expect(buildAgentPrompt({ projectRoot: '/r', changes: [base] })).not.toContain(
+      '"parentChange"',
+    );
+  });
   it('passes styleReference as data and appends its rule last (INT-20261225-011037)', () => {
     const styleReference = {
       location: { file: 'src/Ref.tsx', line: 7, column: 3, source: 'debugSource' as const },
@@ -58,7 +94,7 @@ describe('buildAgentPrompt', () => {
     for (const text of ['src/Ref.tsx:7:3', 'RefButton', 'btn-primary', '#ref', 'var(--primary)']) {
       expect(prompt).toContain(text);
     }
-    expect(PROMPT_FIXED_RULES.at(-1)).toContain('styleReference');
+    expect(PROMPT_FIXED_RULES.at(-2)).toContain('styleReference');
     const unresolved = { ...styleReference.location, file: 'http://x/a.js', source: 'unresolved' };
     const hidden = promptOf({ ...styleReference, location: unresolved } as typeof styleReference);
     expect(hidden).toContain('"source": null');

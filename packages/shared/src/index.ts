@@ -457,6 +457,14 @@ export {
   type StylePropsAllowedKey,
 } from './schemas/style-props.js';
 export {
+  ParentChangeInputSchema,
+  ParentChangeSchema,
+  ParentResolutionSchema,
+  type ParentChange,
+  type ParentChangeInput,
+  type ParentResolution,
+} from './schemas/parent-change.js';
+export {
   STYLE_REFERENCE_GROUPS,
   STYLE_REFERENCE_LIMITS,
   StyleReferenceGroupSchema,

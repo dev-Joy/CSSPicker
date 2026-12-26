@@ -9,6 +9,7 @@ import {
   type ChangeWarning,
   type ComponentNode,
   type DomMoveMutation,
+  type ParentChange,
   type PendingChange,
   type PendingChangeDraftInput,
   type ReactTarget,
@@ -116,6 +117,7 @@ export type ResolvableChange = {
   readonly mutation?: DomMoveMutation;
   readonly sourcePathHints?: readonly string[];
   readonly styleReference?: StyleReference;
+  readonly parentChange?: ParentChange;
 };
 
 export type RevalidationResult = Pick<
@@ -124,6 +126,7 @@ export type RevalidationResult = Pick<
 > & {
   readonly mutation?: DomMoveMutation;
   readonly styleReference?: StyleReference;
+  readonly parentChange?: ParentChange;
 };
 
 export type ChangePipeline = {
@@ -565,6 +568,81 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     };
   };
 
+  type TargetContext = {
+    readonly rootResolution: ProjectRootResolution;
+    readonly local: boolean;
+    readonly scanBudget: NextScanBudget;
+  };
+
+  /** 요소 1개(선택 요소·부모)의 좌표를 소스로 바꾸고 앵커를 검증한다. */
+  const resolveTarget = async (
+    resolution: Resolution,
+    target: ReactTarget,
+    { rootResolution, local, scanBudget }: TargetContext,
+    warnings: ChangeWarning[],
+    prefetched?: ReverseMapResult,
+  ): Promise<{
+    readonly location: SourceLocation;
+    readonly reactTarget: ReactTarget;
+    readonly verification: SourceAnchorVerification;
+  }> => {
+    const projectRoot = rootResolution.projectRoot;
+    const first = prefetched ?? (await reverseMap(resolution, target.location, local));
+    // 3-1) 로컬 `.next` 2차 역매핑(루프백 한정 — E-07·NFR-01)
+    const mapped = await remapLocal(resolution, first, projectRoot, local, scanBudget);
+    if (mapped.failed) {
+      appendWarning(warnings, SOURCEMAP_UNRESOLVED_WARNING);
+    }
+    // distro 미식별로 변환되지 않은 경로는 projectRoot(WSL UNC)에서 distro 를 얻어 재시도
+    const normalized =
+      (mapped === first ? normalizeLocationPath(resolution, first.location) : null) ??
+      normalizeLocationPath(resolution, mapped.location, projectRoot);
+    // 4) 후보
+    const candidates =
+      normalized !== null && projectRoot !== undefined
+        ? await resolveCandidates(normalized, projectRoot, resolution.fs)
+        : [];
+    // 5) protected-area · isUserCode 보정(자동 skip 금지)
+    const verdict = await judgeProtection(resolution, normalized, candidates, projectRoot);
+    if (verdict === 'protected') {
+      appendWarning(warnings, PROTECTED_AREA_WARNING);
+    }
+    const location = withNormalizedFile(mapped.location, normalized, candidates, projectRoot);
+
+    const componentChain: ComponentNode[] = [];
+    for (const node of target.componentChain) {
+      componentChain.push(await resolveChainNode(resolution, node, projectRoot, local, scanBudget));
+    }
+    // 6) 앵커(§6.6.4)
+    let reason: VerificationReason | undefined = rootResolution.reason;
+    if (reason === undefined && normalized !== null && projectRoot !== undefined) {
+      if (candidates.length === 0) {
+        reason =
+          hasParentSegment(normalized.path) || verdict === 'protected'
+            ? 'path-outside-project-root'
+            : 'file-not-found';
+      }
+    }
+    const anchor = fallbackAnchor ?? resolution.anchor ?? stubAnchorVerifier;
+    const verification = await anchor({
+      candidates,
+      ...(projectRoot === undefined ? {} : { projectRoot }),
+      rootResolution,
+      location,
+      ...(target.fingerprint === undefined ? {} : { fingerprint: target.fingerprint }),
+      ...(reason === undefined ? {} : { reason }),
+    });
+    return {
+      location,
+      reactTarget: {
+        ...target,
+        location: syncLocationWithVerification(location, verification),
+        componentChain,
+      },
+      verification,
+    };
+  };
+
   const resolveLocations = async (
     resolution: Resolution,
     input: ResolvableChange,
@@ -625,56 +703,15 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       ...(input.sourcePathHints === undefined ? {} : { sourcePathHints: input.sourcePathHints }),
     });
     const projectRoot = rootResolution.projectRoot;
-    // 3-1) 로컬 `.next` 2차 역매핑(루프백 한정 — E-07·NFR-01)
-    const mapped = await remapLocal(resolution, first, projectRoot, local, scanBudget);
-    if (mapped.failed) {
-      appendWarning(warnings, SOURCEMAP_UNRESOLVED_WARNING);
-    }
-    // distro 미식별로 변환되지 않은 경로는 projectRoot(WSL UNC)에서 distro 를 얻어 재시도
-    const normalized =
-      mapped !== first
-        ? normalizeLocationPath(resolution, mapped.location, projectRoot)
-        : (hinted ?? normalizeLocationPath(resolution, mapped.location, projectRoot));
-    // 4) 후보
-    const candidates =
-      normalized !== null && projectRoot !== undefined
-        ? await resolveCandidates(normalized, projectRoot, resolution.fs)
-        : [];
-    // 5) protected-area · isUserCode 보정(자동 skip 금지)
-    const verdict = await judgeProtection(resolution, normalized, candidates, projectRoot);
-    if (verdict === 'protected') {
-      appendWarning(warnings, PROTECTED_AREA_WARNING);
-    }
-    const location = withNormalizedFile(mapped.location, normalized, candidates, projectRoot);
-
-    const componentChain: ComponentNode[] = [];
-    for (const node of target.componentChain) {
-      componentChain.push(await resolveChainNode(resolution, node, projectRoot, local, scanBudget));
-    }
-    // 6) 앵커(§6.6.4)
-    let reason: VerificationReason | undefined = rootResolution.reason;
-    if (reason === undefined && normalized !== null && projectRoot !== undefined) {
-      if (candidates.length === 0) {
-        reason =
-          hasParentSegment(normalized.path) || verdict === 'protected'
-            ? 'path-outside-project-root'
-            : 'file-not-found';
-      }
-    }
-    const anchor = fallbackAnchor ?? resolution.anchor ?? stubAnchorVerifier;
-    const verification = await anchor({
-      candidates,
-      ...(projectRoot === undefined ? {} : { projectRoot }),
-      rootResolution,
-      location,
-      ...(target.fingerprint === undefined ? {} : { fingerprint: target.fingerprint }),
-      ...(reason === undefined ? {} : { reason }),
-    });
+    const context: TargetContext = { rootResolution, local, scanBudget };
+    const resolved = await resolveTarget(resolution, target, context, warnings, first);
+    const { verification } = resolved;
+    const { componentChain } = resolved.reactTarget;
 
     // 7) 사용자 컴포넌트 노드 definitionLocation(§6.6.6) — 정규화·역매핑된 좌표 기준
     await attachDefinitionLocation(
       resolution,
-      { ...target, location },
+      { ...target, location: resolved.location },
       componentChain,
       projectRoot,
       warnings,
@@ -737,16 +774,33 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
             scanBudget,
           );
 
+    // spec §6.1.18 — 부모 위치 문제는 항목 경고로 섞지 않고 부모 verification 으로만 알린다.
+    let parentChange: ParentChange | undefined;
+    if (input.parentChange !== undefined) {
+      const issues: ChangeWarning[] = [];
+      const parent = await resolveTarget(
+        resolution,
+        input.parentChange.reactTarget,
+        context,
+        issues,
+      );
+      const isProtectedParent = issues.some(({ code }) => code === PROTECTED_AREA_WARNING.code);
+      parentChange = {
+        ...input.parentChange,
+        reactTarget: parent.reactTarget,
+        verification: isProtectedParent
+          ? { ...parent.verification, confidence: 'ambiguous' }
+          : parent.verification,
+      };
+    }
+
     return {
-      reactTarget: {
-        ...target,
-        location: syncLocationWithVerification(location, verification),
-        componentChain,
-      },
+      reactTarget: resolved.reactTarget,
       verification,
       ...(warnings.length === 0 ? {} : { warnings }),
       ...(mutation === undefined ? {} : { mutation }),
       ...(styleReference === undefined ? {} : { styleReference }),
+      ...(parentChange === undefined ? {} : { parentChange }),
     };
   };
 
@@ -852,6 +906,9 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
         ...(isDomMovePendingChange(change) || change.styleReference === undefined
           ? {}
           : { styleReference: change.styleReference }),
+        ...(isDomMovePendingChange(change) || change.parentChange === undefined
+          ? {}
+          : { parentChange: change.parentChange }),
       };
       try {
         const result = await resolveLocations(
@@ -865,6 +922,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
           warnings: result.warnings ?? [],
           ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
           ...(result.styleReference === undefined ? {} : { styleReference: result.styleReference }),
+          ...(result.parentChange === undefined ? {} : { parentChange: result.parentChange }),
         };
       } catch {
         return null;

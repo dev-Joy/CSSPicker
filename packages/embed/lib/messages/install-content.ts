@@ -153,6 +153,14 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let referencePick: ReferencePick | null = null;
   let overlayHost: OverlayHost | null = null;
   let selectionHighlight: SelectionHighlight | null = null;
+  let highlightedLayout: { readonly parent: Element; readonly self: Element } | null = null;
+  /** 부모로 옮긴 강조를 선택 요소로 되돌린다. */
+  const restoreHighlight = (): void => {
+    if (highlightedLayout !== null) {
+      selectionHighlight?.move(highlightedLayout.parent, highlightedLayout.self);
+      highlightedLayout = null;
+    }
+  };
   let postLayerStackRequest:
     | ((requestId: string, point: { readonly x: number; readonly y: number }) => void)
     | null = null;
@@ -527,6 +535,9 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       const result = preview.set({
         changeId: parsed.value.changeId,
         cssRule: parsed.value.cssRule,
+        ...(parsed.value.parentCssRule === undefined
+          ? {}
+          : { parentCssRule: parsed.value.parentCssRule }),
         targets: parsed.value.targets,
       });
       // E-14 — 타깃 마킹 결과(0건 = 타깃 분리됨)를 SidePanel 로 돌려준다. top frame 전용.
@@ -585,29 +596,23 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
-      const { requestSeq, llmPatches } = parsed.value;
-      const result = applyInlineStylePreview(deps.doc, {
-        changeId: parsed.value.changeId,
-        declarations: parsed.value.declarations,
-        target: inlineTargetsOf(parsed.value.targets),
-        ...(parsed.value.documentTarget === undefined
-          ? {}
-          : { documentTarget: parsed.value.documentTarget }),
-        ...(llmPatches === undefined ? {} : { llmPatches }),
+      const { requestSeq, targets, tabId: _tabId, ...input } = parsed.value;
+      restoreHighlight();
+      const { layoutElements, ...result } = applyInlineStylePreview(deps.doc, {
+        ...input,
+        target: inlineTargetsOf(targets),
       });
+      if (layoutElements !== undefined) {
+        highlightedLayout = layoutElements;
+        selectionHighlight?.move(layoutElements.self, layoutElements.parent);
+      }
       fireAndForget(() =>
         deps.sendRuntime({
           type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
           payload: {
-            changeId: parsed.value.changeId,
-            applied: result.applied,
-            appliedCount: result.appliedCount,
-            ...(result.reason === undefined ? {} : { reason: result.reason }),
+            changeId: input.changeId,
+            ...result,
             ...(requestSeq === undefined ? {} : { requestSeq }),
-            ...(result.llm === undefined ? {} : { llm: result.llm }),
-            ...(result.skippedProperties === undefined
-              ? {}
-              : { skippedProperties: result.skippedProperties }),
           },
         }),
       );
@@ -657,6 +662,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok) {
         return;
       }
+      restoreHighlight();
       if (parsed.value.changeId === undefined) {
         clearInlineStylePreview(deps.doc);
       } else {

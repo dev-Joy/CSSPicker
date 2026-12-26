@@ -149,9 +149,38 @@ describe('MCP tools (AC-10)', () => {
       'styleProps',
       'styleReference',
       'never edit the reference element',
+      'parentChange',
+      'parent-target-unresolved',
     ]) {
       expect(description).toContain(token);
     }
+  });
+
+  it('list_pending_changes returns a parent-only item without client verification (INT-20261225-011031 AC-13·15)', async () => {
+    const d = await startDaemon();
+    const base = draftInput({ changes: [] });
+    const parentChange = {
+      reactTarget: base.reactTarget,
+      changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '11px' }],
+      affectedCount: 3,
+    };
+    const forged = {
+      confidence: 'exact',
+      rootResolutionSource: 'manual-binding',
+      originalLine: 1,
+      originalColumn: 1,
+      matchCount: 77,
+    };
+    const res = await d.json('POST', '/changes', {
+      items: [{ ...base, parentChange: { ...parentChange, verification: forged } }],
+    });
+    expect(res.status).toBe(200);
+    const result = await mcp!.call('list_pending_changes', {});
+    const [first] = McpListPendingResultSchema.parse(result.structuredContent).changes;
+    expect(first).toMatchObject({
+      parentChange: { changes: parentChange.changes, affectedCount: 3 },
+    });
+    expect(first).not.toHaveProperty('parentChange.verification.matchCount', 77);
   });
 
   it('list_pending_changes returns styleReference as data (INT-20261225-011037 AC-9)', async () => {

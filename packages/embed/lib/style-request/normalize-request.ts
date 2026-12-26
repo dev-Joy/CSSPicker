@@ -93,11 +93,13 @@ const REPLACE_PATTERN =
  * `A 말고 B`·`A 두고 B` 에서 B 만 남긴다. 유지하라는 A 에 값이 있으면(`빨간 배경은 두고`) 지금 값인지 몰라 null. B 에 속성이 없으면 A 의 속성을 쓴다. 뜻이 불확실하면 null.
  * 앞말을 버려도 되는 것은 A 를 모두 해석했을 때뿐이다(`빨강 잊지 말고`·`100px 넘지 말고` 는 버리면 안 된다).
  * `만`·`도` 는 A 도 적용하라는 뜻일 수 있고, A 의 값이 여럿이면 어느 값을 부정하는지 모른다(`1px 실선 빨강 말고 파랑`).
+ * 배치 구절의 `가로`·`세로` 는 너비·높이가 아니므로 A 의 속성을 B 에 붙이지 않는다.
  */
 export const resolveNegation = (
   chunk: Piece,
   outline: (text: string) => PropertyOutline,
   propertyOf: (text: string) => string | null,
+  isLayout: (text: string) => boolean,
 ): Piece | null => {
   const match = REPLACE_PATTERN.exec(chunk.text);
   if (match === null) {
@@ -114,16 +116,25 @@ export const resolveNegation = (
   if (
     before.includes('만') ||
     /(?<!투명)도(?:\s|$)/u.test(`${before} ${after.text}`) ||
-    /(?<!완전|완전히)\s/u.test(value.replace(/\(.*\)/u, '')) ||
+    (!isLayout(before) && /(?<!완전|완전히)\s/u.test(value.replace(/\(.*\)/u, ''))) ||
     ((leading === null || value.length > 0) && (match[1] !== undefined || property === null))
   ) {
     return null;
+  }
+  if (isLayout(before) && /^(?:가로|세로)/u.test(after.text) && !isLayout(after.text)) {
+    return null;
+  }
+  if ((value.length > 0 || leading === null) && isLayout(after.text)) {
+    return after;
   }
   if (next.leading !== null) {
     // `뾰족하게`·`반투명` 처럼 속성을 말하지 않은 말은 앞말과 다른 속성일 수 있다.
     return ` ${after.text.split(/고\s/u)[0]}`.includes(` ${next.leading.slice(0, 2)}`)
       ? after
       : null;
+  }
+  if (isLayout(before)) {
+    return null;
   }
   if (value.length > 0) {
     return { at: chunk.at, text: `${leading} ${after.text}`, inherited: property ?? '' };

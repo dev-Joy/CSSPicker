@@ -155,6 +155,30 @@ describe('measureEntry', () => {
     expect(measure()).toEqual({ kind: 'match' });
   });
 
+  it('checks the saved parent change, also without own changes (INT-20261225-011031 FR-18)', () => {
+    const parentChange = {
+      reactTarget: item.reactTarget,
+      affectedCount: 2,
+      changes: [{ property: 'padding-top', before: null, beforeComputed: '0px', after: '10px' }],
+    };
+    const built = verifyEntryOf(document, { ...item, changes: [], parentChange });
+    if (built === null) {
+      throw new Error('entry expected');
+    }
+    expect(built).toMatchObject({
+      expected: [],
+      parentExpected: [{ property: 'padding-top', value: '10px' }],
+    });
+    (target.parentElement as HTMLElement).style.paddingTop = '2px';
+    expect(measureEntry(document, built, probeRoot).kind).toBe('mismatch');
+    const overridden = { later: ['parent padding-top'] };
+    expect(measureEntry(document, { ...built, overridden }, probeRoot)).toEqual({
+      kind: 'excluded',
+    });
+    (target.parentElement as HTMLElement).style.paddingTop = '10px';
+    expect(measureEntry(document, built, probeRoot)).toEqual({ kind: 'match' });
+  });
+
   it('needs both the element and its parent to match', () => {
     const parentExpected = [{ property: 'padding-top', value: '4px' }];
     const parent = target.parentElement as HTMLElement;

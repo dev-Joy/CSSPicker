@@ -374,6 +374,31 @@ describe('createProjectRootRevalidator integration (AC-07)', () => {
     expect(events.map((event) => event.type)).toContain('change:revalidated');
     expect(JSON.stringify(events)).not.toContain('styleReference');
   });
+
+  it('stores the re-resolved parent and sends it as parentResolution (INT-20261225-011031)', async () => {
+    const origin = 'http://localhost:5173';
+    const base = draftAtFile(origin);
+    const parentChange = {
+      reactTarget: base.reactTarget,
+      changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+      affectedCount: 2,
+    };
+    const change = await createChangePipeline().process({ ...base, parentChange });
+    store.add([change]);
+    events.length = 0;
+    await manual.set(origin, project.root);
+    await revalidator.idle();
+    const resolved = {
+      reactTarget: { location: { file: 'src/components/Button.tsx' } },
+      verification: { projectRoot: project.root },
+    };
+    expect(store.getByIds([change.id]).changes[0]).toMatchObject({
+      parentChange: { ...resolved, changes: parentChange.changes, affectedCount: 2 },
+    });
+    const event = events.find(({ type }) => type === 'change:revalidated');
+    expect(event).toMatchObject({ payload: { updates: [{ parentResolution: resolved }] } });
+    expect(JSON.stringify(event)).not.toContain('affectedCount');
+  });
 });
 
 describe('createProjectRootRevalidator scheduling (serial · coalescing · dispose)', () => {

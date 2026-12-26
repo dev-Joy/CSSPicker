@@ -45,7 +45,9 @@ export const buildDraft = (input: PendingChangeDraftInput): BuildDraftResult => 
 
   const hasRawCss = typeof input.rawCss === 'string' && input.rawCss.trim().length > 0;
   const hasStyleRequest = normalizeStyleRequest(input.styleRequest) !== undefined;
-  if (input.changes.length === 0 && !hasRawCss && !hasStyleRequest) {
+  const parentChanges = input.parentChange?.changes ?? [];
+  const changes = [...input.changes, ...parentChanges];
+  if (changes.length === 0 && !hasRawCss && !hasStyleRequest) {
     issues.push(EMPTY_DRAFT_MESSAGE);
   }
 
@@ -58,13 +60,13 @@ export const buildDraft = (input: PendingChangeDraftInput): BuildDraftResult => 
     const validation = validateRawCss(rawCss);
     if (!validation.ok) {
       issues.push(validation.message);
-    } else if (input.changes.length === 0 && parseRawDeclarations(rawCss).length === 0) {
+    } else if (changes.length === 0 && parseRawDeclarations(rawCss).length === 0) {
       issues.push(NO_SENDABLE_DECLARATION_MESSAGE);
     }
   }
 
   // N-1 — after/property 도 프리뷰 규칙 탈출 구문을 포함하면 전송 단계에서 차단한다(방어).
-  for (const change of input.changes) {
+  for (const change of changes) {
     const validation = validateRawCss(`${change.property}: ${change.after}`);
     if (!validation.ok) {
       issues.push(`${change.property} 값을 고치세요: ${validation.message}`);

@@ -14,6 +14,9 @@ import type {
   StyleProps,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
+import type { ComputedDeclaration } from '../diff/baseline';
+import type { LayoutAnswers, LayoutChoice, LayoutIntent } from '../layout/layout-intent';
+import type { LayoutDeclaration, LayoutFailure } from '../layout/resolve-layout';
 import type { StyleReferenceSource, StyleReferenceValues } from '../style-copy/collect-style-diff';
 
 // spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
@@ -105,6 +108,8 @@ export type EditContextResult = {
   readonly instanceCount: number | null;
   readonly instanceCountTruncated: boolean;
   readonly authored: AuthoredDeclaration[];
+  /** INT-20261225-011031 — 미리보기를 걷고 읽은 선택 요소의 처음 배치. 비교에만 쓴다. */
+  readonly computed?: readonly ComputedDeclaration[];
   readonly portalBoundaryIndexes: number[];
   readonly targetKeySet: string[];
   /** FR-03 — Breadcrumb 층 재선택(layerIndex) 결과에만 포함된다. */
@@ -113,6 +118,15 @@ export type EditContextResult = {
   readonly rect?: LayerRect;
   /** INT-20261211-140650 — 선택 요소를 렌더링한 컴포넌트의 스타일 결정 props(allowlist, Fiber 탐지 시). */
   readonly styleProps?: StyleProps;
+  /** INT-20261225-011031 — 직계 부모의 위치와 처음 값. 위치를 알 수 없으면 없다. */
+  readonly parent?: EditContextParent;
+};
+
+export type EditContextParent = {
+  readonly reactTarget: ReactTarget;
+  readonly documentTarget?: DocumentTarget;
+  readonly authored: readonly AuthoredDeclaration[];
+  readonly computed: readonly ComputedDeclaration[];
 };
 
 export const EDIT_CONTEXT_ERROR_CODES = ['PICK_EXPIRED'] as const;
@@ -179,6 +193,8 @@ export type PreviewSetPayload = {
   readonly tabId: number;
   readonly changeId: string;
   readonly cssRule: string;
+  /** 선택 요소의 부모에 적용할 규칙. */
+  readonly parentCssRule?: string;
   readonly targets: PreviewTargets;
 };
 
@@ -242,6 +258,20 @@ export type InlineStylePreviewSetPayload = {
   readonly documentTarget?: DocumentTarget;
   readonly llmPatches?: readonly StylePreviewPatch[];
   readonly requestSeq?: number;
+  readonly intents?: readonly LayoutIntent[];
+  readonly answers?: LayoutAnswers;
+};
+
+/** INT-20261225-011031 — 배치 의도를 계산해 적용한 결과. 화면 상태에 달린 이유는 failures 로만 알린다. */
+export type InlineStyleLayoutResult = {
+  readonly target: 'parent' | 'self' | null;
+  readonly declarations: readonly LayoutDeclaration[];
+  readonly parentDeclarations: readonly LayoutDeclaration[];
+  /** 바뀌는 상자의 직계 자식 수. */
+  readonly affectedCount: number;
+  readonly notes: readonly string[];
+  readonly failures: readonly LayoutFailure[];
+  readonly choices: readonly LayoutChoice[];
 };
 
 /** LLM 패치 적용 결과. self·parent 는 선언 수, children 은 요소 수다. */
@@ -287,6 +317,9 @@ export type InlineStylePreviewResultPayload = {
   readonly requestSeq?: number;
   readonly llm?: InlineStyleLlmResult;
   readonly skippedProperties?: readonly string[];
+  readonly layout?: InlineStyleLayoutResult;
+  /** 부모를 바꿨을 때 부모의 직계 자식 수. */
+  readonly parentChildCount?: number;
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */

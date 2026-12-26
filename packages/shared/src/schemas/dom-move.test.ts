@@ -114,6 +114,14 @@ describe('DomMoveMutationSchema & ChangeMutationSchema (spec §6.1.13)', () => {
     ).toBe(false);
   });
 
+  it('rejects parentChange on dom_move (INT-20261225-011031)', () => {
+    const { reactTarget, changes } = samplePendingChange();
+    const parentChange = { reactTarget, changes, affectedCount: 2 };
+    expect(
+      PendingChangeSchema.safeParse({ ...sampleDomMovePendingChange(), parentChange }).success,
+    ).toBe(false);
+  });
+
   it('accepts valid dom_move payloads including null sources, reactTargets, and listKeyHint', () => {
     const basic = sampleDomMovePendingChange();
     expect(PendingChangeSchema.safeParse(basic).success).toBe(true);

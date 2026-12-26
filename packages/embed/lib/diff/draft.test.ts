@@ -180,3 +180,19 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     }
   });
 });
+
+describe('buildDraft — 부모 변경 (INT-20261225-011031)', () => {
+  const parentOf = (after: string) => ({
+    reactTarget,
+    affectedCount: 2,
+    changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after }],
+  });
+
+  it('accepts a parent-only draft and rejects unsafe parent values', () => {
+    expect(buildDraft(draft({ changes: [], parentChange: parentOf('10px') })).ok).toBe(true);
+    expect(buildDraft(draft({ changes: [], parentChange: parentOf('1px } body { x') }))).toEqual({
+      ok: false,
+      issues: [expect.stringContaining('gap 값을 고치세요')],
+    });
+  });
+});

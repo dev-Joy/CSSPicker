@@ -207,7 +207,21 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     agentPreviewsRef.current = agentPreviews;
   }, [agentPreviews]);
 
+  const pageRevision = useMemo(
+    () =>
+      JSON.stringify(
+        store.state.items.map(({ changeId, status, previewEnabled, changes, parentChange }) => [
+          changeId,
+          status,
+          previewEnabled,
+          changes,
+          parentChange?.changes,
+        ]),
+      ),
+    [store.state.items],
+  );
   const styleRequestPreview = useStyleRequestPreview({
+    pageRevision,
     changeId: selectedDraft?.changeId ?? null,
     ...(selectedDraft === null ? {} : { targets: selectedDraft.previewTargets }),
     ...(selectedDraft?.documentTarget === undefined
@@ -218,7 +232,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     sendMessage: runtime.sendMessage,
     subscribe: runtime.subscribe,
     daemon: previewDaemon,
-    onConfirmDeclarations: (changeId, declarations) => {
+    layoutBlocked: (selectedDraft?.styleContext.pseudoState ?? 'default') !== 'default',
+    onConfirmDeclarations: (changeId, declarations, parent) => {
       const edits: Record<string, string> = {};
       let units: DraftPatch['units'] = {};
       for (const { property, value } of declarations) {
@@ -228,7 +243,16 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         // 컨트롤이 남긴 px 단위가 확정값(100% 등)을 다시 변환하지 않게 한다.
         units = { ...units, ...clearedUnitsOf(property) };
       }
-      storeRef.current.updateDraft(changeId, { edits, units, appendEdits: true });
+      const target = storeRef.current.state.items.find((item) => item.changeId === changeId);
+      storeRef.current.updateDraft(changeId, {
+        edits,
+        units,
+        appendEdits: true,
+        ...(parent === undefined ? {} : { parent }),
+      });
+      if (parent !== undefined && target?.parentTarget === undefined) {
+        setNotice(errorNotice('부모 위치를 찾지 못해 값은 저장하지 않고 문장만 전달합니다'));
+      }
     },
   });
 
@@ -1102,6 +1126,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   }}
                   onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
                   onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
+                  layout={styleRequestPreview}
                   {...(styleRequestPreview.state === null
                     ? {}
                     : { styleRequestPreview: styleRequestPreview.state })}

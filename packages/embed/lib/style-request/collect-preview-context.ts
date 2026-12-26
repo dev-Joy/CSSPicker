@@ -5,6 +5,7 @@ import {
   type StylePreviewContext,
   type StylePreviewElementContext,
 } from '@csspicker/shared';
+import { flexSideOf } from '../layout/resolve-layout';
 import { resolveRelatedTargets } from '../preview/inline-style';
 
 // INT-20261224-123630 FR-13·D-08 — LLM 에 보낼 구조·레이아웃 스타일만 수집한다.
@@ -25,7 +26,10 @@ const elementContextOf = (view: Window | null, element: Element): StylePreviewEl
   const computed = view?.getComputedStyle(element);
   const styles: StylePreviewElementContext['styles'] = {};
   for (const property of STYLE_PREVIEW_CONTEXT_PROPERTIES) {
-    const value = (computed?.getPropertyValue(property) ?? '').replace(GRID_LINE_NAMES_RE, ' ');
+    const value = flexSideOf(computed?.getPropertyValue(property) ?? '').replace(
+      GRID_LINE_NAMES_RE,
+      ' ',
+    );
     const checked = validateStylePreviewDeclaration(property, value);
     if (checked.ok) {
       styles[property] = checked.value;

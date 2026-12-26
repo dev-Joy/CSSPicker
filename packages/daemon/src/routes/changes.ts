@@ -19,7 +19,7 @@ import {
   type RenewResponse,
 } from '@csspicker/shared';
 import type { ServerResponse } from 'node:http';
-import type { ChangeStore } from '../change-store.js';
+import { parentResolutionOf, type ChangeStore } from '../change-store.js';
 import {
   CONCURRENCY_RETRY_AFTER_MS,
   PIPELINE_ITEM_CONCURRENCY,
@@ -89,7 +89,9 @@ const applyIsolation = async (
     store.updateResolution(change.id, {
       reactTarget: change.reactTarget,
       ...(change.verification === undefined ? {} : { verification: change.verification }),
-      ...(isDomMovePendingChange(change) ? { mutation: change.mutation } : {}),
+      ...(isDomMovePendingChange(change)
+        ? { mutation: change.mutation }
+        : parentResolutionOf(change.parentChange)),
     });
   }
   return isolated;

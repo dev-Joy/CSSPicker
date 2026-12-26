@@ -10,6 +10,8 @@ import {
   type ChangeStatus,
   type ChangeWarning,
   type DomMoveMutation,
+  type ParentChange,
+  type ParentResolution,
   type PendingChange,
   type ReleaseResponse,
   type SkippedItem,
@@ -81,9 +83,23 @@ export const QUEUE_FULL_RETRY_AFTER_MS = 5_000;
 export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verification'> & {
   readonly mutation?: DomMoveMutation;
   readonly styleReference?: StyleReference;
+  readonly parentResolution?: ParentResolution;
   /** undefined=기존 warnings 유지, 빈 배열=기존 warnings 키 제거, 비어 있지 않으면 교체. */
   readonly warnings?: readonly ChangeWarning[];
 };
+
+/** 저장·이벤트에 쓰는 부모 위치 조각. 부모 changes 는 재검증으로 바뀌지 않는다. */
+export const parentResolutionOf = (
+  parent: ParentChange | undefined,
+): { parentResolution?: ParentResolution } =>
+  parent === undefined
+    ? {}
+    : {
+        parentResolution: {
+          reactTarget: parent.reactTarget,
+          ...(parent.verification === undefined ? {} : { verification: parent.verification }),
+        },
+      };
 
 export type ChangeStore = {
   add(changes: readonly PendingChange[]): AddResult;
@@ -291,7 +307,7 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       if (entry === undefined || isTerminal(entry.change.status)) {
         return false;
       }
-      const { reactTarget, verification, mutation, styleReference, warnings } =
+      const { reactTarget, verification, mutation, styleReference, parentResolution, warnings } =
         structuredClone(patch);
       const current = entry.change;
       const withWarnings = (value: PendingChange): PendingChange => {
@@ -318,6 +334,9 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
           reactTarget,
           ...(verification === undefined ? {} : { verification }),
           ...(styleReference === undefined ? {} : { styleReference }),
+          ...(parentResolution === undefined || current.parentChange === undefined
+            ? {}
+            : { parentChange: { ...current.parentChange, ...parentResolution } }),
         });
       }
       return true;

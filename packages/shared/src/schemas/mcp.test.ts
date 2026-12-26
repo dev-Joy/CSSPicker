@@ -37,6 +37,18 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
     expect(McpListPendingResultSchema.safeParse({ changes: [styleOnlyView()] }).success).toBe(true);
   });
 
+  it('accepts a parentChange-only view (INT-20261225-011031)', () => {
+    const { reactTarget, changes } = samplePendingChange();
+    const { userDesiredVisualResult: _visual, ...view } = styleOnlyView();
+    expect(McpPendingChangeSchema.safeParse(view).success).toBe(false);
+    expect(
+      McpPendingChangeSchema.safeParse({
+        ...view,
+        parentChange: { reactTarget, changes, affectedCount: 1 },
+      }).success,
+    ).toBe(true);
+  });
+
   it('rejects a view whose label does not match', () => {
     expect(
       McpPendingChangeSchema.safeParse({

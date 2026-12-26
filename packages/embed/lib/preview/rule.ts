@@ -14,6 +14,9 @@ import { parseRawDeclarations, validateRawCss } from '../diff/raw-css';
 export const PREVIEW_ATTR = 'data-cp-preview' as const;
 export { FORCE_HOVER_ATTR };
 
+/** 선택 요소의 부모에 붙이는 표식이자 규칙 키. */
+export const parentPreviewKey = (changeId: string): string => `${changeId}::parent`;
+
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** CSS 속성 선택자 문자열 값으로 안전하게 escape 한다(따옴표·역슬래시). */

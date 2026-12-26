@@ -740,6 +740,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         readonly before: string | null;
         readonly beforeComputed: string;
       }[];
+      readonly parent?: unknown;
       readonly client?: EmbedDaemonClient;
       /** content 기능 회신을 흉내 낸다. */
       readonly respond?: (message: Record<string, unknown>) => unknown;
@@ -790,6 +791,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         instanceCount: null,
         instanceCountTruncated: false,
         authored: options.authored ?? [],
+        ...(options.parent === undefined ? {} : { parent: options.parent }),
         portalBoundaryIndexes: [],
         targetKeySet: ['i-a'],
       },
@@ -1138,6 +1140,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         payload['llmPatches'] === undefined
           ? {}
           : {
+              parentChildCount: 2,
               llm: {
                 self: 1,
                 parent: 1,
@@ -1202,7 +1205,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         return Promise.resolve({ kind: 'ok' as const, status: 200, data });
       }),
     };
-    const { sent, container } = await previewThen(client, '배경색 토마토, 3*3 배열로 해줘');
+    const { sent, container } = await previewThen(client, '배경색 토마토, 보기 좋게 배치해줘');
     expect(signals).toHaveLength(0);
     await act(async () => {
       (
@@ -1331,7 +1334,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
   });
 
   it('sends self edits and the original sentence but no parent/children patches (INT-20261224-123630 AC-17)', async () => {
-    const REQUEST = '배경색 토마토, 3*3 배열로 해줘';
+    const REQUEST = '배경색 토마토, 보기 좋게 배치해줘';
     const requests: { path: unknown; body: unknown }[] = [];
     const client: EmbedDaemonClient = {
       ...okClient(),
@@ -1374,6 +1377,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       container.querySelector('[data-style-preview-llm]')?.getAttribute('data-style-preview-llm'),
     ).toBe('applied');
     await press('button[data-style-request-preview-action="confirm"]');
+    const notices = [container.textContent];
     await act(async () => {
       editPanelSend(container).click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1389,7 +1393,93 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     ]);
     expect(posted.items[0]?.styleRequest).toBe(REQUEST);
     expect(JSON.stringify(posted)).not.toContain('"order"');
+    // 부모 위치 정보가 없으면 값을 저장하지 않고 알린다(INT-20261225-011031 FR-12).
     expect(JSON.stringify(posted)).not.toContain('"grid"');
+    expect(notices.at(-1)).toContain('부모 위치를 찾지 못해 값은 저장하지 않고');
+  });
+
+  it('saves a layout control as a parent change, sends it and resets it (INT-20261225-011031)', async () => {
+    const bodies: unknown[] = [];
+    const client: EmbedDaemonClient = {
+      ...okClient(),
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        if (message['path'] === '/changes') {
+          bodies.push(message['body']);
+        }
+        return { kind: 'ok' as const, status: 200, data: {} };
+      }),
+    };
+    const { sent } = await setupPanel({
+      client,
+      parent: { reactTarget, authored: [], computed: [] },
+      respond: (message) => {
+        if (message['type'] !== 'INLINE_STYLE_PREVIEW_SET') {
+          return undefined;
+        }
+        const { changeId, requestSeq } = message['payload'] as Record<string, unknown>;
+        const declarations = [{ property: 'display', value: 'flex', source: '가로' }];
+        return {
+          type: 'INLINE_STYLE_PREVIEW_RESULT',
+          payload: {
+            changeId,
+            requestSeq,
+            applied: true,
+            appliedCount: 1,
+            parentChildCount: 2,
+            layout: {
+              target: 'parent',
+              declarations: [],
+              parentDeclarations: declarations,
+              affectedCount: 2,
+              notes: [],
+              failures: [],
+              choices: [],
+            },
+          },
+        };
+      },
+    });
+    const container = mounted?.container as HTMLElement;
+    const press = async (text: string): Promise<void> => {
+      const button = Array.from(container.querySelectorAll('button')).find(
+        (entry) => entry.textContent === text,
+      );
+      await act(async () => {
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    await press('가로');
+    expect(container.textContent).toContain('부모가 바뀝니다 · 함께 있는 요소 2개');
+    await press('확정');
+    expect(container.textContent).toContain('부모: display: flex');
+    expect(messagesOfType(sent, 'PREVIEW_SET').at(-1)?.['payload']).toMatchObject({
+      cssRule: '',
+      parentCssRule: expect.stringContaining('display: flex !important'),
+    });
+    await press('처음 값으로');
+    expect(container.textContent).not.toContain('부모: display');
+    expect(messagesOfType(sent, 'PREVIEW_REMOVE_ITEM')).not.toHaveLength(0);
+
+    await press('가로');
+    await press('확정');
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(bodies).toEqual([
+      {
+        items: [
+          expect.objectContaining({
+            changes: [],
+            parentChange: expect.objectContaining({
+              affectedCount: 2,
+              changes: [expect.objectContaining({ property: 'display', after: 'flex' })],
+            }),
+          }),
+        ],
+      },
+    ]);
   });
 
   it('sends the later confirmed property after the earlier one so it wins (INT-20261224-123630 FR-19)', async () => {
@@ -1441,7 +1531,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       }
     };
     await confirmRequest('테두리 색을 파란색으로');
-    await confirmRequest('테두리 색을 초록색으로, 3*3 배열로 해줘', 'ai');
+    await confirmRequest('테두리 색을 초록색으로, 보기 좋게 배치해줘', 'ai');
     await settle(() => editPanelSend(container).click());
 
     const posted = requests.find(({ path }) => path === '/changes')?.body as {

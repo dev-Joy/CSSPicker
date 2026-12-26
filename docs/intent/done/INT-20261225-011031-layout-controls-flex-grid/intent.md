@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011031
 title: 배치 컨트롤과 로컬 배치 해석(flex·grid·gap)
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-27
 updated_at: 2026-12-25T01:10:31+09:00
 ---
 
@@ -48,9 +48,9 @@ updated_at: 2026-12-25T01:10:31+09:00
 - 공유 계약(변경이 필요한 경우): `packages/shared/src/schemas/pending-change.ts`와 이를 쓰는 데몬·MCP 응답.
 
 ## 제약 (Constraints)
-- html·body가 부모면 부모를 바꾸지 않는다. 기존 `packages/embed/lib/preview/inline-style.ts:146` `resolveRelatedTargets` 규칙을 재사용한다.
+- html·body가 부모면 부모를 바꾸지 않는다. 기존 `packages/embed/lib/preview/inline-style.ts` `resolveRelatedTargets` 규칙을 재사용한다.
 - 요소를 추가·삭제하지 않는다. 기존 안전 검증을 유지한다.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 720 * 1024`(737,280 bytes, 사용자 승인으로 583,680에서 올림).
 - 공유 계약을 바꾸면 AGENTS.md §4.2 순서를 따른다: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 먼저 갱신한 뒤 `packages/shared`에 반영하고 전체 `pnpm test`·`pnpm typecheck`를 실행한다.
 - 가정: 부모 변경 저장 방식(부모를 별도 변경 항목으로 만들지, 기존 항목에 대상 필드를 더할지)은 spec에서 확정한다.
 - 가정: 선택 요소가 컨테이너 자신일 때(목록 상자를 고른 경우) 대상 선택 방식은 spec에서 확정한다.
@@ -65,17 +65,17 @@ updated_at: 2026-12-25T01:10:31+09:00
 - D-04: 컨트롤을 먼저 만들고 문장 해석은 같은 로직 위에 얹는다 — 근거: 대상과 축을 정하는 규칙을 한 곳에 둠 / 폐기 대안: 문장 해석만 확대, AI에만 의존
 - D-05: `보기 좋게 배치해줘` 같은 모호한 말은 AI 버튼(INT-20261225-011030)이나 에이전트로 보내고, `너무 붙어 있어`처럼 값이 없는 말은 추측 적용하지 않는다 — 근거: 잘못 적용 방지 / 폐기 대안: 임의 기본값 적용
 - D-06: 부모 변경을 확정 시 저장한다. INT-20261224-123630 D-09(사용자 결정 2026-12-24, self 선언만 저장)를 부모에 대해 바꾸는 결정이다 — 근거: 배치는 대부분 부모 변경이라 문장만 전달하면 미리본 값이 사라짐 / 폐기 대안: self만 저장하는 기존 방식 유지. AI가 만든 부모 변경에도 적용할지는 spec에서 확정한다.
-- 참조: `packages/embed/lib/style-request/dictionary.ts:72` `OUT_OF_SCOPE_KEYWORDS`에 `flex`·`gap`·`justify-content`·`align-items`·`간격`·`가로 정렬`·`세로 정렬`이 있다.
-- 참조: `packages/embed/lib/style-request/dictionary.ts:48` `가로`는 `width`, `세로`는 `height` 키워드라 `가로 간격 10px`이 너비 값으로 읽혀 `invalid-value`가 된다(작성 중 파서 실행 확인).
-- 참조: `packages/embed/lib/style-request/dictionary.ts:4` 로컬 속성 17종에 `display`는 있어 `display: flex`는 지금도 선택 요소에 적용된다. `flex-direction`·`gap`·정렬 속성은 없다.
-- 참조: `packages/embed/lib/preview/inline-style.ts:70` 인라인 적용 단계도 로컬 속성 목록(`INLINE_PREVIEW_PROPERTY_SET`)에 없는 속성을 버리므로 목록 확장이 함께 필요하다.
-- 참조: `packages/embed/lib/style-request/collect-preview-context.test.ts:75` 로컬 속성 수 17을 단언하므로 갱신 대상이다.
-- 참조: `packages/embed/lib/style-request/use-style-request-preview.ts:445` FR-19 `self 선언만 저장한다. parent·children 은 styleRequest 원문으로 에이전트에 전달된다.`
-- 참조: `packages/embed/lib/preview/inline-style.ts:146` `resolveRelatedTargets` 직계 부모와 직계 자식(최대 50개)을 구하고 html·body 부모는 `parentAllowed: false`
-- 참조: `packages/shared/src/style-preview-safety.ts:5` `STYLE_PREVIEW_PROPERTIES`에 flex·grid·gap·정렬 속성이 이미 있고, `:80`에서 `repeat`·`minmax` 함수를 허용한다.
-- 참조: `packages/shared/src/schemas/pending-change.ts:27` `PendingChangeBaseSchema`는 항목당 대상(`reactTarget`)이 하나이고 부모용 필드가 없다.
-- 참조: `packages/embed/lib/plain-controls/catalog.ts:80` 기존 `필드 간격` 컨트롤은 `margin-bottom`을 바꾸므로 gap 컨트롤과 이름을 구분해야 한다.
-- 참조: `packages/embed/lib/style-request/parse-style-request.test.ts:1144` `버튼 왼쪽으로 3*3 배열로 해줘`가 로컬에서 실패함을 단언한다. `packages/embed/embed/style-preview-flow.test.tsx`·`e2e/tests/ui/style-preview-llm.spec.ts`·`README.md:355`도 배열 문장을 AI 호출 예로 쓰므로, 로컬에서 해석되기 시작하면 예문을 바꿔야 할 수 있다.
+- 참조: `packages/embed/lib/style-request/dictionary.ts` `OUT_OF_SCOPE_KEYWORDS`에 `flex`·`gap`·`justify-content`·`align-items`·`간격`·`가로 정렬`·`세로 정렬`이 있다.
+- 참조: `packages/embed/lib/style-request/dictionary.ts` `가로`는 `width`, `세로`는 `height` 키워드라 `가로 간격 10px`이 너비 값으로 읽혀 `invalid-value`가 된다(작성 중 파서 실행 확인).
+- 참조: `packages/embed/lib/style-request/dictionary.ts` 로컬 속성 17종에 `display`는 있어 `display: flex`는 지금도 선택 요소에 적용된다. `flex-direction`·`gap`·정렬 속성은 없다.
+- 참조: `packages/embed/lib/preview/inline-style.ts` 인라인 적용 단계도 로컬 속성 목록(`INLINE_PREVIEW_PROPERTY_SET`)에 없는 속성을 버리므로 목록 확장이 함께 필요하다.
+- 참조: `packages/embed/lib/style-request/collect-preview-context.test.ts` 로컬 속성 수 17을 단언하므로 갱신 대상이다.
+- 참조: `packages/embed/lib/style-request/use-style-request-preview.ts` FR-19 `self 선언만 저장한다. parent·children 은 styleRequest 원문으로 에이전트에 전달된다.`
+- 참조: `packages/embed/lib/preview/inline-style.ts` `resolveRelatedTargets` 직계 부모와 직계 자식(최대 50개)을 구하고 html·body 부모는 `parentAllowed: false`
+- 참조: `packages/shared/src/style-preview-safety.ts` `STYLE_PREVIEW_PROPERTIES`에 flex·grid·gap·정렬 속성이 이미 있고, `ALLOWED_FUNCTION_RE`에서 `repeat`·`minmax` 함수를 허용한다.
+- 참조: `packages/shared/src/schemas/pending-change.ts` `PendingChangeBaseSchema`는 항목당 대상(`reactTarget`)이 하나이고 부모용 필드가 없다.
+- 참조: `packages/embed/lib/plain-controls/catalog.ts` 기존 `필드 간격` 컨트롤은 `margin-bottom`을 바꾸므로 gap 컨트롤과 이름을 구분해야 한다.
+- 참조: `packages/embed/lib/style-request/parse-style-request.test.ts` `버튼 왼쪽으로 3*3 배열로 해줘`가 로컬에서 실패함을 단언한다. `packages/embed/embed/style-preview-flow.test.tsx`·`e2e/tests/ui/style-preview-llm.spec.ts`·`README.md`도 배열 문장을 AI 호출 예로 쓰므로, 로컬에서 해석되기 시작하면 예문을 바꿔야 할 수 있다.
 - 범위 밖·전제: `넘치면 다음 줄로`(flex-wrap), `이것만 오른쪽 끝으로`(margin-left: auto), `남는 공간 다 채워줘`(flex: 1), grid 칸 병합은 INT-20261225-011033에서 처리한다. 화면 크기별 배치는 INT-20261225-011034에서 처리한다. 자유 위치 이동은 범위 밖이다. 예로 든 요청 문장은 어시스턴트의 예상이며 실제 사용자 기록이 아니다.
 - 환경·재현: CSSPicker 0.1.189, 2026-12-25 빌드, 파서 직접 실행 + teraplan `http://localhost:5173/user/login` 로그인 버튼(Playwright headless Chromium). 1차 177문장: 온전 68 / 일부 2 / 잘못 적용 4 / 실패 103. 추가 66문장(기대값 없이 출력 확인): 온전 10 / 일부 1 / 잘못 적용 1 / 나머지 실패. 이 문장들은 어시스턴트가 만든 가상 문장이며 실제 사용자 로그가 아니다. (공통 — INT-20261225-011027)
 - 인계 지시: spec에서 부모 변경 저장 방식을 가장 먼저 확정하고, 컨트롤 → 문장 해석 순으로 만든다. INT-20261225-011033가 이 결과에 의존한다. INT-20261225-003526의 `parse-style-request.ts` 분리는 이 그룹 뒤에 하는 것이 안전하다. 권장 순서는 A(INT-20261225-011027) → D(INT-20261225-011030) → C(INT-20261225-011029) → B(INT-20261225-011028) → J(INT-20261225-011035) → K(INT-20261225-011036) → L(INT-20261225-011037) → E(INT-20261225-011031) → F(INT-20261225-011032) → G(INT-20261225-011033) → H(INT-20261225-011034) → P(INT-20261225-011041) → O(INT-20261225-011040) → N(INT-20261225-011039) → M(INT-20261225-011038) → Q(INT-20261225-011042)이다. 구현 착수 전 `z_skill_intent_to_specplan`으로 `spec.md`·`plan.md`를 작성한다(Spec/Plan Gate 선행).
@@ -85,4 +85,13 @@ updated_at: 2026-12-25T01:10:31+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 부모 변경 계약·저장·전달 (2026-12-27)
+- [x] T-02 [P2] 배치 규칙과 컨트롤 (2026-12-27)
+- [x] T-03 [P2] 바뀌는 대상 선택과 표시 (2026-12-27)
+- [x] T-04 [P2] 배치 문장 해석과 안내 (2026-12-27)
+- [x] T-05 [P2] 브라우저 검증과 문서 (2026-12-27)
+
+## 결과
+- 완료일: 2026-12-27. 배치 컨트롤과 문장 해석을 AI 없이 쓰고, 부모 변경도 CSS 값으로 저장해 에이전트에 전달한다(정합성 재판정 `PASS_WITH_NOTES`).
+- 관련 E2E 18/18 통과. 번들은 628,405 bytes(상한 737,280)로 처음 추정 5,000보다 많은 약 25,000 bytes가 늘었다.
+- 상세: [result.md](result.md)

@@ -29,8 +29,8 @@ import {
 } from '../../support/ui';
 
 const LAYOUT_REQUEST = '버튼 왼쪽으로 3*3 배열로 해줘';
-/** 배경색은 로컬 파서가, 배열은 LLM 이 처리한다. */
-const MIXED_REQUEST = '배경색을 토마토색으로, 3*3 배열로 해줘';
+/** 배경색은 로컬 파서가, 배치는 LLM 이 처리한다. */
+const MIXED_REQUEST = '배경색을 토마토색으로, 보기 좋게 배치해줘';
 const LOCAL_REQUEST = '글자 하얗고 버튼 파랗고 모서리 각지게';
 const TOMATO = 'rgb(255, 99, 71)';
 
@@ -153,7 +153,11 @@ test('대표 요청이 회사 3곳 각각에서 부모에 적용되고 취소하
 
     await expect(llmStatus(stack.page, 'applied')).toContainText('부모 2개 속성');
     expect(await gridColumnCount(parent)).toBe(3);
-    await expect(stack.page.locator('[data-style-preview-related="true"]')).toBeVisible();
+    // 부모 변경은 저장되므로 대상만 알리고, 저장되지 않는다는 안내는 자식 변경에만 나온다(INT-20261225-011031 FR-4·FR-17).
+    await expect(stack.page.locator('[data-style-request-preview-status="true"]')).toContainText(
+      /부모가 바뀝니다 · 함께 있는 요소 \d+개/,
+    );
+    await expect(stack.page.locator('[data-style-preview-related="true"]')).toHaveCount(0);
     expect(await appNodeCount(stack.page)).toBe(nodesBefore);
 
     await domClickSelector(stack.page, CANCEL);
@@ -381,7 +385,7 @@ test('시간 초과·인증 실패·적용 불가 응답에서 원인을 안내�
   expect(unexpectedConsoleErrors(stack, [422, 502, 504])).toEqual([]);
 });
 
-test('확정하면 선택 요소의 변경만 저장되고 부모 변경은 요청 문장으로만 전달된다', async ({
+test('확정하면 선택 요소와 부모의 변경을 나눠 저장해 전달한다 (INT-20261225-011031 AC-13)', async ({
   stack,
   llm,
 }) => {
@@ -415,6 +419,10 @@ test('확정하면 선택 요소의 변경만 저장되고 부모 변경은 요�
   assert.ok(item !== undefined && !isDomMovePendingChange(item));
   expect(item.changes.map(({ property, after }) => [property, after])).toEqual([
     ['margin-right', '12px'],
+  ]);
+  expect(item.parentChange?.changes.map(({ property, after }) => [property, after])).toEqual([
+    ['display', 'grid'],
+    ['grid-template-columns', 'repeat(3, 1fr)'],
   ]);
   expect(item.rawCss).toBeUndefined();
   expect(item.userDesiredVisualResult?.text).toBe(LAYOUT_REQUEST);

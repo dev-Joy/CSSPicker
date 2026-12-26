@@ -12,6 +12,7 @@ import type {
   DocumentTarget,
   DomMoveMutation,
   HoverPinMode,
+  ParentChange,
   PendingChangeDraftInput,
   ProjectRootBinding,
   ProjectRootCandidate,
@@ -27,10 +28,15 @@ import type { SyncResolved } from '../daemon-client/resync';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { PreviewTargets } from '../messages/types';
 import type { Baseline } from '../diff/baseline';
+import type { ConfirmedParent } from '../style-request/use-style-request-preview';
 import { styleReferenceOf, type StyleReferenceDraft } from '../style-copy/compose-reference-edits';
 
 // spec §6.2 — SidePanel 로컬 편집 상태(공유 계약 아님). changeId 는 프리뷰 Map 키이며,
 // draft 에서는 로컬 UUID(= 전송 시 clientChangeId), 전송 성공 후 데몬 id 로 재키잉된다(B-01).
+
+export type ParentTarget = Pick<ParentChange, 'reactTarget' | 'documentTarget'> & {
+  readonly baseline: Baseline;
+};
 
 export type EditItem = {
   readonly changeId: string;
@@ -41,14 +47,20 @@ export type EditItem = {
   readonly pageUrl: string;
   readonly status: ChangeStatus;
   readonly reactTarget: ReactTarget;
+  /** 재검증이 reactTarget 을 소스 경로로 바꾸기 전의 요소 식별자. 같은 요소를 고친 항목을 찾는 데 쓴다. */
+  readonly pickedPlace?: string;
   /** spec §6.1.11 — 비React 단일 HTML 문서 좌표(Fiber 미탐지 pick 에만 존재). */
   readonly documentTarget?: DocumentTarget;
   /** spec §6.1.12 — 스타일 결정 props(allowlist, Fiber 탐지 pick 에만 존재). */
   readonly styleProps?: StyleProps;
   readonly styleContext: StyleContext;
   readonly baseline: Baseline;
+  /** 선택할 때 걸려 있던 다른 항목의 미리보기를 걷고 읽은 처음 배치. 확정한 배치의 비교에만 쓴다. */
+  readonly layoutBaseline?: Baseline;
   /** 편집 패널의 속성별 입력 원문(property → 사용자 입력). changes 는 여기서 파생한다. */
   readonly edits: Readonly<Record<string, string>>;
+  /** 미리보기 확정으로 들어온 배치 속성. 처음 값인지 화면 값과 비교한다. */
+  readonly layoutEdits?: readonly string[];
   /** 속성별 단위 선택(단위 없는 비수치 속성은 미기록). */
   readonly units: Readonly<Record<string, CssValueUnit>>;
   readonly changes: readonly CssDeclarationDiff[];
@@ -57,6 +69,9 @@ export type EditItem = {
   readonly styleRequest?: string;
   /** INT-20261225-011037 — 스타일을 가져온 기준 요소. */
   readonly styleReference?: StyleReferenceDraft;
+  /** INT-20261225-011031 — 직계 부모의 위치와 처음 값. 없으면 부모 변경을 저장할 수 없다. */
+  readonly parentTarget?: ParentTarget;
+  readonly parentChange?: ParentChange;
   readonly instanceCount: number | null;
   readonly instanceCountTruncated?: boolean;
   /** E-12 — Pick 시점 root font-size(px). rem 환산 기준. */
@@ -150,7 +165,7 @@ export type DraftPatch = {
   readonly edits?: Readonly<Record<string, string>>;
   /** true 면 edits 를 기존 값에 병합하지 않고 속성 순서까지 통째로 바꾼다. */
   readonly replaceEdits?: boolean;
-  /** true 면 edits 를 기존 속성 뒤로 옮긴다(나중에 확정한 속성이 shorthand 와 겹칠 때 이긴다). */
+  /** 미리보기 확정이면 true. edits 를 기존 속성 뒤로 옮긴다(나중에 확정한 속성이 shorthand 와 겹칠 때 이긴다). */
   readonly appendEdits?: boolean;
   readonly units?: Readonly<Record<string, CssValueUnit>>;
   readonly rawCss?: string;
@@ -158,6 +173,8 @@ export type DraftPatch = {
   readonly styleRequest?: string;
   /** null 이면 기준 정보를 지운다. */
   readonly styleReference?: StyleReferenceDraft | null;
+  /** 부모 값을 더한다. null 이면 부모 변경을 지운다. */
+  readonly parent?: ConfirmedParent | null;
   readonly pseudoState?: PseudoState;
   readonly scope?: ChangeScope;
   readonly hoverPinMode?: HoverPinMode;
@@ -240,6 +257,7 @@ const sourcePathHintsOf = (item: EditItem): string[] => {
     pushLocationHints(raw, node.location);
     pushLocationHints(raw, node.definitionLocation);
   }
+  pushLocationHints(raw, item.parentChange?.reactTarget.location);
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     pushLocationHints(raw, item.domMove.movedElementSource);
     pushLocationHints(raw, item.domMove.referenceElementSource);
@@ -305,6 +323,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     ...(note.length === 0 ? {} : { note: item.note }),
     ...(styleRequest === undefined ? {} : { styleRequest }),
     ...(styleReference === undefined ? {} : { styleReference }),
+    ...(item.parentChange === undefined ? {} : { parentChange: item.parentChange }),
     ...hintField,
     ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
   };

@@ -22,6 +22,14 @@ import {
 /** 반영을 감지한 시각 기준 측정 시점. 개발 서버마다 갱신 신호가 달라 시간으로 판단한다. */
 export const VERIFY_DELAYS_MS = [500, 1500, 3000, 6000, 10000] as const;
 
+const PARENT_PREFIX = 'parent ';
+
+/** 뒤에 보낸 요청이 덮는 속성 이름. */
+export const overriddenNamesOf = ({ expected, parentExpected = [] }: VerifyEntry): string[] => [
+  ...expected.map(({ property }) => property),
+  ...parentExpected.map(({ property }) => PARENT_PREFIX + property),
+];
+
 export type VerifyEntry = {
   readonly id: string;
   readonly sentAt: number;
@@ -29,10 +37,10 @@ export type VerifyEntry = {
   /** 전송할 때 요소 하나만 가리킨 선택자. 앞에서부터 찾는다. */
   readonly selectors: readonly string[];
   readonly expected: readonly ExpectedDeclaration[];
-  /** 부모 요소의 기대값(011031 이 채운다). */
+  /** 부모 요소의 기대값(INT-20261225-011031). */
   readonly parentExpected?: readonly ExpectedDeclaration[];
   readonly state: PseudoState;
-  /** 같은 요소에 뒤에 보낸 요청 id → 그 요청이 바꾼 속성. */
+  /** 같은 요소에 뒤에 보낸 요청 id → 그 요청이 바꾼 속성. 부모 속성은 `parent ` 를 앞에 붙인다. */
   readonly overridden?: Readonly<Record<string, readonly string[]>>;
   /** 새로고침 전에만 쓰는 기존 찾기 정보. 새로고침하면 표시가 사라져 보관하지 않는다. */
   readonly target?: Pick<InlineStyleApplyInput, 'target' | 'documentTarget'>;
@@ -53,7 +61,11 @@ export const verifyEntryOf = (doc: Document, item: EditItem): VerifyEntry | null
     ...item.changes.map(({ property, after }) => ({ property, value: after })),
     ...parseRawDeclarations(item.rawCss ?? '').map(({ property, value }) => ({ property, value })),
   ];
-  if (item.kind === 'dom_move' || expected.length === 0) {
+  const parentExpected = item.parentChange?.changes.map(({ property, after }) => ({
+    property,
+    value: after,
+  }));
+  if (item.kind === 'dom_move' || (expected.length === 0 && parentExpected === undefined)) {
     return null;
   }
   const { documentTarget } = item;
@@ -76,6 +88,7 @@ export const verifyEntryOf = (doc: Document, item: EditItem): VerifyEntry | null
     path: doc.location.pathname,
     selectors,
     expected,
+    ...(parentExpected === undefined ? {} : { parentExpected }),
     state: selectPseudoState(item),
     target,
   };
@@ -145,16 +158,21 @@ export const measureEntry = (
   if (probeRoot === null) {
     return { kind: 'unknown', reason: 'not-comparable' };
   }
+  const overridden = Object.values(entry.overridden ?? {}).flat();
   const results = [
-    compareDeclarations(
-      element,
-      entry.expected,
-      probeRoot,
-      Object.values(entry.overridden ?? {}).flat(),
-    ),
+    compareDeclarations(element, entry.expected, probeRoot, overridden),
     ...(parent === null
       ? []
-      : [compareDeclarations(parent, entry.parentExpected ?? [], probeRoot)]),
+      : [
+          compareDeclarations(
+            parent,
+            entry.parentExpected ?? [],
+            probeRoot,
+            overridden.flatMap((name) =>
+              name.startsWith(PARENT_PREFIX) ? [name.slice(PARENT_PREFIX.length)] : [],
+            ),
+          ),
+        ]),
   ];
   const diffs = results.flatMap((result) => (result.kind === 'mismatch' ? result.diffs : []));
   if (diffs.length > 0) {

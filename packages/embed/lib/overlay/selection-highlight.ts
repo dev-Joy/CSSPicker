@@ -8,6 +8,8 @@ export type SelectionHighlight = {
   track(element: Element): void;
   /** 요소 참조가 없는 표시(Breadcrumb 층). 스크롤·리사이즈가 오면 숨긴다. */
   showRect(rect: HighlightRect, label: string): void;
+  /** 다른 표시로 바뀌지 않았을 때만 추적 대상을 옮긴다. */
+  move(from: Element, to: Element): void;
   /** 추적 중인 요소를 다음 프레임에 재측정한다. */
   refresh(): void;
   hide(): void;
@@ -76,16 +78,23 @@ export const createSelectionHighlight = (
     highlight.hide();
   };
 
+  const track = (element: Element): void => {
+    release();
+    tracked = element;
+    attach();
+    if (typeof view?.ResizeObserver === 'function') {
+      observer = new view.ResizeObserver(refresh);
+      observer.observe(element);
+    }
+    render(element);
+  };
+
   return {
-    track(element) {
-      release();
-      tracked = element;
-      attach();
-      if (typeof view?.ResizeObserver === 'function') {
-        observer = new view.ResizeObserver(refresh);
-        observer.observe(element);
+    track,
+    move(from, to) {
+      if (tracked === from) {
+        track(to);
       }
-      render(element);
     },
     showRect(rect, label) {
       release();

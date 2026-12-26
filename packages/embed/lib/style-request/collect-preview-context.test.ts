@@ -42,6 +42,12 @@ describe('collectPreviewContext (INT-20261224-123630 FR-13)', () => {
     expect(parsesAsRequest(context)).toBe(true);
   });
 
+  it('flow-end 로 읽히는 정렬도 flex-end 로 보낸다', () => {
+    document.body.innerHTML = '<div style="display: flex; justify-content: flow-end"></div>';
+    const { styles } = collectPreviewContext(document, document.body.children[0] as Element).self;
+    expect(styles['justify-content']).toBe('flex-end');
+  });
+
   it('caps children at 12 while reporting the full count and skips own elements', () => {
     const target = document.createElement('div');
     target.append(
@@ -72,7 +78,7 @@ describe('collectPreviewContext (INT-20261224-123630 FR-13)', () => {
   });
 
   it('keeps every local parser property inside the shared LLM allowlist (AC-9)', () => {
-    expect(INLINE_PREVIEW_PROPERTIES).toHaveLength(17);
+    expect(INLINE_PREVIEW_PROPERTIES).toHaveLength(25);
     expect(
       INLINE_PREVIEW_PROPERTIES.filter((property) => !STYLE_PREVIEW_PROPERTIES.includes(property)),
     ).toEqual([]);

@@ -650,3 +650,42 @@ describe('createEditEffects', () => {
     expect(harness.batch.postChanges).not.toHaveBeenCalled();
   });
 });
+
+describe('부모 규칙 (INT-20261225-011031 FR-13)', () => {
+  const { reactTarget } = createEditItem();
+  const parentChange = {
+    reactTarget,
+    affectedCount: 2,
+    changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+  };
+
+  it('sends a parent-only item, and removes the preview only when both rules are empty', () => {
+    const harness = createHarness([]);
+    const item = createEditItem({ changeId: UUID_A, changes: [], parentChange });
+    harness.effects.handle({ type: 'draft/add', item });
+    expect(harness.sent).toEqual([
+      {
+        type: 'PREVIEW_SET',
+        payload: expect.objectContaining({
+          cssRule: '',
+          parentCssRule: `[data-cp-preview~="${UUID_A}::parent"] { gap: 10px !important; }`,
+        }),
+      },
+    ]);
+    harness.effects.handle({
+      type: 'draft/add',
+      item: { ...item, parentChange: { ...parentChange, changes: [] } },
+    });
+    expect(harness.sent.at(-1)?.type).toBe('PREVIEW_REMOVE_ITEM');
+  });
+
+  it('does not preview unsafe parent values', () => {
+    const harness = createHarness([]);
+    const changes = parentChange.changes.map((change) => ({ ...change, after: '1px } body { x' }));
+    harness.effects.handle({
+      type: 'draft/add',
+      item: createEditItem({ changeId: UUID_A, parentChange: { ...parentChange, changes } }),
+    });
+    expect(harness.sent.map(({ type }) => type)).toEqual(['PREVIEW_REMOVE_ITEM']);
+  });
+});

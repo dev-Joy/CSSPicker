@@ -1,13 +1,19 @@
 import { MAX_PREVIEW_SELECTOR_MATCHES, validateSafePreviewDeclaration } from '@csspicker/shared';
 import type { DocumentTarget, StylePreviewPatch } from '@csspicker/shared';
+import type { LayoutAnswers, LayoutChoice, LayoutIntent } from '../layout/layout-intent';
+import { chooseLayoutTarget } from '../layout/layout-target';
+import { readLayoutBox, resolveLayout } from '../layout/resolve-layout';
 import { isOwnCollectorElement } from '../main-world/install';
 import type {
+  InlineStyleLayoutResult,
   InlineStyleLlmResult,
   InlineStylePreviewReason,
   PreviewTargets,
 } from '../messages/types';
 import { INLINE_PREVIEW_PROPERTY_SET } from '../style-request/dictionary';
 import { sanitizeLlmDeclarations, withoutLocallyCovered } from '../style-request/llm-declarations';
+import { PREVIEW_STYLE_SELECTOR } from './engine';
+import { PREVIEW_ATTR } from './rule';
 import { resolveTargetElements } from './targets';
 
 // INT-20261218-123839 — 선택 요소 1개 인라인 스타일 즉시 미리보기·스냅샷 복원(D-04·FR-04~FR-06).
@@ -27,6 +33,8 @@ export type InlineStyleApplyInput = {
   readonly target: InlineStylePreviewTarget;
   readonly documentTarget?: DocumentTarget;
   readonly llmPatches?: readonly StylePreviewPatch[];
+  readonly intents?: readonly LayoutIntent[];
+  readonly answers?: LayoutAnswers;
 };
 
 export type InlineStyleApplyResult = {
@@ -36,6 +44,10 @@ export type InlineStyleApplyResult = {
   readonly llm?: InlineStyleLlmResult;
   /** 테두리가 보이지 않아 적용하지 않은 로컬 선언의 속성(INT-20261225-011027). */
   readonly skippedProperties?: readonly string[];
+  readonly layout?: InlineStyleLayoutResult;
+  readonly parentChildCount?: number;
+  /** 배치로 바꾼 부모와 선택 요소. 강조 표시에 쓴다. */
+  readonly layoutElements?: { readonly parent: Element; readonly self: Element };
 };
 
 type StyleValue = {
@@ -46,7 +58,10 @@ type StyleValue = {
 type ElementSnapshot = {
   readonly element: Element;
   readonly hadStyleAttribute: boolean;
-  readonly originalCssText: string;
+  /** 원본을 그대로 되살릴 수 있는 텍스트. 없으면(`losslessTextOf`) 바꾼 속성만 되돌린다. */
+  readonly originalCssText: string | undefined;
+  readonly original: ReadonlyMap<string, StyleValue>;
+  readonly declarations: ReadonlyMap<string, string>;
   /** 적용 직후 상태. 해제 시 페이지가 도중에 바꿨는지 판정한다. */
   appliedCssText: string;
   applied: ReadonlyMap<string, StyleValue>;
@@ -172,12 +187,62 @@ const readDeclarations = (style: CSSStyleDeclaration): Map<string, StyleValue> =
   return declarations;
 };
 
+/**
+ * 다시 넣어도 선언이 빠지지 않는 인라인 스타일 텍스트. `border: 1px solid var(--x)` 의 한쪽만 덮어쓰면
+ * Chromium 이 나머지를 빈 값으로 직렬화해, 그 텍스트를 다시 넣으면 테두리가 사라진다.
+ */
+const losslessTextOf = (element: Element, style: CSSStyleDeclaration): string | undefined => {
+  const scratch = element.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span');
+  const copy = styleOf(scratch);
+  return [style.cssText, element.getAttribute('style') ?? ''].find((text) => {
+    if (copy !== null) {
+      copy.cssText = text;
+    }
+    return copy === null || copy.length === style.length;
+  });
+};
+
+/** 미리보기가 바꾼 속성만 되돌리고 그 속성을 반환한다. 원본 값을 읽을 수 없는 속성은 `lost` 를 따른다. */
+const restoreProperties = (
+  snapshot: ElementSnapshot,
+  style: CSSStyleDeclaration,
+  lost: 'keep' | 'remove',
+): readonly string[] =>
+  [...snapshot.applied].flatMap(([property, after]) => {
+    const before = snapshot.original.get(property);
+    if (
+      (before?.value === after.value && before.priority === after.priority) ||
+      style.getPropertyValue(property) !== after.value ||
+      style.getPropertyPriority(property) !== after.priority ||
+      (before?.value === '' && lost === 'keep')
+    ) {
+      return [];
+    }
+    if (before === undefined || before.value === '') {
+      style.removeProperty(property);
+    } else {
+      style.setProperty(property, before.value, before.priority);
+    }
+    return [property];
+  });
+
+const setImportant = (
+  style: CSSStyleDeclaration,
+  declarations: ReadonlyMap<string, string>,
+): void => {
+  for (const [property, value] of declarations) {
+    style.setProperty(property, value, 'important');
+  }
+};
+
 const restoreElement = (snapshot: ElementSnapshot): void => {
   const style = styleOf(snapshot.element);
   if (style === null) {
     return;
   }
-  if (style.cssText === snapshot.appliedCssText) {
+  if (snapshot.originalCssText === undefined) {
+    restoreProperties(snapshot, style, 'remove');
+  } else if (style.cssText === snapshot.appliedCssText) {
     style.cssText = snapshot.originalCssText;
   } else {
     // 페이지가 도중에 바꾼 값은 유지한다. 원본을 통째로 되돌린 뒤 바뀐 속성만 덮어써야
@@ -211,6 +276,175 @@ const restoreAll = (snapshots: readonly ElementSnapshot[]): void => {
   }
 };
 
+const transitionsOf = (target: Document | Element): readonly CSSTransition[] =>
+  // 테스트 DOM 에는 getAnimations 가 없다.
+  (target.getAnimations?.() ?? []).filter(
+    (animation): animation is CSSTransition => 'transitionProperty' in animation,
+  );
+
+/** 움직일 수 없는 전환(끝이 없는 반복 등)은 그대로 둔다. 읽기를 막지 않는다. */
+const seek = (animation: Animation, time: CSSNumberish | null | undefined): void => {
+  try {
+    if (typeof time !== 'number' || Number.isFinite(time)) {
+      animation.currentTime = time ?? null;
+    }
+  } catch {
+    // 페이지가 바꿔 둔 전환이면 지금 값을 읽는다.
+  }
+};
+
+/**
+ * 전환 중에는 이전 값이 읽히므로 전환을 잠시 끝으로 옮기고 최종 값을 읽는다.
+ * 같은 작업 안에서 제자리로 돌리므로 인라인 스타일도 화면도 바뀌지 않는다.
+ */
+const readSettled = <T>(elements: readonly (Element | null)[], read: () => T): T => {
+  const moving = elements
+    .flatMap((element) => (element === null ? [] : transitionsOf(element)))
+    .map((animation) => ({ animation, at: animation.currentTime }));
+  try {
+    for (const { animation } of moving) {
+      seek(animation, animation.effect?.getComputedTiming().endTime);
+    }
+    return read();
+  } finally {
+    for (const { animation, at } of moving) {
+      seek(animation, at);
+    }
+  }
+};
+
+const scrolledIn = (root: Document | ShadowRoot): readonly Element[] =>
+  Array.from(root.querySelectorAll('*')).flatMap((element) => [
+    ...(element.scrollTop !== 0 || element.scrollLeft !== 0 ? [element] : []),
+    ...(element.shadowRoot === null ? [] : scrolledIn(element.shadowRoot)),
+  ]);
+
+const keyframeEffectOf = ({ effect }: Animation): KeyframeEffect | null =>
+  effect !== null && 'setKeyframes' in effect ? (effect as KeyframeEffect) : null;
+
+/**
+ * 미리보기를 걷은 채 값을 읽으면 그 상태로 레이아웃이 계산돼, 문서가 짧아지면 스크롤이 잘리고
+ * 진행 중이던 전환이 끊긴다. 걷기 전에 부르고, 다시 건 뒤 반환된 함수로 제자리로 돌린다.
+ */
+const holdPage = (doc: Document): (() => void) => {
+  const scrolled = scrolledIn(doc).map((element) => ({
+    element,
+    top: element.scrollTop,
+    left: element.scrollLeft,
+  }));
+  const running = transitionsOf(doc).map((animation) => {
+    const effect = keyframeEffectOf(animation);
+    return {
+      animation,
+      at: animation.currentTime,
+      effect,
+      timing: effect?.getTiming() as OptionalEffectTiming | undefined,
+      keyframes: effect?.getKeyframes() ?? [],
+    };
+  });
+  return () => {
+    for (const animation of transitionsOf(doc)) {
+      if (running.some((entry) => entry.animation === animation)) {
+        continue;
+      }
+      const effect = keyframeEffectOf(animation);
+      const { transitionProperty } = animation;
+      const cut = running.find(
+        (entry) =>
+          entry.animation.transitionProperty === transitionProperty &&
+          entry.effect?.target === effect?.target &&
+          entry.effect?.pseudoElement === effect?.pseudoElement,
+      );
+      if (cut === undefined || effect === null) {
+        animation.cancel();
+      } else {
+        // 끊긴 자리부터 이어 간다.
+        effect.setKeyframes([...cut.keyframes]);
+        effect.updateTiming(cut.timing);
+        seek(animation, cut.at);
+      }
+    }
+    for (const { element, top, left } of scrolled) {
+      if (element.scrollTop !== top || element.scrollLeft !== left) {
+        element.scrollTo({ top, left, behavior: 'instant' });
+      }
+    }
+  };
+};
+
+/** 확정 전 인라인 미리보기를 잠시 걷고, 다시 거는 함수를 반환한다. */
+const liftElement = (snapshot: ElementSnapshot): (() => void) => {
+  const { element, declarations } = snapshot;
+  const style = styleOf(element);
+  if (style === null) {
+    return () => undefined;
+  }
+  const isUntouched = style.cssText === snapshot.appliedCssText;
+  // 텍스트를 다시 넣으면 `!important` 선언이 뒤로 밀리므로, 값을 다 알면 바꾼 속성만 고친다.
+  const isKnown = [...snapshot.applied.keys()].every(
+    (property) =>
+      snapshot.original.get(property)?.value !== '' || snapshot.applied.get(property)?.value === '',
+  );
+  if (isUntouched && isKnown) {
+    restoreProperties(snapshot, style, 'keep');
+    return () => setImportant(style, declarations);
+  }
+  const shown = isUntouched ? undefined : losslessTextOf(element, style);
+  if (snapshot.originalCssText !== undefined && (isUntouched || shown !== undefined)) {
+    restoreElement(snapshot);
+    return () => {
+      if (shown === undefined) {
+        setImportant(style, declarations);
+      } else {
+        style.cssText = shown;
+      }
+    };
+  }
+  const lifted = restoreProperties(snapshot, style, 'keep');
+  return () => {
+    for (const property of lifted) {
+      const { value, priority } = snapshot.applied.get(property) ?? { value: '', priority: '' };
+      style.setProperty(property, value, priority);
+    }
+  };
+};
+
+/** 확정 전 인라인 미리보기와 `marked` 의 확정한 규칙을 잠시 걷고 읽는다. */
+const readLifted = <T>(doc: Document, marked: Element | null, read: () => T): T => {
+  const snapshots = activeByDocument.get(doc)?.elements ?? [];
+  const marks = marked?.getAttribute(PREVIEW_ATTR) ?? null;
+  if (snapshots.length === 0 && marks === null) {
+    return read();
+  }
+  const release = holdPage(doc);
+  const undo: (() => void)[] = [];
+  try {
+    for (const snapshot of snapshots) {
+      undo.push(liftElement(snapshot));
+    }
+    marked?.removeAttribute(PREVIEW_ATTR);
+    return read();
+  } finally {
+    for (const show of undo) {
+      show();
+    }
+    if (marks !== null) {
+      marked?.setAttribute(PREVIEW_ATTR, marks);
+    }
+    release();
+  }
+};
+
+/** `element` 에 걸린 미리보기를 걷고 읽는다. 걸린 미리보기가 없으면 페이지를 바꾸지 않는다. */
+export const withoutPreview = <T>(element: Element, read: () => T): T => {
+  const doc = element.ownerDocument;
+  const marks = element.getAttribute(PREVIEW_ATTR);
+  const rules =
+    marks === null ? '' : (doc.querySelector(PREVIEW_STYLE_SELECTOR)?.textContent ?? '');
+  const isMarked = (marks ?? '').split(/\s+/).some((mark) => mark !== '' && rules.includes(mark));
+  return readLifted(doc, isMarked ? element : null, () => readSettled([element], read));
+};
+
 /** 모든 대상에 적용한다. 도중에 실패하면 이미 바꾼 요소를 되돌리고 null 을 반환한다. */
 const applyPlans = (plans: readonly ElementPlan[]): readonly ElementSnapshot[] | null => {
   const snapshots: ElementSnapshot[] = [];
@@ -223,14 +457,14 @@ const applyPlans = (plans: readonly ElementPlan[]): readonly ElementSnapshot[] |
       const snapshot: ElementSnapshot = {
         element,
         hadStyleAttribute: element.getAttribute('style') !== null,
-        originalCssText: style.cssText,
+        originalCssText: losslessTextOf(element, style),
+        original: readDeclarations(style),
+        declarations,
         appliedCssText: '',
         applied: new Map(),
       };
       snapshots.push(snapshot);
-      for (const [property, value] of declarations) {
-        style.setProperty(property, value, 'important');
-      }
+      setImportant(style, declarations);
       snapshot.appliedCssText = style.cssText;
       snapshot.applied = readDeclarations(style);
     }
@@ -277,7 +511,7 @@ const findSkippedBorderProperties = (
   ) {
     return [];
   }
-  const visibleSides = countVisibleBorderSides(element);
+  const visibleSides = readSettled([element], () => countVisibleBorderSides(element));
   return requested.filter((property) =>
     property === 'border-color'
       ? visibleSides === 0
@@ -286,13 +520,85 @@ const findSkippedBorderProperties = (
   );
 };
 
+const PARENT_BLOCKED_HINT = '페이지 전체를 감싸는 부모는 바꿀 수 없어요';
+
+/** 이전 미리보기를 지운 뒤에 불러야 미리보기 전 값을 기준으로 계산한다. */
+const planLayout = (
+  self: Element,
+  related: RelatedTargets,
+  intents: readonly LayoutIntent[],
+  answers: LayoutAnswers,
+): InlineStyleLayoutResult => {
+  const parentChildCount =
+    related.parent === null ? 0 : resolveRelatedTargets(related.parent).childCount;
+  const target = chooseLayoutTarget({
+    parentAllowed: related.parentAllowed,
+    parentChildCount,
+    selfChildCount: related.childCount,
+    ...(answers.target === undefined ? {} : { answer: answers.target }),
+  });
+  const plan: InlineStyleLayoutResult = {
+    target: null,
+    declarations: [],
+    parentDeclarations: [],
+    affectedCount: 0,
+    notes: [],
+    failures: [],
+    choices: [],
+  };
+  if (target === 'choose') {
+    return { ...plan, choices: ['target'] };
+  }
+  if (target === 'inside' || target === 'blocked') {
+    return {
+      ...plan,
+      choices: target === 'inside' ? [target] : [],
+      failures: intents.map(({ source }) => ({ source, hint: PARENT_BLOCKED_HINT })),
+    };
+  }
+  const { axis } = answers;
+  const choices: LayoutChoice[] = [];
+  const settled = intents.flatMap((intent): readonly LayoutIntent[] => {
+    if (intent.kind !== 'align' || intent.axis !== 'choose') {
+      return [intent];
+    }
+    if (axis === undefined) {
+      choices.push('axis');
+      return [];
+    }
+    const axes = axis === 'both' ? (['horizontal', 'vertical'] as const) : [axis];
+    return axes.map((chosen) => ({ ...intent, axis: chosen }));
+  });
+  const isParent = target === 'parent' && related.parent !== null;
+  const resolution = resolveLayout(readLayoutBox(isParent ? related.parent : self), settled);
+  const declarations = resolution.declarations.filter(isSafeDeclaration);
+  return {
+    ...resolution,
+    target,
+    declarations: isParent ? [] : declarations,
+    parentDeclarations: isParent ? declarations : [],
+    affectedCount: isParent ? parentChildCount : related.childCount,
+    choices,
+  };
+};
+
 export function applyInlineStylePreview(
   doc: Document,
   input: InlineStyleApplyInput,
 ): InlineStyleApplyResult {
+  // 이전 미리보기를 걷고 읽은 뒤 제자리로 돌려놓고, 새 미리보기로는 읽기 없이 한 번에 바꾼다.
+  const planned = readLifted(doc, null, () => planPreview(doc, input));
   clearInlineStylePreview(doc);
-  const llmPatches = input.llmPatches ?? [];
-  if (input.declarations.length === 0 && llmPatches.length === 0) {
+  return typeof planned === 'function' ? planned() : planned;
+}
+
+/** 이전 미리보기를 걷은 상태에서 부른다. 적용할 것이 있으면 적용하는 함수를 반환한다. */
+function planPreview(
+  doc: Document,
+  input: InlineStyleApplyInput,
+): InlineStyleApplyResult | (() => InlineStyleApplyResult) {
+  const { llmPatches = [], intents = [], answers = {} } = input;
+  if (input.declarations.length === 0 && llmPatches.length === 0 && intents.length === 0) {
     return { applied: false, appliedCount: 0 };
   }
   const local = new Map<string, string>();
@@ -311,22 +617,35 @@ export function applyInlineStylePreview(
     return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
   }
 
+  const related = resolveRelatedTargets(element);
+  const layout =
+    intents.length === 0
+      ? undefined
+      : readSettled([element, related.parent], () =>
+          planLayout(element, related, intents, answers),
+        );
+  for (const { property, value } of layout?.declarations ?? []) {
+    local.delete(property);
+    local.set(property, value);
+  }
+  const localOf = {
+    self: Array.from(local, ([property, value]) => ({ property, value })),
+    parent: layout?.parentDeclarations ?? [],
+    children: [],
+  };
+
   let droppedCount = 0;
   const llmDeclarationsOf = (target: StylePreviewPatch['target']): Map<string, string> => {
     const sanitized = sanitizeLlmDeclarations(
       llmPatches.filter((patch) => patch.target === target).flatMap((patch) => patch.declarations),
     );
     droppedCount += sanitized.droppedCount;
-    const declarations =
-      target === 'self'
-        ? withoutLocallyCovered(sanitized.declarations, input.declarations)
-        : sanitized.declarations;
+    const declarations = withoutLocallyCovered(sanitized.declarations, localOf[target]);
     return new Map(declarations.map(({ property, value }) => [property, value]));
   };
   const llmSelf = llmDeclarationsOf('self');
   const llmParent = llmDeclarationsOf('parent');
   const llmChildren = llmDeclarationsOf('children');
-  const related = resolveRelatedTargets(element);
 
   const plans: ElementPlan[] = [];
   const self = new Map([...llmSelf, ...local]);
@@ -337,10 +656,14 @@ export function applyInlineStylePreview(
   if (self.size > 0) {
     plans.push({ element, declarations: self });
   }
+  const parentPlan = new Map([
+    ...llmParent,
+    ...localOf.parent.map(({ property, value }) => [property, value] as const),
+  ]);
   const parent =
-    llmParent.size > 0 && related.parentAllowed && related.parent !== null ? related.parent : null;
+    parentPlan.size > 0 && related.parentAllowed && related.parent !== null ? related.parent : null;
   if (parent !== null) {
-    plans.push({ element: parent, declarations: llmParent });
+    plans.push({ element: parent, declarations: parentPlan });
   }
   const children =
     llmChildren.size > 0 ? related.children.filter((child) => styleOf(child) !== null) : [];
@@ -357,16 +680,29 @@ export function applyInlineStylePreview(
   const extraFields = {
     ...(input.llmPatches === undefined ? {} : { llm }),
     ...(skippedProperties.length === 0 ? {} : { skippedProperties }),
+    ...(layout === undefined ? {} : { layout }),
   };
-  const elements = applyPlans(plans);
-  if (elements === null) {
-    return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
-  }
-  if (elements.length === 0) {
-    return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...extraFields };
-  }
-  activeByDocument.set(doc, { changeId: input.changeId, elements });
-  return { applied: true, appliedCount: self.size, ...extraFields };
+  return () => {
+    const elements = applyPlans(plans);
+    if (elements === null) {
+      return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
+    }
+    if (elements.length === 0) {
+      return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...extraFields };
+    }
+    activeByDocument.set(doc, { changeId: input.changeId, elements });
+    return {
+      applied: true,
+      appliedCount: self.size + localOf.parent.length,
+      ...extraFields,
+      ...(parent === null
+        ? {}
+        : { parentChildCount: Math.max(resolveRelatedTargets(parent).childCount, 1) }),
+      ...(parent === null || localOf.parent.length === 0
+        ? {}
+        : { layoutElements: { parent, self: element } }),
+    };
+  };
 }
 
 /** 자연어 미리보기가 요소나 조상에 걸려 있는지 판정한다(INT-20261225-011035 FR-4). */

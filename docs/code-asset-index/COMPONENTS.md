@@ -37,6 +37,7 @@
 | `HoverPinToggle` | [`packages/embed/components/HoverPinToggle.tsx`](../../packages/embed/components/HoverPinToggle.tsx) | HoverPinToggle(...) - UI 컴포넌트 |
 | `InstanceImpactBadge` | [`packages/embed/components/InstanceImpactBadge.tsx`](../../packages/embed/components/InstanceImpactBadge.tsx) | InstanceImpactBadge(...) - UI 컴포넌트 |
 | `KeywordSegment` | [`packages/embed/components/KeywordSegment.tsx`](../../packages/embed/components/KeywordSegment.tsx) | KeywordSegment({ property, options, value, onSelect }: KeywordSegmentProps) - UI 컴포넌트 |
+| `LayoutControls` | [`packages/embed/components/LayoutControls.tsx`](../../packages/embed/components/LayoutControls.tsx) | LayoutControls({ blocked, onApply, onReset }: LayoutControlsProps) - UI 컴포넌트 |
 | `NoteInput` | [`packages/embed/components/NoteInput.tsx`](../../packages/embed/components/NoteInput.tsx) | NoteInput({ value, onChange }: NoteInputProps) - UI 컴포넌트 |
 | `PairingBanner` | [`packages/embed/components/PairingBanner.tsx`](../../packages/embed/components/PairingBanner.tsx) | PairingBanner({ autoStatus, onCopyFallback }: PairingBannerProps) - UI 컴포넌트 |
 | `PickToolbar` | [`packages/embed/components/PickToolbar.tsx`](../../packages/embed/components/PickToolbar.tsx) | PickToolbar(...) - UI 컴포넌트 |
@@ -48,6 +49,7 @@
 | `RawCssInput` | [`packages/embed/components/RawCssInput.tsx`](../../packages/embed/components/RawCssInput.tsx) | RawCssInput({ value, onChange }: RawCssInputProps) - UI 컴포넌트 |
 | `ScopeSelector` | [`packages/embed/components/ScopeSelector.tsx`](../../packages/embed/components/ScopeSelector.tsx) | ScopeSelector(...) - UI 컴포넌트 |
 | `StatusBadge` | [`packages/embed/components/StatusBadge.tsx`](../../packages/embed/components/StatusBadge.tsx) | StatusBadge(...) - UI 컴포넌트 |
+| `StyleRequestChoices` | [`packages/embed/components/StyleRequestChoices.tsx`](../../packages/embed/components/StyleRequestChoices.tsx) | StyleRequestChoices({ choices, onChoose }: StyleRequestChoicesProps) - UI 컴포넌트 |
 | `StyleRequestInput` | [`packages/embed/components/StyleRequestInput.tsx`](../../packages/embed/components/StyleRequestInput.tsx) | StyleRequestInput(...) - UI 컴포넌트 |
 | `UnitSelect` | [`packages/embed/components/UnitSelect.tsx`](../../packages/embed/components/UnitSelect.tsx) | UnitSelect({ value, onChange, label = '단위' }: UnitSelectProps) - UI 컴포넌트 |
 | `ValueSlider` | [`packages/embed/components/ValueSlider.tsx`](../../packages/embed/components/ValueSlider.tsx) | ValueSlider({ property, value, unit, onChange }: ValueSliderProps) - UI 컴포넌트 |
@@ -320,6 +322,10 @@
 | `resolveRelatedTargets` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | resolveRelatedTargets(...) - FR-16 — 직계 부모와 직계 자식만 대상으로 한다(자식은 앞에서부터 최대 50개). |
 | `resolveSingleTarget` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | resolveSingleTarget(...) - 유틸리티 함수 |
 | `styleOf` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | styleOf(...) - 유틸리티 함수 |
+| `mergeLayoutIntents` | [`packages/embed/lib/layout/layout-intent.ts`](../../packages/embed/lib/layout/layout-intent.ts) | mergeLayoutIntents(earlier, later) - 배치 의도를 합친다. 같은 종류·축은 나중 것이 이긴다 |
+| `chooseLayoutTarget` | [`packages/embed/lib/layout/layout-target.ts`](../../packages/embed/lib/layout/layout-target.ts) | chooseLayoutTarget(...) - 부모와 선택 요소 중 배치를 바꿀 대상을 정한다 |
+| `parseLayoutPhrase` | [`packages/embed/lib/layout/parse-layout.ts`](../../packages/embed/lib/layout/parse-layout.ts) | parseLayoutPhrase(phrase) - 구절을 배치 의도로 해석한다 |
+| `resolveLayout` | [`packages/embed/lib/layout/resolve-layout.ts`](../../packages/embed/lib/layout/resolve-layout.ts) | resolveLayout(box, intents) - 현재 배치 값과 의도로 CSS 선언을 계산한다 |
 | `buildAgentPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildAgentPreviewRule(...) - FR-08 — 에이전트 프리뷰 규칙 직렬화. `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며, |
 | `buildPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
 | `rekeyPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | rekeyPreviewRule(...) - PREVIEW_REKEY — 규칙 문자열의 `[data-cp-preview~="<from>"]` 셀렉터를 `toId` 로 치환한다. hover 병기(`[data-cp-force-hover="true"]`)는 같은 베이스 셀렉터를 공유하므로 함께 치환된다. |
@@ -748,6 +754,7 @@ _등록된 자산이 없습니다._
 | `InlineStyleApplyResult` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStyleApplyResult - 타입 별칭 정의 |
 | `InlineStyleDeclarationInput` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStyleDeclarationInput - 타입 별칭 정의 |
 | `InlineStylePreviewTarget` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type InlineStylePreviewTarget - 타입 별칭 정의 |
+| `LayoutIntent` | [`packages/embed/lib/layout/layout-intent.ts`](../../packages/embed/lib/layout/layout-intent.ts) | type LayoutIntent - 배치 컨트롤과 문장 해석이 함께 쓰는 의도 타입 |
 | `RelatedTargets` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | type RelatedTargets - 타입 별칭 정의 |
 | `AgentPreviewRuleInput` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type AgentPreviewRuleInput - 타입 별칭 정의 |
 | `PreviewRuleChange` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | type PreviewRuleChange - 타입 별칭 정의 |

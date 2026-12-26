@@ -1,4 +1,5 @@
-import { BRIDGE_NS } from '@csspicker/shared';
+import { BRIDGE_NS, PREVIEW_STYLE_ID } from '@csspicker/shared';
+import { applyInlineStylePreview, clearInlineStylePreview } from '../preview/inline-style';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeMessageEventLike } from '../bridge/envelope';
 import type { BridgeWindowWithEvents } from '../messages/bridge';
@@ -7,6 +8,8 @@ import type {
   EditContextResult,
   LayerStackResultPayload,
 } from '../messages/types';
+import { parseEditContextResult } from '../messages/schemas';
+import type { StyleSheetLike } from '../style/detect-style-system';
 import { createLayerChainScenario } from '../testing/layer-chain-scenario';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { createLruMap } from '../pick/lru-map';
@@ -92,6 +95,204 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     expect(layered?.reactTarget?.componentChain[0]?.name).toBe('MuiPaper');
     expect(layered?.reactTarget?.location.file).toBe('/repo/src/Page.tsx');
 
+    uninstall();
+  });
+
+  it('확정한 형제의 부모 미리보기 표식도 걷고 읽은 뒤 되돌린다', () => {
+    const win = createBridgeWindow();
+    document.body.innerHTML = '<section data-cp-preview="a::parent c"><b></b></section>';
+    const section = document.body.firstElementChild as HTMLElement;
+    const style = document.createElement('style');
+    style.id = PREVIEW_STYLE_ID;
+    style.textContent = `
+      section { display: grid; row-gap: 4px; column-gap: 4px; }
+      [data-cp-preview~="a::parent"] { display: flex !important; }
+      [data-cp-preview~="c"] { row-gap: 9px !important; }`;
+    document.head.append(style);
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => section.firstElementChild,
+    });
+    expect(getComputedStyle(section).display).toBe('flex');
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'sibling', point: { x: 4, y: 6 } },
+    });
+    const computed = results(win).at(-1)?.parent?.computed;
+    expect(computed).toContainEqual({ property: 'display', beforeComputed: 'grid' });
+    expect(computed).toContainEqual({ property: 'gap', beforeComputed: '4px' });
+    expect(section.getAttribute('data-cp-preview')).toBe('a::parent c');
+    style.remove();
+    uninstall();
+  });
+
+  it('선택 요소의 처음 배치만 미리보기를 걷고 읽고, 작성 값에는 화면 값을 붙인다', () => {
+    const win = createBridgeWindow();
+    document.body.innerHTML = '<section data-cp-preview="a"></section>';
+    const section = document.body.firstElementChild as HTMLElement;
+    const style = document.createElement('style');
+    style.textContent = 'section { display: grid; row-gap: 4px; }';
+    const preview = document.createElement('style');
+    preview.id = PREVIEW_STYLE_ID;
+    preview.textContent =
+      '[data-cp-preview~="a"] { display: flex !important; row-gap: 9px !important; }';
+    document.head.append(style, preview);
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => section,
+      // happy-dom 은 ownerNode 를 주지 않아 미리보기 시트를 가려내지 못한다.
+      sheets: [style.sheet as unknown as StyleSheetLike],
+    });
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'self', point: { x: 4, y: 6 } },
+    });
+    const result = results(win).at(-1);
+    expect(result?.computed).toContainEqual({ property: 'display', beforeComputed: 'grid' });
+    expect(result?.computed).toContainEqual({ property: 'row-gap', beforeComputed: '4px' });
+    expect(result?.authored).toContainEqual({
+      property: 'row-gap',
+      before: '4px',
+      beforeComputed: '9px',
+    });
+    expect(parseEditContextResult(result)).toMatchObject({
+      ok: true,
+      value: { computed: result?.computed },
+    });
+    expect(parseEditContextResult({ ...result, computed: [{ property: 1 }] })).toMatchObject({
+      ok: true,
+      value: expect.not.objectContaining({ computed: expect.anything() }),
+    });
+    style.remove();
+    preview.remove();
+    uninstall();
+  });
+
+  it.each([
+    ['미리보기 흔적이 없는 요소', '', ''],
+    ['규칙이 사라진 표시만 남은 요소', 'data-cp-preview="old"', ''],
+    ['다른 요소에만 걸린 미리보기', '', '[data-cp-preview~="other"] { gap: 1px !important; }'],
+  ])('%s를 골라도 페이지를 바꾸지 않는다', (_name, attribute, rule) => {
+    const win = createBridgeWindow();
+    const text = 'transition: gap var(--t); border: 1px solid var(--line); border-top: none';
+    document.body.innerHTML = `<section ${attribute} style="${text}"><b ${attribute} style="${text}"></b></section>`;
+    const preview = document.createElement('style');
+    preview.id = PREVIEW_STYLE_ID;
+    preview.textContent = rule;
+    document.head.append(preview);
+    const html = document.documentElement.outerHTML;
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => document.querySelector('b'),
+    });
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(document, { attributes: true, childList: true, subtree: true });
+    const original = window.getComputedStyle.bind(window);
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (element) =>
+        new Proxy(original(element), {
+          get: (target, key) =>
+            key === 'transitionDuration' ? '1s' : Reflect.get(target, key, target),
+        }),
+    );
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'quiet', point: { x: 4, y: 6 } },
+    });
+    spy.mockRestore();
+    expect(results(win).at(-1)?.parent?.computed).toBeDefined();
+    expect(observer.takeRecords()).toEqual([]);
+    expect(document.documentElement.outerHTML).toBe(html);
+    observer.disconnect();
+    preview.remove();
+    uninstall();
+  });
+
+  it('확정하지 않은 형제의 부모 미리보기를 처음 값으로 읽지 않는다', () => {
+    const win = createBridgeWindow();
+    document.body.innerHTML =
+      '<section style="display: grid"><b data-cp-mount="i-1"></b><i></i></section>';
+    const section = document.body.firstElementChild as HTMLElement;
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => section.lastElementChild,
+    });
+    applyInlineStylePreview(document, {
+      changeId: 'change-a',
+      declarations: [],
+      target: { scope: 'instance', mountTokens: ['i-1'] },
+      intents: [{ kind: 'direction', value: 'row', source: '가로' }],
+    });
+    expect(section.style.display).toBe('flex');
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'sibling', point: { x: 4, y: 6 } },
+    });
+    expect(results(win).at(-1)?.parent?.computed).toContainEqual({
+      property: 'display',
+      beforeComputed: 'grid',
+    });
+    expect(section.style.display).toBe('flex');
+    clearInlineStylePreview(document);
+    uninstall();
+  });
+
+  it('returns the source and values of the parent, but not of body (INT-20261225-011031 FR-12)', () => {
+    const win = createBridgeWindow();
+    document.body.innerHTML = '<section style="gap: 1px"><b></b></section>';
+    const section = document.body.firstElementChild as HTMLElement;
+    let picked: Element = section.firstElementChild as Element;
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => picked,
+    });
+    const request = (pickId: string): EditContextResult | undefined => {
+      win.emit({
+        ns: BRIDGE_NS,
+        nonce: NONCE,
+        type: 'EDIT_CONTEXT_REQUEST',
+        payload: { pickId, point: { x: 4, y: 6 } },
+      });
+      return results(win).at(-1);
+    };
+    const result = request('child');
+    expect(result?.parent).toMatchObject({
+      reactTarget: { fiberKey: 'unknown' },
+      documentTarget: { selector: 'section', selectorUnique: true },
+    });
+    expect(result?.parent?.computed).toContainEqual({
+      property: 'display',
+      beforeComputed: 'block',
+    });
+    expect(parseEditContextResult(result)).toMatchObject({
+      ok: true,
+      value: { parent: result?.parent },
+    });
+    expect(parseEditContextResult({ ...result, parent: { reactTarget: 1 } })).toMatchObject({
+      ok: true,
+      value: expect.not.objectContaining({ parent: expect.anything() }),
+    });
+
+    picked = section;
+    expect(request('top')).not.toHaveProperty('parent');
     uninstall();
   });
 

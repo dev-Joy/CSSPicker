@@ -1,6 +1,6 @@
 import { formatSourceLocation, normalizeStyleRequest } from '@csspicker/shared';
 import type { Baseline } from '../diff/baseline';
-import type { DraftPatch } from '../edit-store/types';
+import type { DraftPatch, EditItem } from '../edit-store/types';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
 import { GROUP_FALLBACK_LABEL, sanitizeSegment } from '../playground/generate-prompt';
 import { hueToHex } from '../playground/hue-to-hex';
@@ -43,6 +43,8 @@ export type EditPromptInput = EditPromptTarget & {
   readonly styleRequest?: string | null;
   /** INT-20261225-011037 — 스타일을 가져온 기준 요소와 가져온 변경. */
   readonly copied?: ReturnType<typeof styleReferenceOf>;
+  /** INT-20261225-011031 — 부모 요소에 할 변경. */
+  readonly parentChange?: EditItem['parentChange'] | null;
 };
 
 export type EditPromptExtra = {
@@ -50,6 +52,7 @@ export type EditPromptExtra = {
   readonly changedProperties: ReadonlySet<string>;
   readonly styleRequest?: string | null;
   readonly copied?: EditPromptInput['copied'];
+  readonly parentChange?: EditPromptInput['parentChange'];
 };
 
 const sanitizedOrNull = (value: string | null): string | null => {
@@ -135,6 +138,16 @@ const copiedBlockOf = ({ reference, changes }: NonNullable<EditPromptInput['copi
   ].join('\n');
 };
 
+const parentBlockOf = ({
+  reactTarget: { location },
+  documentTarget,
+  changes,
+}: NonNullable<EditPromptInput['parentChange']>): string =>
+  [
+    `■ 부모 요소 — ${sanitizeSegment(documentTarget?.selector ?? formatSourceLocation(location))}`,
+    ...changes.map(({ property, after }) => `- \`${property}: ${after}\``),
+  ].join('\n');
+
 const constraintsBlockOf = (file: string | null, hasRequest: boolean): string =>
   [
     '■ 제약',
@@ -185,7 +198,13 @@ export const generateEditPrompt = (input: EditPromptInput): string => {
   const request = normalizeStyleRequest(input.styleRequest ?? undefined);
   const requestBlock = request === undefined ? null : styleRequestBlockOf(request);
   const copiedBlock = input.copied ? copiedBlockOf(input.copied) : null;
-  if (input.groups.length === 0 && requestBlock === null && copiedBlock === null) {
+  const parentBlock = input.parentChange ? parentBlockOf(input.parentChange) : null;
+  if (
+    input.groups.length === 0 &&
+    requestBlock === null &&
+    copiedBlock === null &&
+    parentBlock === null
+  ) {
     return '';
   }
   const file = sanitizedOrNull(input.fileName);
@@ -204,6 +223,7 @@ export const generateEditPrompt = (input: EditPromptInput): string => {
     ...(requestBlock === null ? [] : [requestBlock]),
     ...groupBlocks,
     ...(copiedBlock === null ? [] : [copiedBlock]),
+    ...(parentBlock === null ? [] : [parentBlock]),
     constraintsBlockOf(file, requestBlock !== null),
   ].join('\n\n');
 };
@@ -220,4 +240,5 @@ export const editPromptOf = (
     groups: editPromptGroupsOf(baseline, edits, extra.changedProperties),
     styleRequest: extra.styleRequest ?? null,
     copied: extra.copied ?? null,
+    parentChange: extra.parentChange ?? null,
   });

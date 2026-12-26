@@ -2,7 +2,9 @@ import { Fragment } from 'react';
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
 import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
+import type { LayoutAnswers } from '../lib/layout/layout-intent';
 import type {
+  StyleRequestFailure,
   StyleRequestLlmFailureReason,
   StyleRequestLlmState,
   StyleRequestPreviewState,
@@ -12,6 +14,7 @@ import {
   STYLE_REQUEST_PLACEHOLDER,
 } from '../lib/style-request/style-request-guides';
 import { UI_TERMS } from '../lib/ui-terms';
+import { StyleRequestChoices } from './StyleRequestChoices';
 import { Button, Textarea } from './ui';
 
 // INT-20261206-005538 FR — 자연어 스타일 변경 요청(styleRequest). 예: "배경색을 토마토색으로".
@@ -31,6 +34,7 @@ export type StyleRequestInputProps = {
   readonly onPreviewAi?: (value: string) => void;
   readonly onPreviewCancel?: () => void;
   readonly onPreviewConfirm?: () => void;
+  readonly onPreviewChoose?: (answer: LayoutAnswers) => void;
   readonly previewState?: StyleRequestPreviewState;
 };
 
@@ -118,6 +122,7 @@ export function StyleRequestInput({
   onPreviewAi,
   onPreviewCancel,
   onPreviewConfirm,
+  onPreviewChoose,
   previewState,
 }: StyleRequestInputProps) {
   const hasPreviewUi =
@@ -127,6 +132,7 @@ export function StyleRequestInput({
     previewState !== undefined;
   const failures = previewState?.failures ?? [];
   const llm = previewState?.llm;
+  const layout = previewState?.layout;
   const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
   const cancelDisabled = previewState?.active !== true && llm?.phase !== 'generating';
   const confirmDisabled =
@@ -134,7 +140,18 @@ export function StyleRequestInput({
   // 선택 요소에 적용된 것이 없으면 AI 문구만 보여 준다("0개 속성"·"실패"와 겹치지 않게).
   const showStatusText =
     previewState !== undefined &&
-    (previewState.appliedCount > 0 || (llm?.phase !== 'generating' && llm?.phase !== 'applied'));
+    (previewState.appliedCount > 0 || (llm?.phase !== 'generating' && llm?.phase !== 'applied')) &&
+    // 고를 것이나 안내가 있으면 실패가 아니다.
+    (previewState.status !== 'failed' || !(layout?.choices.length || layout?.notes.length));
+  const guideOf = ({ hint, reason }: StyleRequestFailure): string =>
+    hint ?? STYLE_REQUEST_FAILURE_GUIDES[reason];
+  const targetText = !previewState?.active
+    ? undefined
+    : previewState.parentChildCount !== undefined
+      ? `부모가 바뀝니다 · 함께 있는 요소 ${previewState.parentChildCount}개. 이 부모가 다른 곳에서도 쓰이면 함께 바뀝니다`
+      : layout?.declarations.length
+        ? `이 요소 안쪽이 바뀝니다 · 안쪽 요소 ${layout.affectedCount}개`
+        : undefined;
 
   return (
     <div className="space-y-1.5">
@@ -248,9 +265,16 @@ export function StyleRequestInput({
               {llmTextOf(llm)}
             </p>
           )}
-          {relatedCount > 0 ? (
+          {[targetText, ...(layout?.notes ?? [])].map((text) =>
+            text === undefined ? null : (
+              <p key={text} className="text-xs text-slate-600">
+                {text}
+              </p>
+            ),
+          )}
+          {(llm?.counts?.children ?? 0) > 0 ? (
             <p className="text-xs text-slate-500" data-style-preview-related="true">
-              부모·자식 변경은 확정해도 저장되지 않고, 요청 문장으로 에이전트에 전달됩니다
+              자식 변경은 확정해도 저장되지 않고, 요청 문장으로 에이전트에 전달됩니다
             </p>
           ) : null}
           {failures.length > 0 ? (
@@ -258,32 +282,39 @@ export function StyleRequestInput({
               className="space-y-0.5 text-xs text-amber-700 [overflow-wrap:anywhere]"
               data-preview-failures="true"
             >
-              {[...new Set(failures.map((failure) => failure.reason))].map((reason) => (
-                <li key={reason} data-failure-group={reason}>
+              {[...new Set(failures.map(guideOf))].map((guide) => (
+                <li
+                  key={guide}
+                  data-failure-group={failures.find((f) => guideOf(f) === guide)?.reason}
+                >
                   {failures
-                    .filter((failure) => failure.reason === reason)
+                    .filter((failure) => guideOf(failure) === guide)
                     .map((failure, index) => (
                       <Fragment key={`${index}-${failure.input}`}>
                         {index > 0 ? ', ' : ''}
                         <span
                           data-preview-failure="true"
-                          data-failure-reason={reason}
+                          data-failure-reason={failure.reason}
                           data-deferred-to-agent={failure.deferredToAgent ? 'true' : 'false'}
                         >
                           {failure.input}
                         </span>
                       </Fragment>
                     ))}{' '}
-                  — {STYLE_REQUEST_FAILURE_GUIDES[reason]}
+                  — {guide}
                 </li>
               ))}
             </ul>
           ) : null}
-          {failures.some((failure) => failure.reason !== 'safety-rejected') ? (
+          {value.trim() !== '' &&
+          failures.some((failure) => failure.reason !== 'safety-rejected') ? (
             <p className="text-xs text-slate-600" data-agent-handoff="true">
               전송하면 적은 문장이 에이전트에게 전달돼요
             </p>
           ) : null}
+          {onPreviewChoose === undefined || !layout?.choices.length ? null : (
+            <StyleRequestChoices choices={layout.choices} onChoose={onPreviewChoose} />
+          )}
         </div>
       ) : null}
     </div>

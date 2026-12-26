@@ -21,7 +21,7 @@ import { createEmbedSession, type EmbedSession } from './session';
 
 const GRID_REQUEST = '버튼 왼쪽으로 3*3 배열로 해줘';
 const LOCAL_REQUEST = '글자 하얗고 버튼 파랗고 모서리 각지게';
-const PARTIAL_REQUEST = '배경색 토마토, 3*3 배열로 해줘';
+const PARTIAL_REQUEST = '배경색 토마토, 보기 좋게 배치해줘';
 const GRID_PATCH: StylePreviewPatch = {
   target: 'parent',
   declarations: [
@@ -289,7 +289,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
 
   it('never generates on pause, Enter or apply, however often the input pauses (AC-3)', async () => {
     const flow = setup();
-    for (const request of ['3*3 배', '3*3 배열', PARTIAL_REQUEST]) {
+    for (const request of ['보기 좋', '보기 좋게 배치', PARTIAL_REQUEST]) {
       flow.type(request);
       await flow.wait(700);
     }
@@ -367,10 +367,13 @@ describe('style preview flow (INT-20261224-123630)', () => {
     await flow.wait(700);
     await flow.click('ai');
     await flow.reply(0, okPatches(GRID_PATCH));
-    flow.type('4*4 배열');
+    flow.type('더 보기 좋게 배치해줘');
     await flow.click('ai');
     await flow.wait(5_000);
-    expect(flow.generates.map(({ body }) => body.request)).toEqual([GRID_REQUEST, '4*4 배열']);
+    expect(flow.generates.map(({ body }) => body.request)).toEqual([
+      GRID_REQUEST,
+      '더 보기 좋게 배치해줘',
+    ]);
     await flow.reply(1, okPatches(GRID_PATCH));
     flow.type(LOCAL_REQUEST);
     await flow.click('ai');
@@ -645,7 +648,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
 
   it('keeps local values over LLM values in the preview and in confirmed edits (AC-12·AC-17)', async () => {
     const flow = setup();
-    flow.type('안쪽 여백 10px, 3*3 배열로 해줘');
+    flow.type('안쪽 여백 10px, 보기 좋게 배치해줘');
     await flow.wait(700);
     await flow.click('ai');
     await flow.reply(
@@ -685,14 +688,17 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(flow.parent.hasAttribute('style')).toBe(false);
   });
 
-  it('confirms a parent-only result without touching edits (AC-17)', async () => {
+  it('confirms a parent-only result as a parent change (AC-17, INT-20261225-011031 FR-11)', async () => {
     const flow = setup();
     flow.type(GRID_REQUEST);
     await flow.wait(700);
     await flow.click('ai');
     await flow.reply(0, okPatches(GRID_PATCH));
     await flow.click('confirm');
-    expect(flow.onConfirm).not.toHaveBeenCalled();
+    expect(flow.onConfirm).toHaveBeenCalledWith(expect.any(String), [], {
+      declarations: GRID_PATCH.declarations,
+      affectedCount: 2,
+    });
     expect(flow.parent.hasAttribute('style')).toBe(false);
     expect(flow.status()).toBe('');
   });
@@ -822,7 +828,7 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
 
   it('로컬 선언을 전부 건너뛰어도 남은 표현은 AI 로 이어진다', async () => {
     const flow = setup();
-    flow.type('테두리 빨간색, 3*3 배열로 해줘');
+    flow.type('테두리 빨간색, 보기 좋게 배치해줘');
     await flow.wait(700);
     await flow.click('ai');
     expect(flow.phase()).toBe('generating');
@@ -836,7 +842,7 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
 
   it('AI 가 테두리를 만들면 건너뛴 로컬 색도 적용하고 저장한다', async () => {
     const flow = setup();
-    flow.type('테두리 빨간색, 3*3 배열로 해줘');
+    flow.type('테두리 빨간색, 보기 좋게 배치해줘');
     await flow.wait(700);
     await flow.click('ai');
     await flow.reply(
@@ -860,7 +866,7 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
     const flow = setup({
       config: { kind: 'ok', status: 200, data: { configured: false, provider: null, model: null } },
     });
-    flow.type('테두리 빨간색, 3*3 배열로 해줘');
+    flow.type('테두리 빨간색, 보기 좋게 배치해줘');
     await flow.wait(700);
     expect(flow.phase()).toBe('not-configured');
     const notice = flow.notice();

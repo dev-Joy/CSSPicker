@@ -81,6 +81,80 @@ const ALLOWED_FUNCTION_RE = /^(?:-?|calc|min|max|clamp|repeat|minmax|fit-content
 const REPEAT_COUNT_RE = /repeat\s*\(([^,)]*)/g;
 const ALLOWED_REPEAT_COUNT_RE = /^(?:[1-9]|1\d|2[0-4]|auto-fit|auto-fill)$/;
 
+// INT-20261225-011031 — 배치 속성은 CSS 가 아는 값만 통과시킨다. 모르는 값은 적용되지 않는데 성공으로 보인다.
+const NUMBER = String.raw`\+?\d*\.?\d+(?:e[+-]?\d+)?`;
+const LENGTH = `(?:${NUMBER}(?:px|r?em|r?ex|r?ch|r?cap|r?ic|r?lh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc|%)|0+(?:\\.0+)?)`;
+const SIDE = '(?:center|start|end|flex-start|flex-end';
+const BREADTH = `auto|min-content|max-content|${LENGTH}`;
+const TRACK = `(?:${BREADTH}|${NUMBER}fr|minmax\\((?:${BREADTH}),(?:${BREADTH}|${NUMBER}fr)\\)|fit-content\\(${LENGTH}\\))`;
+const TRACKS = `(?:${TRACK}|repeat\\((?:\\d+|auto-fit|auto-fill),${TRACK}(?: ${TRACK})*\\))`;
+const GAP = `(?:normal|${LENGTH})`;
+const LAYOUT_GRAMMARS: Readonly<Record<string, string>> = {
+  'flex-direction': '(?:row|column)(?:-reverse)?',
+  gap: `${GAP}(?: ${GAP})?`,
+  'row-gap': GAP,
+  'column-gap': GAP,
+  'justify-content': `normal|stretch|space-(?:between|around|evenly)|(?:(?:un)?safe )?${SIDE}|left|right)`,
+  'align-items': `normal|stretch|(?:(?:first|last) )?baseline|(?:(?:un)?safe )?${SIDE}|self-start|self-end)`,
+  'justify-items': `normal|stretch|legacy(?: (?:left|right|center))?|(?:(?:first|last) )?baseline|(?:(?:un)?safe )?${SIDE}|self-start|self-end|left|right)`,
+  'grid-template-columns': `none|subgrid|${TRACKS}(?: ${TRACKS})*`,
+};
+const LAYOUT_VALUE_RES = new Map(
+  Object.entries(LAYOUT_GRAMMARS).map(([property, grammar]) => [
+    property,
+    new RegExp(`^(?:inherit|initial|unset|revert|revert-layer|${grammar})$`),
+  ]),
+);
+// 안에 괄호가 없는 계산식. `minmax(` 는 계산식이 아니다.
+const MATH_RE = /(?<![\w-])(?:calc|min|max|clamp)?\(([^()]*)\)/g;
+const MATH_NUMBER_RE = new RegExp(`^-?${NUMBER}$`);
+const MATH_LENGTH_RE = new RegExp(`^-?${LENGTH}$`);
+
+/** 계산식은 길이 하나로 줄여 본다. 모르는 단위나 말이 있으면 줄이지 않아 문법에 걸린다. */
+const reduceMath = (value: string): string => {
+  let text = value;
+  for (;;) {
+    const next = text.replace(MATH_RE, (match, body: string, offset: number) => {
+      const before = text.slice(0, offset);
+      if (match.startsWith('(') && before.split('(').length <= before.split(')').length) {
+        return match;
+      }
+      const terms = body.trim().split(/\s*[,*/]\s*|\s+[+-]\s+/);
+      if (terms.every((term) => MATH_NUMBER_RE.test(term))) {
+        return '1';
+      }
+      return terms.every((term) => MATH_NUMBER_RE.test(term) || MATH_LENGTH_RE.test(term))
+        ? '1px'
+        : match;
+    });
+    if (next === text) {
+      return text;
+    }
+    text = next;
+  }
+};
+
+const isKnownLayoutValue = (property: string, value: string): boolean => {
+  const grammar = LAYOUT_VALUE_RES.get(property);
+  if (grammar === undefined) {
+    return true;
+  }
+  const text = property === 'grid-template-columns' ? value.replace(/\[[^\][]*\]/g, ' ') : value;
+  return grammar.test(
+    reduceMath(text)
+      .replace(/\s+/g, ' ')
+      .replace(/ ?([(,]) ?/g, '$1')
+      .replace(/ \)/g, ')')
+      .trim(),
+  );
+};
+
+type CssSupports = { readonly CSS?: { supports?: (property: string, value: string) => boolean } };
+
+/** 브라우저에서는 브라우저 판정까지 따른다. 데몬(Node)에는 없으므로 위 문법만 쓴다. */
+const isSupported = (property: string, value: string): boolean =>
+  (globalThis as CssSupports).CSS?.supports?.(property, value) !== false;
+
 const REJECTED: StylePreviewDeclarationResult = { ok: false };
 
 /** LLM 선언 1건을 검증한다. 통과 시 반환된 정규화 값(소문자 속성명·trim 값)을 사용해야 한다. */
@@ -111,7 +185,9 @@ export const validateStylePreviewDeclaration = (
     }
   }
 
-  return validateSafePreviewDeclaration(name, trimmed).ok
+  return isKnownLayoutValue(name, lower) &&
+    isSupported(name, trimmed) &&
+    validateSafePreviewDeclaration(name, trimmed).ok
     ? { ok: true, property: name, value: trimmed }
     : REJECTED;
 };

@@ -1,6 +1,8 @@
-import { validateSafePreviewDeclaration } from '@csspicker/shared';
+import { validateSafePreviewDeclaration, validateStylePreviewDeclaration } from '@csspicker/shared';
 import type { LlmProviderId, StylePreviewErrorCode } from '@csspicker/shared';
-import type { InlineStyleLlmResult } from '../messages/types';
+import { layoutIntentKey, type LayoutIntent } from '../layout/layout-intent';
+import { parseLayoutPhrase } from '../layout/parse-layout';
+import type { InlineStyleLayoutResult, InlineStyleLlmResult } from '../messages/types';
 import {
   AMBIGUOUS_EXPRESSIONS,
   BORDER_RADIUS_KEYWORDS,
@@ -86,17 +88,22 @@ export type ParsedStyleDeclaration = {
   readonly property: string;
   readonly value: string;
   readonly source: string;
+  /** INT-20261225-011031 — 배치 의도. 해석하는 동안만 선언 자리를 차지하고 결과에서는 layoutIntents 로 뺀다. */
+  readonly intent?: LayoutIntent;
 };
 
 export type StyleRequestFailure = {
   readonly input: string;
   readonly reason: StyleRequestFailureReason;
   readonly deferredToAgent: boolean;
+  /** 이유별 공통 안내 대신 보여 줄 안내. */
+  readonly hint?: string;
 };
 
 export type StyleRequestParseResult = {
   readonly declarations: readonly ParsedStyleDeclaration[];
   readonly failures: readonly StyleRequestFailure[];
+  readonly layoutIntents?: readonly LayoutIntent[];
 };
 
 export const STYLE_REQUEST_PREVIEW_STATUSES = [
@@ -132,6 +139,8 @@ export type StyleRequestPreviewState = {
   readonly appliedCount: number;
   readonly failures: readonly StyleRequestFailure[];
   readonly llm?: StyleRequestLlmState;
+  readonly layout?: InlineStyleLayoutResult;
+  readonly parentChildCount?: number;
 };
 
 type ParseOutcome<T> =
@@ -1081,7 +1090,9 @@ const parseValueForProperty = (
     case 'display':
       return parseKeywordValue(DISPLAY_KEYWORDS, value);
     default:
-      return failValue('unresolved-value');
+      return validateStylePreviewDeclaration(property, value).ok
+        ? ok(value)
+        : failValue('invalid-value');
   }
 };
 
@@ -1196,6 +1207,26 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
       cssNotation.rawValue,
     );
     return outcome.ok ? emit(outcome.value) : failure(outcome.reason, false);
+  }
+  const layout = parseLayoutPhrase(phrase);
+  if (layout !== null && 'intent' in layout) {
+    const intent = { ...layout.intent, source: phrase };
+    const property = `layout:${layoutIntentKey(intent)}`;
+    // 값이 다른 같은 배치를 충돌로 볼 수 있게 의도를 값으로 둔다.
+    const value = JSON.stringify(layout.intent);
+    return { ok: true, declarations: [{ property, value, source: phrase, intent }] };
+  }
+  if (layout !== null) {
+    const { reason, hint } = layout;
+    return {
+      ok: false,
+      failure: {
+        input: phrase,
+        reason,
+        deferredToAgent: reason !== 'invalid-value',
+        ...(hint === undefined ? {} : { hint }),
+      },
+    };
   }
   if (isRelativeOrAmbiguous(phrase) || hasSizeAfterNumber(phrase)) {
     return failure('relative-or-ambiguous', true);
@@ -1334,6 +1365,11 @@ const readPhrase = (text: string): SinglePhraseResult => evaluatePhrase(rewrite(
 const propertyOf = (text: string): string | null => {
   const result = readPhrase(text);
   return result.ok ? (result.declarations[0]?.property ?? '') : isColor(text) ? '' : null;
+};
+
+const isLayout = (text: string): boolean => {
+  const layout = parseLayoutPhrase(text);
+  return layout !== null && 'intent' in layout;
 };
 
 /** 속성 앞의 모르는 말은 대상·조건일 수 있다. 방향은 그 조각에만 걸린다. */
@@ -1552,7 +1588,7 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
     const text = raw.text.replace(/[=→]/gu, (mark, at: number) =>
       endsWithProperty(raw.text.slice(0, at)) ? ' ' : mark,
     );
-    const chunk = resolveNegation({ at: raw.at, text }, outlineProperties, propertyOf);
+    const chunk = resolveNegation({ at: raw.at, text }, outlineProperties, propertyOf, isLayout);
     if (chunk === null) {
       return rejected;
     }
@@ -1622,8 +1658,19 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
 
   const byProperty = new Map<string, ParsedStyleDeclaration>();
   for (const candidate of candidates) {
-    byProperty.delete(candidate.property);
+    // 가로·세로·개수는 처음 말한 자리를 지켜야 뒤의 간격·정렬이 그 배치를 기준으로 계산된다.
+    if (candidate.property !== 'layout:display') {
+      byProperty.delete(candidate.property);
+    }
     byProperty.set(candidate.property, candidate);
   }
-  return { declarations: [...byProperty.values()], failures };
+  const resolved = [...byProperty.values()];
+  const layoutIntents = resolved.flatMap(({ intent, source }) =>
+    intent === undefined ? [] : [{ ...intent, source }],
+  );
+  return {
+    declarations: resolved.filter(({ intent }) => intent === undefined),
+    failures,
+    ...(layoutIntents.length === 0 ? {} : { layoutIntents }),
+  };
 }

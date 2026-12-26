@@ -2,13 +2,20 @@ import { act } from 'react';
 import type { DocumentTarget } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../testing/render';
-import { FEATURE_MESSAGE_TYPES, type PreviewTargets } from '../messages/types';
+import type { LayoutIntent } from '../layout/layout-intent';
+import { applyInlineStylePreview, clearInlineStylePreview } from '../preview/inline-style';
+import {
+  FEATURE_MESSAGE_TYPES,
+  type InlineStylePreviewSetPayload,
+  type PreviewTargets,
+} from '../messages/types';
 import type { ParsedStyleDeclaration } from './parse-style-request';
 import {
   useStyleRequestPreview,
   type StyleRequestPreviewController,
   type StyleRequestPreviewMessage,
   type StyleRequestPreviewSubscribe,
+  type UseStyleRequestPreviewOptions,
 } from './use-style-request-preview';
 
 const TARGETS: PreviewTargets = { scope: 'instance', mountTokens: ['i-1'] };
@@ -32,6 +39,8 @@ type HarnessProps = {
     declarations: readonly ParsedStyleDeclaration[],
   ) => void;
   readonly documentTarget?: DocumentTarget;
+  readonly layoutBlocked?: boolean;
+  readonly daemon?: UseStyleRequestPreviewOptions['daemon'];
 };
 
 let latest: StyleRequestPreviewController | null = null;
@@ -42,6 +51,8 @@ const Harness = ({
   subscribe,
   onConfirmDeclarations,
   documentTarget,
+  layoutBlocked,
+  daemon,
 }: HarnessProps) => {
   const controller = useStyleRequestPreview({
     changeId,
@@ -52,6 +63,8 @@ const Harness = ({
     sendMessage,
     subscribe,
     onConfirmDeclarations,
+    ...(layoutBlocked === undefined ? {} : { layoutBlocked }),
+    ...(daemon === undefined ? {} : { daemon }),
   });
   latest = controller;
   return <div data-preview-state={controller.state?.status ?? 'none'} />;
@@ -375,5 +388,263 @@ describe('건너뛴 테두리 선언 (INT-20261225-011027 FR-5)', () => {
     expect(latest?.state).toMatchObject({ status: 'applied', appliedCount: 2 });
     act(() => latest?.confirm());
     expect(onConfirmDeclarations.mock.calls[0]?.[1]).toHaveLength(2);
+  });
+});
+
+describe('배치 의도 (INT-20261225-011031)', () => {
+  const row: LayoutIntent = { kind: 'direction', value: 'row', source: '가로' };
+  const gap = (value: string): LayoutIntent => ({
+    kind: 'gap',
+    axis: 'both',
+    value,
+    source: `요소 사이 간격 ${value}`,
+  });
+  const center: LayoutIntent = {
+    kind: 'align',
+    axis: 'choose',
+    value: 'center',
+    source: '가운데로',
+  };
+
+  /** 실제 적용 함수로 회신한다. */
+  const setupLayout = (
+    props: Partial<HarnessProps> = {},
+    markup = '<section id="box"><p></p><div data-cp-mount="i-1"></div></section>',
+  ) => {
+    document.body.innerHTML = markup;
+    const bus = createBus();
+    const sent: InlineStylePreviewSetPayload[] = [];
+    const sendMessage = ({ type, payload }: StyleRequestPreviewMessage): void => {
+      if (type === FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_CLEAR) {
+        clearInlineStylePreview(document);
+      } else if (type === FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST) {
+        const { changeId, requestSeq } = payload as InlineStylePreviewSetPayload;
+        bus.emit({
+          type: FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_RESULT,
+          payload: { changeId, requestSeq, ok: true, context: {} },
+        });
+      } else {
+        const set = payload as InlineStylePreviewSetPayload;
+        sent.push(set);
+        const { layoutElements: _elements, ...result } = applyInlineStylePreview(document, {
+          ...set,
+          target: { scope: 'instance', mountTokens: ['i-1'] },
+        });
+        bus.emit({
+          type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
+          payload: { changeId: set.changeId, requestSeq: set.requestSeq, ...result },
+        });
+      }
+    };
+    const onConfirm = vi.fn();
+    const view = (changeId: string, extra: Partial<HarnessProps> = {}) => (
+      <Harness
+        changeId={changeId}
+        sendMessage={sendMessage}
+        subscribe={bus.subscribe}
+        onConfirmDeclarations={onConfirm}
+        {...props}
+        {...extra}
+      />
+    );
+    const { rerender } = render(view('change-1'));
+    const box = document.getElementById('box') as HTMLElement;
+    return {
+      box,
+      sent,
+      onConfirm,
+      select: (id: string) => rerender(view(id)),
+      setBlocked: () => rerender(view('change-1', { layoutBlocked: true })),
+    };
+  };
+
+  afterEach(() => {
+    clearInlineStylePreview(document);
+    document.body.innerHTML = '';
+  });
+
+  it('applies controls at once, accumulates them and confirms the parent separately', () => {
+    const { box, onConfirm } = setupLayout();
+    act(() => latest?.applyLayout(row));
+    act(() => latest?.applyLayout(gap('10px')));
+    act(() => latest?.applyLayout(gap('12px')));
+    expect(box.style.gap).toBe('12px');
+    expect(latest?.state).toMatchObject({
+      active: true,
+      status: 'applied',
+      appliedCount: 3,
+      layout: { target: 'parent', affectedCount: 2 },
+    });
+    act(() => latest?.confirm());
+    expect(onConfirm).toHaveBeenCalledWith('change-1', [], {
+      declarations: [
+        expect.objectContaining({ property: 'display', value: 'flex' }),
+        expect.objectContaining({ property: 'flex-direction', value: 'row' }),
+        expect.objectContaining({ property: 'gap', value: '12px' }),
+      ],
+      affectedCount: 2,
+    });
+    expect(box.hasAttribute('style')).toBe(false);
+    act(() => latest?.applyLayout(gap('5px')));
+    expect(latest?.state?.active).toBe(false);
+  });
+
+  it('lets the last operation win between text and controls', () => {
+    const { box } = setupLayout();
+    act(() => latest?.apply('가로로 나란히, 간격 10px'));
+    act(() => latest?.applyLayout(gap('20px')));
+    expect(box.style.gap).toBe('20px');
+    act(() => latest?.apply('가로로 나란히, 간격 10px, 글자색 빨강'));
+    expect(box.style.gap).toBe('20px');
+    act(() => latest?.apply('가로로 나란히, 간격 30px, 글자색 빨강'));
+    expect(box.style.gap).toBe('30px');
+  });
+
+  it('flushes scheduled text with a control and keeps controls when the text is emptied', () => {
+    const { box } = setupLayout();
+    act(() => latest?.schedule('글자색 빨강'));
+    act(() => latest?.applyLayout(row));
+    const self = box.lastElementChild as HTMLElement;
+    expect([box.style.display, self.style.color]).toEqual(['flex', 'red']);
+    act(() => latest?.schedule(''));
+    expect([box.style.display, self.style.color]).toEqual(['flex', '']);
+    act(() => latest?.resetLayout());
+    expect(box.hasAttribute('style')).toBe(false);
+    expect(latest?.state).toBeNull();
+  });
+
+  it('reports what must be chosen first without keeping the hint as a parser failure', () => {
+    setupLayout();
+    act(() => latest?.applyLayout(gap('10px')));
+    expect(latest?.state).toMatchObject({
+      active: false,
+      status: 'failed',
+      failures: [
+        {
+          input: '요소 사이 간격 10px',
+          deferredToAgent: false,
+          hint: '먼저 가로 또는 세로를 고르세요',
+        },
+      ],
+    });
+  });
+
+  it('무효 값은 문장·컨트롤 어느 쪽으로도 저장하지 않는다', () => {
+    const { box, onConfirm } = setupLayout();
+    const operations: readonly (() => void)[] = [
+      () => latest?.applyLayout({ kind: 'columns', count: 2.5, source: '한 줄 개수 2.5' }),
+      () => latest?.applyLayout(row, gap('10pz')),
+      () => latest?.apply('간격 10pz'),
+      () => latest?.apply('justify-content: middle'),
+      () => latest?.apply('gap: abc'),
+    ];
+    for (const operation of operations) {
+      act(operation);
+      expect(latest?.state?.failures).toContainEqual(
+        expect.objectContaining({ reason: 'invalid-value' }),
+      );
+      act(() => latest?.confirm());
+      act(() => latest?.cancel());
+      expect(box.hasAttribute('style')).toBe(false);
+    }
+    const saved = JSON.stringify(onConfirm.mock.calls);
+    expect(saved).not.toMatch(/2\.5|10pz|middle|abc/);
+  });
+
+  it('keeps answers for the edit item and asks again for the next one', () => {
+    const { box, sent, select } = setupLayout();
+    act(() => latest?.apply('가로로 나란히, 가운데로 보내줘'));
+    expect(latest?.state).toMatchObject({ active: true, layout: { choices: ['axis'] } });
+    act(() => latest?.choose({ axis: 'both' }));
+    expect([box.style.justifyContent, box.style.alignItems]).toEqual(['center', 'center']);
+    act(() => latest?.cancel());
+    act(() => latest?.applyLayout(row));
+    act(() => latest?.applyLayout(center));
+    expect(box.style.alignItems).toBe('center');
+    select('change-2');
+    act(() => latest?.applyLayout(row));
+    expect(sent.at(-1)?.answers).toEqual({});
+  });
+
+  it('stores an unanswered or unchanged layout nowhere', () => {
+    const { onConfirm } = setupLayout();
+    act(() => latest?.applyLayout(center));
+    act(() => latest?.confirm());
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('refuses layout while another state is edited', () => {
+    const { box, sent } = setupLayout({ layoutBlocked: true });
+    act(() => latest?.apply('가로로 나란히'));
+    expect(sent).toEqual([]);
+    expect(box.hasAttribute('style')).toBe(false);
+    expect(latest?.state?.failures).toEqual([
+      expect.objectContaining({ hint: '배치는 기본 상태에서 바꿔 주세요' }),
+    ]);
+  });
+
+  it.each([
+    ['부모', undefined],
+    ['안쪽', '<section id="box"><div data-cp-mount="i-1"><i></i><i></i></div></section>'],
+  ])('saves no layout when the state changed before confirming (%s)', (_name, markup) => {
+    const { onConfirm, setBlocked } = setupLayout({}, markup);
+    act(() => latest?.apply('글자색 빨강, 가로로 나란히'));
+    act(() => latest?.applyLayout(gap('10px')));
+    setBlocked();
+    act(() => latest?.confirm());
+    expect(onConfirm.mock.calls).toEqual([
+      ['change-1', [expect.objectContaining({ property: 'color', value: 'red' })]],
+    ]);
+    expect(latest?.state).toMatchObject({
+      active: false,
+      status: 'partial',
+      appliedCount: 1,
+      failures: [
+        { input: '가로로 나란히', hint: '배치는 기본 상태에서 바꿔 주세요' },
+        { input: '요소 사이 간격 10px', hint: '배치는 기본 상태에서 바꿔 주세요' },
+      ],
+    });
+  });
+
+  it('saves AI parent values under local ones and keeps them while a control changes', async () => {
+    const daemon = {
+      getStylePreviewConfig: vi.fn().mockResolvedValue({
+        kind: 'ok',
+        config: { configured: true, provider: 'openai' },
+      }),
+      generateStylePreview: vi.fn().mockResolvedValue({
+        kind: 'ok',
+        response: {
+          droppedCount: 0,
+          patches: [
+            {
+              target: 'parent',
+              declarations: [
+                { property: 'display', value: 'grid' },
+                { property: 'align-items', value: 'center' },
+              ],
+            },
+            { target: 'children', declarations: [{ property: 'color', value: 'red' }] },
+          ],
+        },
+      }),
+    };
+    const { box, onConfirm } = setupLayout({ daemon });
+    await act(async () => latest?.requestAi('보기 좋게 배치해줘'));
+    expect(box.style.display).toBe('grid');
+    expect(latest?.state).toMatchObject({ active: true, parentChildCount: 2 });
+    act(() => latest?.applyLayout(row));
+    expect([box.style.display, box.style.alignItems]).toEqual(['flex', 'center']);
+    act(() => latest?.confirm());
+    expect(daemon.generateStylePreview).toHaveBeenCalledTimes(1);
+    const parent = onConfirm.mock.calls[0]?.[2];
+    expect(parent.affectedCount).toBe(2);
+    expect(
+      parent.declarations.map(({ property, value }: ParsedStyleDeclaration) => [property, value]),
+    ).toEqual([
+      ['align-items', 'center'],
+      ['display', 'flex'],
+      ['flex-direction', 'row'],
+    ]);
   });
 });

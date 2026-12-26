@@ -53,7 +53,7 @@ export const covers = (key: string, property: string): boolean => {
     (part !== undefined &&
       (key === 'border' ||
         (side !== undefined && [`border-${side}`, `border-${part}`].includes(key)))) ||
-    /^(padding>padding-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius)$/.test(
+    /^(gap>(row|column)-gap|padding>padding-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius)$/.test(
       `${key}>${property}`,
     )
   );
@@ -61,34 +61,53 @@ export const covers = (key: string, property: string): boolean => {
 
 const sameValue = (left: string, right: string): boolean => left.trim() === right.trim();
 
+export type CollectChangesOptions = {
+  readonly overlapping?: boolean;
+  readonly isFirst?: (property: string, after: string) => boolean | undefined;
+  readonly isShared?: (property: string) => boolean;
+};
+
 /**
  * edited(속성 → 사용자 입력값)에서 기준선과 다른 값만 CssDeclarationDiff 로 만든다.
  * - 값이 비어 있으면 변경으로 보지 않는다.
  * - 원래 값(또는 computed)과 같으면 원복으로 보고 제외한다.
  * - beforeComputed 는 항상 채운다(기준선에 없으면 빈 문자열).
  * - overlapping(스타일을 가져온 항목)이면 뒤 shorthand 에 덮인 값은 빼고, 앞 shorthand 를 덮어야 하는 원복은 남긴다.
+ *   `gap` 은 배치 조작이 개별 값과 섞어 만들므로 항상 그렇게 한다.
+ * - isFirst(배치)가 답하면 화면에 걸리지 않은 @media 의 작성 값 대신 계산값과 비교한 그 판정을 쓴다.
+ * - isShared 인 속성은 다른 항목도 같은 요소에서 바꿨으므로 처음 값이라도 남겨야 그 값을 이긴다.
  */
 export const collectChanges = (
   baseline: Baseline,
   edited: ReadonlyMap<string, string>,
   unitOf: (property: string) => CssValueUnit | undefined,
-  overlapping = false,
+  { overlapping = false, isFirst, isShared }: CollectChangesOptions = {},
 ): CssDeclarationDiff[] => {
   const changes: CssDeclarationDiff[] = [];
   const entries = [...edited];
+  const overrides = (key: string, property: string): boolean =>
+    (overlapping || key === 'gap') && covers(key, property);
   for (const [index, [property, rawAfter]] of entries.entries()) {
     const after = rawAfter.trim();
     const isCovered = (): boolean =>
-      entries.slice(index + 1).some(([key, value]) => value.trim() !== '' && covers(key, property));
-    if (after.length === 0 || (overlapping && isCovered())) {
+      entries
+        .slice(index + 1)
+        .some(([key, value]) => value.trim() !== '' && overrides(key, property));
+    if (after.length === 0 || isCovered()) {
       continue;
     }
     const base = baseline.get(property);
     const before = base?.before ?? null;
     const beforeComputed = base?.beforeComputed ?? '';
     const effectiveBefore = before ?? beforeComputed;
-    const overrides = overlapping && changes.some((change) => covers(change.property, property));
-    if (effectiveBefore.length > 0 && sameValue(after, effectiveBefore) && !overrides) {
+    const isSame =
+      isFirst?.(property, after) ??
+      (effectiveBefore.length > 0 && sameValue(after, effectiveBefore));
+    if (
+      isSame &&
+      isShared?.(property) !== true &&
+      !changes.some((change) => overrides(change.property, property))
+    ) {
       continue;
     }
     const unit = unitOf(property);

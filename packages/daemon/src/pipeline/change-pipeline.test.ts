@@ -2010,4 +2010,62 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
     const result = await pipeline.revalidate(change);
     expect(result?.styleReference?.location).toMatchObject({ file: 'src/Ref.tsx', line: 7 });
   });
+
+  describe('parentChange (spec §6.1.18, INT-20261225-011031)', () => {
+    const withParent = (location: SourceLocation): StylePendingChangeDraftInput => {
+      const { styleReference: _reference, ...input } = inputWith(null);
+      const node = { name: 'Row', kind: 'function' as const, isUserCode: true };
+      return {
+        ...input,
+        parentChange: {
+          reactTarget: { ...input.reactTarget, componentChain: [{ ...node, location }], location },
+          changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+          affectedCount: 3,
+        },
+      };
+    };
+    const parentOf = (change: PendingChange) =>
+      isDomMovePendingChange(change) ? undefined : change.parentChange;
+
+    it('maps and verifies the parent like the selected element without touching the item', async () => {
+      const { parentChange: _parent, ...plainInput } = withParent(bundle);
+      const plain = await pipelineOf().process(plainInput);
+      const change = await pipelineOf().process(withParent(bundle));
+      expect(parentOf(change)).toMatchObject({
+        reactTarget: { location: { file: 'src/Ref.tsx' } },
+        affectedCount: 3,
+        changes: [{ property: 'gap', after: '10px' }],
+        verification: { projectRoot: root, originalLine: 7 },
+      });
+      expect(parentOf(change)?.reactTarget.componentChain[0]?.location?.file).toBe('src/Ref.tsx');
+      expect(change.warnings).toEqual(plain.warnings);
+      expect(change.verification).toEqual(plain.verification);
+      expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+    });
+
+    it('never confirms a protected parent and flags an outside parent', async () => {
+      const at = (file: string) =>
+        pipelineOf().process(withParent({ file, line: 1, column: 1, source: 'debugSource' }));
+      expect(parentOf(await at('node_modules/lib/index.js'))?.verification?.confidence).toBe(
+        'ambiguous',
+      );
+      expect(parentOf(await at('../outside/x.tsx'))?.verification?.reason).toBe(
+        'path-outside-project-root',
+      );
+    });
+
+    it('resolves the parent again on revalidate', async () => {
+      projectRoot = undefined;
+      const pipeline = pipelineOf();
+      const change = await pipeline.process(withParent(bundle));
+      expect(parentOf(change)?.verification?.projectRoot).toBeUndefined();
+      projectRoot = root;
+      const result = await pipeline.revalidate(change);
+      expect(result?.parentChange).toMatchObject({
+        reactTarget: { location: { file: 'src/Ref.tsx' } },
+        verification: { projectRoot: root },
+        changes: [{ after: '10px' }],
+      });
+    });
+  });
 });

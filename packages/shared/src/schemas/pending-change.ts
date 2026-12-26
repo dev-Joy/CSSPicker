@@ -11,6 +11,7 @@ import { normalizeStyleRequest } from '../normalize/style-request.js';
 import { CssDeclarationDiffSchema } from './css-declaration-diff.js';
 import { DocumentTargetSchema } from './document-target.js';
 import { DomMoveMutationSchema } from './dom-move.js';
+import { ParentChangeInputSchema, ParentChangeSchema } from './parent-change.js';
 import { ReactTargetSchema } from './react-target.js';
 import { ChangeStatusSchema } from './source-location.js';
 import { StyleContextSchema } from './style-context.js';
@@ -49,13 +50,14 @@ export const PendingChangeBaseSchema = z.object({
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(), // 데몬 부착
   styleReference: StyleReferenceSchema.optional(), // spec §6.1.17 — 스타일을 가져온 기준 요소(최소 1건 미계수)
+  parentChange: ParentChangeSchema.optional(), // spec §6.1.18 — 부모 요소의 배치 변경
   screenshotId: z.string().optional(),
   warnings: z.array(ChangeWarningSchema).optional(),
   kind: z.literal('style').optional(), // spec §6.1.6 하위 호환 — 미지정 시 스타일 변경
 });
 
 const EMPTY_CHANGE_MESSAGE =
-  'changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) must be >= 1';
+  'changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) + (parentChange?.changes.length ?? 0) must be >= 1';
 
 const DOM_MOVE_ORDER_MESSAGE = 'fromIndex and toIndex must differ for dom_move';
 
@@ -63,10 +65,12 @@ const hasAtLeastOneChange = (value: {
   changes: readonly unknown[];
   rawCss?: string;
   styleRequest?: string;
+  parentChange?: { changes: readonly unknown[] };
 }): boolean =>
   value.changes.length +
     (value.rawCss ? 1 : 0) +
-    (normalizeStyleRequest(value.styleRequest) !== undefined ? 1 : 0) >=
+    (normalizeStyleRequest(value.styleRequest) !== undefined ? 1 : 0) +
+    (value.parentChange?.changes.length ?? 0) >=
   1;
 
 /** status === 'skipped' ⇔ skipReason 존재 — PendingChangeSchema·McpPendingChangeSchema 공용 refine. */
@@ -111,11 +115,13 @@ export const StylePendingChangeDraftInputSchema = PendingChangeBaseSchema.omit({
   status: true,
   skipReason: true,
   verification: true,
-}).superRefine((value, ctx) => {
-  if (!hasAtLeastOneChange(value)) {
-    ctx.addIssue({ code: 'custom', path: ['changes'], message: EMPTY_CHANGE_MESSAGE });
-  }
-});
+})
+  .extend({ parentChange: ParentChangeInputSchema.optional() })
+  .superRefine((value, ctx) => {
+    if (!hasAtLeastOneChange(value)) {
+      ctx.addIssue({ code: 'custom', path: ['changes'], message: EMPTY_CHANGE_MESSAGE });
+    }
+  });
 
 // spec §6.1.13 — INT-20261215-140844 dom_move 별도 브랜치(BaseSchema 파생 후 refine 부착)
 export const DomMovePendingChangeBaseSchema = PendingChangeBaseSchema.pick({

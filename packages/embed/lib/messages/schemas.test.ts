@@ -599,6 +599,35 @@ describe('dom_move FR-09 payload guards', () => {
       ).toBe(false);
     });
 
+    it('passes layout intents, answers and results (INT-20261225-011031)', () => {
+      const base = { tabId: 7, changeId: 'c1', declarations: [], targets: { scope: 'instance' } };
+      const intents = [{ kind: 'direction', value: 'row', source: '가로' }];
+      const answers = { target: 'parent' };
+      expect(parseInlineStylePreviewSet({ ...base, intents, answers })).toMatchObject({
+        ok: true,
+        value: { intents, answers },
+      });
+      expect(parseInlineStylePreviewSet({ ...base, intents: ['x'] }).ok).toBe(false);
+      expect(parseInlineStylePreviewSet({ ...base, answers: 'parent' }).ok).toBe(false);
+
+      const result = { changeId: 'c1', applied: true, appliedCount: 1 };
+      const layout = {
+        target: 'parent',
+        declarations: [],
+        parentDeclarations: [],
+        affectedCount: 2,
+        notes: [],
+        failures: [],
+        choices: [],
+      };
+      expect(parseInlineStylePreviewResult({ ...result, layout, parentChildCount: 2 })).toEqual({
+        ok: true,
+        value: { ...result, layout, parentChildCount: 2 },
+      });
+      expect(parseInlineStylePreviewResult({ ...result, layout: { target: null } }).ok).toBe(false);
+      expect(parseInlineStylePreviewResult({ ...result, parentChildCount: '2' }).ok).toBe(false);
+    });
+
     it('parses INLINE_STYLE_PREVIEW_CLEAR with optional changeId', () => {
       expect(parseInlineStylePreviewClear({ tabId: 7 })).toEqual({
         ok: true,

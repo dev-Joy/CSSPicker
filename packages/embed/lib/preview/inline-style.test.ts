@@ -1,10 +1,12 @@
 import type { DocumentTarget } from '@csspicker/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { LayoutIntent } from '../layout/layout-intent';
 import {
   applyInlineStylePreview,
   clearInlineStylePreview,
   isInlinePreviewActive,
   type InlineStyleApplyInput,
+  withoutPreview,
 } from './inline-style';
 
 const documentTargetOf = (overrides: Partial<DocumentTarget> = {}): DocumentTarget => ({
@@ -284,6 +286,7 @@ describe('LLM patches (INT-20261224-123630 FR-15~FR-17)', () => {
     expect(result).toEqual({
       applied: true,
       appliedCount: 0,
+      parentChildCount: 2,
       llm: {
         self: 0,
         parent: 2,
@@ -504,5 +507,276 @@ describe('isInlinePreviewActive (INT-20261225-011035 FR-4)', () => {
     ]);
     clearInlineStylePreview(document);
     expect(isInlinePreviewActive(document, target)).toBe(false);
+  });
+});
+
+describe('배치 의도 (INT-20261225-011031 FR-3·FR-7·FR-9·FR-10)', () => {
+  const row: LayoutIntent = { kind: 'direction', value: 'row', source: '가로로 나란히' };
+  const gap = (value: string): LayoutIntent => ({
+    kind: 'gap',
+    axis: 'both',
+    value,
+    source: `간격 ${value}`,
+  });
+  const center: LayoutIntent = {
+    kind: 'align',
+    axis: 'choose',
+    value: 'center',
+    source: '가운데로 보내줘',
+  };
+  const setup = (siblings: number, children = 0, parentStyle = '') => {
+    document.body.innerHTML = `<section id="box" ${parentStyle === '' ? '' : `style="${parentStyle}"`}>${'<p></p>'.repeat(siblings)}<div id="self" data-cp-mount="i-1">${'<i></i>'.repeat(children)}</div></section>`;
+    const find = (id: string) => document.getElementById(id) as HTMLElement;
+    return { box: find('box'), self: find('self') };
+  };
+  const plan = (intents: readonly LayoutIntent[], overrides: Partial<InlineStyleApplyInput> = {}) =>
+    apply(['i-1'], [], { intents, ...overrides });
+
+  it('changes the parent, counts its children and restores both elements', () => {
+    const { box, self } = setup(2);
+    const result = plan([row, gap('10px')]);
+    expect(result).toMatchObject({
+      applied: true,
+      appliedCount: 3,
+      parentChildCount: 3,
+      layout: {
+        target: 'parent',
+        affectedCount: 3,
+        declarations: [],
+        parentDeclarations: [
+          { property: 'display', value: 'flex' },
+          { property: 'flex-direction', value: 'row' },
+          { property: 'gap', value: '10px' },
+        ],
+        failures: [],
+        choices: [],
+      },
+    });
+    expect(box.style.display).toBe('flex');
+    expect(self.getAttribute('style')).toBeNull();
+    clearInlineStylePreview(document);
+    expect(box.getAttribute('style')).toBeNull();
+  });
+
+  it('computes from the values before the previous preview', () => {
+    const { box } = setup(2, 0, 'display: block;');
+    plan([row]);
+    const again = plan([gap('10px')]);
+    expect(again).toMatchObject({
+      applied: false,
+      reason: 'nothing-applied',
+      layout: { failures: [{ source: '간격 10px', hint: '먼저 가로 또는 세로를 고르세요' }] },
+    });
+    expect(box.getAttribute('style')).toBe('display: block;');
+  });
+
+  it('전환 중인 값이 아니라 최종 값을 읽고 전환을 제자리로 돌린다', () => {
+    const { box } = setup(2, 0, 'display: flex; column-gap: 4px;');
+    // 전환이 끝나기 전에는 이전 미리보기 값이 읽히는 브라우저 동작을 흉내 낸다.
+    const transition = {
+      transitionProperty: 'column-gap',
+      currentTime: 0,
+      effect: { getComputedTiming: () => ({ endTime: 1000 }) },
+    };
+    box.getAnimations = () => [transition as unknown as Animation];
+    const original = window.getComputedStyle.bind(window);
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const style = original(element);
+      const isMoving = element === box && transition.currentTime < 1000;
+      return new Proxy(style, {
+        get: (target, key) =>
+          key === 'getPropertyValue'
+            ? (name: string) =>
+                isMoving && name.endsWith('-gap') ? '10px' : target.getPropertyValue(name)
+            : Reflect.get(target, key, target),
+      });
+    });
+    try {
+      const only: LayoutIntent = {
+        kind: 'gap',
+        axis: 'horizontal',
+        value: '10px',
+        source: '가로 간격 10px',
+      };
+      expect(plan([only]).layout?.parentDeclarations).toMatchObject([
+        { property: 'column-gap', value: '10px' },
+      ]);
+      expect(box.style.transition).toBe('');
+      expect(transition.currentTime).toBe(0);
+      clearInlineStylePreview(document);
+      expect(box.getAttribute('style')).toBe('display: flex; column-gap: 4px;');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('미리보기를 잠시 걷고 읽은 뒤 그대로 되돌린다', () => {
+    const { box } = setup(2, 0, 'display: flex; column-gap: 4px;');
+    plan([gap('10px')]);
+    const shown = box.getAttribute('style');
+    expect(withoutPreview(box, () => box.style.columnGap)).toBe('4px');
+    expect(box.getAttribute('style')).toBe(shown);
+    clearInlineStylePreview(document);
+    expect(box.getAttribute('style')).toBe('display: flex; column-gap: 4px;');
+  });
+
+  // 걷은 상태로 레이아웃을 읽으면 문서가 짧아져 스크롤이 잘리는 브라우저 동작을 흉내 낸다.
+  const clampWhile = (isLifted: () => boolean, scroller: Element) => {
+    const original = window.getComputedStyle.bind(window);
+    return vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      if (isLifted()) {
+        scroller.scrollTop = 0;
+        scroller.scrollLeft = 0;
+      }
+      return original(element);
+    });
+  };
+
+  it.each(['고르기', '다시 계산'])('%s 뒤에도 스크롤 위치가 그대로다', (action) => {
+    const { box } = setup(2, 0, 'display: block;');
+    plan([row]);
+    const scroller = box.parentElement ?? box;
+    scroller.scrollTop = 900;
+    scroller.scrollLeft = 30;
+    const scrollTo = vi.spyOn(scroller, 'scrollTo');
+    const spy = clampWhile(() => box.style.display === 'block', scroller);
+    try {
+      if (action === '고르기') {
+        withoutPreview(box, () => window.getComputedStyle(box).display);
+      } else {
+        plan([row, gap('12px')]);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 900, left: 30, behavior: 'instant' });
+    expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([900, 30]);
+    expect(box.style.display).toBe('flex');
+    scrollTo.mockRestore();
+    scroller.scrollTop = 0;
+    scroller.scrollLeft = 0;
+  });
+
+  it('끝이 없는 전환이 있어도 값을 읽는다', () => {
+    const { box } = setup(2, 0, 'display: flex;');
+    let time = 5;
+    const endless = {
+      transitionProperty: 'width',
+      effect: { getComputedTiming: () => ({ endTime: Infinity }) },
+      get currentTime() {
+        return time;
+      },
+      set currentTime(next: number) {
+        if (!Number.isFinite(next)) {
+          throw new TypeError('non-finite');
+        }
+        time = next;
+      },
+    };
+    box.getAnimations = () => [endless as unknown as Animation];
+    expect(withoutPreview(box, () => box.style.display)).toBe('flex');
+    expect(time).toBe(5);
+  });
+
+  it('걷는 동안 끊긴 전환은 이어 가고 새로 생긴 전환은 없앤다', () => {
+    const { box } = setup(2, 0, 'display: flex; row-gap: 4px;');
+    plan([gap('10px')]);
+    const transition = (transitionProperty: string, currentTime: number, from: string) => ({
+      transitionProperty,
+      currentTime,
+      cancel: vi.fn(),
+      effect: {
+        target: box,
+        pseudoElement: null,
+        getTiming: () => ({ duration: 800 }),
+        getKeyframes: () => [{ rowGap: from }, { rowGap: '10px' }],
+        setKeyframes: vi.fn(),
+        updateTiming: vi.fn(),
+      },
+    });
+    const cut = transition('row-gap', 300, '4px');
+    const resumed = transition('row-gap', 0, '6px');
+    const fresh = transition('column-gap', 0, '0px');
+    let current = [cut];
+    const target = document as { getAnimations?: unknown };
+    target.getAnimations = () => current;
+    try {
+      withoutPreview(box, () => {
+        current = [resumed, fresh];
+      });
+    } finally {
+      delete target.getAnimations;
+    }
+    expect(resumed.currentTime).toBe(300);
+    expect(resumed.effect.setKeyframes).toHaveBeenCalledWith(cut.effect.getKeyframes());
+    expect(resumed.cancel).not.toHaveBeenCalled();
+    expect(fresh.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('고른 뒤에도 원래 !important 선언의 순서가 그대로다', () => {
+    const { box } = setup(2, 0, 'display: flex !important; color: red;');
+    plan([gap('10px')]);
+    const shown = box.getAttribute('style');
+    withoutPreview(box, () => undefined);
+    expect(box.getAttribute('style')).toBe(shown);
+  });
+
+  it('asks which box to change and applies the answer', () => {
+    const { box, self } = setup(2, 2);
+    expect(plan([row])).toMatchObject({
+      applied: false,
+      layout: { target: null, choices: ['target'] },
+    });
+    expect(box.getAttribute('style')).toBeNull();
+    const inside = plan([row], { answers: { target: 'self' } });
+    expect(inside).toMatchObject({
+      applied: true,
+      layout: { target: 'self', affectedCount: 2, parentDeclarations: [] },
+    });
+    expect(inside.parentChildCount).toBeUndefined();
+    expect(self.style.display).toBe('flex');
+    expect(plan([row], { answers: { target: 'parent' } })).toMatchObject({
+      layout: { target: 'parent', affectedCount: 3 },
+    });
+  });
+
+  it('never changes body and offers only the inside', () => {
+    document.body.innerHTML = '<div data-cp-mount="i-1"></div><p></p>';
+    const blocked = plan([row]);
+    expect(blocked).toMatchObject({ applied: false, layout: { choices: [], failures: [{}] } });
+    document.body.innerHTML = '<div data-cp-mount="i-1"><i></i><i></i></div><p></p>';
+    expect(plan([row])).toMatchObject({
+      applied: false,
+      layout: { choices: ['inside'], failures: [{}] },
+    });
+    expect(plan([row], { answers: { target: 'self' } }).applied).toBe(true);
+    expect(document.body.getAttribute('style')).toBeNull();
+  });
+
+  it('asks for the axis of 가운데로 and applies both when chosen', () => {
+    const { box } = setup(2, 0, 'display: flex');
+    expect(plan([center])).toMatchObject({ applied: false, layout: { choices: ['axis'] } });
+    plan([center], { answers: { axis: 'both' } });
+    expect(box.style.justifyContent).toBe('center');
+    expect(box.style.alignItems).toBe('center');
+    plan([center], { answers: { axis: 'vertical' } });
+    expect(box.style.justifyContent).toBe('');
+  });
+
+  it('merges AI parent values under local ones and reports a parent changed only by AI', () => {
+    const { box } = setup(1);
+    const llmPatches: InlineStyleApplyInput['llmPatches'] = [
+      {
+        target: 'parent',
+        declarations: [
+          { property: 'display', value: 'grid' },
+          { property: 'align-items', value: 'center' },
+        ],
+      },
+    ];
+    expect(plan([row], { llmPatches })).toMatchObject({ llm: { parent: 1 }, parentChildCount: 2 });
+    expect(box.style.display).toBe('flex');
+    expect(box.style.alignItems).toBe('center');
+    expect(plan([], { llmPatches })).toMatchObject({ llm: { parent: 2 }, parentChildCount: 2 });
   });
 });

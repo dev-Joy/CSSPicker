@@ -110,19 +110,23 @@ export const DIRECTION_PATTERN = pattern(
 
 const REVERSED_COLOR_PATTERN = pattern('^(\\S+) (T|배경|버튼|테두리)색?(?:으?로|[은는을를])?$');
 
-/** 평소 말투의 구절 하나를 바꾼다. 거꾸로 말한 색은 구절 전체가 `색 속성` 일 때만 바꾼다. */
-export const rewritePhrase = (source: string, isColor: (value: string) => boolean): string => {
+/** 군말과 부탁하는 말끝을 뗀다. */
+export const stripPolite = (source: string): string => {
   let text = source.replace(FILLER_PATTERN, '').replace(/\s+/gu, ' ').trim();
   for (;;) {
     const next = text.replace(POLITE_PATTERN, '').trim();
     if (next === text || next.length === 0) {
-      break;
+      return text;
     }
     text = next;
   }
-  text = RULES.reduce(
+};
+
+/** 평소 말투의 구절 하나를 바꾼다. 거꾸로 말한 색은 구절 전체가 `색 속성` 일 때만 바꾼다. */
+export const rewritePhrase = (source: string, isColor: (value: string) => boolean): string => {
+  const text = RULES.reduce(
     (value, [search, replacement]) => value.replace(search, replacement),
-    text.replace(SHADE_PATTERN, shadeColor),
+    stripPolite(source).replace(SHADE_PATTERN, shadeColor),
   );
   return text.replace(REVERSED_COLOR_PATTERN, (match, value, property) =>
     isColor(value) ? `${property}색 ${value}` : match,

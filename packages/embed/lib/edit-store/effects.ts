@@ -11,7 +11,7 @@ import {
   selectSendable,
 } from './selectors';
 import { editReducer } from './reducer';
-import { buildPreviewRule } from '../preview/rule';
+import { buildPreviewRule, parentPreviewKey } from '../preview/rule';
 import { validateRawCss } from '../diff/raw-css';
 import { FEATURE_MESSAGE_TYPES } from '../messages/types';
 
@@ -53,12 +53,15 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
     if (item.kind === 'dom_move') {
       return;
     }
+    const parentChanges = item.parentChange?.changes ?? [];
     // FR-04·E-08 — 규칙 탈출 구문이 있는 rawCss 는 프리뷰에 반영하지 않는다.
     // 이전 프리뷰가 남아 조작된 규칙을 유지하지 않도록 제거 후 PREVIEW_SET 을 보내지 않는다.
     // F2 — changes[].after 도 미종결 주석/따옴표·탈출 구문이면 프리뷰에 싣지 않는다.
     if (
       (item.rawCss !== undefined && !validateRawCss(item.rawCss).ok) ||
-      item.changes.some((change) => !validateRawCss(`${change.property}: ${change.after}`).ok)
+      [...item.changes, ...parentChanges].some(
+        (change) => !validateRawCss(`${change.property}: ${change.after}`).ok,
+      )
     ) {
       removePreview(item);
       return;
@@ -69,7 +72,11 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),
       pseudoState: selectPseudoState(item),
     });
-    if (cssRule.length === 0) {
+    const parentCssRule = buildPreviewRule({
+      changeId: parentPreviewKey(item.changeId),
+      changes: parentChanges,
+    });
+    if (cssRule.length === 0 && parentCssRule.length === 0) {
       // changes·rawCss 파싱 선언이 0건이면 PREVIEW_SET 을 보내지 않는다(메모 단독·스타일 요청 단독(프리뷰 없음, D-02)·빈 편집).
       removePreview(item);
       return;
@@ -78,6 +85,7 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       tabId: item.tabId,
       changeId: item.changeId,
       cssRule,
+      ...(parentCssRule.length === 0 ? {} : { parentCssRule }),
       targets: item.previewTargets,
     });
     if (!item.previewEnabled) {

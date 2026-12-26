@@ -47,6 +47,7 @@ export const draftFromContext = (
     pseudoState: 'default',
   };
   const reactTarget = context.reactTarget ?? selection.reactTarget;
+  const { parent } = context;
   const slotSelector = reactTarget.slotSelector.trim();
   return {
     changeId: newChangeId(),
@@ -58,6 +59,9 @@ export const draftFromContext = (
     reactTarget: { ...reactTarget, scope },
     styleContext,
     baseline,
+    ...(context.computed === undefined
+      ? {}
+      : { layoutBaseline: createBaseline(context.authored, context.computed) }),
     edits: {},
     units: {},
     changes: [],
@@ -73,6 +77,17 @@ export const draftFromContext = (
     },
     ...(selection.warnings.length === 0 ? {} : { warnings: selection.warnings }),
     ...(selection.documentTarget === undefined ? {} : { documentTarget: selection.documentTarget }),
+    ...(parent === undefined
+      ? {}
+      : {
+          parentTarget: {
+            reactTarget: parent.reactTarget,
+            ...(parent.documentTarget === undefined
+              ? {}
+              : { documentTarget: parent.documentTarget }),
+            baseline: createBaseline(parent.authored, parent.computed),
+          },
+        }),
     ...(context.styleProps === undefined ? {} : { styleProps: context.styleProps }),
   };
 };

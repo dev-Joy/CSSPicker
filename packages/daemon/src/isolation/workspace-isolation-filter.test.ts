@@ -861,6 +861,70 @@ describe('createWorkspaceIsolationFilter', () => {
       expect(await locate(outside)).toBeNull();
     }
   });
+
+  describe('parentChange (INT-20261225-011031 AC-15)', () => {
+    const withParent = (item: PendingChange, file: string, reason?: string): PendingChange =>
+      ({
+        ...item,
+        parentChange: {
+          reactTarget: {
+            ...item.reactTarget,
+            location: { file, line: 4, column: 7, source: 'debugSource' },
+          },
+          changes: [{ property: 'gap', before: null, beforeComputed: 'normal', after: '10px' }],
+          affectedCount: 2,
+          ...(item.verification === undefined
+            ? {}
+            : {
+                verification: {
+                  ...item.verification,
+                  resolvedRelativeFile: file,
+                  candidateFiles: [file, join(projectB, 'x.tsx')],
+                  ...(reason === undefined ? {} : { reason }),
+                },
+              }),
+        },
+      }) as PendingChange;
+    const parentOf = (change: PendingChange | undefined) =>
+      change === undefined || isDomMovePendingChange(change) ? undefined : change.parentChange;
+
+    it('rebases an inside parent and drops the whole item when the parent is outside', async () => {
+      const root = join(projectA, 'apps', 'web');
+      const base = confirmed(root);
+      const { included } = await filter.apply([withParent(base, 'src/Row.tsx')], projectA);
+      expect(parentOf(included[0])).toMatchObject({
+        reactTarget: { location: { file: 'apps/web/src/Row.tsx' } },
+        verification: {
+          resolvedRelativeFile: 'apps/web/src/Row.tsx',
+          candidateFiles: ['src/Row.tsx'],
+        },
+      });
+      for (const outside of [
+        withParent(base, join(projectB, 'src', 'components', 'Button.tsx')),
+        withParent(base, '../../../project-b/src/components/Button.tsx'),
+        withParent(base, 'src/Row.tsx', 'path-outside-project-root'),
+      ]) {
+        expect((await filter.apply([outside], root)).included).toEqual([]);
+        expect((await filter.apply([outside])).included).toEqual([]);
+      }
+    });
+
+    it('cross-confirms the parent and keeps the item when only the parent is uncertain', async () => {
+      const { repo } = nestedProject();
+      const file = 'apps/web/src/components/Button.tsx';
+      const item = unresolved(file);
+      const both = await filter.apply([withParent(item, file)], repo);
+      expect(parentOf(both.updated[0])?.verification).toMatchObject({
+        confidence: 'exact',
+        rootResolutionSource: 'workspace-root-cross-check',
+      });
+      const uncertain = await filter.apply([withParent(item, 'src/Missing.tsx')], repo);
+      expect(uncertain.included).toHaveLength(1);
+      expect(parentOf(uncertain.included[0])?.verification).toMatchObject({
+        confidence: 'ambiguous',
+      });
+    });
+  });
 });
 
 describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · AC-6)', () => {

@@ -45,12 +45,24 @@ export type QueueItemRowProps = {
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
 const STYLE_REQUEST_SUMMARY_MAX = 40;
 
+const declarationsOf = (changes: EditItem['changes']): string => {
+  const parts = changes.slice(0, 2).map((change) => `${change.property}: ${change.after}`);
+  const rest = changes.length - parts.length;
+  return rest > 0 ? `${parts.join(', ')} 외 ${rest}` : parts.join(', ');
+};
+
 const summaryOf = (item: EditItem): string => {
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
     return `[${UI_TERMS.move}] ${item.domMove.movedSelector} → ${item.domMove.referenceSelector} ${posLabel} (${item.domMove.fromIndex + 1}번째 → ${item.domMove.toIndex + 1}번째)`;
   }
-  if (item.changes.length === 0) {
+  const { changes } = item;
+  const parentChanges = item.parentChange?.changes ?? [];
+  if (parentChanges.length > 0) {
+    const parent = `부모: ${declarationsOf(parentChanges)}`;
+    return changes.length === 0 ? parent : `${declarationsOf(changes)}, ${parent}`;
+  }
+  if (changes.length === 0) {
     if (item.rawCss !== undefined && item.rawCss.trim().length > 0) {
       return UI_TERMS.rawCss;
     }
@@ -64,9 +76,7 @@ const summaryOf = (item: EditItem): string => {
     }
     return '변경 없음';
   }
-  const parts = item.changes.slice(0, 2).map((change) => `${change.property}: ${change.after}`);
-  const rest = item.changes.length - parts.length;
-  return rest > 0 ? `${parts.join(', ')} 외 ${rest}` : parts.join(', ');
+  return declarationsOf(changes);
 };
 
 export function QueueItemRow({

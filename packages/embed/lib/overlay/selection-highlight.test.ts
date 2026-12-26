@@ -89,6 +89,16 @@ describe('createSelectionHighlight (U-5)', () => {
     expect(highlight.show).toHaveBeenLastCalledWith({ ...RECT, y: 5 }, 'div#target 100×30');
   });
 
+  it('moves only while the expected element is tracked (INT-20261225-011031)', () => {
+    const other = document.createElement('div');
+    document.body.append(other);
+    selection.track(element);
+    selection.move(other, element);
+    expect(highlight.show).toHaveBeenCalledTimes(1);
+    selection.move(element, other);
+    expect(highlight.show).toHaveBeenCalledTimes(2);
+  });
+
   it('hides when the tracked element is detached', () => {
     selection.track(element);
     element.remove();

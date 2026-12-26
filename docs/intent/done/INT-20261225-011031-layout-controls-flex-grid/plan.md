@@ -12,8 +12,8 @@
 
 ### Step 0. 착수 확인
 - INT-20261225-011027·011030·011029·011028·011035·011036·011037의 완료 여부와 바뀐 함수 이름을 확인한다. 특히 한 구절에서 선언 여러 개를 내는 구조와 `AI로 미리보기` 버튼을 확인한다.
-- spec §3의 줄 번호를 다시 맞추고 `packages/embed/dist/inspector.iife.js` 크기를 잰다. 011035의 `parentExpected`와 요소 묶음 목록이 있는지 확인한다.
-- **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 5,000 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
+- spec §3의 위치를 다시 확인하고 `packages/embed/dist/inspector.iife.js` 크기를 잰다. 011035의 `parentExpected`와 요소 묶음 목록이 있는지 확인한다.
+- **착수 조건**: 최신 코드를 빌드해 남은 여유(737,280 − 현재 크기)를 잰다. 이 건의 처음 추정 증가량 5,000 bytes(실제 약 25,000)보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다(583,680에서 737,280으로 올린 것은 사용자 승인).
 - **검증**: `pnpm --filter @csspicker/shared build && pnpm --filter @csspicker/embed build`
 - **되돌리기**: 변경 없음
 
@@ -50,7 +50,7 @@
 ### Step 5. 임시 미리보기와 부모 정보
 - **파일**: `packages/embed/lib/preview/inline-style.ts`, `lib/style-request/dictionary.ts`(속성 목록), `lib/style-request/collect-preview-context.ts`, `lib/messages/types.ts`·`schemas.ts`·`install-content.ts`, `lib/main-world/install.ts`와 테스트
 - **먼저 실패할 테스트**: 로컬 부모 선언 적용과 원복, 부모 `body` 거부, 부모 분리, 편집 컨텍스트의 부모 위치, `layout`이 AI 요청에 없음
-- **작업**: 로컬 속성을 17종에서 25종으로 늘린다. `collect-preview-context.test.ts:75`의 개수만 25로 바꾸고 공유 목록 포함 단언은 유지한다. 부모 선언은 AI 부모 → 로컬 부모 순으로 적용해 로컬 값이 이기게 한다.
+- **작업**: 로컬 속성을 17종에서 25종으로 늘린다. `collect-preview-context.test.ts`의 개수만 25로 바꾸고 공유 목록 포함 단언은 유지한다. 부모 선언은 AI 부모 → 로컬 부모 순으로 적용해 로컬 값이 이기게 한다.
 - **검증**: `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`
 - **되돌리기**: 해당 파일 되돌림
 - **충족**: FR-5·9·10·12, AC-10·12
@@ -66,7 +66,7 @@
 ### Step 7. 컨트롤 화면
 - **파일**: 신규 `packages/embed/components/LayoutControls.tsx`와 테스트, `components/EditPanel.tsx`, `components/StyleRequestInput.tsx`, `lib/style-request/use-style-request-preview.ts`, `embed/InspectorPanel.tsx`
 - **먼저 실패할 테스트**: 누르면 미리보기, 대상 고르기, 영향 개수, 취소 원복, 확정 시 부모 저장, AI 부모 저장, 문구 갱신, 키보드 선택
-- **작업**: 기존 `KeywordSegment`와 숫자 입력을 재사용한다. 컨트롤도 기존 훅의 미리보기 하나를 함께 쓴다. `use-style-request-preview.ts:445`의 `self`만 저장하는 규칙과 그 테스트를 바꾼다. 저장 안내는 자식만 가리키게 고치고, 011029의 쉼표 안내는 바꾸지 않는다.
+- **작업**: 기존 `KeywordSegment`와 숫자 입력을 재사용한다. 컨트롤도 기존 훅의 미리보기 하나를 함께 쓴다. `use-style-request-preview.ts`의 `self`만 저장하는 규칙과 그 테스트를 바꾼다. 저장 안내는 자식만 가리키게 고치고, 011029의 쉼표 안내는 바꾸지 않는다.
 - **검증**: `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`, embed build로 크기 측정
 - **되돌리기**: 해당 파일 되돌림, 신규 파일 삭제
 - **충족**: FR-2·3·4·11·17, AC-1·11·12·18·19
@@ -74,8 +74,8 @@
 ### Step 8. 문장 해석
 - **파일**: `packages/embed/lib/style-request/dictionary.ts`, `parse-style-request.ts`와 테스트, `components/StyleRequestInput.tsx`
 - **먼저 실패할 테스트**: spec §6.5의 말, `줄간격`·`글자 간격` 제외, 애매한 말, 부모 분리와 숫자 경계
-- **작업**: 범위 밖 검사와 너비·높이 키워드보다 먼저 배치 구절을 확인한다. `parse-style-request.test.ts:1144`의 실패 단언은 유지한다.
-- **예문 교체**: `배경색 토마토, 3*3 배열로 해줘`(`InspectorPanel.test.tsx:757`·`:834`), `테두리 색을 초록색으로, 3*3 배열로 해줘`(`:943`), `3*3 배열`(`style-preview-flow.test.tsx:222`)은 로컬에서 해석되므로 AI가 필요한 `보기 좋게 배치해줘`로 바꾼다. `버튼 왼쪽으로 3*3 배열로 해줘`를 쓰는 테스트·e2e·`README.md:301`·`:355`는 유지한다.
+- **작업**: 범위 밖 검사와 너비·높이 키워드보다 먼저 배치 구절을 확인한다. `parse-style-request.test.ts`의 실패 단언은 유지한다.
+- **예문 교체**: `3*3 배열`은 이제 로컬에서 해석되므로 AI가 필요한 `보기 좋게 배치해줘`로 바꾼다. 대상은 `InspectorPanel.test.tsx`(`배경색 토마토, …`, `테두리 색을 초록색으로, …`), `style-preview-flow.test.tsx`(`PARTIAL_REQUEST`, `안쪽 여백 10px, …`, `테두리 빨간색, …`, `4*4 배열`은 `더 보기 좋게 배치해줘`), `e2e/tests/ui/style-preview-llm.spec.ts`의 `MIXED_REQUEST`다. `버튼 왼쪽으로 3*3 배열로 해줘`를 쓰는 테스트·e2e·`README.md`는 유지한다.
 - **검증**: `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`
 - **되돌리기**: 해당 파일 되돌림
 - **충족**: FR-6·7·8, AC-1~4·6~9·17
@@ -90,11 +90,11 @@
 ## 3. Intent 태스크 매핑
 | intent 태스크 | 제안 결과 | Step |
 | :--- | :--- | :--- |
-| T-01 (착수 시 분해 예정) | ⑥ 부모 변경 저장 | 1·2·3·6 |
-| T-01 | ① 배치 컨트롤 | 4·5·7 |
-| T-01 | ⑤ 대상 표시 | 4·7 |
-| T-01 | ② 문장 해석, ③ 배치 안내, ④ 간격의 뜻 | 4·8 |
-| T-01 | 전체 검증 | 0·9 |
+| T-01 (완료) | ⑥ 부모 변경 저장 | 1·2·3·6 |
+| T-02 (완료) | ① 배치 컨트롤 | 4·5·7 |
+| T-03 (완료) | ⑤ 대상 표시 | 4·7 |
+| T-04 (완료) | ② 문장 해석, ③ 배치 안내, ④ 간격의 뜻 | 4·8 |
+| T-05 (완료) | 전체 검증 | 0·9 |
 
 ## 4. 검증 계획 (DoD)
 - 게이트: 필수(하드) / 근거: ① Tier 3, ② 공개 계약 변경 / 방식: 2-pass
@@ -138,10 +138,10 @@
 - **지켜야 할 것**: CORE를 먼저 고친다. `html`·`body` 부모를 바꾸지 않는다. 안전 검증을 약하게 하지 않는다. 요소를 추가·삭제하지 않는다. 데몬은 `127.0.0.1`에만 연다.
 - **결정 유지**: D-01~D-06과 S-1~S-7을 따른다. 별도 항목 저장, AI로 실패 보완, 임의 기본값, 선택 요소만 저장으로 돌아가지 않는다.
 - **범위 밖**: 줄바꿈·밀기·채우기·칸 병합(011033), 글자·줄간격(011032), 화면 크기·상태(011034), 자식 저장.
-- **미확정 값**: 번들 증가량은 추정이다. Pick 시간 증가는 Step 5에서 재서 기록한다.
+- **측정 값**: 번들은 628,405 bytes다(상한 737,280). Pick 시간 증가는 재지 않았다.
 - **용어**: `간격`은 `gap`이다. 기존 `필드 간격`은 `margin-bottom`이므로 이름을 섞지 않는다.
 - **파급**: 확정 저장을 바꾸므로 INT-20261224-123630의 FR-19 관련 테스트와 문구가 바뀐다. 011034·011035·011040은 `parentChange`를 함께 봐야 한다.
-- **파일 분리**: INT-20261225-003526의 `parse-style-request.ts` 분리는 이 묶음 뒤에 한다. `schemas.ts`(1,071줄)와 `InspectorPanel.tsx`(1,069줄)도 더 길어지므로 새 로직은 새 파일에 둔다.
+- **파일 분리**: INT-20261225-003526의 `parse-style-request.ts` 분리는 이 묶음 뒤에 한다. `schemas.ts`와 `InspectorPanel.tsx`도 더 길어지므로 새 로직은 새 파일에 둔다.
 - **중단 조건**: 번들 상한 초과, 부모 위치 검증이 기존 항목 결과를 바꿈, 새 의존성 필요 시 멈추고 보고한다.
 
 ## 6. 실행 흐름

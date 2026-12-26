@@ -38,4 +38,10 @@ describe('llm declarations (INT-20261224-123630 FR-15·FR-16)', () => {
       'gap',
     ]);
   });
+
+  it('lets a local gap cover row-gap and column-gap (INT-20261225-011031)', () => {
+    const llm = ['row-gap', 'column-gap', 'gap'].map((property) => ({ property, value: '4px' }));
+    expect(withoutLocallyCovered(llm, [{ property: 'gap', value: '8px' }])).toEqual([]);
+    expect(withoutLocallyCovered(llm, [{ property: 'row-gap', value: '8px' }])).toHaveLength(2);
+  });
 });

@@ -1,0 +1,90 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanupDom, render } from '../lib/testing/render';
+import { LayoutControls } from './LayoutControls';
+
+// INT-20261225-011031 FR-2 — 배치 컨트롤.
+
+afterEach(() => {
+  cleanupDom();
+});
+
+const setup = (props: { readonly blocked?: boolean; readonly onReset?: () => void } = {}) => {
+  const onApply = vi.fn();
+  const { container } = render(<LayoutControls blocked={false} onApply={onApply} {...props} />);
+  const click = (name: string): void => {
+    const button = Array.from(container.querySelectorAll('button')).find(
+      (entry) => (entry.getAttribute('aria-label') ?? entry.textContent) === name,
+    );
+    act(() => button?.click());
+  };
+  const type = (label: string, value: string): void => {
+    const input = container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+    act(() => void input.dispatchEvent(new Event('input', { bubbles: true })));
+  };
+  return { container, onApply, click, type };
+};
+
+describe('LayoutControls', () => {
+  it('makes one intent per control', () => {
+    const { onApply, click, type } = setup();
+    click('세로');
+    type('요소 사이 간격', '10');
+    type('가로 간격', '0');
+    type('세로 간격', '4');
+    type('한 줄 개수', '3');
+    expect(onApply.mock.calls).toEqual([
+      [{ kind: 'direction', value: 'column', source: '세로' }],
+      [{ kind: 'gap', axis: 'both', value: '10px', source: '요소 사이 간격 10px' }],
+      [{ kind: 'gap', axis: 'horizontal', value: '0px', source: '가로 간격 0px' }],
+      [{ kind: 'gap', axis: 'vertical', value: '4px', source: '세로 간격 4px' }],
+      [{ kind: 'columns', count: 3, source: '한 줄 개수 3' }],
+    ]);
+  });
+
+  it('ignores an emptied field but passes wrong numbers on so that they are reported', () => {
+    const { onApply, type } = setup();
+    type('요소 사이 간격', '-1');
+    type('한 줄 개수', '25');
+    type('한 줄 개수', '2.5');
+    type('한 줄 개수', '');
+    expect(onApply.mock.calls).toEqual([
+      [{ kind: 'gap', axis: 'both', value: '-1px', source: '요소 사이 간격 -1px' }],
+      [{ kind: 'columns', count: 25, source: '한 줄 개수 25' }],
+      [{ kind: 'columns', count: 2.5, source: '한 줄 개수 2.5' }],
+    ]);
+  });
+
+  it('names nine cells that set both axes at once', () => {
+    const { container, onApply, click } = setup();
+    const cells = Array.from(container.querySelectorAll('[aria-label="정렬"] button'));
+    expect(cells.map((cell) => cell.getAttribute('aria-label'))).toEqual([
+      '왼쪽 위',
+      '가운데 위',
+      '오른쪽 위',
+      '왼쪽 가운데',
+      '가운데',
+      '오른쪽 가운데',
+      '왼쪽 아래',
+      '가운데 아래',
+      '오른쪽 아래',
+    ]);
+    click('오른쪽 아래');
+    expect(onApply).toHaveBeenCalledWith(
+      { kind: 'align', axis: 'horizontal', value: 'end', source: '오른쪽 아래' },
+      { kind: 'align', axis: 'vertical', value: 'end', source: '오른쪽 아래' },
+    );
+  });
+
+  it('resets only when there is a saved parent change, and is closed in other states', () => {
+    expect(setup().container.textContent).not.toContain('처음 값으로');
+    const onReset = vi.fn();
+    const { click } = setup({ onReset });
+    click('처음 값으로');
+    expect(onReset).toHaveBeenCalledTimes(1);
+    const { container } = setup({ blocked: true });
+    expect(container.querySelector('button, input')).toBeNull();
+    expect(container.textContent).toContain('배치는 기본 상태에서 바꿔 주세요');
+  });
+});

@@ -470,7 +470,7 @@ describe('styleProps (spec §6.1.12, INT-20261211-140650)', () => {
     const result = PendingChangeDraftInputSchema.safeParse({ ...rest, changes: [], styleProps });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe(
-      'changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) must be >= 1',
+      'changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) + (parentChange?.changes.length ?? 0) must be >= 1',
     );
   });
 });
@@ -514,6 +514,58 @@ describe('styleReference (spec §6.1.17, INT-20261225-011037)', () => {
     ['tokens 17', { tokens: Array.from({ length: 17 }, () => styleReference.tokens[0]) }],
   ])('rejects %s', (_name, override) => {
     const value = { ...samplePendingChange(), styleReference: { ...styleReference, ...override } };
+    expect(PendingChangeSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('parentChange (spec §6.1.18, INT-20261225-011031)', () => {
+  const verification = {
+    confidence: 'exact' as const,
+    rootResolutionSource: 'manual-binding' as const,
+    originalLine: 1,
+    originalColumn: 1,
+    matchCount: 1,
+  };
+  const parentChange = {
+    reactTarget: samplePendingChange().reactTarget,
+    changes: [sampleDiff()],
+    affectedCount: 3,
+  };
+
+  it('is optional and counts towards the minimum change', () => {
+    expect('parentChange' in PendingChangeSchema.parse(samplePendingChange())).toBe(false);
+    expect(
+      PendingChangeSchema.parse(
+        samplePendingChange({ changes: [], parentChange: { ...parentChange, verification } }),
+      ),
+    ).toMatchObject({ parentChange: { affectedCount: 3, verification } });
+    expect(
+      PendingChangeDraftInputSchema.safeParse({
+        ...sampleDraftInput(),
+        changes: [],
+        parentChange,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('drops client verification from Draft input', () => {
+    const parsed = PendingChangeDraftInputSchema.parse({
+      ...sampleDraftInput(),
+      parentChange: { ...parentChange, verification },
+    });
+    expect(parsed).toHaveProperty('parentChange.affectedCount', 3);
+    expect(parsed).not.toHaveProperty('parentChange.verification');
+  });
+
+  it.each([
+    ['changes 0', { changes: [] }],
+    [
+      'changes over limit',
+      { changes: Array.from({ length: MAX_CHANGES_PER_ITEM + 1 }, sampleDiff) },
+    ],
+    ['affectedCount 0', { affectedCount: 0 }],
+  ])('rejects %s', (_name, override) => {
+    const value = { ...samplePendingChange(), parentChange: { ...parentChange, ...override } };
     expect(PendingChangeSchema.safeParse(value).success).toBe(false);
   });
 });

@@ -21,7 +21,7 @@ export const sanitizeLlmDeclarations = (
   let droppedCount = 0;
   for (const declaration of declarations) {
     const result = validateStylePreviewDeclaration(declaration.property, declaration.value);
-    if (!result.ok || globalThis.CSS?.supports?.(result.property, result.value) === false) {
+    if (!result.ok) {
       droppedCount += 1;
       continue;
     }
@@ -38,15 +38,16 @@ export const sanitizeLlmDeclarations = (
  * 로컬 선언이 덮는 LLM 선언을 제거한다. 확정한 `edits` 와 전송되는 변경에
  * 로컬 값에 가려질 선언을 남기지 않는다(AC-12).
  */
-export const withoutLocallyCovered = (
-  llm: readonly StyleDeclarationLike[],
+export const withoutLocallyCovered = <T extends StyleDeclarationLike>(
+  llm: readonly T[],
   local: readonly StyleDeclarationLike[],
-): readonly StyleDeclarationLike[] =>
+): readonly T[] =>
   llm.filter(
     ({ property }) =>
       !local.some(
         (entry) =>
           property === entry.property ||
+          (entry.property === 'gap' && property.endsWith('-gap')) ||
           (property.startsWith(`${entry.property}-`) && property !== 'border-radius'),
       ),
   );

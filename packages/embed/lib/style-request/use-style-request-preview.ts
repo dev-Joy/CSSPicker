@@ -7,6 +7,8 @@ import type {
 } from '@csspicker/shared';
 import type { DaemonAdapter, GenerateStylePreviewOutcome } from '../edit-store/daemon-adapter';
 import { isRecord } from '../is-record';
+import { mergeLayoutIntents, type LayoutAnswers, type LayoutIntent } from '../layout/layout-intent';
+import { LAYOUT_BLOCKED_HINT, type LayoutFailure } from '../layout/resolve-layout';
 import { defaultTimers, type TimerApi } from '../messages/runtime';
 import {
   parseInlineStylePreviewResult,
@@ -14,10 +16,15 @@ import {
 } from '../messages/schemas';
 import {
   FEATURE_MESSAGE_TYPES,
+  type InlineStyleLayoutResult,
   type PreviewTargets,
   type StylePreviewContextResultPayload,
 } from '../messages/types';
-import { sanitizeLlmDeclarations, withoutLocallyCovered } from './llm-declarations';
+import {
+  sanitizeLlmDeclarations,
+  withoutLocallyCovered,
+  type StyleDeclarationLike,
+} from './llm-declarations';
 import {
   hasStateModifier,
   parseStyleRequest,
@@ -48,6 +55,12 @@ export type StyleRequestPreviewSendMessage = (message: StyleRequestPreviewMessag
 
 export type StyleRequestPreviewSubscribe = (listener: (message: unknown) => void) => () => void;
 
+export type ConfirmedParent = {
+  readonly declarations: readonly StyleDeclarationLike[];
+  /** 부모의 직계 자식 수. */
+  readonly affectedCount: number;
+};
+
 export type UseStyleRequestPreviewOptions = {
   readonly changeId: string | null;
   readonly targets?: PreviewTargets;
@@ -59,7 +72,13 @@ export type UseStyleRequestPreviewOptions = {
   readonly onConfirmDeclarations: (
     changeId: string,
     declarations: readonly ParsedStyleDeclaration[],
+    /** 바꿀 부모 값이 있을 때만 넘긴다. */
+    parent?: ConfirmedParent,
   ) => void;
+  /** 기본 상태가 아닌 항목을 편집 중이라 배치를 바꿀 수 없다. */
+  readonly layoutBlocked?: boolean;
+  /** 확정한 편집의 미리보기가 바뀔 때마다 달라지는 값. 배치는 화면을 읽어 정하므로 다시 계산한다. */
+  readonly pageRevision?: string;
   /** 미지정이면 로컬 파서 결과만 미리보기한다. */
   readonly daemon?: Pick<DaemonAdapter, 'getStylePreviewConfig' | 'generateStylePreview'>;
   readonly timers?: TimerApi;
@@ -73,6 +92,12 @@ export type StyleRequestPreviewController = {
   schedule(value: string): void;
   /** 로컬 해석 뒤 남은 표현을 AI 로 1회 요청한다. 사용자가 버튼을 눌렀을 때만 부른다. */
   requestAi(value: string): void;
+  /** 배치 컨트롤 조작 1회. 입력해 둔 문장과 함께 바로 적용한다. */
+  applyLayout(...intents: readonly LayoutIntent[]): void;
+  /** 물어본 것에 답하고 다시 적용한다. */
+  choose(answer: LayoutAnswers): void;
+  /** 컨트롤로 정한 배치만 지운다. */
+  resetLayout(): void;
   cancel(): void;
   confirm(): void;
   clearActive(): void;
@@ -83,10 +108,16 @@ type ActivePreview = {
   readonly requestSeq: number;
   readonly declarations: readonly ParsedStyleDeclaration[];
   readonly failures: readonly StyleRequestFailure[];
+  readonly intents: readonly LayoutIntent[];
+  /** 적용 결과를 받은 뒤에만 있다. */
+  readonly layout?: InlineStyleLayoutResult;
+  readonly parentChildCount?: number;
   /** LLM 패치까지 적용한 미리보기에만 있다. */
   readonly llm?: {
     readonly provider: LlmProviderId | null;
     readonly self: readonly ParsedStyleDeclaration[];
+    readonly parent: readonly StyleDeclarationLike[];
+    readonly patches: readonly StylePreviewPatch[];
     readonly droppedCount: number;
   };
 };
@@ -100,6 +131,7 @@ type PendingContext = {
 type LlmRun = {
   readonly value: string;
   readonly parsed: StyleRequestParseResult;
+  readonly intents: readonly LayoutIntent[];
   readonly changeId: string;
   readonly requestSeq: number;
 };
@@ -107,6 +139,14 @@ type LlmRun = {
 /** FR-12 — 안전 거부·잘못된 값과 의사 상태 표현은 LLM 에 보내지 않는다. */
 const isLlmCandidate = (failure: StyleRequestFailure): boolean =>
   failure.deferredToAgent && !hasStateModifier(failure.input);
+
+/** 화면 상태에 달린 이유라 문장 해석 실패로 기록하지 않는다. */
+const layoutFailureOf = ({ source, hint, reason }: LayoutFailure): StyleRequestFailure => ({
+  input: source,
+  reason: reason ?? 'relative-or-ambiguous',
+  deferredToAgent: false,
+  ...(hint === undefined ? {} : { hint }),
+});
 
 /** INT-20261225-011027 FR-5 — 적용하지 않은 테두리 선언을 확정 대상에서 빼고 구절마다 실패 1건으로 알린다. */
 const withoutSkipped = (
@@ -175,6 +215,12 @@ export const useStyleRequestPreview = (
   const pendingContextRef = useRef<PendingContext | null>(null);
   /** AI 로 생성 중이거나 결과가 적용된 문장. 같은 문장의 재실행을 막는다. */
   const aiValueRef = useRef<string | null>(null);
+  /** 마지막으로 받은 문장. 컨트롤을 눌렀을 때 함께 적용한다. */
+  const valueRef = useRef('');
+  const controlsRef = useRef<readonly LayoutIntent[]>([]);
+  /** 컨트롤을 마지막으로 눌렀을 때 문장에 있던 의도. 그 뒤에 적은 것만 컨트롤을 이긴다. */
+  const seenIntentsRef = useRef<readonly string[]>([]);
+  const answersRef = useRef<LayoutAnswers>({});
 
   useEffect(() => {
     optionsRef.current = options;
@@ -216,6 +262,12 @@ export const useStyleRequestPreview = (
     setState(withoutGenerating);
   }, []);
 
+  const forgetInput = useCallback((): void => {
+    valueRef.current = '';
+    controlsRef.current = [];
+    seenIntentsRef.current = [];
+  }, []);
+
   const releaseActive = useCallback((): void => {
     const active = activeRef.current;
     activeRef.current = null;
@@ -238,14 +290,17 @@ export const useStyleRequestPreview = (
   );
 
   const sendSet = useCallback(
-    (active: ActivePreview, llmPatches?: readonly StylePreviewPatch[]): void => {
+    (active: ActivePreview): void => {
       // 같은 페이지 런타임은 dispatch 안에서 RESULT 를 동기로 회신하므로 ref 를 먼저 갱신한다.
       activeRef.current = active;
       dispatchForTarget(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, {
         changeId: active.changeId,
         requestSeq: active.requestSeq,
         declarations: active.declarations.map(({ property, value }) => ({ property, value })),
-        ...(llmPatches === undefined ? {} : { llmPatches }),
+        ...(active.intents.length === 0
+          ? {}
+          : { intents: active.intents, answers: answersRef.current }),
+        ...(active.llm === undefined ? {} : { llmPatches: active.llm.patches }),
       });
     },
     [dispatchForTarget],
@@ -265,7 +320,7 @@ export const useStyleRequestPreview = (
 
   const runLlm = useCallback(
     async (
-      { value, parsed, changeId, requestSeq }: LlmRun,
+      { value, parsed, intents, changeId, requestSeq }: LlmRun,
       controller: AbortController,
       generate: boolean,
     ): Promise<void> => {
@@ -325,7 +380,10 @@ export const useStyleRequestPreview = (
       const outcome = await daemon.generateStylePreview(
         {
           request: value.trim(),
-          appliedDeclarations: parsed.declarations
+          appliedDeclarations: [
+            ...parsed.declarations,
+            ...(activeRef.current?.layout?.declarations ?? []),
+          ]
             .slice(0, MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH)
             .map((declaration) => ({ property: declaration.property, value: declaration.value })),
           context: collected.context,
@@ -351,6 +409,7 @@ export const useStyleRequestPreview = (
 
       let droppedCount = outcome.response.droppedCount;
       let self: readonly ParsedStyleDeclaration[] = [];
+      let parent: readonly StyleDeclarationLike[] = [];
       const patches: StylePreviewPatch[] = [];
       for (const patch of outcome.response.patches) {
         const sanitized = sanitizeLlmDeclarations(patch.declarations);
@@ -365,22 +424,22 @@ export const useStyleRequestPreview = (
         patches.push({ target: patch.target, declarations: [...declarations] });
         if (patch.target === 'self') {
           self = declarations.map((entry) => ({ ...entry, source: value.trim() }));
+        } else if (patch.target === 'parent') {
+          parent = declarations;
         }
       }
       if (patches.length === 0) {
         setLlm({ phase: 'failed', reason: 'no-applicable-declarations', provider });
         return;
       }
-      sendSet(
-        {
-          changeId,
-          requestSeq,
-          declarations: parsed.declarations,
-          failures: parsed.failures,
-          llm: { provider, self, droppedCount },
-        },
-        patches,
-      );
+      sendSet({
+        changeId,
+        requestSeq,
+        declarations: parsed.declarations,
+        failures: parsed.failures,
+        intents,
+        llm: { provider, self, parent, patches, droppedCount },
+      });
     },
     [releaseActive, requestContext, sendSet],
   );
@@ -403,20 +462,50 @@ export const useStyleRequestPreview = (
 
   /** 로컬 해석만 적용한다. AI 로 이어 갈 표현이 남았을 때만 실행 정보를 돌려준다. */
   const runLocal = useCallback(
-    (value: string): LlmRun | null => {
+    (value: string, isLayoutOnly = false): LlmRun | null => {
+      const text = value.trim();
+      valueRef.current = value;
       // 생성 중이거나 이미 적용한 AI 결과를 같은 문장으로 지우지 않는다.
-      if (value.trim() === aiValueRef.current) {
+      const isSameAi = text === aiValueRef.current;
+      if (isSameAi && !isLayoutOnly) {
         return null;
       }
+      const llm = isSameAi ? activeRef.current?.llm : undefined;
       invalidate();
-      if (value.trim().length === 0) {
+      if (llm !== undefined) {
+        aiValueRef.current = text;
+      }
+      if (text.length === 0 && controlsRef.current.length === 0) {
         return null;
       }
-      const parsed = parseStyleRequest(value);
+      const { changeId, targets, daemon, layoutBlocked = false } = optionsRef.current;
+      const result = parseStyleRequest(value);
+      const textIntents = result.layoutIntents ?? [];
+      const parsed = layoutBlocked
+        ? {
+            ...result,
+            failures: [
+              ...result.failures,
+              ...textIntents.map(({ source }) =>
+                layoutFailureOf({ source, hint: LAYOUT_BLOCKED_HINT }),
+              ),
+            ],
+          }
+        : result;
+      const intents = layoutBlocked
+        ? []
+        : controlsRef.current.length === 0
+          ? textIntents
+          : mergeLayoutIntents(
+              mergeLayoutIntents(textIntents, controlsRef.current),
+              textIntents.filter(
+                (intent) => !seenIntentsRef.current.includes(JSON.stringify(intent)),
+              ),
+            );
       const { declarations, failures } = parsed;
-      const { changeId, targets, daemon } = optionsRef.current;
       const requestSeq = requestSeqRef.current;
       const needsLlm =
+        llm === undefined &&
         daemon !== undefined &&
         changeId !== null &&
         targets !== undefined &&
@@ -430,7 +519,7 @@ export const useStyleRequestPreview = (
             : next,
         );
 
-      if (declarations.length === 0) {
+      if (declarations.length === 0 && intents.length === 0 && llm === undefined) {
         if (failures.length === 0) {
           return null;
         }
@@ -448,20 +537,29 @@ export const useStyleRequestPreview = (
           appliedCount: declarations.length,
           failures,
         });
-        sendSet({ changeId, requestSeq, declarations, failures });
+        sendSet({
+          changeId,
+          requestSeq,
+          declarations,
+          failures,
+          intents,
+          ...(llm === undefined ? {} : { llm }),
+        });
         if (activeRef.current === null) {
           // 대상을 찾지 못했다는 회신을 이미 받았다.
           return null;
         }
       }
-      return needsLlm && changeId !== null ? { value, parsed, changeId, requestSeq } : null;
+      return needsLlm && changeId !== null
+        ? { value, parsed, intents, changeId, requestSeq }
+        : null;
     },
     [invalidate, sendClear, sendSet],
   );
 
   const apply = useCallback(
-    (value: string): void => {
-      const run = runLocal(value);
+    (value: string, isLayoutOnly = false): void => {
+      const run = runLocal(value, isLayoutOnly);
       if (run !== null) {
         void startLlm(run, false);
       }
@@ -481,18 +579,47 @@ export const useStyleRequestPreview = (
     void startLlm(run, true);
   };
 
+  const applyLayout = (...intents: readonly LayoutIntent[]): void => {
+    controlsRef.current = mergeLayoutIntents(controlsRef.current, intents);
+    seenIntentsRef.current = (parseStyleRequest(valueRef.current).layoutIntents ?? []).map(
+      (entry) => JSON.stringify(entry),
+    );
+    apply(valueRef.current, true);
+  };
+
+  const choose = (answer: LayoutAnswers): void => {
+    answersRef.current = { ...answersRef.current, ...answer };
+    apply(valueRef.current, true);
+  };
+
   const clearActive = useCallback((): void => {
     invalidate();
+    forgetInput();
     releaseActive();
     setState(null);
-  }, [invalidate, releaseActive]);
+  }, [forgetInput, invalidate, releaseActive]);
+
+  const resetLayout = (): void => {
+    const hadControls = controlsRef.current.length > 0;
+    controlsRef.current = [];
+    if (valueRef.current.trim().length === 0) {
+      clearActive();
+    } else if (hadControls) {
+      apply(valueRef.current, true);
+    }
+  };
 
   const schedule = useCallback(
     (value: string): void => {
       if (value.trim().length === 0) {
-        clearActive();
+        if (controlsRef.current.length === 0) {
+          clearActive();
+        } else {
+          apply(value, true);
+        }
         return;
       }
+      valueRef.current = value;
       // 적용이 끝난 AI 결과는 같은 문장으로 돌아오면 유지한다. 중단한 호출은 다시 요청할 수 있다.
       const appliedValue = abortRef.current === null ? aiValueRef.current : null;
       invalidate();
@@ -509,36 +636,83 @@ export const useStyleRequestPreview = (
 
   const cancel = useCallback((): void => {
     invalidate();
+    forgetInput();
     const current = optionsRef.current;
     const active = activeRef.current;
     activeRef.current = null;
     sendClear(active?.changeId ?? current.changeId ?? undefined);
     setState(null);
-  }, [invalidate, sendClear]);
+  }, [forgetInput, invalidate, sendClear]);
 
   const confirm = useCallback((): void => {
     const active = activeRef.current;
     if (active === null) {
       return;
     }
-    // FR-19 — self 선언만 저장한다. parent·children 은 styleRequest 원문으로 에이전트에 전달된다.
-    const declarations = [...(active.llm?.self ?? []), ...active.declarations];
+    // 자식 선언은 저장하지 않는다. styleRequest 원문으로 에이전트에 전달된다.
+    const { llm, parentChildCount } = active;
+    // 미리보기 뒤에 상태를 바꿨으면 배치와 부모 값은 저장하지 않고 이유를 알린다(§6.1).
+    const { layoutBlocked = false } = optionsRef.current;
+    const layout = layoutBlocked ? undefined : active.layout;
+    const blocked = layoutBlocked ? active.intents.map(({ source }) => source) : [];
+    if (layoutBlocked && (llm?.parent.length ?? 0) > 0) {
+      blocked.push(valueRef.current.trim());
+    }
+    const selfLayout = layout?.declarations ?? [];
+    const parentLayout = layout?.parentDeclarations ?? [];
+    const declarations = [
+      ...withoutLocallyCovered(llm?.self ?? [], selfLayout),
+      ...active.declarations,
+      ...selfLayout,
+    ];
+    const parent = [...withoutLocallyCovered(llm?.parent ?? [], parentLayout), ...parentLayout];
     invalidate();
+    forgetInput();
     activeRef.current = null;
     sendClear(active.changeId);
-    setState(null);
-    if (declarations.length > 0) {
+    setState(
+      blocked.length === 0
+        ? null
+        : {
+            active: false,
+            status: declarations.length > 0 ? 'partial' : 'failed',
+            appliedCount: declarations.length,
+            failures: [...new Set(blocked)].map((source) =>
+              layoutFailureOf({ source, hint: LAYOUT_BLOCKED_HINT }),
+            ),
+          },
+    );
+    if (parent.length > 0 && parentChildCount !== undefined && !layoutBlocked) {
+      optionsRef.current.onConfirmDeclarations(active.changeId, declarations, {
+        declarations: parent,
+        affectedCount: parentChildCount,
+      });
+    } else if (declarations.length > 0) {
       optionsRef.current.onConfirmDeclarations(active.changeId, declarations);
     }
-  }, [invalidate, sendClear]);
+  }, [forgetInput, invalidate, sendClear]);
 
   useEffect(() => {
     if (lastChangeIdRef.current === options.changeId) {
       return;
     }
     lastChangeIdRef.current = options.changeId;
+    answersRef.current = {};
     clearActive();
   }, [options.changeId, clearActive]);
+
+  const lastRevisionRef = useRef(options.pageRevision);
+  useEffect(() => {
+    if (lastRevisionRef.current === options.pageRevision) {
+      return;
+    }
+    lastRevisionRef.current = options.pageRevision;
+    const active = activeRef.current;
+    if (active !== null && active.intents.length > 0) {
+      const { layout: _layout, parentChildCount: _count, ...rest } = active;
+      sendSet(rest);
+    }
+  }, [options.pageRevision, sendSet]);
 
   useEffect(
     () => () => {
@@ -584,10 +758,18 @@ export const useStyleRequestPreview = (
       ) {
         return;
       }
-      const { skippedProperties = [] } = result;
-      const active =
-        skippedProperties.length === 0 ? current : withoutSkipped(current, skippedProperties);
+      const { skippedProperties = [], layout, parentChildCount } = result;
+      const active: ActivePreview = {
+        ...(skippedProperties.length === 0 ? current : withoutSkipped(current, skippedProperties)),
+        ...(layout === undefined ? {} : { layout }),
+        ...(parentChildCount === undefined ? {} : { parentChildCount }),
+      };
       activeRef.current = active;
+      const layoutFailures = layout?.failures.map(layoutFailureOf) ?? [];
+      const layoutState = {
+        ...(layout === undefined ? {} : { layout }),
+        ...(parentChildCount === undefined ? {} : { parentChildCount }),
+      };
       const provider = active.llm?.provider ?? null;
       const llmFailed: StyleRequestLlmState = {
         phase: 'failed',
@@ -601,9 +783,12 @@ export const useStyleRequestPreview = (
           aiValueRef.current = null;
         }
         // LLM 이 문장 전체를 처리했으므로 LLM 대상이 아니었던 항목만 미적용으로 남긴다.
-        const failures = llmApplied
-          ? active.failures.filter((failure) => !isLlmCandidate(failure))
-          : active.failures;
+        const failures = [
+          ...(llmApplied
+            ? active.failures.filter((failure) => !isLlmCandidate(failure))
+            : active.failures),
+          ...layoutFailures,
+        ];
         const droppedCount = (active.llm?.droppedCount ?? 0) + (llm?.droppedCount ?? 0);
         setState((previous) =>
           withLlm(
@@ -612,6 +797,7 @@ export const useStyleRequestPreview = (
               status: failures.length > 0 ? 'partial' : 'applied',
               appliedCount: result.appliedCount,
               failures,
+              ...layoutState,
             },
             active.llm === undefined
               ? previous?.llm
@@ -626,7 +812,10 @@ export const useStyleRequestPreview = (
         aiValueRef.current = null;
       }
       // 로컬 선언을 전부 건너뛴 것은 대상 문제가 아니므로 남은 표현의 AI 요청을 이어 가게 둔다.
-      const onlySkipped = result.reason === 'nothing-applied' && skippedProperties.length > 0;
+      // 배치를 고르기 전이거나 바꿀 값이 없는 것도 마찬가지다.
+      const onlySkipped =
+        result.reason === 'nothing-applied' &&
+        (skippedProperties.length > 0 || layout !== undefined);
       if (!onlySkipped) {
         activeRef.current = null;
       }
@@ -634,7 +823,13 @@ export const useStyleRequestPreview = (
         result.reason === 'detached' || result.reason === 'ambiguous' ? result.reason : 'failed';
       setState((previous) =>
         withLlm(
-          { active: false, status, appliedCount: 0, failures: active.failures },
+          {
+            active: false,
+            status,
+            appliedCount: 0,
+            failures: [...active.failures, ...layoutFailures],
+            ...layoutState,
+          },
           result.reason === 'nothing-applied' && active.llm !== undefined
             ? llmFailed
             : onlySkipped
@@ -646,5 +841,16 @@ export const useStyleRequestPreview = (
     return unsubscribe;
   }, [subscribe]);
 
-  return { state, apply, schedule, requestAi, cancel, confirm, clearActive };
+  return {
+    state,
+    apply,
+    schedule,
+    requestAi,
+    applyLayout,
+    choose,
+    resetLayout,
+    cancel,
+    confirm,
+    clearActive,
+  };
 };

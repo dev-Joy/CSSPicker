@@ -24,8 +24,15 @@ import {
   parseLayerStackRequest,
 } from '../messages/schemas';
 import { OVERLAY_HOST_ID } from '../overlay/host';
+import { collectDocumentTarget } from '../document-target/collect-document-target';
+import { layoutEntriesOf } from '../layout/resolve-layout';
+import { withoutPreview } from '../preview/inline-style';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap, type LruMap } from '../pick/lru-map';
-import { collectEditContext, type ColorSchemeWindow } from './edit-context';
+import {
+  collectAuthoredDeclarations,
+  collectEditContext,
+  type ColorSchemeWindow,
+} from './edit-context';
 import { layerElementOf } from './layer-target';
 
 // spec §6.4 — MAIN world 수집기 창구.
@@ -188,6 +195,34 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
   const pickBindings =
     deps.pickBindings ?? createLruMap<string, PickBinding>(DEFAULT_PICK_LRU_LIMIT);
 
+  /** 부모를 고칠 위치를 만들 수 없으면 undefined. */
+  const parentContextOf = (
+    element: Element,
+    variables: EditContextResult['cssVariables'],
+  ): EditContextResult['parent'] => {
+    const parent = element.parentElement;
+    if (parent === null || parent === deps.doc.body || parent === deps.doc.documentElement) {
+      return undefined;
+    }
+    const { reactTarget } = resolveReactTarget(parent);
+    const documentTarget =
+      reactTarget.fiberKey === 'unknown' ? collectDocumentTarget(parent, deps.doc) : undefined;
+    if (reactTarget.fiberKey === 'unknown' && documentTarget === undefined) {
+      return undefined;
+    }
+    return {
+      reactTarget,
+      ...(documentTarget === undefined ? {} : { documentTarget }),
+      authored: collectAuthoredDeclarations({
+        doc: deps.doc,
+        element: parent,
+        ...(deps.sheets === undefined ? {} : { sheets: deps.sheets }),
+        variables,
+      }),
+      computed: layoutEntriesOf(parent),
+    };
+  };
+
   const channel = createBridgeChannel({
     win: deps.win,
     nonce: deps.nonce,
@@ -313,11 +348,18 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       });
       const rect = finiteRectOf(element);
       const viewportHeight = finiteViewportHeightOf(deps.win);
+      // 다른 형제가 부모에 걸어 둔 미리보기는 그 항목을 지우면 사라지므로 처음 값이 아니다.
+      const parent = withoutPreview(element.parentElement ?? element, () =>
+        parentContextOf(element, context.cssVariables),
+      );
       const result: EditContextResult = {
         ...context,
+        // `authored` 는 화면에 보이는 값 그대로 두고, 처음 배치는 다른 항목의 미리보기를 걷고 따로 읽는다.
+        computed: withoutPreview(element, () => layoutEntriesOf(element)),
         ...(viewportHeight === undefined ? {} : { viewportHeight }),
         ...(rect === undefined ? {} : { rect }),
         ...(layerIndex === undefined ? {} : { reactTarget }),
+        ...(parent === undefined ? {} : { parent }),
       };
       postEnvelope(deps.win, FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT, nonce, result);
     },

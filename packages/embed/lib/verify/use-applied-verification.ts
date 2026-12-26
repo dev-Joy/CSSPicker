@@ -3,6 +3,7 @@ import type { TimersLike } from '../daemon-client/connection';
 import type { EditItem, SendPair } from '../edit-store/types';
 import {
   measureEntry,
+  overriddenNamesOf,
   VERIFY_DELAYS_MS,
   verifyEntryOf,
   type VerifyEntry,
@@ -178,7 +179,7 @@ const createActions = (
         if (entry === undefined) {
           continue;
         }
-        const properties = entry.expected.map(({ property }) => property);
+        const properties = overriddenNamesOf(entry);
         rows = [
           ...rows.map((row) =>
             isSameTarget(row, entry)

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DomMoveMutationSchema } from './dom-move.js';
+import { ParentResolutionSchema } from './parent-change.js';
 import { ChangeWarningSchema } from './pending-change.js';
 import { ReactTargetSchema } from './react-target.js';
 import { RunLogEntrySchema, RunSummarySchema } from './runner.js';
@@ -18,6 +19,7 @@ export const ChangeRevalidatedItemSchema = z.object({
   verification: SourceAnchorVerificationSchema.optional(),
   warnings: z.array(ChangeWarningSchema),
   mutation: DomMoveMutationSchema.optional(),
+  parentResolution: ParentResolutionSchema.optional(), // INT-20261225-011031
 });
 
 export const ChangeRevalidatedPayloadSchema = z.object({

@@ -473,3 +473,101 @@ describe('StyleRequestInput 실패 안내 (INT-20261225-011029)', () => {
     expect(handoffs).toBe(1);
   });
 });
+
+describe('배치 결과 (INT-20261225-011031 FR-3·FR-4·FR-8)', () => {
+  const layout: NonNullable<StyleRequestPreviewState['layout']> = {
+    target: 'parent',
+    declarations: [],
+    parentDeclarations: [{ property: 'gap', value: '10px', source: '간격 10px' }],
+    affectedCount: 3,
+    notes: [],
+    failures: [],
+    choices: [],
+  };
+  const show = (state: Partial<StyleRequestPreviewState>, onPreviewChoose = vi.fn()) => {
+    const { container } = render(
+      <Controlled
+        onPreviewChoose={onPreviewChoose}
+        previewState={{ active: false, status: 'failed', appliedCount: 0, failures: [], ...state }}
+      />,
+    );
+    return { container, text: container.textContent ?? '', onPreviewChoose };
+  };
+
+  it('tells what changes and how many are affected', () => {
+    const applied = { active: true, status: 'applied', appliedCount: 1 } as const;
+    expect(show({ ...applied, layout, parentChildCount: 3 }).text).toContain(
+      '부모가 바뀝니다 · 함께 있는 요소 3개',
+    );
+    expect(
+      show({
+        ...applied,
+        layout: {
+          ...layout,
+          target: 'self',
+          parentDeclarations: [],
+          declarations: layout.parentDeclarations,
+        },
+      }).text,
+    ).toContain('이 요소 안쪽이 바뀝니다 · 안쪽 요소 3개');
+  });
+
+  it('offers the choices as buttons instead of a failure', () => {
+    const { container, text, onPreviewChoose } = show({
+      layout: { ...layout, target: null, choices: ['target', 'axis'] },
+    });
+    expect(text).not.toContain('미리보기 실패');
+    const buttons = Array.from(container.querySelectorAll('[data-style-request-choice] button'));
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      '함께 있는 요소들(부모)',
+      '이 요소 안쪽',
+      '가로 가운데',
+      '세로 가운데',
+      '둘 다',
+    ]);
+    act(() => (buttons[1] as HTMLElement).click());
+    act(() => (buttons[4] as HTMLElement).click());
+    expect(onPreviewChoose.mock.calls).toEqual([[{ target: 'self' }], [{ axis: 'both' }]]);
+  });
+
+  it('offers only the inside when the parent cannot change', () => {
+    const { container } = show({ layout: { ...layout, target: null, choices: ['inside'] } });
+    expect(container.querySelector('[data-style-request-choice]')?.textContent).toBe(
+      '이 요소 안쪽',
+    );
+  });
+
+  it('shows notes and hints without the agent handoff for controls', () => {
+    const { text } = show({ layout: { ...layout, notes: ['이미 그렇게 되어 있습니다'] } });
+    expect(text).toContain('이미 그렇게 되어 있습니다');
+    expect(text).not.toContain('미리보기 실패');
+    const failed = show({
+      layout,
+      failures: [
+        {
+          input: '요소 사이 간격 10px',
+          reason: 'relative-or-ambiguous',
+          deferredToAgent: false,
+          hint: '먼저 가로 또는 세로를 고르세요',
+        },
+      ],
+    });
+    expect(failed.text).toContain('요소 사이 간격 10px — 먼저 가로 또는 세로를 고르세요');
+    expect(failed.text).not.toContain('어떻게 바꿀지 정하기 어려워요');
+    expect(failed.text).not.toContain('에이전트에게 전달돼요');
+  });
+
+  it('says only children are not saved', () => {
+    const counts = { self: 0, droppedCount: 0, truncatedChildren: 0, parentRejected: false };
+    const llmOf = (parent: number, children: number) => ({
+      active: true,
+      llm: {
+        phase: 'applied',
+        provider: 'openai',
+        counts: { ...counts, parent, children },
+      } as const,
+    });
+    expect(show(llmOf(2, 0)).text).not.toContain('저장되지 않고');
+    expect(show(llmOf(2, 1)).text).toContain('자식 변경은 확정해도 저장되지 않고');
+  });
+});

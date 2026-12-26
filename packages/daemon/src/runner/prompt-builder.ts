@@ -3,6 +3,8 @@ import {
   formatSourceLocation,
   isDomMovePendingChange,
   normalizeStyleRequest,
+  type CssDeclarationDiff,
+  type ParentChange,
   type PendingChange,
 } from '@csspicker/shared';
 
@@ -16,6 +18,7 @@ export const PROMPT_FIXED_RULES: readonly string[] = Object.freeze([
   'CSSPicker MCP 도구(list_pending_changes 등)를 호출하지 마십시오. 이 변경들은 이미 실행기가 선점했습니다.',
   '요청된 시각적 결과 외의 리팩터링을 하지 마십시오.',
   '항목에 `styleReference`(스타일을 가져온 기준 요소)가 있으면 기준 요소가 쓰는 클래스·토큰을 재사용하고, 기준 요소는 바꾸지 마십시오. `source` 가 null 이면 `changes` 의 값만 따르십시오.',
+  '항목에 `parentChange`(부모 요소의 배치 변경)가 있으면 그 `changes` 는 선택 요소가 아니라 `parentChange.source` 의 부모 JSX 와 그 스타일 파일에 적용하십시오. `confidence` 가 `exact` 이거나 `anchored` 이면서 `matchCount` 가 1일 때, 또는 `selector` 가 있고 `pageUrl` 에 대응하는 단일 HTML 파일에서 그 요소가 하나로 정해질 때만 고치십시오. 그 밖에는 선택 요소도 고치지 말고 항목 전체를 건너뛰고 `parent-target-unresolved` 이유를 출력하십시오.',
 ]);
 
 export type BuildPromptInput = {
@@ -26,14 +29,33 @@ export type BuildPromptInput = {
 const BLOCK_OPEN = '<csspicker-changes>';
 const BLOCK_CLOSE = '</csspicker-changes>';
 
-const sourceOf = (change: PendingChange): string | null => {
-  const verification = change.verification;
+const sourceOf = ({
+  reactTarget,
+  verification,
+}: Pick<PendingChange, 'reactTarget' | 'verification'>): string | null => {
   if (verification?.resolvedRelativeFile !== undefined) {
     return `${verification.resolvedRelativeFile}:${verification.resolvedLine ?? verification.originalLine}`;
   }
-  const location = change.reactTarget.location;
+  const location = reactTarget.location;
   return location.file === '' ? null : formatSourceLocation(location);
 };
+
+const describeDiffs = (changes: readonly CssDeclarationDiff[]): Record<string, unknown>[] =>
+  changes.map((diff) => ({
+    property: diff.property,
+    before: diff.before,
+    after: diff.after,
+    ...(diff.matchedToken === undefined ? {} : { matchedToken: diff.matchedToken }),
+  }));
+
+const describeParent = (parent: ParentChange): Record<string, unknown> => ({
+  source: sourceOf(parent),
+  confidence: parent.verification?.confidence ?? null,
+  matchCount: parent.verification?.matchCount ?? 0,
+  ...(parent.documentTarget === undefined ? {} : { selector: parent.documentTarget.selector }),
+  changes: describeDiffs(parent.changes),
+  affectedCount: parent.affectedCount,
+});
 
 const describeChange = (change: PendingChange): Record<string, unknown> => {
   const base: Record<string, unknown> = {
@@ -55,12 +77,7 @@ const describeChange = (change: PendingChange): Record<string, unknown> => {
   return {
     ...base,
     kind: 'style',
-    changes: change.changes.map((diff) => ({
-      property: diff.property,
-      before: diff.before,
-      after: diff.after,
-      ...(diff.matchedToken === undefined ? {} : { matchedToken: diff.matchedToken }),
-    })),
+    changes: describeDiffs(change.changes),
     ...(change.rawCss === undefined ? {} : { rawCss: change.rawCss }),
     ...(styleRequest === undefined
       ? {}
@@ -79,6 +96,9 @@ const describeChange = (change: PendingChange): Record<string, unknown> => {
                 : formatSourceLocation(reference.location),
           },
         }),
+    ...(change.parentChange === undefined
+      ? {}
+      : { parentChange: describeParent(change.parentChange) }),
   };
 };
 

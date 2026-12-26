@@ -85,7 +85,7 @@ export const UserDesiredVisualResultSchema = z.object({
 });
 
 const MCP_EMPTY_CHANGE_MESSAGE =
-  'changes.length + (rawCss ? 1 : 0) + (userDesiredVisualResult ? 1 : 0) must be >= 1';
+  'changes.length + (rawCss ? 1 : 0) + (userDesiredVisualResult ? 1 : 0) + (parentChange?.changes.length ?? 0) must be >= 1';
 
 /**
  * list_pending_changes 스타일 항목 view — 원본 styleRequest 키는 제거(단일 노출).
@@ -99,7 +99,8 @@ export const McpStylePendingChangeSchema = PendingChangeBaseSchema.omit({ styleR
     const count =
       value.changes.length +
       (value.rawCss ? 1 : 0) +
-      (value.userDesiredVisualResult === undefined ? 0 : 1);
+      (value.userDesiredVisualResult === undefined ? 0 : 1) +
+      (value.parentChange?.changes.length ?? 0);
     if (count < 1) {
       ctx.addIssue({ code: 'custom', path: ['changes'], message: MCP_EMPTY_CHANGE_MESSAGE });
     }
