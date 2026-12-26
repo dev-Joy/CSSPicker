@@ -1,5 +1,5 @@
 # Spec: 해석 실패 문장 로컬 수집
-- Intent: [INT-20261225-011036](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011036](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:36+09:00
 
 ## 1. 개요
@@ -15,16 +15,16 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 대상 | 근거 | 변경 |
 | :--- | :--- | :--- |
-| 공유 계약 | `packages/shared/src/schemas/style-preview.ts`, `packages/shared/src/constants.ts:76`, `packages/shared/src/index.ts:418` | 스키마·파일 이름·상한 추가 |
+| 공유 계약 | `packages/shared/src/schemas/style-preview.ts`, `packages/shared/src/constants.ts`, `packages/shared/src/index.ts` export | 스키마·파일 이름·상한 추가 |
 | 계약 문서 | `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6.1.16·§6.4.4 | 코드보다 먼저 갱신(AGENTS.md §4.2) |
-| 저장소 | `packages/daemon/src/runtime-file.ts:42` `writePrivateFileAtomic` 재사용 | 새 파일 `packages/daemon/src/style-preview/unparsed-log-store.ts` |
-| 경로 | `packages/daemon/src/routes/style-previews.ts:30`, `packages/daemon/src/server.ts:397` | 경로 4개 추가 |
-| 데몬 호출 | `packages/embed/lib/edit-store/daemon-adapter.ts:237` | 메서드 4개 추가 |
-| 해석 결과 전달 | `packages/embed/lib/style-request/use-style-request-preview.ts:354` `apply` | `onParsed` 콜백(선택) |
+| 저장소 | `packages/daemon/src/runtime-file.ts` `writePrivateFileAtomic` 재사용 | 새 파일 `packages/daemon/src/style-preview/unparsed-log-store.ts` |
+| 경로 | `packages/daemon/src/routes/style-previews.ts` `createStylePreviewsRoutes`, `packages/daemon/src/server.ts` | 경로 4개 추가 |
+| 데몬 호출 | `packages/embed/lib/edit-store/daemon-adapter.ts` `DaemonAdapter` | 메서드 4개 추가 |
+| 해석 결과 전달 | `packages/embed/lib/style-request/use-style-request-preview.ts` | 변경 없음. 아래 독립 훅이 `parseStyleRequest`를 직접 부른다 |
 | 저장 시점 판단 | 새 파일 `packages/embed/lib/style-request/use-unparsed-log.ts` | 훅 |
-| 화면 | 새 파일 `packages/embed/components/UnparsedLogPanel.tsx`, `packages/embed/components/EditPanel.tsx:197` 고급 옵션 | 표시 |
-| 연결 | `packages/embed/embed/InspectorPanel.tsx:183`·`:751`·`:896` | 훅과 화면 연결 |
-| 문서 | `README.md:280` 아래, `README.md:294` 아래, `README.md:519`·`:522` | 경로 표·기능·파일 권한·원복 범위 |
+| 화면 | 새 파일 `packages/embed/components/UnparsedLogSection.tsx`, `packages/embed/components/EditPanel.tsx` `AdvancedOptions` | 표시 |
+| 연결 | `packages/embed/embed/InspectorPanel.tsx`의 `handleSend`와 `EditPanel` 연결부 | 훅과 화면 연결 |
+| 문서 | `README.md` 경로 표, 5.5, 보안 절 | 경로 표·기능·파일 권한·원복 범위 |
 
 - intent는 `StyleRequestInput.tsx`를 대상으로 적었지만 고치지 않는다. 좁은 입력란에 설정까지 넣지 않고 `고급 옵션`에 둔다.
 - 새 데이터: `~/.csspicker/unparsed-requests.json`(0600). 켜기 전에는 만들지 않는다.
@@ -32,9 +32,9 @@
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1**: 기본은 꺼짐이다. 파일이 없거나 읽을 수 없으면 꺼짐으로 본다. 꺼짐이면 embed는 보내지 않고, 데몬도 받은 내용을 저장하지 않는다.
 - **FR-2**: 켜져 있으면 실패한 구절과 이유만 저장한다. 해석된 구절은 저장하지 않는다.
-- **FR-3**: 안전 거부가 하나라도 있는 입력은 전체를 저장하지 않는다. 계약의 이유 목록에도 `safety-rejected`를 넣지 않아 데몬이 거부한다.
+- **FR-3**: 안전 거부가 하나라도 있는 입력은 전체를 저장하지 않는다. 계약의 이유 목록에도 `safety-rejected`를 넣지 않아 데몬이 거부한다. 따옴표가 든 문장은 화면 문구일 수 있어 안전 거부가 아니어도 통째로 저장하지 않는다.
 - **FR-4**: 저장 시점은 Enter·`미리보기 적용`·`AI로 미리보기`·전송, 또는 해석 뒤 5초 동안 입력이 없을 때다. 그 전에 다시 입력하면 이전 후보를 버린다. 요소를 바꾸거나 패널을 닫으면 아직 저장하지 않은 후보를 버린다.
-- **FR-5**: 같은 구절은 새 항목을 만들지 않고 횟수를 1 늘려 맨 뒤로 옮긴다. 같은 요소에서 같은 문장이 연달아 확정돼도 한 번만 센다. 직전에 저장된 구절이 새 구절의 앞부분이면 새 구절로 바꾼다.
+- **FR-5**: 같은 구절은 새 항목을 만들지 않고 횟수를 1 늘려 맨 뒤로 옮긴다. 같은 요소에서 같은 문장이 연달아 확정돼도 한 번만 센다. 요소를 바꾼 뒤 같은 문장을 쓰면 다시 센다. 직전에 저장된 구절이 새 구절의 앞부분이면 새 구절로 바꾼다.
 - **FR-6**: 최대 200개다. 넘으면 가장 오래전에 나온 것부터 지운다.
 - **FR-7**: 패널에서 목록(구절·이유·횟수)을 보고, 확인을 한 번 거쳐 모두 지울 수 있다. 지워도 켜기 상태는 유지한다.
 - **FR-8**: 끄면 이후 저장이 0건이다. 이미 모은 목록은 지울 때까지 남는다.
@@ -43,9 +43,9 @@
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1 개인정보**: 페이지 텍스트·URL·소스 경로·프로젝트 이름·시각을 저장하지 않는다. 켜는 자리에 개인정보를 적지 말라는 안내를 둔다.
 - **NFR-2 외부 전송 없음**: AI 요청과 MCP 응답에 이 목록을 넣지 않는다. 경로는 인스펙터 전용이고 MCP 클라이언트는 `403`이다.
-- **NFR-3 로그**: 데몬 로그·stdout에 구절을 남기지 않는다. 파일이 깨졌을 때 `JSON.parse` 오류도 넘기지 않는다(`packages/daemon/src/style-preview/llm-config-store.ts:100`과 같은 이유).
+- **NFR-3 로그**: 데몬 로그·stdout에 구절을 남기지 않는다. 파일이 깨졌을 때 `JSON.parse` 오류도 넘기지 않는다(`packages/daemon/src/style-preview/llm-config-store.ts`과 같은 이유).
 - **NFR-4 파일**: 디렉터리 0700, 파일 0600, 원자적 쓰기. 데몬 안에서 쓰기를 한 줄로 세워 동시 요청이 서로 덮지 않게 한다.
-- **NFR-5 번들**: 예상 증가 약 3,200 bytes(추정). 상한은 `packages/embed/scripts/build-embed.mjs:18` 583,680 bytes. embed에서는 새 zod 스키마 대신 기존 `isRecord`로 응답을 확인해 늘어나는 양을 줄인다.
+- **NFR-5 번들**: 예상 증가 약 3,200 bytes(추정). 상한은 `packages/embed/scripts/build-embed.mjs` 655,360 bytes. embed에서는 새 zod 스키마 대신 기존 `isRecord`로 응답을 확인해 늘어나는 양을 줄인다.
 
 ## 6. 인터페이스 · 데이터 스키마
 ### 6.1 공유 계약 [확정]
@@ -72,8 +72,8 @@ UnparsedRequestsStateSchema = { enabled: boolean, entries: (Input & { count: int
 | `POST /style-previews/unparsed` | `200 { recorded: number }` | 꺼짐이면 `recorded: 0`, 파일 변경 없음 |
 | `DELETE /style-previews/unparsed` | `200` 상태 | 항목만 모두 삭제 |
 
-- `/style-previews/` 아래에 두는 이유: CLI 프록시는 이 접두사에만 루프백 Origin을 설정한다(`packages/cli/src/proxy.ts:110`·`:217`). 다른 경로를 쓰면 프록시에서 인스펙터 요청이 MCP로 분류돼 `403`이 된다.
-- 본문 상한은 기존 32 KiB(`packages/daemon/src/routes/style-previews.ts:16`)를 쓴다. 저장 전에 `sanitizeStyleRequest`로 제어 문자를 지운다.
+- `/style-previews/` 아래에 두는 이유: CLI 프록시(`packages/cli/src/proxy.ts`)는 이 접두사의 요청에 `isFromLoopbackPage`를 적용해, 루프백 페이지에서 온 근거가 있을 때만 루프백 Origin을 붙인다. 근거가 없으면 데몬이 `403`으로 거부한다. 다른 API보다 엄격한 이 규칙을 그대로 받아, 근거 없는 요청이 저장된 문장을 읽거나 켜지 못하게 한다. 헤더를 위조하는 로컬 프로그램까지는 막지 못한다.
+- 본문 상한은 기존 32 KiB(`packages/daemon/src/routes/style-previews.ts` `STYLE_PREVIEW_BODY_LIMIT_BYTES`)를 쓴다. 저장 전에 `normalizeStyleRequest`로 제어 문자를 지운다.
 
 ### 6.3 파일 [확정]
 - `{ "enabled": boolean, "entries": [{ "text", "reason", "count" }] }`. 뒤쪽이 최근이다. 파일 형식은 §6.1의 상태와 같다.
@@ -92,7 +92,10 @@ UnparsedRequestsStateSchema = { enabled: boolean, entries: (Input & { count: int
 - 공간·권한 부족: `POST`는 실패하고 embed는 무시한다. 원자적 쓰기라 기존 파일은 남는다.
 - 5초 넘게 멈춘 뒤 이어 쓰면 조각이 저장될 수 있다. 앞부분 규칙(FR-5)이 대부분 바꾸지만, 한글 조합 중간 글자(`예쁙`)로 저장된 조각은 남을 수 있다.
 - 앞부분 규칙 때문에 직전의 짧은 정상 기록(`글자`)이 긴 기록으로 바뀔 수 있다. 사전 근거로는 긴 쪽이 더 쓸모 있어 받아들인다.
-- `글자 "로그인"으로 바꿔줘` 같은 따옴표 문장은 지금 안전 거부라 저장되지 않는다. 011038이 이를 해석하게 바꿀 때도 글자 내용을 저장하지 않아야 한다.
+- `글자 "로그인"으로 바꿔줘` 같은 따옴표 문장은 해석 결과와 관계없이 문장 전체를 저장하지 않는다(FR-3). 011038이 이를 해석하게 바꿀 때도 글자 내용을 저장하지 않아야 한다.
+- 조건이 붙은 문장이나 여러 요청이 섞인 문장도 실패 구절이면 저장한다. 적용은 0건이고 이 컴퓨터에만 남는다.
+- 켜기·보기·지우기·저장은 누른 순서대로 하나씩 보내고 10초가 지나면 실패로 본다. 그 뒤 데몬이 처리하면 화면과 파일이 잠시 다르며, `모은 문장 보기`로 맞춘다.
+- 데몬이 `500`을 돌려줘도 연결 실패와 같은 문구를 보인다.
 
 ## 8. 수용 기준 (AC-n)
 - **AC-1**: 설치 직후 실패 문장을 입력하면 `POST`가 0건이고 파일이 생기지 않는다. (FR-1)

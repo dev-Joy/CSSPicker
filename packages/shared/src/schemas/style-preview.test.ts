@@ -4,9 +4,13 @@ import {
   LLM_PROVIDER_IDS,
   PostStylePreviewGenerateRequestSchema,
   PostStylePreviewGenerateResponseSchema,
+  PostUnparsedRequestsSchema,
+  PutUnparsedRequestsSchema,
   STYLE_PREVIEW_ERROR_CODES,
   StylePreviewErrorSchema,
   StylePreviewPatchSchema,
+  UNPARSED_REQUEST_REASONS,
+  UnparsedRequestsStateSchema,
 } from './style-preview.js';
 
 const element = (overrides: Record<string, unknown> = {}) => ({
@@ -135,5 +139,47 @@ describe('style preview config and error schemas', () => {
     expect(
       StylePreviewErrorSchema.safeParse({ error: 'upstream-error', message: 'x' }).success,
     ).toBe(false);
+  });
+});
+
+describe('unparsed request schemas (INT-20261225-011036)', () => {
+  const entry = { text: '예쁘게 해줘', reason: 'relative-or-ambiguous' };
+
+  it('accepts recordable reasons only', () => {
+    for (const reason of UNPARSED_REQUEST_REASONS) {
+      expect(
+        PostUnparsedRequestsSchema.safeParse({ entries: [{ ...entry, reason }] }).success,
+      ).toBe(true);
+    }
+    for (const reason of ['safety-rejected', 'no-border', '']) {
+      expect(
+        PostUnparsedRequestsSchema.safeParse({ entries: [{ ...entry, reason }] }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('limits text length, entry count and unknown keys', () => {
+    const post = (entries: unknown[], extra = {}): boolean =>
+      PostUnparsedRequestsSchema.safeParse({ entries, ...extra }).success;
+    expect(post([{ ...entry, text: 'x'.repeat(500) }])).toBe(true);
+    expect(post([{ ...entry, text: 'x'.repeat(501) }])).toBe(false);
+    expect(post([{ ...entry, text: '  ' }])).toBe(false);
+    expect(post([])).toBe(false);
+    expect(post(Array.from({ length: 20 }, () => entry))).toBe(true);
+    expect(post(Array.from({ length: 21 }, () => entry))).toBe(false);
+    expect(post([{ ...entry, url: 'http://localhost' }])).toBe(false);
+    expect(post([entry], { origin: 'http://localhost' })).toBe(false);
+    expect(PutUnparsedRequestsSchema.safeParse({ enabled: true, extra: 1 }).success).toBe(false);
+    expect(PutUnparsedRequestsSchema.safeParse({ enabled: 'true' }).success).toBe(false);
+  });
+
+  it('validates the stored state', () => {
+    const state = (entries: unknown[]): boolean =>
+      UnparsedRequestsStateSchema.safeParse({ enabled: true, entries }).success;
+    expect(state([])).toBe(true);
+    expect(state(Array.from({ length: 200 }, () => ({ ...entry, count: 1 })))).toBe(true);
+    expect(state(Array.from({ length: 201 }, () => ({ ...entry, count: 1 })))).toBe(false);
+    expect(state([{ ...entry, count: 0 }])).toBe(false);
+    expect(state([entry])).toBe(false);
   });
 });

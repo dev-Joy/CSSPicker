@@ -81,3 +81,7 @@ export const STYLE_PREVIEW_MAX_PER_MINUTE = 20 as const;
 export const MAX_STYLE_PREVIEW_CONTEXT_CHILDREN = 12 as const;
 export const MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH = 20 as const;
 export const MAX_STYLE_PREVIEW_VALUE_LENGTH = 200 as const;
+// INT-20261225-011036 §6.1 — 해석 못 한 요청 로컬 기록 파일·상한.
+export const UNPARSED_REQUESTS_FILE_NAME = 'unparsed-requests.json' as const;
+export const MAX_UNPARSED_REQUESTS = 200 as const;
+export const MAX_UNPARSED_REQUESTS_PER_POST = 20 as const;

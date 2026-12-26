@@ -80,6 +80,7 @@ import { createNextLocalSourceMapResolver } from './sourcemap/next-eval-sourcema
 import { createSourceMapResolver, type FetchFn } from './sourcemap/sourcemap-resolver.js';
 import { createLlmConfigStore } from './style-preview/llm-config-store.js';
 import { createStylePreviewService, type LlmFetchFn } from './style-preview/service.js';
+import { createUnparsedLogStore } from './style-preview/unparsed-log-store.js';
 import { createPairCodeStore } from './pair-code.js';
 import { loadOrCreatePairingToken, pairingTokenFilePath, readPairingToken } from './token.js';
 import { attachWsHub, type WsHub } from './ws-hub.js';
@@ -319,6 +320,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     logger,
     baseUrlOverride: options.llmBaseUrl ?? null,
   });
+  const unparsedLog = createUnparsedLogStore({ homeDir, fs: deps.fs, logger });
   const runner = createRunnerService({
     store,
     discovery: agentDiscovery,
@@ -394,7 +396,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
     ...createPreviewsRoutes({ previewStore }),
     ...createAgentsRoutes({ discovery: agentDiscovery, config: agentConfig }),
     ...createRunsRoutes({ runner }),
-    ...createStylePreviewsRoutes({ service: stylePreviews }),
+    ...createStylePreviewsRoutes({ service: stylePreviews, unparsedLog }),
   ]);
   const authOptions = (): AuthOptions => ({
     port,

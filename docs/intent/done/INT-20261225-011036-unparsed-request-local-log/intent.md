@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011036
 title: 해석 실패 문장 로컬 수집
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-26
 updated_at: 2026-12-25T01:10:36+09:00
 ---
 
@@ -30,7 +30,7 @@ updated_at: 2026-12-25T01:10:36+09:00
 - 외부 전송 없음. 로그·stdout에 문장을 남기지 않는다.
 - 데몬에 저장하면 기존 비공개 파일 규칙(`~/.csspicker` 0700, 파일 0600)을 따른다. 이 경우 데몬 API가 필요할 수 있다.
 - 공유 계약을 바꾸면 AGENTS.md §4.2 순서를 따른다: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 먼저 갱신한 뒤 `packages/shared`에 반영하고 전체 `pnpm test`·`pnpm typecheck`를 실행한다.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 640 * 1024`(655,360 bytes, 2026-12-25 사용자 승인으로 583,680에서 올림).
 - 가정: 저장 위치(브라우저 또는 데몬)와 상한 개수는 spec에서 확정한다. 브라우저 저장소는 같은 페이지의 스크립트가 읽을 수 있다는 점을 함께 검토한다.
 - 가정: 사용자가 문장 안에 개인정보를 직접 적은 경우의 안내 문구는 spec에서 정한다.
 
@@ -42,8 +42,8 @@ updated_at: 2026-12-25T01:10:36+09:00
 - 원 요구(추가분): "더!! 생각나는거 없어?" → 어시스턴트가 추가 기능을 제안 → "5,6,7,8,9도 해줘" (출처: 대화 요청, 2026-12-25)
 - D-04: 기본 꺼짐이며 사용자가 켜야 수집한다 — 근거: 입력 문장은 사용자의 것 / 폐기 대안: 자동 수집
 - 참조: `packages/embed/lib/style-request/parse-style-request.ts` `parseStyleRequest`가 실패 문장(`input`)과 사유(`reason`)를 `failures`로 돌려준다. 수집에 필요한 값이 이미 있다.
-- 참조: `packages/daemon/src/runtime-file.ts:30`·`:41` `~/.csspicker` 0700 보장과 0600 원자 기록 함수
-- 참조: `packages/embed/embed/auth-client.ts:13` 토큰을 브라우저 저장소에 남기지 않는 기존 원칙
+- 참조: `packages/daemon/src/runtime-file.ts`의 `~/.csspicker` 0700 보장과 0600 원자 기록 함수
+- 참조: `packages/embed/embed/auth-client.ts` 토큰을 브라우저 저장소에 남기지 않는 기존 원칙
 - 참조: 기존 코드와 intent에서 실패 문장을 저장하는 기능은 찾지 못했다.
 - 범위 밖·전제: 외부 분석 서비스 전송, 성공한 문장 수집, 자동 사전 갱신. 이 기능은 어시스턴트의 제안이며 실제 사용자 데이터에 근거한 것이 아니다.
 - 환경·재현: CSSPicker 0.1.189, 2026-12-25 빌드, 파서 직접 실행 + teraplan `http://localhost:5173/user/login` 로그인 버튼(Playwright headless Chromium). 1차 177문장: 온전 68 / 일부 2 / 잘못 적용 4 / 실패 103. 추가 66문장(기대값 없이 출력 확인): 온전 10 / 일부 1 / 잘못 적용 1 / 나머지 실패. 이 문장들은 어시스턴트가 만든 가상 문장이며 실제 사용자 로그가 아니다. (공통 — INT-20261225-011027)
@@ -54,4 +54,12 @@ updated_at: 2026-12-25T01:10:36+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 계약 문서와 공유 스키마 추가 (2026-12-26)
+- [x] T-02 [P2] 데몬 저장소와 경로 4개 (2026-12-26)
+- [x] T-03 [P2] embed 저장 시점 훅과 화면 (2026-12-26)
+- [x] T-04 [P2] E2E·README·번들 측정 (2026-12-26)
+
+## 결과
+- 완료일: 2026-12-26. 사용자가 켰을 때만 실패한 구절과 이유를 이 컴퓨터의 파일에 모으고, 패널에서 보고 지울 수 있다(정합성 2-pass `PASS_WITH_NOTES`).
+- INT-20261225-011028보다 먼저 반영했다. 전체 E2E와 한 번에 통과한 `pnpm test` 기록은 없다.
+- 상세: [result.md](result.md)

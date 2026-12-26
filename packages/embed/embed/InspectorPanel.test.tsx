@@ -1699,3 +1699,126 @@ describe('InspectorPanel — applied verification (INT-20261225-011035)', () => 
     expect(sessionStorage).toHaveLength(0);
   });
 });
+
+describe('InspectorPanel — unparsed request log (INT-20261225-011036)', () => {
+  const PATH = '/style-previews/unparsed';
+  const FAILED = '예쁘게 해줘';
+
+  const setup = async (enabled: boolean) => {
+    let socket: { onopen: (() => void) | null } | undefined;
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        onopen = null;
+        onmessage = null;
+        onclose = null;
+        close = (): void => undefined;
+        constructor() {
+          socket = this;
+        }
+      },
+    );
+    const requests: Record<string, unknown>[] = [];
+    const client: EmbedDaemonClient = {
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        requests.push(message);
+        const data = message['path'] === PATH ? { enabled, entries: [] } : {};
+        return { kind: 'ok' as const, status: 200, data };
+      }),
+      requestJson: vi.fn(async () => ({
+        kind: 'ok' as const,
+        status: 200,
+        data: { changes: [], previews: [] },
+      })),
+      wsConnectInfo: vi.fn(async () => ({ url: 'ws://localhost:5173/ws', protocols: [] })),
+      refreshBootstrapToken: vi.fn(async () => true),
+    };
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    const settle = (action: () => void): Promise<void> =>
+      act(async () => {
+        action();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    await settle(() => {
+      mounted = render(
+        <EditStoreProvider runtime={runtime}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={runtime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+    });
+    await settle(() => socket?.onopen?.());
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+    const { container } = mounted as unknown as RenderResult;
+    const textarea = container.querySelector(
+      'textarea[aria-label="스타일 변경 요청"]',
+    ) as HTMLTextAreaElement;
+    await settle(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+        textarea,
+        FAILED,
+      );
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const recorded = () =>
+      requests
+        .filter(({ path, method }) => path === PATH && method === 'POST')
+        .map(({ body }) => body);
+    return { container, textarea, requests, recorded, settle };
+  };
+
+  const ENTRIES = { entries: [{ text: FAILED, reason: 'relative-or-ambiguous' }] };
+
+  it('records on apply, once, and on send before the draft is locked', async () => {
+    const { container, textarea, recorded, settle } = await setup(true);
+    expect(recorded()).toEqual([]);
+    await settle(() =>
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    );
+    expect(recorded()).toEqual([ENTRIES]);
+    await settle(() => editPanelSend(container).click());
+    expect(recorded()).toEqual([ENTRIES]);
+  });
+
+  it('records a sentence sent before the automatic preview runs', async () => {
+    const { container, recorded, settle } = await setup(true);
+    await settle(() => editPanelSend(container).click());
+    expect(recorded()).toEqual([ENTRIES]);
+  });
+
+  it('sends nothing while off', async () => {
+    const { container, requests, recorded, settle } = await setup(false);
+    await settle(() => editPanelSend(container).click());
+    expect(recorded()).toEqual([]);
+    expect(requests.filter(({ path }) => path === PATH)).toHaveLength(1);
+  });
+
+  it('puts the option at the bottom of the advanced section', async () => {
+    const { container } = await setup(false);
+    expect(
+      container.querySelector('#advanced-css-options > div')?.lastElementChild?.textContent,
+    ).toContain('실패한 문장 모으기(이 컴퓨터에만 저장)');
+  });
+});

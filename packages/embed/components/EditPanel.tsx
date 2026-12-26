@@ -16,6 +16,7 @@ import { NoteInput } from './NoteInput';
 import { PlainControlsSection } from './PlainControlsSection';
 import { RawCssInput } from './RawCssInput';
 import { StyleRequestInput } from './StyleRequestInput';
+import { UnparsedLogSection, type UnparsedLogView } from './UnparsedLogSection';
 import { Badge, Button, Panel, Select } from './ui';
 
 // FR-03·FR-04·FR-05·FR-09·FR-11 — 선택 요약·pseudoState·토큰 힌트·선언 편집·Raw CSS·스타일 변경 요청·메모.
@@ -61,6 +62,8 @@ export type EditPanelProps = {
   readonly onStyleRequestPreviewCancel?: () => void;
   readonly onStyleRequestPreviewConfirm?: () => void;
   readonly styleRequestPreview?: StyleRequestPreviewState;
+  /** INT-20261225-011036 — 실패한 문장 모으기. */
+  readonly unparsedLog?: UnparsedLogView;
 };
 
 export function EditPanel({
@@ -84,6 +87,7 @@ export function EditPanel({
   onStyleRequestPreviewCancel,
   onStyleRequestPreviewConfirm,
   styleRequestPreview,
+  unparsedLog,
 }: EditPanelProps) {
   // 같은 항목 rerender 시 펼침 유지, 항목(changeId) 전환 시(재선택 포함) 렌더 중 기본 접힘으로 초기화한다.
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -256,6 +260,8 @@ export function EditPanel({
         )}
 
         <RawCssInput value={item.rawCss ?? ''} onChange={(rawCss) => onChange({ rawCss })} />
+
+        {unparsedLog === undefined ? null : <UnparsedLogSection log={unparsedLog} />}
       </AdvancedOptions>
 
       <InstanceImpactBadge

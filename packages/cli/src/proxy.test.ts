@@ -286,6 +286,26 @@ describe('createCsspickerProxyHandler', () => {
     ['GET with a loopback Origin', 'GET', 'config', { origin: 'http://127.0.0.1:3000' }, true],
     ['GET with a loopback Referer', 'GET', 'config', { referer: 'http://localhost:3000/a' }, true],
     ['same-origin GET', 'GET', 'config', { 'sec-fetch-site': 'same-origin' }, true],
+    ['unparsed GET without headers', 'GET', 'unparsed', {}, false],
+    ['unparsed same-origin GET', 'GET', 'unparsed', { 'sec-fetch-site': 'same-origin' }, true],
+    ...['PUT', 'POST', 'DELETE'].flatMap(
+      (method): [string, string, string, Record<string, string>, boolean][] => [
+        [
+          `unparsed ${method} with only a loopback Referer`,
+          method,
+          'unparsed',
+          { referer: 'http://localhost:3000/', 'sec-fetch-site': 'same-origin' },
+          false,
+        ],
+        [
+          `unparsed ${method} with a loopback Origin`,
+          method,
+          'unparsed',
+          { origin: 'http://localhost:3000' },
+          true,
+        ],
+      ],
+    ),
   ])(
     'promotes /style-previews/ only with loopback page evidence: %s (AC-15)',
     async (_name, method, route, headers, promoted) => {

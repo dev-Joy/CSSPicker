@@ -1,5 +1,7 @@
 import {
   PostStylePreviewGenerateRequestSchema,
+  PostUnparsedRequestsSchema,
+  PutUnparsedRequestsSchema,
   type GetStylePreviewConfigResponse,
   type StylePreviewErrorCode,
 } from '@csspicker/shared';
@@ -7,13 +9,17 @@ import { readJson, sendJson, sendTooManyRequests, sendZodError } from '../http/j
 import type { Route } from '../http/router.js';
 import { FORBIDDEN_BODY } from '../security.js';
 import type { StylePreviewService } from '../style-preview/service.js';
+import type { UnparsedLogStore } from '../style-preview/unparsed-log-store.js';
 
 // INT-20261224-123630 FR-7 — POST /style-previews/generate · GET /style-previews/config (extension 전용).
+// INT-20261225-011036 §6.2 — GET·PUT·POST·DELETE /style-previews/unparsed (extension 전용).
 export type StylePreviewsRouteDeps = {
   readonly service: StylePreviewService;
+  readonly unparsedLog: UnparsedLogStore;
 };
 
 const STYLE_PREVIEW_BODY_LIMIT_BYTES = 32 * 1024;
+const UNPARSED_PATH = '/style-previews/unparsed';
 
 // 401 은 embed 의 재페어링 신호이므로 상위 인증 실패에도 쓰지 않는다.
 const ERROR_STATUS: Readonly<Record<StylePreviewErrorCode, number>> = {
@@ -27,7 +33,10 @@ const ERROR_STATUS: Readonly<Record<StylePreviewErrorCode, number>> = {
   'invalid-model-output': 502,
 };
 
-export const createStylePreviewsRoutes = ({ service }: StylePreviewsRouteDeps): Route[] => [
+export const createStylePreviewsRoutes = ({
+  service,
+  unparsedLog,
+}: StylePreviewsRouteDeps): Route[] => [
   {
     method: 'POST',
     path: '/style-previews/generate',
@@ -78,6 +87,64 @@ export const createStylePreviewsRoutes = ({ service }: StylePreviewsRouteDeps): 
       }
       const body: GetStylePreviewConfigResponse = await service.config();
       sendJson(res, 200, body);
+    },
+  },
+  {
+    method: 'GET',
+    path: UNPARSED_PATH,
+    handler: async ({ res, client }) => {
+      if (client !== 'extension') {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
+      sendJson(res, 200, await unparsedLog.read());
+    },
+  },
+  {
+    method: 'PUT',
+    path: UNPARSED_PATH,
+    handler: async ({ req, res, client }) => {
+      if (client !== 'extension') {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
+      const parsed = PutUnparsedRequestsSchema.safeParse(
+        await readJson(req, STYLE_PREVIEW_BODY_LIMIT_BYTES),
+      );
+      if (!parsed.success) {
+        sendZodError(res, parsed.error);
+        return;
+      }
+      sendJson(res, 200, await unparsedLog.setEnabled(parsed.data.enabled));
+    },
+  },
+  {
+    method: 'POST',
+    path: UNPARSED_PATH,
+    handler: async ({ req, res, client }) => {
+      if (client !== 'extension') {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
+      const parsed = PostUnparsedRequestsSchema.safeParse(
+        await readJson(req, STYLE_PREVIEW_BODY_LIMIT_BYTES),
+      );
+      if (!parsed.success) {
+        sendZodError(res, parsed.error);
+        return;
+      }
+      sendJson(res, 200, { recorded: await unparsedLog.append(parsed.data.entries) });
+    },
+  },
+  {
+    method: 'DELETE',
+    path: UNPARSED_PATH,
+    handler: async ({ res, client }) => {
+      if (client !== 'extension') {
+        sendJson(res, 403, FORBIDDEN_BODY);
+        return;
+      }
+      sendJson(res, 200, await unparsedLog.clear());
     },
   },
 ];

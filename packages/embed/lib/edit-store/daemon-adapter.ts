@@ -42,6 +42,8 @@ import type {
   RunSummary,
   StylePreviewErrorCode,
   TooManyRequestsReason,
+  UnparsedRequestInput,
+  UnparsedRequestsState,
 } from '@csspicker/shared';
 import { RUNTIME_MESSAGE_TYPES } from '../constants';
 import { withTimeout, type RuntimeSend } from '../messages/runtime';
@@ -264,7 +266,22 @@ export type DaemonAdapter = {
     req: PostStylePreviewGenerateRequest,
     signal?: AbortSignal,
   ): Promise<GenerateStylePreviewOutcome>;
+  /** INT-20261225-011036 — 해석 못 한 요청 기록. 실패(옛 데몬의 404·시간 초과 포함)는 모두 null. */
+  getUnparsed(): Promise<UnparsedRequestsState | null>;
+  setUnparsedEnabled(enabled: boolean): Promise<UnparsedRequestsState | null>;
+  /** 결과를 알리지 않는다. */
+  postUnparsed(entries: readonly UnparsedRequestInput[]): Promise<void>;
+  clearUnparsed(): Promise<UnparsedRequestsState | null>;
 };
+
+const isUnparsedState = (data: unknown): data is UnparsedRequestsState =>
+  isRecord(data) &&
+  typeof data['enabled'] === 'boolean' &&
+  Array.isArray(data['entries']) &&
+  data['entries'].every(
+    (entry) =>
+      isRecord(entry) && typeof entry['text'] === 'string' && typeof entry['count'] === 'number',
+  );
 
 export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
   const request = async (
@@ -292,7 +309,7 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
   /** 상한 시간과 호출자 중단을 합친다. 중단된 요청도 봉투는 status 0/200 오류로 오므로 signal 을 먼저 본다. */
   const requestWithDeadline = async (
     path: string,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     body?: unknown,
     signal?: AbortSignal,
   ): Promise<DaemonEnvelope | { readonly kind: 'aborted' | 'timeout' | 'network' }> => {
@@ -318,6 +335,15 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
     return envelope?.kind === 'error' && envelope.status === 401
       ? { kind: 'pairing-required' }
       : (envelope ?? { kind: 'network' });
+  };
+
+  const requestUnparsed = async (
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    body?: unknown,
+  ): Promise<UnparsedRequestsState | null> => {
+    // 거부 사유에 구절이 섞일 수 있으므로 rejectedIssues 로 콘솔에 남기지 않는다.
+    const envelope = await requestWithDeadline('/style-previews/unparsed', method, body);
+    return envelope.kind === 'ok' && isUnparsedState(envelope.data) ? envelope.data : null;
   };
 
   return {
@@ -598,5 +624,12 @@ export const createDaemonAdapter = (runtime: RuntimeSend): DaemonAdapter => {
       }
       return { kind: 'network' };
     },
+
+    getUnparsed: () => requestUnparsed('GET'),
+    setUnparsedEnabled: (enabled) => requestUnparsed('PUT', { enabled }),
+    async postUnparsed(entries) {
+      await requestUnparsed('POST', { entries });
+    },
+    clearUnparsed: () => requestUnparsed('DELETE'),
   };
 };

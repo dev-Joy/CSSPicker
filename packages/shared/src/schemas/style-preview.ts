@@ -3,6 +3,8 @@ import {
   MAX_STYLE_PREVIEW_CONTEXT_CHILDREN,
   MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH,
   MAX_STYLE_PREVIEW_VALUE_LENGTH,
+  MAX_UNPARSED_REQUESTS,
+  MAX_UNPARSED_REQUESTS_PER_POST,
   STYLE_REQUEST_MAX_LENGTH,
 } from '../constants.js';
 import { PreviewDeclarationSchema } from './preview.js';
@@ -108,6 +110,40 @@ export const StylePreviewErrorSchema = z
   .object({ error: z.enum(STYLE_PREVIEW_ERROR_CODES) })
   .strict();
 
+// INT-20261225-011036 §6.1(CORE §6.1.16) — 해석 못 한 요청 로컬 기록 계약.
+/** 안전 거부(safety-rejected)와 화면 상태로 판정하는 no-border 는 의도적으로 뺀다. */
+export const UNPARSED_REQUEST_REASONS = [
+  'unsupported-property',
+  'unresolved-value',
+  'relative-or-ambiguous',
+  'invalid-value',
+] as const;
+
+export const UnparsedRequestInputSchema = z
+  .object({
+    text: z.string().trim().min(1).max(STYLE_REQUEST_MAX_LENGTH),
+    reason: z.enum(UNPARSED_REQUEST_REASONS),
+  })
+  .strict();
+
+export const PostUnparsedRequestsSchema = z
+  .object({
+    entries: z.array(UnparsedRequestInputSchema).min(1).max(MAX_UNPARSED_REQUESTS_PER_POST),
+  })
+  .strict();
+
+export const PutUnparsedRequestsSchema = z.object({ enabled: z.boolean() }).strict();
+
+/** 조회 응답이자 파일 형식. entries 는 뒤쪽이 최근이다. */
+export const UnparsedRequestsStateSchema = z
+  .object({
+    enabled: z.boolean(),
+    entries: z
+      .array(UnparsedRequestInputSchema.extend({ count: z.number().int().min(1) }))
+      .max(MAX_UNPARSED_REQUESTS),
+  })
+  .strict();
+
 export type LlmProviderId = (typeof LLM_PROVIDER_IDS)[number];
 export type StylePreviewPatchTarget = (typeof STYLE_PREVIEW_PATCH_TARGETS)[number];
 export type StylePreviewErrorCode = (typeof STYLE_PREVIEW_ERROR_CODES)[number];
@@ -119,3 +155,6 @@ export type PostStylePreviewGenerateResponse = z.infer<
   typeof PostStylePreviewGenerateResponseSchema
 >;
 export type GetStylePreviewConfigResponse = z.infer<typeof GetStylePreviewConfigResponseSchema>;
+export type UnparsedRequestReason = (typeof UNPARSED_REQUEST_REASONS)[number];
+export type UnparsedRequestInput = z.infer<typeof UnparsedRequestInputSchema>;
+export type UnparsedRequestsState = z.infer<typeof UnparsedRequestsStateSchema>;

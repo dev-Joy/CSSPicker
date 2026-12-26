@@ -37,6 +37,7 @@ import {
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
+import { useUnparsedLog } from '../lib/style-request/use-unparsed-log';
 import { useAppliedVerification } from '../lib/verify/use-applied-verification';
 import type { SendDraftsResult } from '../lib/edit-store/batch';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
@@ -235,6 +236,14 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   });
 
   const { clearActive } = styleRequestPreview;
+
+  const connected = daemon.ws === 'open' && daemon.pairing !== 'required';
+  const unparsedLog = useUnparsedLog({
+    daemon: previewDaemon,
+    changeId: selectedDraft?.changeId ?? null,
+    connected,
+    open,
+  });
 
   const verification = useAppliedVerification({
     items: store.state.items,
@@ -876,6 +885,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   };
 
   const handleSend = async (): Promise<void> => {
+    unparsedLog.commit(selectedDraft?.styleRequest ?? '');
     styleRequestPreview.clearActive();
     const currentSelected = selectedId;
     actionFocusRef.current = activeInPanel();
@@ -899,8 +909,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
   const reactFiberMissing =
     selection?.warnings.some((warning) => warning.code === 'react-fiber-not-found') ?? false;
-
-  const connected = daemon.ws === 'open' && daemon.pairing !== 'required';
 
   return (
     <div className="cp-embed-root">
@@ -1067,14 +1075,24 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   onHoverPinToggle={handleHoverPinToggle}
                   hoverPinBlockedCount={selectedDraft.hoverPinBlockedCount ?? 0}
                   cdpAvailable={false}
-                  onStyleRequestPreviewApply={(value) => styleRequestPreview.apply(value)}
-                  onStyleRequestPreviewSchedule={(value) => styleRequestPreview.schedule(value)}
-                  onStyleRequestPreviewAi={(value) => styleRequestPreview.requestAi(value)}
+                  onStyleRequestPreviewApply={(value) => {
+                    styleRequestPreview.apply(value);
+                    unparsedLog.commit(value);
+                  }}
+                  onStyleRequestPreviewSchedule={(value) => {
+                    styleRequestPreview.schedule(value);
+                    unparsedLog.schedule(value);
+                  }}
+                  onStyleRequestPreviewAi={(value) => {
+                    styleRequestPreview.requestAi(value);
+                    unparsedLog.commit(value);
+                  }}
                   onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
                   onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
                   {...(styleRequestPreview.state === null
                     ? {}
                     : { styleRequestPreview: styleRequestPreview.state })}
+                  unparsedLog={unparsedLog}
                 />
               )}
             </section>

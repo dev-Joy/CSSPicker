@@ -439,3 +439,59 @@ describe('createDaemonAdapter style preview routes (INT-20261224-123630 FR-14·F
     expect(received?.aborted).toBe(true);
   });
 });
+
+describe('createDaemonAdapter unparsed request log (INT-20261225-011036)', () => {
+  const PATH = '/style-previews/unparsed';
+  const ENTRY = { text: '예쁘게 해줘', reason: 'relative-or-ambiguous' as const };
+  const STATE = { enabled: true, entries: [{ ...ENTRY, count: 2 }] };
+
+  it('calls the four routes and returns the state', async () => {
+    const runtime = runtimeWith({ kind: 'ok', status: 200, data: STATE });
+    const adapter = createDaemonAdapter(runtime);
+    await expect(adapter.getUnparsed()).resolves.toEqual(STATE);
+    await expect(adapter.setUnparsedEnabled(true)).resolves.toEqual(STATE);
+    await expect(adapter.clearUnparsed()).resolves.toEqual(STATE);
+    await adapter.postUnparsed([ENTRY]);
+    expect(
+      vi
+        .mocked(runtime.sendMessage)
+        .mock.calls.map(([message]) => message as Record<string, unknown>)
+        .map(({ path, method, body }) => [path, method, body]),
+    ).toEqual([
+      [PATH, 'GET', undefined],
+      [PATH, 'PUT', { enabled: true }],
+      [PATH, 'DELETE', undefined],
+      [PATH, 'POST', { entries: [ENTRY] }],
+    ]);
+  });
+
+  it.each([
+    ['an old daemon', { kind: 'error', status: 404, data: { error: 'not-found' } }],
+    ['a lost connection', { kind: 'error', status: 0 }],
+    ['a pairing request', { kind: 'pairing-required' }],
+    ['an empty body', { kind: 'ok', status: 200, data: {} }],
+    ['a malformed list', { kind: 'ok', status: 200, data: { enabled: true, entries: {} } }],
+    [
+      'a malformed phrase',
+      { kind: 'ok', status: 200, data: { enabled: true, entries: [{ ...ENTRY, count: {} }] } },
+    ],
+  ])('returns null for %s without logging', async (_name, response) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const adapter = createDaemonAdapter(runtimeWith(response));
+    await expect(adapter.getUnparsed()).resolves.toBeNull();
+    await expect(adapter.postUnparsed([ENTRY])).resolves.toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('stays silent when the daemon rejects the phrases', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const issues = [{ message: ENTRY.text }];
+    const adapter = createDaemonAdapter(
+      runtimeWith({ kind: 'error', status: 400, data: { error: 'invalid-request', issues } }),
+    );
+    await adapter.postUnparsed([ENTRY]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
