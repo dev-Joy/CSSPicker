@@ -60,6 +60,7 @@ const EMBED_TARGET: FreshnessTarget = {
       'components',
       'lib',
       'scripts/build-embed.mjs',
+      'scripts/zod-stubs.mjs',
       'package.json',
       'tsconfig.json',
     ].map((entry) => join(embedPkg, entry)),
