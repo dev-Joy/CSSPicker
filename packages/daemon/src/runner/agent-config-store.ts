@@ -26,7 +26,7 @@ export type AgentConfigStoreOptions = {
   readonly logger: Logger;
   readonly now?: () => number;
   /** Windows 소유자 전용 ACL 적용(기본 applyOwnerOnlyAcl). */
-  readonly restrictAcl?: (path: string) => void;
+  readonly restrictAcl?: (path: string) => Promise<void> | void;
 };
 
 export const createAgentConfigStore = async (
@@ -52,8 +52,8 @@ export const createAgentConfigStore = async (
 
   const restrictAcl =
     options.restrictAcl ??
-    ((path: string): void => {
-      const acl = applyOwnerOnlyAcl(path);
+    (async (path: string): Promise<void> => {
+      const acl = await applyOwnerOnlyAcl(path);
       if (!acl.ok) {
         options.logger.warn(
           'could not restrict file permissions; run the icacls command manually',
@@ -79,7 +79,7 @@ export const createAgentConfigStore = async (
           `${JSON.stringify(content, null, 2)}\n`,
           options.fs,
         );
-        restrictAcl(path);
+        await restrictAcl(path);
         preference = next;
       };
       const result = queue.then(write);

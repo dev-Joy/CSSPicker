@@ -23,7 +23,7 @@ describe('loadRuntime (§6.4.3 · §6.5-5 · E-17 · E-21)', () => {
     removeTempHome(home);
   });
 
-  const expectNotRunning = (result: ReturnType<typeof loadRuntime>): string => {
+  const expectNotRunning = (result: Awaited<ReturnType<typeof loadRuntime>>): string => {
     if (result.ok) {
       throw new Error('expected daemon-not-running');
     }
@@ -33,48 +33,50 @@ describe('loadRuntime (§6.4.3 · §6.5-5 · E-17 · E-21)', () => {
     return result.error.message;
   };
 
-  it('reads { pid, port, version } and the token from pairing-token', () => {
+  it('reads { pid, port, version } and the token from pairing-token', async () => {
     writeRuntimeJson(home, { pid: process.pid, port: 45678, version: '0.1.0' });
     writePairingToken(home, FAKE_TOKEN);
-    expect(loadRuntime(home)).toEqual({
+    expect(await loadRuntime(home)).toEqual({
       ok: true,
       runtime: { pid: process.pid, port: 45678, version: '0.1.0' },
       token: FAKE_TOKEN,
     });
   });
 
-  it('missing runtime.json → daemon-not-running', () => {
+  it('missing runtime.json → daemon-not-running', async () => {
     writePairingToken(home, FAKE_TOKEN);
-    expect(expectNotRunning(loadRuntime(home))).toContain('not found');
+    expect(expectNotRunning(await loadRuntime(home))).toContain('not found');
   });
 
-  it('invalid JSON or schema mismatch → daemon-not-running without leaking contents', () => {
+  it('invalid JSON or schema mismatch → daemon-not-running without leaking contents', async () => {
     writePairingToken(home, FAKE_TOKEN);
     writeRuntimeJson(home, `{ "token": "${FAKE_TOKEN}"`);
-    expect(expectNotRunning(loadRuntime(home))).toContain('not valid JSON');
+    expect(expectNotRunning(await loadRuntime(home))).toContain('not valid JSON');
     writeRuntimeJson(home, { pid: process.pid, port: 0, version: '0.1.0' });
-    expect(expectNotRunning(loadRuntime(home))).toContain('schema');
+    expect(expectNotRunning(await loadRuntime(home))).toContain('schema');
   });
 
-  it('never reads the token from runtime.json (missing pairing-token → daemon-not-running)', () => {
+  it('never reads the token from runtime.json (missing pairing-token → daemon-not-running)', async () => {
     writeRuntimeJson(home, {
       pid: process.pid,
       port: 45678,
       version: '0.1.0',
       token: FAKE_TOKEN,
     });
-    expect(expectNotRunning(loadRuntime(home))).toContain('pairing token');
+    expect(expectNotRunning(await loadRuntime(home))).toContain('pairing token');
   });
 
-  it('stale runtime.json (pid not alive) → daemon-not-running', () => {
+  it('stale runtime.json (pid not alive) → daemon-not-running', async () => {
     writeRuntimeJson(home, { pid: 424242, port: 45678, version: '0.1.0' });
     writePairingToken(home, FAKE_TOKEN);
-    expect(expectNotRunning(loadRuntime(home, { isPidAlive: () => false }))).toContain('stale');
+    expect(expectNotRunning(await loadRuntime(home, { isPidAlive: () => false }))).toContain(
+      'stale',
+    );
   });
 
-  it('unreadable file → daemon-not-running with the error code', () => {
-    const result = loadRuntime(home, {
-      readFile: () => {
+  it('unreadable file → daemon-not-running with the error code', async () => {
+    const result = await loadRuntime(home, {
+      readFile: async () => {
         throw Object.assign(new Error('denied'), { code: 'EACCES' });
       },
     });

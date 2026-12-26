@@ -34,7 +34,11 @@ import {
 import type { z } from 'zod';
 import { createMcpToolError } from './errors.js';
 import type { Logger } from './logger.js';
-import { loadRuntime, type RuntimeDiscoveryDeps } from './runtime-discovery.js';
+import {
+  loadRuntime,
+  type RuntimeDiscoveryDeps,
+  type RuntimeLoadResult,
+} from './runtime-discovery.js';
 
 // spec §6.4.3(2차 검증 a) · §6.4.4 · §6.5 — 데몬 HTTP 프록시 클라이언트(MCP 는 큐를 직접 조작하지 않는다)
 export type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
@@ -122,8 +126,8 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
   const logger = options.logger;
   let cached: LoadedRuntime | null = null;
 
-  const load = (): ReturnType<typeof loadRuntime> => {
-    const result = loadRuntime(options.homeDir, options.discovery);
+  const load = async (): Promise<RuntimeLoadResult> => {
+    const result = await loadRuntime(options.homeDir, options.discovery);
     if (result.ok) {
       logger?.addSecret(result.token);
     }
@@ -176,7 +180,7 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
   ): Promise<DaemonResult<Extract<HttpOutcome, { kind: 'response' }>>> => {
     let loaded: LoadedRuntime;
     if (cached === null) {
-      const result = load();
+      const result = await load();
       if (!result.ok) {
         return result;
       }
@@ -203,7 +207,7 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
           ),
         };
       }
-      const reloaded = load();
+      const reloaded = await load();
       if (!reloaded.ok) {
         return reloaded;
       }

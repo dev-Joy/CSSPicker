@@ -1,5 +1,5 @@
 # Spec: 동기 FS 잔여 호출 정리와 허용 목록 축소
-- Intent: [INT-20261225-003527](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-003527](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T00:35:27+09:00
 
 ## 1. 개요
@@ -11,61 +11,65 @@
 ### In-scope
 1. **데몬 ACL 비동기 전환 (`file-permissions.ts` 및 호출처)**:
    - `packages/daemon/src/file-permissions.ts`의 `execFileSync` → 비동기 `execFile` 전환(`applyOwnerOnlyAcl`, `applyOwnerOnlyDirAcl`을 `Promise<AclResult>` 반환으로 변경).
-   - 호출처 비동기 정합화: `packages/daemon/src/runtime-file.ts:56`, `packages/daemon/src/server.ts:260,:267,:491`, `packages/daemon/src/runner/agent-config-store.ts:56,:82`, `packages/daemon/src/style-preview/llm-config-store.ts:76,:107` 및 관련 단위 테스트.
+   - 호출처 비동기 정합화: `packages/daemon/src/runtime-file.ts` `writePrivateFileAtomic`, `packages/daemon/src/server.ts` `startDaemon`(3곳), `packages/daemon/src/runner/agent-config-store.ts`·`packages/daemon/src/style-preview/llm-config-store.ts`의 `restrictAcl` 기본 구현과 호출부 및 관련 단위 테스트.
 2. **데몬 CLI 동기 FS 정리 (`pair-cli.ts`)**:
-   - 이미 `async` 함수인 `packages/daemon/src/pair-cli.ts:20-98` (`runPairCli`) 내부 `:41`의 `fs.readFileSync(tokenPath, 'utf8')`를 `await fs.readFile(tokenPath, 'utf8')`로 전환.
+   - 이미 `async` 함수인 `packages/daemon/src/pair-cli.ts` `runPairCli` 내부의 `fs.readFileSync(tokenPath, 'utf8')`를 `await fs.readFile(tokenPath, 'utf8')`로 전환.
 3. **MCP 서버 `runtime-discovery.ts` 비동기 전환**:
    - `packages/mcp-server/src/runtime-discovery.ts`의 `readFileSync` 제거, `node:fs/promises` `readFile` 적용, `RuntimeDiscoveryDeps.readFile`·`readPairingToken`·`loadRuntime` 비동기 전환.
-   - 호출처 `packages/mcp-server/src/daemon-client.ts:125-131,:176,:199` 및 테스트(`runtime-discovery.test.ts`, `daemon-client.test.ts`, `server.test.ts`) 갱신.
+   - 호출처 `packages/mcp-server/src/daemon-client.ts`의 `load`·`send` 및 `runtime-discovery.test.ts` 갱신(`daemon-client.test.ts`·`server.test.ts`는 `readFile` 대역이 없어 변경 없음).
 4. **정적 가드(`scripts/verify-invariants.mjs`) 축소·확장 및 테스트 갱신**:
    - `SYNC_FS_SCAN_DIRS`에 `'packages/mcp-server/src'` 추가 및 양 패키지 `/src/testing/` 테스트 헬퍼 제외 처리.
    - `SYNC_FS_ALLOWLIST` 재정비: daemon 6개 → 4개 축소(`file-permissions.ts`·`pair-cli.ts` 제거, 남은 4개 사유 현행화) + mcp-server 1개(`packages/mcp-server/src/server.ts`, 부팅 시 `package.json` 버전 1회 읽기) 명시 등록 → 총 5개.
-   - `scripts/verify-invariants.test.mjs`의 allowlist 검증(`:41-58`) 갱신 및 제거·신규 스캔 대상 양성/음성 케이스 추가.
+   - `scripts/verify-invariants.test.mjs`의 allowlist 검증 갱신 및 제거·신규 스캔 대상 양성/음성 케이스 추가.
 
 ### Out-of-scope
-- **daemon 부팅·어댑터 잔여 4파일의 전면 비동기화**: 6파일 모두를 제거하는 것이 목표가 아니다. 아래 4파일은 부팅 1회 실행 또는 공용 어댑터 역할이므로 본 작업에서는 비동기화하지 않고 허용 사유만 실제 코드와 일치시킨다:
-  - `packages/daemon/src/fs-deps.ts` (공용 어댑터, 비테스트 호출처가 부팅/CLI 3곳뿐)
-  - `packages/daemon/src/token.ts` (`readPairingToken` 부팅 전용 읽기; 쓰기 `:47`은 이미 async)
-  - `packages/daemon/src/server.ts` (`readDaemonVersion` 부팅 시 `package.json` 1회 읽기)
-  - `packages/daemon/src/path/wsl-path-bridge.ts` (`detectRuntimeEnv` 부팅 시 `/proc/version` 1회 읽기)
-- **`packages/mcp-server/src/server.ts:18` 비동기화**: 부팅 시 `package.json` 버전 1회 읽기(`readMcpServerVersion`)이므로 비동기 전환 대신 allowlist에 사유를 명시해 유지한다.
+- **daemon 부팅·어댑터 잔여 4파일의 전면 비동기화**: 6파일 모두를 제거하는 것이 목표가 아니다. 아래 4파일은 부팅 전용 실행 또는 공용 어댑터 역할이므로 본 작업에서는 비동기화하지 않고 허용 사유만 실제 코드와 일치시킨다:
+  - `packages/daemon/src/fs-deps.ts` (공용 어댑터, 동기 래퍼의 비테스트 사용처는 부팅 경로 2파일 `token.ts`·`wsl-path-bridge.ts`뿐)
+  - `packages/daemon/src/token.ts` (`readPairingToken` 부팅 전용 읽기; 쓰기는 이미 async)
+  - `packages/daemon/src/server.ts` (`readDaemonVersion` 부팅 시 `package.json` 읽기, 부팅 중 2회 호출)
+  - `packages/daemon/src/path/wsl-path-bridge.ts` (`detectRuntimeEnv` 부팅 시 `/proc/version` 읽기)
+- **`packages/mcp-server/src/server.ts` `readMcpServerVersion` 비동기화**: 부팅 시 `package.json` 버전 1회 읽기이므로 비동기 전환 대신 allowlist에 사유를 명시해 유지한다.
 - **`SYNC_FS_RE`의 `child_process` `*Sync` 전역 탐지 확장**: `execFileSync` 전역 정적 가드 신설은 `wsl-path-bridge.ts` 등 비요청 경로 호출 검토가 별도 필요하므로 본 범위에서 제외한다.
 - **Windows 실환경 `icacls` 지연 벤치마크 실측**: 지연 시간 실측은 미확인 전제로 남기며 기능·비동기 계약 검증에 집중한다.
 - **`INT-20261225-003525` 작업 범위**: 동일 파일(`packages/mcp-server/src/runtime-discovery.ts`)을 건드리므로 본 intent와 병렬 실행하지 않고 순차 진행한다.
 
 ## 3. 영향 시스템 · 모듈 · 데이터
-| 파일 경로 | 확인 라인 | 현재 상태 및 변경 요지 |
+| 파일 경로 | 심볼·위치 | 변경 요지 |
 | :--- | :--- | :--- |
-| `packages/daemon/src/file-permissions.ts` | `:1`, `:5-9`, `:22-24`, `:34-58`, `:64-65`, `:71-72` | `execFileSync('icacls')` 동기 호출 → `node:child_process` `execFile` 비동기 래핑, `ExecFileFn`·`applyOwnerOnlyAcl`·`applyOwnerOnlyDirAcl`을 `Promise` 반환으로 전환 |
-| `packages/daemon/src/file-permissions.test.ts` | `:10-99` | `ExecFileFn` 모의 및 `applyOwnerOnlyAcl`/`applyOwnerOnlyDirAcl` 호출을 `async`/`await`로 갱신 |
-| `packages/daemon/src/runtime-file.ts` | `:56` | `writePrivateFileAtomic` 내부 `applyOwnerOnlyAcl(tmp, aclDeps)` → `await applyOwnerOnlyAcl(tmp, aclDeps)` (요청 경로: `manual-bindings.ts:82` ← `routes/project-roots.ts:65,:92,:196`, `runner/agent-config-store.ts:76` ← `routes/agents.ts:61`) |
-| `packages/daemon/src/server.ts` | `:3`, `:163-169`, `:186`, `:252`, `:260`, `:262`, `:267`, `:380`, `:481`, `:491` | `:260` `applyOwnerOnlyDirAcl`, `:267`·`:491` `applyOwnerOnlyAcl`에 `await` 적용; `:165` `readDaemonVersion`은 부팅 전용 유지 |
-| `packages/daemon/src/runner/agent-config-store.ts` | `:53-65`, `:76`, `:82` | `restrictAcl?: (path: string) => Promise<void> \| void` 지원 및 `:56` `await applyOwnerOnlyAcl(path)`, `:82` `await restrictAcl(path)` 적용 |
-| `packages/daemon/src/style-preview/llm-config-store.ts` | `:73-83`, `:101-108` | `restrictAcl?: (path: string) => Promise<void> \| void` 지원 및 `:76` `await applyOwnerOnlyAcl(path)`, `:107` `await restrictAcl(path)` 적용 |
-| `packages/daemon/src/pair-cli.ts` | `:20-98`, `:41` | `runPairCli` 내부 `:41` `fs.readFileSync(tokenPath, 'utf8')` → `await fs.readFile(tokenPath, 'utf8')` 전환 |
-| `packages/daemon/src/fs-deps.ts` | `:17-31`, `:60-72` | 코드 변경 없음(allowlist 유지, 사유 현행화 대상) |
-| `packages/daemon/src/token.ts` | `:21`, `:24`, `:47` | 코드 변경 없음(부팅 전용 읽기 allowlist 유지, 사유 현행화 대상) |
-| `packages/daemon/src/path/wsl-path-bridge.ts` | `:121`, `:133` | 코드 변경 없음(부팅 전용 `/proc/version` allowlist 유지, 사유 정교화) |
-| `packages/mcp-server/src/runtime-discovery.ts` | `:1`, `:15-18`, `:37-40`, `:60-67`, `:73-114` | `readFileSync` 제거 → `node:fs/promises` `readFile`, `RuntimeDiscoveryDeps.readFile`·`readPairingToken`·`loadRuntime` 비동기 전환 |
-| `packages/mcp-server/src/daemon-client.ts` | `:37`, `:73`, `:125-131`, `:170`, `:176`, `:199` | `load`를 `async`로 전환(`await loadRuntime(...)`), `send`(`:170`) 내부 `:176`, `:199`에서 `await load()` 호출 |
-| `packages/mcp-server/src/server.ts` | `:1`, `:13-22` | 코드 변경 없음(`:18` `readMcpServerVersion` 부팅 1회 읽기 → allowlist 명시 등록) |
-| `packages/mcp-server/src/testing/mcp-test-utils.ts` | `:1`, `:17-30` | 테스트 전용 동기 fs 헬퍼 — `verify-invariants.mjs`에서 `/src/testing/` 제외 대상으로 보호 |
-| `packages/mcp-server/src/runtime-discovery.test.ts` | `:26`, `:39`, `:48`, `:54`, `:56`, `:66`, `:72`, `:76-80` | `loadRuntime` 7건 호출 및 `readFile` 대역을 `async`/`await`로 갱신 |
-| `packages/mcp-server/src/daemon-client.test.ts` | `:275` | `discovery.readFile` 대역이 있다면 비동기 시그니처에 맞게 갱신 |
-| `packages/mcp-server/src/server.test.ts` | `:28`, `:30` | `discovery` 대역이 있다면 비동기 시그니처에 맞게 갱신 |
-| `scripts/verify-invariants.mjs` | `:46`, `:47`, `:48-49`, `:51-67`, `:167-180` | `SYNC_FS_SCAN_DIRS`에 `'packages/mcp-server/src'` 추가, `/src/testing/` 제외 일반화, `SYNC_FS_ALLOWLIST` 5건 재정비 |
-| `scripts/verify-invariants.test.mjs` | `:41-58`, `:60-71` | allowlist 5건 검증 갱신 + `file-permissions.ts`·`pair-cli.ts`·`runtime-discovery.ts` 양성 차단 및 `mcp-server/src/testing/` 음성 케이스 추가 |
+| `packages/daemon/src/file-permissions.ts` | `ExecFileFn`, `defaultExecFile`, `runOwnerOnlyIcacls`, `applyOwnerOnlyAcl`, `applyOwnerOnlyDirAcl` | `execFileSync('icacls')` 동기 호출 → `node:child_process` `execFile` 비동기 래핑, 반환을 `Promise`로 전환 |
+| `packages/daemon/src/file-permissions.test.ts` | 전체 | 대역과 호출을 `async`/`await`로 갱신, 비동기 reject 사례 추가 |
+| `packages/daemon/src/runtime-file.ts` | `writePrivateFileAtomic` | `await applyOwnerOnlyAcl(tmp, aclDeps)` (요청 경로: `manual-bindings.ts` ← `routes/project-roots.ts`, `runner/agent-config-store.ts` ← `routes/agents.ts`) |
+| `packages/daemon/src/runtime-file.test.ts` | `execFile` 대역, Windows 전용 사례 | 대역을 비동기로 바꾸고, 임시 파일 ACL이 끝난 뒤 rename하는지 확인하는 테스트(E-2) 추가 |
+| `packages/daemon/src/server.ts` | `startDaemon`, `readDaemonVersion` | `applyOwnerOnlyDirAcl` 1곳·`applyOwnerOnlyAcl` 2곳에 `await` 적용, `readDaemonVersion`은 부팅 전용 유지 |
+| `packages/daemon/src/server.test.ts` | `execFile` 대역 | 비동기 시그니처로 갱신 |
+| `packages/daemon/src/runner/agent-config-store.ts` | `AgentConfigStoreOptions`, `set` | `restrictAcl?: (path: string) => Promise<void> \| void` 지원, 기본 구현과 `write`에서 `await` 적용 |
+| `packages/daemon/src/runner/agent-config-store.test.ts` | E-3 테스트 | 지연된 `restrictAcl`이 끝나야 `set`이 완료되는지 확인하는 테스트 추가 |
+| `packages/daemon/src/style-preview/llm-config-store.ts` | `LlmConfigStoreOptions`, `write` | `restrictAcl` 타입 확장, 기본 구현과 `write`에서 `await` 적용 |
+| `packages/daemon/src/style-preview/llm-config-store.test.ts` | E-3 테스트 | 지연된 `restrictAcl`이 끝나야 저장이 완료되는지 확인하는 테스트 추가 |
+| `packages/daemon/src/pair-cli.ts` | `runPairCli` | `fs.readFileSync(tokenPath, 'utf8')` → `await fs.readFile(tokenPath, 'utf8')` |
+| `packages/daemon/src/fs-deps.ts` | `nodeFsDeps` | 코드 변경 없음(allowlist 유지, 사유 현행화) |
+| `packages/daemon/src/token.ts` | `readPairingToken` | 코드 변경 없음(부팅 전용 읽기 allowlist 유지, 사유 현행화) |
+| `packages/daemon/src/path/wsl-path-bridge.ts` | `detectRuntimeEnv` | 코드 변경 없음(부팅 전용 `/proc/version` allowlist 유지, 사유 정교화) |
+| `packages/mcp-server/src/runtime-discovery.ts` | `RuntimeDiscoveryDeps`, `readPairingToken`, `loadRuntime` | `readFileSync` 제거 → `node:fs/promises` `readFile`, 비동기 전환 |
+| `packages/mcp-server/src/daemon-client.ts` | `load`, `send` | `load`를 `async`로 전환하고 `send`의 초기 로드·재로드에서 `await load()` 호출 |
+| `packages/mcp-server/src/server.ts` | `readMcpServerVersion` | 코드 변경 없음(부팅 시 1회 읽기 → allowlist 명시 등록) |
+| `packages/mcp-server/src/testing/mcp-test-utils.ts` | 전체 | 코드 변경 없음(테스트 전용 동기 fs 헬퍼, `/src/testing/` 제외 대상) |
+| `packages/mcp-server/src/runtime-discovery.test.ts` | `loadRuntime` 호출, `readFile` 대역 | `async`/`await`로 갱신 |
+| `packages/mcp-server/src/daemon-client.test.ts` | — | 변경 없음(`readFile` 대역 없음) |
+| `packages/mcp-server/src/server.test.ts` | — | 변경 없음(`readFile` 대역 없음) |
+| `scripts/verify-invariants.mjs` | `SYNC_FS_SCAN_DIRS`, `SYNC_FS_TESTING_SEGMENT`, `SYNC_FS_ALLOWLIST`, `findSyncFsViolations` | 스캔에 `'packages/mcp-server/src'` 추가, `/src/testing/` 제외 일반화, allowlist 5건 재정비 |
+| `scripts/verify-invariants.test.mjs` | `no-daemon-request-sync-fs` 블록 | allowlist 5건 검증 갱신 + `file-permissions.ts`·`pair-cli.ts`·`runtime-discovery.ts` 양성 차단 및 `mcp-server/src/testing/` 음성 사례 추가 |
 
 ## 4. 기능 요구사항 (FR-n)
 - **FR-1 (데몬 ACL 비동기 전환)**: `packages/daemon/src/file-permissions.ts`는 `execFileSync`를 제거하고 `node:child_process`의 비동기 `execFile`을 사용해 `applyOwnerOnlyAcl`과 `applyOwnerOnlyDirAcl`을 `Promise<AclResult>` 반환 함수로 제공한다. `shell: false`, 인자 배열 전달, 비-`win32` no-op, 실패 시 throw 없는 `{ ok: false, command }` 반환 계약은 그대로 유지한다.
-- **FR-2 (데몬 ACL 호출처 비동기 정합화)**: `runtime-file.ts:56`, `server.ts:260,:267,:491`, `runner/agent-config-store.ts:56,:82`, `style-preview/llm-config-store.ts:76,:107`은 비동기 ACL 함수를 `await`하여 호출하고, `agent-config-store.ts`와 `llm-config-store.ts`의 `restrictAcl` 옵션은 `Promise<void> | void`를 허용하고 `await`로 완료를 보장한다.
-- **FR-3 (데몬 CLI `pair-cli.ts` 비동기 읽기 전환)**: `packages/daemon/src/pair-cli.ts:41`은 `fs.readFileSync(tokenPath, 'utf8')` 대신 `await fs.readFile(tokenPath, 'utf8')`을 사용해 `pair-cli.ts` 내 동기 fs 호출을 0건으로 만든다.
-- **FR-4 (MCP 서버 `runtime-discovery.ts` 비동기 전환)**: `packages/mcp-server/src/runtime-discovery.ts`는 `node:fs` `readFileSync`를 제거하고 `node:fs/promises` `readFile`을 사용한다. `RuntimeDiscoveryDeps.readFile`은 `(path: string) => Promise<string>`, `loadRuntime`은 `Promise<RuntimeLoadResult>`를 반환하도록 전환하며, `daemon-client.ts:125-131,:176,:199`는 `await loadRuntime(...)` / `await load()`로 호출한다.
+- **FR-2 (데몬 ACL 호출처 비동기 정합화)**: `runtime-file.ts` `writePrivateFileAtomic`, `server.ts` `startDaemon`, `runner/agent-config-store.ts`, `style-preview/llm-config-store.ts`는 비동기 ACL 함수를 `await`하여 호출하고, `agent-config-store.ts`와 `llm-config-store.ts`의 `restrictAcl` 옵션은 `Promise<void> | void`를 허용하고 `await`로 완료를 보장한다.
+- **FR-3 (데몬 CLI `pair-cli.ts` 비동기 읽기 전환)**: `packages/daemon/src/pair-cli.ts` `runPairCli`는 `fs.readFileSync(tokenPath, 'utf8')` 대신 `await fs.readFile(tokenPath, 'utf8')`을 사용해 `pair-cli.ts` 내 동기 fs 호출을 0건으로 만든다.
+- **FR-4 (MCP 서버 `runtime-discovery.ts` 비동기 전환)**: `packages/mcp-server/src/runtime-discovery.ts`는 `node:fs` `readFileSync`를 제거하고 `node:fs/promises` `readFile`을 사용한다. `RuntimeDiscoveryDeps.readFile`은 `(path: string) => Promise<string>`, `loadRuntime`은 `Promise<RuntimeLoadResult>`를 반환하도록 전환하며, `daemon-client.ts`의 `load`·`send`는 `await loadRuntime(...)` / `await load()`로 호출한다.
 - **FR-5 (정적 가드 스캔 확장 및 allowlist 축소·현행화)**: `scripts/verify-invariants.mjs`는 `SYNC_FS_SCAN_DIRS`를 `['packages/daemon/src', 'packages/mcp-server/src']`로 확장하고, 양 패키지의 `/src/testing/` 테스트 헬퍼를 제외하며, `SYNC_FS_ALLOWLIST`를 아래 5건(실제 코드와 일치하는 사유 포함)으로 재정비한다:
-  1. `packages/daemon/src/fs-deps.ts` — 공용 fs 어댑터(부팅·CLI·테스트용 동기 11종 래퍼 및 비동기 계약 제공)
+  1. `packages/daemon/src/fs-deps.ts` — 공용 fs 어댑터: 동기 11종 래퍼(비테스트 사용처는 부팅 경로 `token.ts`·`wsl-path-bridge.ts`)와 비동기 계약 제공
   2. `packages/daemon/src/token.ts` — 부팅 전용 영속 토큰 읽기(`readPairingToken`: `existsSync`/`readFileSync`, 쓰기는 비동기)
-  3. `packages/daemon/src/server.ts` — 데몬 부팅 시 `package.json` 버전 1회 읽기(`readDaemonVersion`)
-  4. `packages/daemon/src/path/wsl-path-bridge.ts` — WSL 런타임 환경 감지 초기화(`/proc/version` 1회 읽기)
+  3. `packages/daemon/src/server.ts` — 데몬 부팅 시 `package.json` 버전 읽기(`readDaemonVersion`)
+  4. `packages/daemon/src/path/wsl-path-bridge.ts` — WSL 런타임 환경 감지 초기화(`detectRuntimeEnv`: 부팅 시 `/proc/version` 읽기)
   5. `packages/mcp-server/src/server.ts` — MCP 서버 부팅 시 `package.json` 버전 1회 읽기(`readMcpServerVersion`)
 - **FR-6 (정적 가드 및 패키지 단위 테스트 갱신)**: `scripts/verify-invariants.test.mjs`, `packages/daemon` 테스트, `packages/mcp-server` 테스트를 변경된 비동기 시그니처와 5건 allowlist 계약에 맞춰 갱신한다.
 
@@ -130,10 +134,10 @@
 
 ## 7. 예외 · 엣지 케이스
 - **E-1 (Windows `icacls` 비동기 실행 실패)**: `execFile` 콜백이 오류를 반환하거나 `user`가 비어 있을 때 `applyOwnerOnlyAcl`/`applyOwnerOnlyDirAcl`은 reject하지 않고 `{ ok: false, command }`를 resolve한다(기존 동기 `try/catch` 계약과 동일).
-- **E-2 (`writePrivateFileAtomic` 중 `rename` 전 순서 보장)**: `runtime-file.ts:56`에서 `await applyOwnerOnlyAcl(tmp, aclDeps)` 완료 후 `await fs.rename(tmp, target)`가 실행되어야 하므로 `await` 누락으로 인한 fire-and-forget 레이스를 금지한다.
-- **E-3 (`agent-config-store` / `llm-config-store` 직렬화 큐 순서)**: `write` 내부에서 `await restrictAcl(path)`가 완료된 뒤에 다음 큐 항목 및 `preference = next` 갱신이 진행되어야 한다.
+- **E-2 (`writePrivateFileAtomic` 중 `rename` 전 순서 보장)**: `writePrivateFileAtomic`에서 `await applyOwnerOnlyAcl(tmp, aclDeps)` 완료 후 `await fs.rename(tmp, target)`가 실행되어야 하므로 `await` 누락으로 인한 fire-and-forget 레이스를 금지한다.
+- **E-3 (저장 완료 순서)**: 두 저장소 모두 `write` 안에서 `await restrictAcl(path)`가 끝난 뒤에 저장이 완료되어야 한다. 직렬화 큐는 `agent-config-store`에만 있으며, 여기서는 ACL 적용 후에 다음 큐 항목과 `preference = next` 갱신이 진행된다. `llm-config-store`에는 큐가 없어 `setKey`·`use`·`clear`의 완료 시점만 보장한다.
 - **E-4 (`runtime-discovery.ts` 파일 미존재·권한 거부·손상 JSON)**: `await readFile(path)`가 `ENOENT`·`EACCES` 등으로 reject될 때 기존과 동일하게 `daemon-not-running` `RuntimeLoadResult`로 변환하며 토큰 원문을 오류 메시지에 포함하지 않는다.
-- **E-5 (`daemon-client.ts` 동시 재로드 / 401 재시도)**: `load()`가 `async`로 바뀐 뒤 `send`의 초기 로드(`:176`)와 401/네트워크 재시도 재로드(`:199`) 모두 `await load()`로 결과를 받아 기존 `if (!result.ok)` 분기를 그대로 유지한다.
+- **E-5 (`daemon-client.ts` 동시 재로드 / 401 재시도)**: `load()`가 `async`로 바뀐 뒤 `send`의 초기 로드와 401/네트워크 재시도 재로드 모두 `await load()`로 결과를 받아 기존 `if (!result.ok)` 분기를 그대로 유지한다.
 - **E-6 (`packages/mcp-server/src/testing/` 오탐 방지)**: `mcp-test-utils.ts`는 테스트 헬퍼로서 `mkdirSync`/`mkdtempSync`/`rmSync`/`writeFileSync`를 사용하므로 `findSyncFsViolations`에서 `/src/testing/` 제외가 누락되면 `pnpm lint:invariants`가 실패한다.
 - **E-7 (`pair-cli.ts` 토큰 파일 읽기 실패·빈 파일)**: `await fs.readFile(tokenPath, 'utf8')`가 실패하거나 trim 결과가 빈 문자열이면 기존과 동일하게 stderr 안내 후 종료 코드 `1`을 반환한다.
 
@@ -161,8 +165,8 @@
 | ① 원 요구·출처 | `- 원 요구:` (`IDEA-20261224-114801`) | §1 | §2 | 통과 |
 | ② 문제·영향 | `## 문제` (`SYNC_FS_ALLOWLIST` 6파일, `execFileSync` `PUT /project-roots`, `runtime-discovery.ts` 미검사) | §1·§2 | §5 | 통과 |
 | ③ 제안 결과 | `## 제안 결과` (요청 경로 0건, allowlist 축소·사유 일치, mcp-server 비동기) | §4·§8 | §3 | 통과 |
-| ④ 영향 시스템·`경로:라인` | `## 영향` + `- 참조:` 8건(`fs-deps.ts:60-72`, `token.ts:21,:24`, `pair-cli.ts:41`, `server.ts:165`, `file-permissions.ts:23`, `runtime-file.ts:56`, `wsl-path-bridge.ts:133`, `runtime-discovery.ts:1,:38,:73`, `daemon-client.ts:125-126`, `mcp-server/src/server.ts:18`) | §3 | §2 | 통과 |
-| ⑤ 제약·금지·불변 계약 | `## 제약` (`verify-invariants.test.mjs:42-51`, `INT-20261208-235226` 하드 게이트, `RuntimeDiscoveryDeps.readFile`, `runtime.json` `0600`·ACL, `AGENTS.md §4-6`) | §5·§7 | §4·§5 | 통과 |
+| ④ 영향 시스템·코드 위치 | `## 영향` + `- 참조:` 8건(`fs-deps.ts`, `token.ts`, `pair-cli.ts`, `server.ts`, `file-permissions.ts`, `runtime-file.ts`, `wsl-path-bridge.ts`, `runtime-discovery.ts`, `daemon-client.ts`, `mcp-server/src/server.ts`) | §3 | §2 | 통과 |
+| ⑤ 제약·금지·불변 계약 | `## 제약` (`verify-invariants.test.mjs`, `INT-20261208-235226` 하드 게이트, `RuntimeDiscoveryDeps.readFile`, `runtime.json` `0600`·ACL, `AGENTS.md §4-6`) | §5·§7 | §4·§5 | 통과 |
 | ⑥ 결정 `D-n`·근거·폐기 대안 | `- D-01:` (`file-permissions.ts` 우선 대상, 부팅·CLI 경로 근거) | §1·§2·§9 | §1·§5 | 통과 |
 | ⑦ 범위 밖·전제 | `- 범위 밖·전제:` (6파일 전부 제거 목표 아님, 유지 항목은 spec에서 근거 확정) | §2 | §5 | 통과 |
 | ⑧ 용어·표기·선호·기각 접근 | `- D-01:` 및 `- 참조:` (전면 비동기화 기각, 부팅 4+1건 사유 현행화 유지) | §2·§6·§7 | §5 | 통과 |

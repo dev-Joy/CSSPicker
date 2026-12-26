@@ -257,14 +257,14 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
 
   // INT-20261217-193006 FR-5 · Q-5(A) — listen 이전에 ~/.csspicker 와 pairing-token 을 소유자 전용 ACL 로 닫는다(실패 시 경고 후 계속, Q-2(A)).
   const runtimeDir = await ensureRuntimeDir(homeDir, deps.fs);
-  warnIfAclFailed(logger, applyOwnerOnlyDirAcl(runtimeDir, deps.acl));
+  warnIfAclFailed(logger, await applyOwnerOnlyDirAcl(runtimeDir, deps.acl));
 
   const token = await loadOrCreatePairingToken(homeDir, {
     fs: deps.fs,
     rotate: options.rotateToken === true,
   });
   logger.addSecret(token);
-  warnIfAclFailed(logger, applyOwnerOnlyAcl(pairingTokenFilePath(homeDir), deps.acl));
+  warnIfAclFailed(logger, await applyOwnerOnlyAcl(pairingTokenFilePath(homeDir), deps.acl));
   const pairCodes = createPairCodeStore({ now: deps.now });
   const bootstrapTokens = createBootstrapTokenStore({ now: deps.now });
 
@@ -488,7 +488,7 @@ export const startDaemon = async (options: StartDaemonOptions): Promise<DaemonHa
 
   // D-20: Windows 에서는 두 비밀 파일 모두 소유자 전용 ACL 로 제한한다(실패 시 토큰 미노출 경고 + 수동 명령).
   for (const path of [runtimeFilePath(homeDir), pairingTokenFilePath(homeDir)]) {
-    warnIfAclFailed(logger, applyOwnerOnlyAcl(path, deps.acl));
+    warnIfAclFailed(logger, await applyOwnerOnlyAcl(path, deps.acl));
   }
 
   const sweepTimer = setInterval(() => {

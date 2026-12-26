@@ -37,6 +37,20 @@ const agent = (id: DetectedAgent['id'], available: boolean): DetectedAgent => ({
 });
 
 describe('createAgentConfigStore', () => {
+  it('resolves set only after the pending restrictAcl completes (INT-20261225-003527 E-3)', async () => {
+    const events: string[] = [];
+    const store = await createAgentConfigStore({
+      ...options(await newHome()),
+      restrictAcl: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        events.push(`acl:end:${store.get()}`);
+      },
+    });
+    await store.set('gemini');
+    events.push(`set:${store.get()}`);
+    expect(events).toEqual(['acl:end:auto', 'set:gemini']);
+  });
+
   it('persists the preference with 0600 permissions across restarts', async () => {
     const home = await newHome();
     const store = await createAgentConfigStore(options(home));

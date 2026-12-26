@@ -38,7 +38,7 @@ export const runPairCli = async (options: RunPairCliOptions): Promise<number> =>
   const tokenPath = pairingTokenFilePath(options.homeDir);
   let token: string;
   try {
-    token = fs.readFileSync(tokenPath, 'utf8').trim();
+    token = (await fs.readFile(tokenPath, 'utf8')).trim();
   } catch {
     options.writeErr(
       `[csspicker-daemon] pairing token ${tokenPath} could not be read; restart the daemon to recreate it.\n`,

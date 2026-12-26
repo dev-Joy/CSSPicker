@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFile as readFileAsync } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import {
   checkPidAlive,
@@ -13,7 +13,7 @@ import { createMcpToolError } from './errors.js';
 // spec §6.4.3 · §6.5-5 · E-17 · E-21 — runtime.json 은 { pid, port, version },
 // 토큰은 ~/.csspicker/pairing-token 에서 로드한다(모두 임시 홈 자동 탐지, 비밀값 env 불요).
 export type RuntimeDiscoveryDeps = {
-  readonly readFile: (path: string) => string;
+  readonly readFile: (path: string) => Promise<string>;
   readonly isPidAlive: (pid: number) => boolean;
 };
 
@@ -26,7 +26,7 @@ export const isPidAlive = (pid: number): boolean =>
   checkPidAlive(pid, (p, s) => process.kill(p, s));
 
 const defaultDeps: RuntimeDiscoveryDeps = {
-  readFile: (path) => readFileSync(path, 'utf8'),
+  readFile: (path) => readFileAsync(path, 'utf8'),
   isPidAlive,
 };
 
@@ -51,9 +51,12 @@ const notRunning = (message: string): RuntimeLoadResult => ({
   error: createMcpToolError('daemon-not-running', message),
 });
 
-const readPairingToken = (path: string, readFile: (path: string) => string): string | null => {
+const readPairingToken = async (
+  path: string,
+  readFile: RuntimeDiscoveryDeps['readFile'],
+): Promise<string | null> => {
   try {
-    const token = readFile(path).trim();
+    const token = (await readFile(path)).trim();
     return token.length > 0 ? token : null;
   } catch {
     return null;
@@ -64,15 +67,15 @@ const readPairingToken = (path: string, readFile: (path: string) => string): str
  * runtime.json 과 pairing-token 을 읽어 검증한다. 미존재·손상·스키마 불일치·pid 미생존·
  * 토큰 미존재는 daemon-not-running. 오류 메시지에는 파일 내용(토큰)을 포함하지 않는다.
  */
-export const loadRuntime = (
+export const loadRuntime = async (
   homeDir: string,
   deps: Partial<RuntimeDiscoveryDeps> = {},
-): RuntimeLoadResult => {
+): Promise<RuntimeLoadResult> => {
   const { readFile, isPidAlive: pidAlive } = { ...defaultDeps, ...deps };
   const path = runtimeFilePath(homeDir);
   let raw: string;
   try {
-    raw = readFile(path);
+    raw = await readFile(path);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     return notRunning(
@@ -96,7 +99,7 @@ export const loadRuntime = (
   }
 
   const tokenPath = pairingTokenFilePath(homeDir);
-  const token = readPairingToken(tokenPath, readFile);
+  const token = await readPairingToken(tokenPath, readFile);
   if (token === null) {
     return notRunning(
       `CSSPicker daemon pairing token ${tokenPath} was not found; restart the daemon to recreate it`,

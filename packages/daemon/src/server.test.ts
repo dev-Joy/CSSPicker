@@ -98,7 +98,7 @@ describe('startDaemon', () => {
     const acl: AclDeps = {
       platform: 'win32',
       user: 'me',
-      execFile: (_file, args) => {
+      execFile: async (_file, args) => {
         events.push(`acl:${basename(String(args[0]))}:${String(args[3])}`);
       },
     };

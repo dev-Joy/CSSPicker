@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.246] - 2026-12-26
+
+### Changed
+
+- Windows 권한 적용과 MCP 서버의 런타임 파일 판독을 비동기로 바꿔 처리 중 데몬이 멈추지 않도록 개선 (`INT-20261225-003527`)
+
 ## [0.1.245] - 2026-12-26
 
 ### Changed

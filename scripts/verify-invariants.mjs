@@ -45,27 +45,29 @@ const SHARED_EXPORT_RE = /^\s{2,}(?:type\s+)?([A-Za-z_$][\w$]*),?\s*$/;
 // 주석 처리는 `stripComments`(문자 단위 상태기계)가 담당해 문자열 내부 `//`·`/*` 오탐과
 // 인라인 주석 뒤 코드 미탐을 방지한다.
 
-/** no-daemon-request-sync-fs: 요청 경로 동기 fs 호출 금지(테스트·testing 헬퍼 제외). */
-const SYNC_FS_SCAN_DIRS = ['packages/daemon/src'];
-const SYNC_FS_EXCLUDED_PREFIX = 'packages/daemon/src/testing/';
+/** no-daemon-request-sync-fs: daemon·mcp-server 요청 경로 동기 fs 호출 금지(테스트·testing 헬퍼 제외). */
+const SYNC_FS_SCAN_DIRS = ['packages/daemon/src', 'packages/mcp-server/src'];
+const SYNC_FS_TESTING_SEGMENT = '/src/testing/';
 const SYNC_FS_RE =
   /\b(?:readFile|writeFile|appendFile|readdir|mkdir|mkdtemp|realpath|readlink|lstat|stat|exists|access|open|rename|copyFile|rm|rmdir|unlink|chmod|chown|symlink)Sync\s*\(|\[\s*['"][A-Za-z]+Sync['"]\s*\]/;
-// 저장소 전역 공용 지점(초기화·CLI·공용 래퍼·토큰 영속)만 예외. 키: 저장소 상대 posix 경로.
+// 저장소 전역 공용 지점(부팅 초기화·공용 래퍼·토큰 읽기)만 예외. 키: 저장소 상대 posix 경로.
 const SYNC_FS_ALLOWLIST = new Map([
   [
     'packages/daemon/src/fs-deps.ts',
-    '공통 fs 의존성 어댑터 — 동기 구현을 감싸 비동기 계약으로 노출(INT-20261206-130548 잔여)',
+    '공용 fs 어댑터 — 동기 11종 래퍼(비테스트 사용처는 부팅 경로 token.ts·wsl-path-bridge.ts)와 비동기 계약 제공',
   ],
   [
     'packages/daemon/src/token.ts',
-    '토큰 영속 파일 생성·읽기(부팅/CLI 경로, INT-20261206-130548 잔여)',
+    '부팅 전용 영속 토큰 읽기(readPairingToken: existsSync/readFileSync, 쓰기는 비동기)',
   ],
-  ['packages/daemon/src/pair-cli.ts', 'CLI 페어링 출력 경로(INT-20261206-130548 잔여)'],
-  ['packages/daemon/src/server.ts', '데몬 부팅 시 TLS/소켓 준비(INT-20261206-130548 잔여)'],
-  ['packages/daemon/src/file-permissions.ts', '권한 0600 설정 래퍼(INT-20261206-130548 잔여)'],
+  ['packages/daemon/src/server.ts', '데몬 부팅 시 package.json 버전 읽기(readDaemonVersion)'],
   [
     'packages/daemon/src/path/wsl-path-bridge.ts',
-    'WSL 경로 브리지 초기화 폴백(INT-20261206-130548 잔여)',
+    'WSL 런타임 환경 감지 초기화(detectRuntimeEnv: 부팅 시 /proc/version 읽기)',
+  ],
+  [
+    'packages/mcp-server/src/server.ts',
+    'MCP 서버 부팅 시 package.json 버전 1회 읽기(readMcpServerVersion)',
   ],
 ]);
 
@@ -190,7 +192,7 @@ const scanLinesWithRegex = (rel, lines, re, rule, detail) => {
 /** no-daemon-request-sync-fs — 파일 단위 순수 스캐너(테스트 주입용). */
 export function findSyncFsViolations(rel, lines) {
   if (!isUnderAny(rel, SYNC_FS_SCAN_DIRS)) return [];
-  if (isUnder(rel, SYNC_FS_EXCLUDED_PREFIX)) return [];
+  if (rel.includes(SYNC_FS_TESTING_SEGMENT)) return [];
   if (isTestFile(rel)) return [];
   if (SYNC_FS_ALLOWLIST.has(rel)) return [];
   return scanLinesWithRegex(

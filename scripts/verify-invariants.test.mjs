@@ -39,14 +39,13 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
     });
   });
 
-  it('allowlist 6개 초기화·CLI·래퍼 파일은 오탐 0건이다 (음성)', () => {
+  it('allowlist 5개 부팅·래퍼 파일은 오탐 0건이다 (음성)', () => {
     const allowlist = [
       'packages/daemon/src/fs-deps.ts',
       'packages/daemon/src/token.ts',
-      'packages/daemon/src/pair-cli.ts',
       'packages/daemon/src/server.ts',
-      'packages/daemon/src/file-permissions.ts',
       'packages/daemon/src/path/wsl-path-bridge.ts',
+      'packages/mcp-server/src/server.ts',
     ];
     for (const rel of allowlist) {
       assert.equal(
@@ -69,6 +68,20 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
     });
   });
 
+  it('비동기로 전환한 파일의 동기 fs 재유입을 차단한다 (양성)', () => {
+    for (const file of [
+      'packages/daemon/src/file-permissions.ts',
+      'packages/daemon/src/pair-cli.ts',
+      'packages/mcp-server/src/runtime-discovery.ts',
+    ]) {
+      assertViolation(findSyncFsViolations(file, lines("readFileSync('a', 'utf8');")), {
+        rule: 'no-daemon-request-sync-fs',
+        file,
+        line: 1,
+      });
+    }
+  });
+
   it('테스트·testing 헬퍼·주석·비데몬 경로는 오탐 0건이다 (음성)', () => {
     assert.equal(
       findSyncFsViolations('packages/daemon/src/path/x.test.ts', lines("readFileSync('a');"))
@@ -78,6 +91,13 @@ describe('verify-invariants 규칙: no-daemon-request-sync-fs', () => {
     assert.equal(
       findSyncFsViolations('packages/daemon/src/testing/project-tree.ts', lines("mkdirSync('a');"))
         .length,
+      0,
+    );
+    assert.equal(
+      findSyncFsViolations(
+        'packages/mcp-server/src/testing/mcp-test-utils.ts',
+        lines("mkdirSync('a');"),
+      ).length,
       0,
     );
     assert.equal(

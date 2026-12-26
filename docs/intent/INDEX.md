@@ -5,13 +5,12 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 19 | 0 | 3 | 100 | 7 | **129** |
+| 건수 | 18 | 0 | 3 | 101 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261225-003526](planned/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-003527](planned/INT-20261225-003527-remaining-sync-fs-cleanup/intent.md) | 동기 FS 잔여 호출 정리와 허용 목록 축소 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011027](planned/INT-20261225-011027-style-request-misapplied-declarations/intent.md) | 테두리·상대 크기 요청이 잘못 적용되는 문제 수정 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011028](planned/INT-20261225-011028-korean-style-request-coverage/intent.md) | 한국어 스타일 요청 해석 범위 확대 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011029](planned/INT-20261225-011029-style-request-input-guidance/intent.md) | 스타일 요청 입력란 안내·실패 문구 개선 | P2 | 0/1 | 2026-12-25 |
@@ -138,6 +137,7 @@
 | [INT-20261224-223232](done/INT-20261224-223232-embed-pick-panel-click-passthrough/intent.md) | Pick 중 패널 클릭이 뒤 페이지 요소를 선택하는 문제 수정 | 2026-12-25 | Pick 중 패널에서 온 이벤트를 가로채지 않게 해 버튼이 그대로 실행되고 뒤 요소가 선택되지 않음(hover 정리·우클릭·입력란 ↑/↓ 포함), embed test 1,196건·e2e 76건·번들 `565,473B`(여유 `18,207B`), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 데몬 연결 상태·페이지 Shadow DOM Pick 미검증, `pnpm lint` exit 1은 INT-20261225-003522·003523·003527 문서 위반 |
 | [INT-20261225-003522](done/INT-20261225-003522-win32-npx-cache-root-misderivation/intent.md) | npx 캐시 실행 서버의 프로젝트 루트 오도출 방어(Windows) | 2026-12-25 | Windows에서 `npx serve`·로컬 미설치 `npx vite` 실측으로 오도출 확인, `deriveRootFromCommandLine`이 `_npx` 캐시 후보를 건너뛰어 페이지 힌트 단계로 넘김, 테스트 11건 추가·daemon 단위 839건, 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES; 잔여: 수정 후 Windows 실기 재확인 없음, 전역 설치 서버(`Roaming\npm`)는 후속 후보 |
 | [INT-20261225-003525](done/INT-20261225-003525-infra-util-ssot/intent.md) | daemon·mcp-server·cli 중복 인프라 유틸 단일화 | 2026-12-25 | 비밀 마스킹·로거·런타임 경로/파싱·PID 확인·`sendJson`을 `packages/shared` 4모듈로 단일화하고 daemon·mcp-server·cli는 위임·re-export로 전환(로그 접두어·오류 계약 유지, CLI 응답에 `nosniff` 추가), 단위 shared 373·mcp-server 55·csspicker 290·daemon 839건·변이 6종 검출, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES(1차 FAIL은 spec §6.3 문구 정정); 잔여: `sendJson(undefined)`는 예외 대신 빈 200(호출부 없음) |
+| [INT-20261225-003527](done/INT-20261225-003527-remaining-sync-fs-cleanup/intent.md) | 동기 FS 잔여 호출 정리와 허용 목록 축소 | 2026-12-25 | 데몬 요청 경로의 `icacls` 실행(`execFileSync`→비동기 `execFile`)·`pair-cli` 토큰 읽기·mcp-server `runtime-discovery` 읽기를 비동기화하고 동기 FS 가드를 mcp-server까지 확장(허용 목록 5건, 사유 정정), daemon 단위 844건·mcp-server 55건·가드 테스트 19건·Windows 실기 `icacls` 확인, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 가드가 별칭 import·`cpSync` 등·`execFileSync`를 못 잡음, `llm-config-store` `setKey` 직렬화 큐 없음, 데몬 `close()`가 저장 큐를 기다리지 않음, Windows 데몬 전체 기동 미확인 |
 | [INT-20261225-003529](done/INT-20261225-003529-embed-focus-ring-scroll-clip/intent.md) | 패널 스크롤 경계에서 포커스 링이 잘리는 문제 수정 | 2026-12-25 | `.cp-embed-panel`에 `scroll-padding: 8px` 추가로 스크롤 경계의 포커스 링 잘림 제거(수정 전 dock 3종×컨트롤 2종×위·아래 12건 4px, 활성 `.cp-pick` 위쪽 1건 6px → 0), E2E K-8 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003530 합계), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES(1차 FAIL은 NFR-2 문언 정정); 잔여: 체크박스·라디오·레인지와 활성 `.cp-pick` 아래쪽 미측정 |
 | [INT-20261225-003530](done/INT-20261225-003530-agent-preview-badge-wrap/intent.md) | 긴 미리보기 제목 옆 '미리보기 중' 배지 접힘 수정 | 2026-12-25 | `AgentPreviewPanel` 헤더의 제목에 `min-w-0`, 상태 배지에 `shrink-0 whitespace-nowrap`을 지정해 긴 제목에서도 배지 한 줄 유지(`Badge.tsx` 불변), 단위 2건·E2E N-6 추가, embed 단위 1,154건·Playwright 18/18·번들 `574,407B`(003529 합계), 게이트 `조건부-실행` 1-pass PASS_WITH_NOTES |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |

@@ -25,6 +25,22 @@ beforeEach(async () => {
 afterEach(() => removeTempHome(home));
 
 describe('createLlmConfigStore', () => {
+  it('resolves setKey only after the pending restrictAcl completes (INT-20261225-003527 E-3)', async () => {
+    const events: string[] = [];
+    const store = createLlmConfigStore({
+      homeDir: home,
+      fs: nodeFsDeps,
+      logger: createLogger({ sink: (line) => logs.push(line) }),
+      restrictAcl: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        events.push('acl:end');
+      },
+    });
+    await store.setKey('anthropic', ANTHROPIC_KEY);
+    events.push('setKey');
+    expect(events).toEqual(['acl:end', 'setKey']);
+  });
+
   it('reports not configured when the file does not exist', async () => {
     const store = createStore();
     expect(await store.readActive()).toBeNull();

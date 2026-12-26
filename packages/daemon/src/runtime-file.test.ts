@@ -111,7 +111,7 @@ describe('runtime-file', () => {
     const aclDeps: AclDeps = {
       platform: 'win32',
       user: 'me',
-      execFile: (_file, args) => {
+      execFile: async (_file, args) => {
         calls.push(`acl:${String(args[0]).endsWith('.tmp') ? 'tmp' : 'other'}`);
         argsSeen.push(args);
       },
@@ -131,6 +131,28 @@ describe('runtime-file', () => {
       '/grant:r',
       'me:F',
     ]);
+  });
+
+  it('waits for the pending tmp ACL before rename (INT-20261225-003527 E-2)', async () => {
+    const events: string[] = [];
+    const fs: FsDeps = {
+      ...nodeFsDeps,
+      rename: async (a, b) => {
+        events.push('rename');
+        await nodeFsDeps.rename(a, b);
+      },
+    };
+    const aclDeps: AclDeps = {
+      platform: 'win32',
+      user: 'me',
+      execFile: async () => {
+        events.push('acl:start');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        events.push('acl:end');
+      },
+    };
+    await writePrivateFileAtomic(home, RUNTIME_FILE_NAME, '{}\n', fs, aclDeps);
+    expect(events).toEqual(['acl:start', 'acl:end', 'rename']);
   });
 
   it('still writes the file when the tmp ACL call throws', async () => {
@@ -365,7 +387,7 @@ describe.runIf(process.platform === 'win32')(
 
     it('closes the runtime directory with inheritable owner-only entries', async () => {
       const dir = await ensureRuntimeDir(home);
-      expect(applyOwnerOnlyDirAcl(dir).ok).toBe(true);
+      expect((await applyOwnerOnlyDirAcl(dir)).ok).toBe(true);
       const lines = icacls(dir);
       expect(lines.some((line) => line.includes('(I)'))).toBe(false);
       expect(lines.some((line) => line.includes(`${process.env.USERNAME}:(OI)(CI)(F)`))).toBe(true);

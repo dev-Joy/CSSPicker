@@ -55,7 +55,7 @@ export type LlmConfigStoreOptions = {
   readonly logger: Logger;
   readonly now?: () => number;
   /** Windows 소유자 전용 ACL 적용(기본 applyOwnerOnlyAcl). */
-  readonly restrictAcl?: (path: string) => void;
+  readonly restrictAcl?: (path: string) => Promise<void> | void;
 };
 
 const EMPTY: LlmConfigFile = { activeProvider: null, providers: {} };
@@ -72,8 +72,8 @@ export const createLlmConfigStore = (options: LlmConfigStoreOptions): LlmConfigS
 
   const restrictAcl =
     options.restrictAcl ??
-    ((path: string): void => {
-      const acl = applyOwnerOnlyAcl(path);
+    (async (path: string): Promise<void> => {
+      const acl = await applyOwnerOnlyAcl(path);
       if (!acl.ok) {
         options.logger.warn(
           'could not restrict file permissions; run the icacls command manually',
@@ -110,7 +110,7 @@ export const createLlmConfigStore = (options: LlmConfigStoreOptions): LlmConfigS
       `${JSON.stringify(config, null, 2)}\n`,
       options.fs,
     );
-    restrictAcl(path);
+    await restrictAcl(path);
   };
 
   const activeOf = (config: LlmConfigFile): LlmActiveConfig | null => {
