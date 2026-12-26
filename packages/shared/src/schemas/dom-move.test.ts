@@ -101,6 +101,19 @@ describe('DomMoveMutationSchema & ChangeMutationSchema (spec §6.1.13)', () => {
     ).toBe(true);
   });
 
+  it('rejects styleReference on dom_move (INT-20261225-011037)', () => {
+    const styleReference = {
+      location: null,
+      classTokens: [],
+      groups: ['color'],
+      tokens: [],
+      previewed: false,
+    };
+    expect(
+      PendingChangeSchema.safeParse({ ...sampleDomMovePendingChange(), styleReference }).success,
+    ).toBe(false);
+  });
+
   it('accepts valid dom_move payloads including null sources, reactTargets, and listKeyHint', () => {
     const basic = sampleDomMovePendingChange();
     expect(PendingChangeSchema.safeParse(basic).success).toBe(true);

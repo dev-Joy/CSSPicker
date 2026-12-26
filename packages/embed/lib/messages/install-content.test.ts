@@ -1407,4 +1407,89 @@ describe('installContentFeatures dom_move boundaries (FR-09)', () => {
       expect(destroyed.target.hasAttribute('style')).toBe(false);
     });
   });
+  it('reads a style reference without changing the selection (INT-20261225-011037)', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML =
+      '<button data-cp-mount="i-1" style="color: black">a</button><button id="ref" style="color: red">b</button>';
+    const reference = document.getElementById('ref') as HTMLElement;
+    const previousElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => reference;
+    const requestPick = vi.fn();
+    const sendRuntime = vi.fn();
+    const features = installContentFeatures({
+      win: createBridgeWindow(),
+      doc: document,
+      nonce: NONCE,
+      requestPick,
+      sendRuntime,
+      isTopFrame: true,
+    });
+    const typesOf = (): string[] => sendRuntime.mock.calls.map(([message]) => message.type);
+    const startReference = (): boolean =>
+      features.handleMessage({
+        type: 'OVERLAY_PICK_MODE',
+        payload: {
+          tabId: 1,
+          enabled: true,
+          purpose: 'reference',
+          changeId: 'c1',
+          targets: { scope: 'instance', mountTokens: ['i-1'] },
+        },
+      });
+    const click = (): boolean =>
+      document.dispatchEvent(
+        asTrusted(new MouseEvent('click', { clientX: 4, clientY: 6, cancelable: true })),
+      );
+    try {
+      startReference();
+      click();
+      vi.advanceTimersByTime(100);
+      expect(requestPick).not.toHaveBeenCalled();
+      expect(typesOf()).toEqual(['STYLE_REFERENCE_RESULT']);
+      expect(sendRuntime.mock.calls[0]?.[0].payload).toMatchObject({
+        ok: true,
+        changeId: 'c1',
+        groups: { color: { color: 'red' } },
+        differentKind: false,
+      });
+
+      // Escape 는 취소를 알리고, 다음 일반 Pick 은 일반 선택이다.
+      sendRuntime.mockClear();
+      startReference();
+      document.dispatchEvent(asTrusted(new KeyboardEvent('keydown', { key: 'Escape' })));
+      expect(typesOf()).toEqual(['PICK_STATE']);
+      sendRuntime.mockClear();
+      startReference();
+      click();
+      document.dispatchEvent(asTrusted(new KeyboardEvent('keydown', { key: 'Escape' })));
+      vi.advanceTimersByTime(10_000);
+      expect(sendRuntime.mock.calls).toEqual([
+        [{ type: 'PICK_STATE', payload: { enabled: false } }],
+      ]);
+      startReference();
+      features.handleMessage({ type: 'OVERLAY_PICK_MODE', payload: { tabId: 1, enabled: true } });
+      click();
+      expect(requestPick).toHaveBeenCalledTimes(1);
+
+      // 읽기를 기다리는 동안 이동 모드·PREVIEW_CLEAR·해제가 오면 버린다.
+      for (const stop of [
+        () =>
+          features.handleMessage({
+            type: 'DOM_MOVE_MODE_SET',
+            payload: { tabId: 1, enabled: true },
+          }),
+        () => features.handleMessage({ type: 'PREVIEW_CLEAR', payload: { tabId: 1 } }),
+        () => features.destroy(),
+      ]) {
+        startReference();
+        click();
+        sendRuntime.mockClear();
+        stop();
+        vi.advanceTimersByTime(10_000);
+        expect(typesOf()).not.toContain('STYLE_REFERENCE_RESULT');
+      }
+    } finally {
+      document.elementFromPoint = previousElementFromPoint;
+    }
+  });
 });

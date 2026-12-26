@@ -7,6 +7,8 @@ import type { EditItem, DraftPatch } from '../lib/edit-store/types';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 import { selectSendBlockReason } from '../lib/edit-store/selectors';
 import { editPromptOf } from '../lib/plain-controls/generate-edit-prompt';
+import { styleReferenceOf } from '../lib/style-copy/compose-reference-edits';
+import type { StyleReferenceController } from '../lib/style-copy/use-style-reference';
 import { UI_TERMS } from '../lib/ui-terms';
 import { AdvancedOptions } from './AdvancedOptions';
 import { EditPromptPreview } from './EditPromptPreview';
@@ -15,6 +17,7 @@ import { InstanceImpactBadge } from './InstanceImpactBadge';
 import { NoteInput } from './NoteInput';
 import { PlainControlsSection } from './PlainControlsSection';
 import { RawCssInput } from './RawCssInput';
+import { StyleReferencePicker } from './StyleReferencePicker';
 import { StyleRequestInput } from './StyleRequestInput';
 import { UnparsedLogSection, type UnparsedLogView } from './UnparsedLogSection';
 import { Badge, Button, Panel, Select } from './ui';
@@ -64,6 +67,8 @@ export type EditPanelProps = {
   readonly styleRequestPreview?: StyleRequestPreviewState;
   /** INT-20261225-011036 — 실패한 문장 모으기. */
   readonly unparsedLog?: UnparsedLogView;
+  /** INT-20261225-011037 — 다른 요소 스타일 가져오기. */
+  readonly styleReference?: StyleReferenceController;
 };
 
 export function EditPanel({
@@ -88,6 +93,7 @@ export function EditPanel({
   onStyleRequestPreviewConfirm,
   styleRequestPreview,
   unparsedLog,
+  styleReference,
 }: EditPanelProps) {
   // 같은 항목 rerender 시 펼침 유지, 항목(changeId) 전환 시(재선택 포함) 렌더 중 기본 접힘으로 초기화한다.
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -168,6 +174,7 @@ export function EditPanel({
     {
       changedProperties: new Set(item.changes.map((change) => change.property)),
       styleRequest: item.styleRequest ?? null,
+      copied: styleReferenceOf(item),
     },
   );
 
@@ -189,6 +196,7 @@ export function EditPanel({
       </header>
 
       <PlainControlsSection item={item} onChange={onChange} />
+      {styleReference === undefined ? null : <StyleReferencePicker view={styleReference} />}
 
       <StyleRequestInput
         value={item.styleRequest ?? ''}

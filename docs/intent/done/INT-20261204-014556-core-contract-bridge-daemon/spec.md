@@ -285,6 +285,7 @@ export const PendingChangeSchema = z.object({
   styleRequest: z.string().max(STYLE_REQUEST_MAX_LENGTH).optional(), // 자연어 스타일 변경 요청(② 입력) — 사용자가 원하는 시각적 결과, 스타일 한정 해석
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(),      // 데몬 부착
+  styleReference: StyleReferenceSchema.optional(),  // [INT-20261225-011037] 스타일을 가져온 기준 요소(§6.1.17), dom_move에는 없음
   screenshotId: z.string().optional(),
   warnings: z.array(ChangeWarningSchema).optional(),
 });
@@ -682,6 +683,27 @@ export const UnparsedRequestsStateSchema = z.object({
   entries: z.array(UnparsedRequestInputSchema.extend({ count: z.number().int().min(1) })).max(MAX_UNPARSED_REQUESTS),
 }).strict();
 ```
+
+#### 6.1.17 `StyleReference` (스타일을 가져온 기준 요소) — [확정: INT-20261225-011037 (2026-12-25)]
+```typescript
+export const STYLE_REFERENCE_GROUPS = ['color', 'text', 'spacing', 'border'] as const;
+export const STYLE_REFERENCE_LIMITS = {
+  componentName: 200, classTokens: 20, classToken: 200, selector: 512, tokens: 16, property: 64, token: 200,
+} as const;
+export const StyleReferenceSchema = z.object({
+  location: SourceLocationSchema.nullable(),    // 못 찾거나 프로젝트 밖이면 null
+  componentName: z.string().max(200).optional(),
+  classTokens: z.array(z.string().max(200)).max(20),
+  selector: z.string().max(512).optional(),     // 화면에서 찾은 선택자
+  groups: z.array(z.enum(STYLE_REFERENCE_GROUPS)).min(1).max(4),
+  tokens: z.array(z.object({ property: z.string().max(64), token: z.string().max(200) })).max(16), // 예: var(--primary)
+  previewed: z.boolean(),                       // true면 소스에 없는 미리보기 값(tokens는 빈 배열)
+});
+```
+- 스타일 항목의 선택 필드다. 값은 `changes`에만 있고 여기서 반복하지 않는다. 최소 1건 계산에 넣지 않으며 `dom_move`는 거부한다. 이 필드를 모르는 이전 버전은 필드를 버리고 값 변경만 받는다.
+- **데몬**: `location`을 `reactTarget.location`과 같은 방식으로 소스 위치로 바꾸고 재검증 때 갱신한다. 보호 영역이나 프로젝트 밖이면 `null`이다. 기준 위치 때문에 항목에 경고를 붙이거나 항목을 빼지 않는다. WS `change:revalidated`에는 넣지 않는다.
+- **격리 필터(§6.6.5)**: 응답 사본에서 기준 위치를 `workspaceRoot` 기준으로 다시 계산하고, 소스로 바꾸지 못했거나 루트 밖이면 `null`로 바꾼다.
+- **해석 경계(D-05)**: 전 값이 페이지 유래 데이터다. 에이전트는 기준 요소가 쓰는 클래스·토큰을 재사용하고, 기준 요소는 바꾸지 않으며, 위치가 없으면 값만 따른다.
 
 ### 6.2 공통 명명 · 정규화 규칙 (`packages/shared/src/normalize/`) — [확정]
 1. **바인딩·Origin 키**: 데몬 바인딩 호스트는 `127.0.0.1` 고정(`localhost`·`0.0.0.0` 바인딩 금지). `normalizeOriginKey(input: string): string | null` — `http(s)://localhost:<port>`·`http(s)://127.0.0.1:<port>`·`http(s)://[::1]:<port>`를 `http://127.0.0.1:<port>`로 정규화, 포트 생략 시 스킴 기본 포트, 비루프백 호스트는 소문자 `scheme://host:port` 그대로 반환(포트별 독립 키 유지), 파싱 불가 시 `null`.

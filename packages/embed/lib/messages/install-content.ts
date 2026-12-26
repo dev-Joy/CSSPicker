@@ -30,6 +30,7 @@ import {
   resolveSingleTarget,
   styleOf,
 } from '../preview/inline-style';
+import { createReferencePick, type ReferencePick } from '../style-copy/reference-pick';
 import { collectPreviewContext } from '../style-request/collect-preview-context';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
@@ -149,6 +150,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
   let dropIndicator: DropIndicator | null = null;
   let preview: PreviewController | null = null;
   let previewEngine: PreviewEngine | null = null;
+  let referencePick: ReferencePick | null = null;
   let overlayHost: OverlayHost | null = null;
   let selectionHighlight: SelectionHighlight | null = null;
   let postLayerStackRequest:
@@ -233,6 +235,15 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         sendDomMoveModeState(deps, false);
       },
     });
+    referencePick = createReferencePick({
+      doc: deps.doc,
+      previewEntries: () => previewEngine?.entries() ?? [],
+      send: (payload) =>
+        fireAndForget(() =>
+          deps.sendRuntime({ type: FEATURE_MESSAGE_TYPES.STYLE_REFERENCE_RESULT, payload }),
+        ),
+      onCancel: () => sendPickState(deps, false),
+    });
     controller = createPickController({
       doc: deps.doc,
       overlay: host,
@@ -241,6 +252,14 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         postLayerStackRequest?.(requestId, point);
       },
       onPick(point, selection) {
+        const target = resolveLayerTarget(
+          { selection: selection ?? { source: 'chain', index: 0 }, point },
+          { doc: deps.doc, isExcluded: isOwnOverlayElement },
+        );
+        if (referencePick?.isPicking() === true) {
+          referencePick.pick(target.ok ? target.element : null);
+          return;
+        }
         const requestId = newRequestId();
         picks.set(requestId, {
           point,
@@ -248,10 +267,6 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         });
         sendPickState(deps, false);
         // 실패 결과는 requestPick 안에서 동기로 도착해 숨기므로, 먼저 표시한다.
-        const target = resolveLayerTarget(
-          { selection: selection ?? { source: 'chain', index: 0 }, point },
-          { doc: deps.doc, isExcluded: isOwnOverlayElement },
-        );
         if (target.ok) {
           activeSelection.track(target.element);
         } else {
@@ -265,6 +280,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         });
       },
       onCancel() {
+        referencePick?.end();
         sendPickState(deps, false);
       },
     });
@@ -360,7 +376,15 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       if (!parsed.ok || controller === null) {
         return;
       }
+      // 용도를 밝히지 않은 Pick 은 항상 일반 선택이다.
+      referencePick?.end();
       if (parsed.value.enabled) {
+        if (parsed.value.purpose === 'reference') {
+          referencePick?.begin({
+            ...parsed.value,
+            targets: inlineTargetsOf(parsed.value.targets),
+          });
+        }
         if (domMoveController?.isActive() === true) {
           domMoveController.disable();
           sendDomMoveModeState(deps, false);
@@ -379,6 +403,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       if (parsed.value.enabled) {
+        referencePick?.end();
         if (controller?.isActive() === true) {
           controller.disable();
           sendPickState(deps, false);
@@ -673,6 +698,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       // NFR-05·FR-03 — 사용자 프리뷰 규칙·마킹·hover 강제 속성을 해제한다(에이전트 프리뷰 마크는 preview.clear()가 보존).
+      referencePick?.end();
       preview?.clear();
       clearInlineStylePreview(deps.doc);
       preview?.setHoverPinRule(null);
@@ -807,6 +833,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         dispose();
       }
       // NFR-04 — 프리뷰 규칙·타깃 마킹·hover 강제 속성·Overlay host 를 모두 정리한다.
+      referencePick?.end();
       preview?.clear();
       preview?.clearAgentPreview();
       clearInlineStylePreview(deps.doc);

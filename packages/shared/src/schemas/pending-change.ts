@@ -15,6 +15,7 @@ import { ReactTargetSchema } from './react-target.js';
 import { ChangeStatusSchema } from './source-location.js';
 import { StyleContextSchema } from './style-context.js';
 import { StylePropsSchema } from './style-props.js';
+import { StyleReferenceSchema } from './style-reference.js';
 import { SourceAnchorVerificationSchema } from './verification.js';
 
 // spec §6.1.6
@@ -47,6 +48,7 @@ export const PendingChangeBaseSchema = z.object({
   styleRequest: z.string().max(STYLE_REQUEST_MAX_LENGTH).optional(), // 자연어 스타일 변경 요청(② 입력) — 사용자가 원하는 시각적 결과, 스타일 한정 해석
   instanceCount: z.number().int().min(1).nullable().optional(), // ② 집계, location unresolved 시 null
   verification: SourceAnchorVerificationSchema.optional(), // 데몬 부착
+  styleReference: StyleReferenceSchema.optional(), // spec §6.1.17 — 스타일을 가져온 기준 요소(최소 1건 미계수)
   screenshotId: z.string().optional(),
   warnings: z.array(ChangeWarningSchema).optional(),
   kind: z.literal('style').optional(), // spec §6.1.6 하위 호환 — 미지정 시 스타일 변경

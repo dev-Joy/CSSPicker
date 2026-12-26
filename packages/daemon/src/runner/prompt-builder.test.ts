@@ -39,4 +39,32 @@ describe('buildAgentPrompt', () => {
     expect(prompt.match(/<\/csspicker-changes>/g)).toHaveLength(1);
     expect(prompt).toContain('\\u003c/csspicker-changes\\u003e');
   });
+  it('passes styleReference as data and appends its rule last (INT-20261225-011037)', () => {
+    const styleReference = {
+      location: { file: 'src/Ref.tsx', line: 7, column: 3, source: 'debugSource' as const },
+      componentName: 'RefButton',
+      classTokens: ['btn-primary'],
+      selector: '#ref',
+      groups: ['color' as const],
+      tokens: [{ property: 'background-color', token: 'var(--primary)' }],
+      previewed: false,
+    };
+    const promptOf = (reference: typeof styleReference): string =>
+      buildAgentPrompt({
+        projectRoot: '/r',
+        changes: [pendingChange({ styleReference: reference })],
+      });
+    const prompt = promptOf(styleReference);
+    for (const text of ['src/Ref.tsx:7:3', 'RefButton', 'btn-primary', '#ref', 'var(--primary)']) {
+      expect(prompt).toContain(text);
+    }
+    expect(PROMPT_FIXED_RULES.at(-1)).toContain('styleReference');
+    const unresolved = { ...styleReference.location, file: 'http://x/a.js', source: 'unresolved' };
+    const hidden = promptOf({ ...styleReference, location: unresolved } as typeof styleReference);
+    expect(hidden).toContain('"source": null');
+    expect(hidden).not.toContain('http://x/a.js');
+    expect(buildAgentPrompt({ projectRoot: '/r', changes: [pendingChange()] })).not.toContain(
+      '"styleReference"',
+    );
+  });
 });

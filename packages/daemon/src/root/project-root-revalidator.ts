@@ -60,6 +60,7 @@ export const createProjectRootRevalidator = (
         ...(result.verification === undefined ? {} : { verification: result.verification }),
         warnings,
         ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
+        ...(result.styleReference === undefined ? {} : { styleReference: result.styleReference }),
       };
       if (!deps.store.updateResolution(change.id, patch)) {
         continue;

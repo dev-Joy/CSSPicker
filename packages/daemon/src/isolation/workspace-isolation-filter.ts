@@ -524,10 +524,24 @@ export const createWorkspaceIsolationFilter = (
       };
     }
 
+    const reference = change.styleReference;
+    let nextReference = reference;
+    if (reference !== undefined && reference.location !== null) {
+      // spec §6.1.17 — 기준 위치 문제로 항목을 제외하지 않고 위치만 지운다.
+      const location =
+        reference.location.source === 'unresolved' || hasParentSegment(reference.location.file)
+          ? null
+          : ((await sanitizeChainLocation(reference.location, ctx)) ?? null);
+      if (location !== reference.location) {
+        nextReference = { ...reference, location };
+      }
+    }
+
     if (
       nextLocation === change.reactTarget.location &&
       !chainChanged &&
-      nextVerification === change.verification
+      nextVerification === change.verification &&
+      nextReference === reference
     ) {
       return change;
     }
@@ -540,6 +554,7 @@ export const createWorkspaceIsolationFilter = (
         ...(chainChanged ? { componentChain: nextChain } : {}),
       },
       ...(nextVerification === undefined ? {} : { verification: nextVerification }),
+      ...(nextReference === undefined ? {} : { styleReference: nextReference }),
     };
   };
 

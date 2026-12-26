@@ -147,9 +147,28 @@ describe('MCP tools (AC-10)', () => {
       'documentTarget',
       'document-target-unresolved',
       'styleProps',
+      'styleReference',
+      'never edit the reference element',
     ]) {
       expect(description).toContain(token);
     }
+  });
+
+  it('list_pending_changes returns styleReference as data (INT-20261225-011037 AC-9)', async () => {
+    const d = await startDaemon();
+    const styleReference = {
+      location: null,
+      classTokens: ['btn-primary-xyz'],
+      groups: ['color' as const],
+      tokens: [{ property: 'background-color', token: 'var(--primary)' }],
+      previewed: false,
+    };
+    expect(
+      (await d.json('POST', '/changes', { items: [draftInput({ styleReference })] })).status,
+    ).toBe(200);
+    const result = await mcp!.call('list_pending_changes', {});
+    const [first] = McpListPendingResultSchema.parse(result.structuredContent).changes;
+    expect(first).toMatchObject({ styleReference });
   });
 
   it('list_pending_changes returns styleProps as data and never interpolates its values into the description (INT-20261211-140650 AC-10)', async () => {

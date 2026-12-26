@@ -14,6 +14,7 @@ import type {
   StyleProps,
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
+import type { StyleReferenceSource, StyleReferenceValues } from '../style-copy/collect-style-diff';
 
 // spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
 // SidePanel → SW → ISOLATED 구간은 payload 에 tabId 를 포함하고, content → SW → SidePanel 중계 시
@@ -38,6 +39,8 @@ export const FEATURE_MESSAGE_TYPES = {
   /** INT-20261224-123630 FR-13 — LLM 미리보기용 구조·스타일 컨텍스트 수집(embed 내부 전용). */
   STYLE_PREVIEW_CONTEXT_REQUEST: 'STYLE_PREVIEW_CONTEXT_REQUEST',
   STYLE_PREVIEW_CONTEXT_RESULT: 'STYLE_PREVIEW_CONTEXT_RESULT',
+  /** INT-20261225-011037 — 스타일을 가져올 기준 요소를 읽은 결과. */
+  STYLE_REFERENCE_RESULT: 'STYLE_REFERENCE_RESULT',
   /** INT-20261215-143721 — 에이전트 라이브 프리뷰 적용·정리·결과 회신. */
   AGENT_PREVIEW_SET: 'AGENT_PREVIEW_SET',
   AGENT_PREVIEW_CLEAR: 'AGENT_PREVIEW_CLEAR',
@@ -123,10 +126,34 @@ export type EditContextErrorResult = {
   readonly error: EditContextErrorCode;
 };
 
+/** INT-20261225-011037 — 기준 요소와 비교할 선택 요소. */
+export type StyleReferenceRequest = {
+  readonly changeId: string;
+  readonly targets: PreviewTargets;
+  readonly documentTarget?: DocumentTarget;
+  /** 이전 편집이 바꾼 속성. 미리보기를 꺼 두면 화면 값에 없어 따로 알린다. */
+  readonly edited?: readonly string[];
+};
+
 export type OverlayPickModePayload = {
   readonly tabId: number;
   readonly enabled: boolean;
-};
+} & ({ readonly purpose?: 'select' } | ({ readonly purpose: 'reference' } & StyleReferenceRequest));
+
+export const STYLE_REFERENCE_FAILURES = ['same-element', 'not-found', 'hover-wait'] as const;
+
+export type StyleReferenceFailure = (typeof STYLE_REFERENCE_FAILURES)[number];
+
+export type StyleReferenceResultPayload = { readonly changeId: string } & (
+  | {
+      readonly ok: true;
+      readonly groups: StyleReferenceValues;
+      readonly reference: StyleReferenceSource;
+      readonly differentKind: boolean;
+    }
+  /** hover-wait 는 실패가 아니라 계속 기다린다는 알림이다. */
+  | { readonly ok: false; readonly reason: StyleReferenceFailure }
+);
 
 /** SW 전용 — content 부재로 Pick 활성화 명령이 전달되지 못한 사유(§6.4). */
 export const PICK_STATE_REASONS = ['content-unavailable'] as const;

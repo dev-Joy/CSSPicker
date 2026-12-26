@@ -12,16 +12,16 @@
 ### Step 1. 착수 확인
 - 작업: INT-20261224-223232(`93aa0ee`)와 INT-20261224-125447이 고친 `overlay/controller.ts`에서 Escape와 패널 클릭 동작을 읽는다. 011028·011035의 편집 저장 변경을 확인한다. `경로:라인`과 시작 크기를 다시 확인한다.
 - **착수 조건(순서)**: 011036까지 구현하고 잰 실제 번들 크기를 보고 사용자가 진행 방법을 정한 뒤 착수한다(2026-12-25 결정).
-- **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 3,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
+- **착수 조건**: 최신 코드를 빌드해 남은 여유(655,360 − 현재 크기)를 잰다. 이 건의 처음 추정 증가량 3,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다(583,680에서 655,360으로 올린 것은 2026-12-25 사용자 승인).
 - 검증: `pnpm test`, `pnpm --filter @csspicker/embed build`. 롤백: 변경 없음.
 
 ### Step 2. 공유 계약
-- 파일: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 **먼저** 갱신, 그다음 `packages/shared/src/schemas/pending-change.ts`와 테스트.
+- 파일: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 **먼저** 갱신, 그다음 `packages/shared/src/schemas/style-reference.ts`(신규)·`pending-change.ts`와 테스트.
 - 작업: 있음·없음·상한·위치 `null` 테스트 → 구현.
 - 검증: `pnpm test`, `pnpm typecheck`, `pnpm lint:docs`. 롤백: 선택 필드 제거. 충족: AC-15.
 
 ### Step 3. 데몬 위치 변환과 격리
-- 파일: `packages/daemon/src/pipeline/change-pipeline.ts`, `packages/daemon/src/isolation/workspace-isolation-filter.ts`, `packages/daemon/src/change-store.ts`(재검증 저장), 테스트.
+- 파일: `packages/daemon/src/pipeline/change-pipeline.ts`, `packages/daemon/src/isolation/workspace-isolation-filter.ts`, `packages/daemon/src/change-store.ts`·`packages/daemon/src/root/project-root-revalidator.ts`(재검증 저장), 테스트.
 - 작업: 번들 주소가 소스로 바뀜, 프로젝트 밖은 `null`, 항목은 유지, 재검증 뒤에도 유지되는 테스트 → FR-14.
 - 검증: `pnpm --filter @csspicker/daemon test`. 롤백: 이 단계만 되돌리면 기준 위치는 원본 그대로 남으므로 Step 5와 함께 되돌린다. 충족: AC-10.
 
@@ -31,7 +31,7 @@
 - 검증: `pnpm --filter @csspicker/embed test`. 롤백: 새 파일 삭제. 충족: AC-1·AC-2·AC-4·AC-12.
 
 ### Step 5. 기준 고르기와 전달
-- 파일: `lib/messages/types.ts`·`schemas.ts`·`install-content.ts`, `embed/session.ts`, `embed/InspectorPanel.tsx`, `lib/edit-store/types.ts`, 테스트.
+- 파일: `lib/style-copy/reference-pick.ts`·`compose-reference-edits.ts`·`use-style-reference.ts`(신규), `lib/messages/types.ts`·`schemas.ts`·`install-content.ts`, `embed/InspectorPanel.tsx`, `lib/edit-store/types.ts`·`reducer.ts`·`provider.tsx`, `lib/diff/baseline.ts`, 테스트. `embed/session.ts`는 바꾸지 않는다.
 - 작업: 일반 선택 결과가 가지 않음, Escape·일반 Pick에서 용도 초기화, 마우스가 벗어난 뒤 읽기 → FR-1~FR-4·FR-9·FR-10·FR-13.
 - 검증: embed 테스트, `pnpm typecheck`. 롤백: 이 단계 되돌림. 충족: AC-5·AC-8·AC-11·AC-13.
 
@@ -48,7 +48,12 @@
 ## 3. Intent 태스크 매핑
 | 태스크 | Step |
 | :--- | :--- |
-| T-01 [P2] (착수 시 분해 예정) | Step 1~7 전체. 계약 2·3, 비교 4, 고르기 5, 화면 6 |
+| T-01 계약과 데몬 | Step 1~3 |
+| T-02 스타일 비교 | Step 4 |
+| T-03 기준 고르기와 전달 | Step 5 |
+| T-04 묶음 화면과 안내 | Step 6 |
+| T-05 E2E와 번들 | Step 7 |
+- 모두 완료(2026-12-27, [result.md](result.md)).
 
 ## 4. 검증 계획 (DoD)
 | 시나리오 | 확인 | 시나리오 | 확인 |
@@ -65,7 +70,7 @@
 - 게이트: 필수(하드) / 근거: ① Tier 3, ② 공개 계약 변경 / 방식: 2-pass
 
 ## 5. 리스크 · 파급
-- 번들 예상 3,500 bytes(추정)를 여유 18,207 bytes에서 쓴다.
+- 번들은 8,994 bytes 늘었다(처음 추정 3,500). 상한은 655,360 bytes다.
 - 선택 필드가 데몬의 재검증·격리에서 빠지면 위치가 브라우저 주소로 남는다. Step 3에서 세 경로를 모두 테스트한다.
 - D-04에 따라 크기·위치·배치 속성을 묶음에 더하지 않는다.
 - 범위 밖: 상태별 스타일, 글자 내용, 다른 사이트.

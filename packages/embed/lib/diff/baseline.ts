@@ -45,6 +45,20 @@ export const createBaseline = (
   return baseline;
 };
 
+/** key 가 property 자신이거나 property(다른 요소에서 가져오는 속성)를 덮는 shorthand 인지. */
+export const covers = (key: string, property: string): boolean => {
+  const [, side, part] = /^border-(?:(\w+)-)?(width|style|color)$/.exec(property) ?? [];
+  return (
+    key === property ||
+    (part !== undefined &&
+      (key === 'border' ||
+        (side !== undefined && [`border-${side}`, `border-${part}`].includes(key)))) ||
+    /^(padding>padding-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius)$/.test(
+      `${key}>${property}`,
+    )
+  );
+};
+
 const sameValue = (left: string, right: string): boolean => left.trim() === right.trim();
 
 /**
@@ -52,23 +66,29 @@ const sameValue = (left: string, right: string): boolean => left.trim() === righ
  * - 값이 비어 있으면 변경으로 보지 않는다.
  * - 원래 값(또는 computed)과 같으면 원복으로 보고 제외한다.
  * - beforeComputed 는 항상 채운다(기준선에 없으면 빈 문자열).
+ * - overlapping(스타일을 가져온 항목)이면 뒤 shorthand 에 덮인 값은 빼고, 앞 shorthand 를 덮어야 하는 원복은 남긴다.
  */
 export const collectChanges = (
   baseline: Baseline,
   edited: ReadonlyMap<string, string>,
   unitOf: (property: string) => CssValueUnit | undefined,
+  overlapping = false,
 ): CssDeclarationDiff[] => {
   const changes: CssDeclarationDiff[] = [];
-  for (const [property, rawAfter] of edited) {
+  const entries = [...edited];
+  for (const [index, [property, rawAfter]] of entries.entries()) {
     const after = rawAfter.trim();
-    if (after.length === 0) {
+    const isCovered = (): boolean =>
+      entries.slice(index + 1).some(([key, value]) => value.trim() !== '' && covers(key, property));
+    if (after.length === 0 || (overlapping && isCovered())) {
       continue;
     }
     const base = baseline.get(property);
     const before = base?.before ?? null;
     const beforeComputed = base?.beforeComputed ?? '';
     const effectiveBefore = before ?? beforeComputed;
-    if (effectiveBefore.length > 0 && sameValue(after, effectiveBefore)) {
+    const overrides = overlapping && changes.some((change) => covers(change.property, property));
+    if (effectiveBefore.length > 0 && sameValue(after, effectiveBefore) && !overrides) {
       continue;
     }
     const unit = unitOf(property);

@@ -1822,3 +1822,62 @@ describe('InspectorPanel — unparsed request log (INT-20261225-011036)', () => 
     ).toContain('실패한 문장 모으기(이 컴퓨터에만 저장)');
   });
 });
+
+describe('InspectorPanel — style reference wiring (INT-20261225-011037)', () => {
+  it('starts from the edit panel, keeps the selection and edits the current draft', async () => {
+    const client = hangingClient([]);
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    const sendMessage = vi.spyOn(runtime, 'sendMessage');
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    const { container } = mounted;
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+    const button = () => container.querySelector<HTMLElement>('[data-style-reference] button');
+    await act(async () => button()?.click());
+    const started = sendMessage.mock.calls
+      .map(([message]) => message as { type: string; payload: Record<string, unknown> })
+      .find(({ payload }) => payload?.['purpose'] === 'reference');
+    expect(started?.type).toBe(FEATURE_MESSAGE_TYPES.OVERLAY_PICK_MODE);
+
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.STYLE_REFERENCE_RESULT,
+      payload: {
+        ok: true,
+        changeId: started?.payload['changeId'],
+        groups: { color: { 'background-color': 'rgb(1, 2, 3)' } },
+        reference: { location: null, classTokens: ['btn'], tokens: [], previewed: false },
+        differentKind: false,
+      },
+    });
+    expect(button()?.textContent).toBe('가져오기 취소');
+    const rows = container.querySelectorAll('section[aria-label="변경 대기열"] [data-change-id]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain('background-color');
+  });
+});

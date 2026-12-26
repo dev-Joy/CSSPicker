@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import {
+  isDomMovePendingChange,
   isDomMovePendingChangeDraftInput,
   isProtectedArea,
   normalizeOriginKey,
@@ -13,6 +14,7 @@ import {
   type ReactTarget,
   type SourceAnchorVerification,
   type SourceLocation,
+  type StyleReference,
   type VerificationReason,
 } from '@csspicker/shared';
 import {
@@ -113,6 +115,7 @@ export type ResolvableChange = {
   readonly kind?: 'style' | 'dom_move';
   readonly mutation?: DomMoveMutation;
   readonly sourcePathHints?: readonly string[];
+  readonly styleReference?: StyleReference;
 };
 
 export type RevalidationResult = Pick<
@@ -120,6 +123,7 @@ export type RevalidationResult = Pick<
   'reactTarget' | 'verification' | 'warnings'
 > & {
   readonly mutation?: DomMoveMutation;
+  readonly styleReference?: StyleReference;
 };
 
 export type ChangePipeline = {
@@ -500,6 +504,37 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
     return withNormalizedFile(mapped.location, normalized, candidates, projectRoot);
   };
 
+  /**
+   * spec §6.1.17 — 기준 요소 위치 해석. 경고를 항목에 붙이지 않고, 보호 영역·프로젝트 밖이면 null 로 지운다.
+   * projectRoot 미확정이면 재검증 때 복구할 수 있게 원본을 남긴다.
+   */
+  const resolveStyleReference = async (
+    resolution: Resolution,
+    reference: StyleReference,
+    projectRoot: string | undefined,
+    local: boolean,
+    scanBudget: NextScanBudget,
+  ): Promise<StyleReference> => {
+    if (projectRoot === undefined) {
+      return reference;
+    }
+    const warnings: ChangeWarning[] = [];
+    const location = await resolveSingleLocation(
+      resolution,
+      reference.location,
+      projectRoot,
+      local,
+      scanBudget,
+      warnings,
+    );
+    const outside =
+      location === null ||
+      warnings.some(({ code }) => code === PROTECTED_AREA_WARNING.code) ||
+      hasParentSegment(location.file) ||
+      (isAbsolute(location.file) && isProtected(location.file, projectRoot));
+    return { ...reference, location: outside ? null : location };
+  };
+
   const resolveOptionalReactTarget = async (
     resolution: Resolution,
     reactTarget: ReactTarget | undefined,
@@ -691,6 +726,17 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       };
     }
 
+    const styleReference =
+      input.styleReference === undefined
+        ? undefined
+        : await resolveStyleReference(
+            resolution,
+            input.styleReference,
+            projectRoot,
+            local,
+            scanBudget,
+          );
+
     return {
       reactTarget: {
         ...target,
@@ -700,6 +746,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       verification,
       ...(warnings.length === 0 ? {} : { warnings }),
       ...(mutation === undefined ? {} : { mutation }),
+      ...(styleReference === undefined ? {} : { styleReference }),
     };
   };
 
@@ -802,6 +849,9 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
         ...(change.sourcePathHints === undefined
           ? {}
           : { sourcePathHints: change.sourcePathHints }),
+        ...(isDomMovePendingChange(change) || change.styleReference === undefined
+          ? {}
+          : { styleReference: change.styleReference }),
       };
       try {
         const result = await resolveLocations(
@@ -814,6 +864,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
           ...(result.verification === undefined ? {} : { verification: result.verification }),
           warnings: result.warnings ?? [],
           ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
+          ...(result.styleReference === undefined ? {} : { styleReference: result.styleReference }),
         };
       } catch {
         return null;

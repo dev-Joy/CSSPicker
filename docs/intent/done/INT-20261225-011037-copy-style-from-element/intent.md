@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011037
 title: 다른 요소 스타일 복사
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-27
 updated_at: 2026-12-25T01:10:37+09:00
 ---
 
@@ -29,10 +29,10 @@ updated_at: 2026-12-25T01:10:37+09:00
 
 ## 제약 (Constraints)
 - 공유 계약을 바꾸면 AGENTS.md §4.2 순서를 따른다: `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6을 먼저 갱신한 뒤 `packages/shared`에 반영하고 전체 `pnpm test`·`pnpm typecheck`를 실행한다.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 640 * 1024`(655,360 bytes, 2026-12-25 사용자 승인으로 583,680에서 올림).
 - 기준 요소는 읽기만 하고 바꾸지 않는다.
-- 가정: 기준 요소의 소스 위치를 담는 방법(새 필드 또는 기존 메모)은 spec에서 확정한다.
-- 가정: 기준 요소를 고르는 방식(두 번째 Pick)은 spec에서 확정한다. `controller.ts`는 진행 중인 INT-20261224-223232가 고치고 있으므로 완료 후 라인을 다시 확인한다.
+- 기준 요소의 소스 위치는 새 선택 필드 `styleReference`에 담는다(spec §6.1에서 확정).
+- 기준 요소는 기존 Pick을 용도만 바꿔 고른다(spec §9에서 확정). `controller.ts`는 진행 중인 INT-20261224-223232가 고치고 있으므로 완료 후 라인을 다시 확인한다.
 
 ## 배경 · 결정 · 참조 (Context handoff)
 - 원 요구: "나는 이거만든 목적이 토큰 낭비줄여서 css 수정인건데" / "어떤식으로 적으면 좋을지 placeholder문구를 잘 보여줘야겠네" / "그런거 다 고려해서 /z_skill_intent_create 해줘 너가 시나리오와 경우의수 고려해서" / "위험한거 빼고 있으면 좋고 시나리오 많이해서 intent만들어" (출처: 대화 요청, 2026-12-25) (공통 — INT-20261225-011027)
@@ -41,8 +41,8 @@ updated_at: 2026-12-25T01:10:37+09:00
 - D-03: 위험한 동작은 이 그룹 전체의 범위 밖이다: 사용자 확인 없는 소스 파일 수정, 사용자가 요청하지 않은 외부 전송, 안전 검증 완화, 뜻이 애매한 요청의 추측 적용, 요소 추가·삭제 — 근거: 사용자 지시 "위험한거 빼고" / 폐기 대안: 위험한 동작을 옵션으로 제공 (공통 — INT-20261225-011027)
 - 원 요구(추가분): "더!! 생각나는거 없어?" → 어시스턴트가 추가 기능을 제안 → "5,6,7,8,9도 해줘" (출처: 대화 요청, 2026-12-25)
 - D-04: 다른 속성만 변경으로 만들고 크기·위치·배치는 기본에서 뺀다 — 근거: 배치가 깨지는 것을 막음 / 폐기 대안: 모든 computed 스타일 복사
-- 참조: `packages/shared/src/schemas/pending-change.ts:27` `PendingChangeBaseSchema`에는 대상이 하나이고 기준 요소를 담는 필드가 없다.
-- 참조: `packages/embed/lib/main-world/edit-context.ts:171` 작성된 선언이 `var(--x)`를 쓰면 `matchedToken`을 붙인다. 기준 요소의 토큰을 알아내는 데 재사용할 수 있다.
+- 참조: `packages/shared/src/schemas/pending-change.ts` 착수 전 `PendingChangeBaseSchema`에는 대상이 하나이고 기준 요소를 담는 필드가 없다.
+- 참조: `packages/embed/lib/main-world/edit-context.ts` 작성된 선언이 `var(--x)`를 쓰면 `matchedToken`을 붙인다. 기준 요소의 토큰을 알아내는 데 재사용할 수 있다.
 - 참조: `packages/embed/lib/pick/run-pick.ts` 요소 선택과 소스 위치 수집
 - 참조: 기존 코드와 intent에서 요소 간 스타일 복사 기능은 찾지 못했다.
 - 범위 밖·전제: 요소 구조·글자 내용 복사, hover 등 상태별 스타일 복사, 다른 사이트에서 가져오기. 이 기능은 어시스턴트의 제안이며 실제 사용자 데이터에 근거한 것이 아니다.
@@ -54,4 +54,13 @@ updated_at: 2026-12-25T01:10:37+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 공유 계약과 데몬의 위치 변환·격리 (2026-12-27)
+- [x] T-02 [P2] 묶음별 스타일 비교 (2026-12-27)
+- [x] T-03 [P2] 기준 고르기와 기준 정보 전달 (2026-12-27)
+- [x] T-04 [P2] 묶음 선택 화면과 에이전트 안내 (2026-12-27)
+- [x] T-05 [P2] E2E와 번들 측정 (2026-12-27)
+
+## 결과
+- 완료일: 2026-12-27. 기준 요소를 골라 다른 값만 묶음별로 미리보고, 기준 요소의 소스 위치·클래스·토큰을 에이전트에 전달한다(정합성 재판정 `PASS_WITH_NOTES`).
+- INT-20261225-011028보다 먼저 커밋한다. 테스트 수치는 그 건이 포함된 별도 작업 트리의 결과다.
+- 상세: [result.md](result.md)

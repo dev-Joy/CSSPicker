@@ -474,3 +474,46 @@ describe('styleProps (spec §6.1.12, INT-20261211-140650)', () => {
     );
   });
 });
+
+describe('styleReference (spec §6.1.17, INT-20261225-011037)', () => {
+  const styleReference = {
+    location: { file: 'src/Button.tsx', line: 3, column: 1, source: 'debugSource' as const },
+    componentName: 'Button',
+    classTokens: ['btn'],
+    selector: '#save',
+    groups: ['color' as const],
+    tokens: [{ property: 'background-color', token: 'var(--primary)' }],
+    previewed: false,
+  };
+
+  it('is optional and passes through PendingChange and Draft input', () => {
+    expect('styleReference' in PendingChangeSchema.parse(samplePendingChange())).toBe(false);
+    expect(PendingChangeSchema.parse(samplePendingChange({ styleReference }))).toMatchObject({
+      styleReference,
+    });
+    expect(
+      PendingChangeDraftInputSchema.parse({
+        ...sampleDraftInput(),
+        styleReference: { ...styleReference, location: null },
+      }),
+    ).toMatchObject({ styleReference: { location: null } });
+  });
+
+  it('does not count towards the minimum change', () => {
+    expect(
+      PendingChangeSchema.safeParse(samplePendingChange({ changes: [], styleReference })).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ['groups 0', { groups: [] }],
+    ['unknown group', { groups: ['layout'] }],
+    ['componentName 201', { componentName: 'a'.repeat(201) }],
+    ['classTokens 21', { classTokens: Array.from({ length: 21 }, () => 'a') }],
+    ['classToken 201', { classTokens: ['a'.repeat(201)] }],
+    ['tokens 17', { tokens: Array.from({ length: 17 }, () => styleReference.tokens[0]) }],
+  ])('rejects %s', (_name, override) => {
+    const value = { ...samplePendingChange(), styleReference: { ...styleReference, ...override } };
+    expect(PendingChangeSchema.safeParse(value).success).toBe(false);
+  });
+});

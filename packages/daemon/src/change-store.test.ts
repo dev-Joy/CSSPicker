@@ -480,6 +480,27 @@ describe('change-store updateResolution warnings and revalidation patch (INT-202
     expect(events).toEqual([]);
   });
 
+  it('updates styleReference only when the patch has one (INT-20261225-011037)', () => {
+    const { store } = setup();
+    const styleReference = {
+      location: null,
+      classTokens: [],
+      groups: ['color' as const],
+      tokens: [],
+      previewed: false,
+    };
+    const change = pendingChange({ styleReference });
+    store.add([change]);
+    const location = { file: 'src/A.tsx', line: 1, column: 1, source: 'debugSource' as const };
+    const { reactTarget } = change;
+    store.updateResolution(change.id, {
+      reactTarget,
+      styleReference: { ...styleReference, location },
+    });
+    store.updateResolution(change.id, { reactTarget });
+    expect(store.getByIds([change.id]).changes[0]).toMatchObject({ styleReference: { location } });
+  });
+
   it('does not touch claimed state/claimToken, ignores terminal/missing items, and emits no events', () => {
     let seq = 0;
     const events: WsServerEvent[] = [];

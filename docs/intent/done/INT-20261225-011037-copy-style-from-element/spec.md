@@ -1,5 +1,5 @@
 # Spec: 다른 요소 스타일 복사
-- Intent: [INT-20261225-011037](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011037](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:37+09:00
 
 ## 1. 개요
@@ -19,26 +19,26 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 위치 | 현재 | 이번 변경 |
 | :--- | :--- | :--- |
-| `packages/shared/src/schemas/pending-change.ts:27` `PendingChangeBaseSchema` | 대상 하나뿐 | 선택 필드 `styleReference` |
-| `packages/daemon/src/pipeline/change-pipeline.ts:474` `resolveSingleLocation` | 위치를 소스로 바꿈 | 기준 요소 위치에도 사용 |
-| `packages/daemon/src/isolation/workspace-isolation-filter.ts:535` | 프로젝트 밖 위치 걸러냄 | 기준 위치도 걸러냄 |
-| `packages/daemon/src/runner/prompt-builder.ts:37` `describeChange` | 기준 요소 없음 | 기준 정보 추가 |
-| `packages/mcp-server/src/tools.ts:50` | 설명 없음 | 고정 문구 추가 |
-| `packages/embed/lib/messages/types.ts:126` `OverlayPickModePayload` | 켜기·끄기 | 선택 필드 `purpose` |
-| `packages/embed/embed/session.ts:49` `requestPick` | 결과를 새 선택으로 보냄 | 기준용이면 별도 결과로 보냄 |
-| `packages/embed/embed/InspectorPanel.tsx:605` `togglePick` | 일반 Pick | 일반 Pick은 용도를 초기화 |
-| `packages/embed/components/EditPanel.tsx:176` | 컨트롤 표시 | 기준 고르기·묶음 선택 추가 |
+| `packages/shared/src/schemas/pending-change.ts` `PendingChangeBaseSchema` | 대상 하나뿐 | 선택 필드 `styleReference` |
+| `packages/daemon/src/pipeline/change-pipeline.ts` `resolveSingleLocation` | 위치를 소스로 바꿈 | 기준 요소 위치에도 사용 |
+| `packages/daemon/src/isolation/workspace-isolation-filter.ts` `sanitizeChainLocation` | 프로젝트 밖 위치 걸러냄 | 기준 위치도 걸러냄 |
+| `packages/daemon/src/runner/prompt-builder.ts` `describeChange` | 기준 요소 없음 | 기준 정보 추가 |
+| `packages/mcp-server/src/tools.ts` `list_pending_changes` 설명 | 설명 없음 | 고정 문구 추가 |
+| `packages/embed/lib/messages/types.ts` `OverlayPickModePayload` | 켜기·끄기 | 선택 필드 `purpose` |
+| `packages/embed/lib/messages/install-content.ts` Pick 컨트롤러의 `onPick` | 결과를 새 선택으로 보냄 | 기준용이면 새 파일 `packages/embed/lib/style-copy/reference-pick.ts`로 넘겨 별도 결과로 보냄. `session.ts`는 변경 없음 |
+| `packages/embed/embed/InspectorPanel.tsx` `togglePick` | 일반 Pick | 일반 Pick은 용도를 초기화 |
+| `packages/embed/components/EditPanel.tsx` `PlainControlsSection` 아래 | 컨트롤 표시 | 기준 고르기·묶음 선택 추가 |
 - 기준 고르기와 묶음 선택은 입력란(`StyleRequestInput`) 밖, 편집 패널의 컨트롤 아래에 둔다. INT-20261225-011030 spec §6.4의 입력란 순서는 바뀌지 않는다.
-- 재사용: 요소와 소스 위치 수집은 `packages/embed/lib/pick/run-pick.ts:106` `runPick`, 토큰 확인은 `packages/embed/lib/main-world/edit-context.ts:171` `matchedToken`.
-- 확인된 사실: `overlay/controller.ts`의 Pick 중 패널 클릭 문제는 INT-20261224-223232가 `93aa0ee`에서 고쳤다. 이 intent는 그 파일을 고치지 않고 이미 있는 취소 알림(`onCancel`)을 쓴다.
+- 재사용: 소스 위치 수집은 `packages/embed/lib/fiber/resolve-react-target.ts` `resolveReactTarget`, 토큰 확인은 `packages/embed/lib/main-world/edit-context.ts` `matchedToken`.
+- 확인된 사실: `overlay/controller.ts`의 Pick 중 패널 클릭 문제는 INT-20261224-223232가 `93aa0ee`에서 고쳤다. 이 intent는 그 파일을 고치지 않고 이미 있는 취소 알림(`onCancel`)을 쓴다. 요소를 고른 뒤에는 Pick이 이미 꺼져 있어 `reference-pick.ts`가 Escape를 직접 받는다.
 - 확인된 사실: 고른 직후에는 마우스가 기준 요소 위에 있다. 바로 읽으면 hover 색이 섞인다.
 - 확인된 사실: 기준 요소의 소스 위치는 브라우저에서 번들 주소일 수 있다. 데몬이 소스로 바꿔 줘야 쓸 수 있다.
 
 ## 4. 기능 요구사항 (FR-n)
-- **FR-1 (시작)**: 편집 패널에 `다른 요소 스타일 가져오기` 버튼을 둔다. 누르면 기준 고르기가 켜지고 `기준이 될 요소를 고르세요. Esc로 취소`를 보인다. 현재 선택 요소는 바뀌지 않는다.
+- **FR-1 (시작)**: 편집 패널에 `다른 요소 스타일 가져오기` 버튼을 둔다. 누르면 기준 고르기가 켜지고 `기준이 될 요소를 고르세요. Esc로 취소`를 보인다. 고르는 동안 버튼은 `고르기 취소`로 바뀐다. 현재 선택 요소는 바뀌지 않는다.
 - **FR-2 (고르기)**: 기준을 고르면 일반 선택 결과를 보내지 않는다. 편집 중인 항목과 선택은 그대로다.
-- **FR-3 (끝내기)**: Escape, 버튼 다시 누르기, 일반 Pick 시작, 이동 모드 시작이면 기준 고르기가 끝난다. 일반 Pick은 항상 일반 동작을 한다.
-- **FR-4 (읽기 시점)**: 마우스가 기준 요소를 벗어나고 전환이 끝난 뒤 값을 읽는다. 5초 안에 벗어나지 않으면 값을 읽지 않고 `마우스를 기준 요소에서 떼어 주세요`를 보이고 계속 기다린다.
+- **FR-3 (끝내기)**: Escape, 버튼 다시 누르기, 일반 Pick 시작, 이동 모드 시작, 적용 범위 변경이면 기준 고르기가 끝난다. 일반 Pick은 항상 일반 동작을 한다.
+- **FR-4 (읽기 시점)**: 마우스가 기준 요소를 벗어나고 전환이 끝난 뒤 값을 읽는다. 5초 안에 벗어나지 않으면 값을 읽지 않고 `마우스를 기준 요소에서 떼어 주세요`를 보이고 계속 기다린다. 기다리는 동안 Escape를 누르면 읽지 않고 끝내며, 패널은 닫히지 않는다. 비교할 선택 요소도 같은 조건을 기다린다.
 - **FR-5 (묶음)**: 다음 네 묶음을 켜고 끌 수 있다. 처음에는 모두 켜져 있다.
 
   | 묶음 | 속성 |
@@ -62,28 +62,28 @@
 - **NFR-1**: 기준 요소의 속성·스타일을 바꾸지 않는다. AI 호출과 새 외부 전송 0건.
 - **NFR-2**: 키보드만으로 시작, 묶음 선택, 취소가 된다. 묶음은 이름이 있는 체크 상태로 읽힌다. 요소를 고르는 동작 자체는 지금의 Pick처럼 마우스가 필요하다.
 - **NFR-3**: 폭 320px에서 묶음이 줄바꿈되고 넘치지 않는다.
-- **NFR-4**: 번들 상한 583,680 bytes(현재 565473, 여유 18,207)를 지킨다. 예상 증가량은 약 3,500 bytes(추정, 시제품으로 재지 않음).
+- **NFR-4**: 번들 상한 655,360 bytes를 지킨다. 실측 증가는 8,994 bytes다(처음 추정 3,500).
 
 ## 6. 인터페이스 · 데이터 스키마
-### 6.1 공유 계약 (CORE spec에 새 절로 먼저 추가) [이름은 초안]
+### 6.1 공유 계약 (CORE spec §6.1.17) [확정]
 ```ts
 // 스타일 항목에만 붙는 선택 필드. 없으면 지금과 같다.
 styleReference?: {
   location: SourceLocation | null;      // 못 찾으면 null
   componentName?: string;               // 최대 200자
   classTokens: string[];                // 최대 20개, 각 200자
-  selector?: string;                    // 화면에서 찾은 선택자
+  selector?: string;                    // 화면에서 찾은 선택자, 최대 512자
   groups: Array<'color' | 'text' | 'spacing' | 'border'>;  // 1~4개
-  tokens: Array<{ property: string; token: string }>;      // 예: var(--primary), 최대 16개
+  tokens: Array<{ property: string; token: string }>;      // 예: var(--primary), 최대 16개. property 64자, token 200자
   previewed: boolean;                   // true면 소스에 없는 값
 }
 ```
 - 값 자체는 `changes`에 있으므로 여기서 반복하지 않는다.
 - **이전 버전 호환**: 새 필드를 모르는 쪽은 이 필드를 버리고 값 변경만 받는다. 요청 자체는 지금과 같게 동작한다.
 ### 6.2 embed 메시지 [확정]
-- `OverlayPickModePayload`에 `purpose?: 'select' | 'reference'`를 더한다. 없으면 `select`다.
-- 새 결과 메시지 `STYLE_REFERENCE_RESULT`: 성공이면 묶음별 다른 값과 기준 정보, 실패면 `same-element`·`not-found`·`hover-wait` 중 하나.
-- 편집 값은 `packages/embed/lib/edit-store/types.ts:149` `replaceEdits`로 한 번에 바꾼다.
+- `OverlayPickModePayload`에 `purpose?: 'select' | 'reference'`를 더한다. 없으면 `select`다. `reference`이면 `changeId`, `targets`, `documentTarget?`, `edited?`(이전 편집이 바꾼 속성)도 함께 보낸다.
+- 새 결과 메시지 `STYLE_REFERENCE_RESULT`: 항상 `changeId`를 담는다. 성공이면 묶음별 다른 값(`groups`), 기준 정보(`reference`), 종류가 다른지(`differentKind`)를 보낸다. 실패면 `same-element`·`not-found` 중 하나다. `hover-wait`는 실패가 아니라 계속 기다린다는 알림이다.
+- 편집 값은 `packages/embed/lib/edit-store/types.ts` `replaceEdits`로 한 번에 바꾼다.
 
 ## 7. 예외 · 엣지 케이스
 | # | 상황 | 처리 |

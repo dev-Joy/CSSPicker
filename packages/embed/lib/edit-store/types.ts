@@ -27,6 +27,7 @@ import type { SyncResolved } from '../daemon-client/resync';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { PreviewTargets } from '../messages/types';
 import type { Baseline } from '../diff/baseline';
+import { styleReferenceOf, type StyleReferenceDraft } from '../style-copy/compose-reference-edits';
 
 // spec §6.2 — SidePanel 로컬 편집 상태(공유 계약 아님). changeId 는 프리뷰 Map 키이며,
 // draft 에서는 로컬 UUID(= 전송 시 clientChangeId), 전송 성공 후 데몬 id 로 재키잉된다(B-01).
@@ -54,6 +55,8 @@ export type EditItem = {
   readonly rawCss?: string;
   readonly note?: string;
   readonly styleRequest?: string;
+  /** INT-20261225-011037 — 스타일을 가져온 기준 요소. */
+  readonly styleReference?: StyleReferenceDraft;
   readonly instanceCount: number | null;
   readonly instanceCountTruncated?: boolean;
   /** E-12 — Pick 시점 root font-size(px). rem 환산 기준. */
@@ -147,10 +150,14 @@ export type DraftPatch = {
   readonly edits?: Readonly<Record<string, string>>;
   /** true 면 edits 를 기존 값에 병합하지 않고 속성 순서까지 통째로 바꾼다. */
   readonly replaceEdits?: boolean;
+  /** true 면 edits 를 기존 속성 뒤로 옮긴다(나중에 확정한 속성이 shorthand 와 겹칠 때 이긴다). */
+  readonly appendEdits?: boolean;
   readonly units?: Readonly<Record<string, CssValueUnit>>;
   readonly rawCss?: string;
   readonly note?: string;
   readonly styleRequest?: string;
+  /** null 이면 기준 정보를 지운다. */
+  readonly styleReference?: StyleReferenceDraft | null;
   readonly pseudoState?: PseudoState;
   readonly scope?: ChangeScope;
   readonly hoverPinMode?: HoverPinMode;
@@ -283,6 +290,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
   const rawCss = item.rawCss?.trim() ?? '';
   // D-06④ — 제어문자 제거·trim 후 비어 있으면 키 생략(미입력 취급)
   const styleRequest = normalizeStyleRequest(item.styleRequest);
+  const styleReference = styleReferenceOf(item)?.reference;
   return {
     clientChangeId: item.changeId,
     origin: item.origin,
@@ -296,6 +304,7 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     ...(rawCss.length === 0 ? {} : { rawCss: item.rawCss }),
     ...(note.length === 0 ? {} : { note: item.note }),
     ...(styleRequest === undefined ? {} : { styleRequest }),
+    ...(styleReference === undefined ? {} : { styleReference }),
     ...hintField,
     ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
   };

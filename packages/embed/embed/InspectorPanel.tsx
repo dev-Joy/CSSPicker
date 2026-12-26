@@ -36,6 +36,7 @@ import {
   parseSetHoverPinResult,
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
+import { useStyleReference } from '../lib/style-copy/use-style-reference';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
 import { useUnparsedLog } from '../lib/style-request/use-unparsed-log';
 import { useAppliedVerification } from '../lib/verify/use-applied-verification';
@@ -218,24 +219,33 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     subscribe: runtime.subscribe,
     daemon: previewDaemon,
     onConfirmDeclarations: (changeId, declarations) => {
-      const target = storeRef.current.state.items.find((item) => item.changeId === changeId);
-      if (target === undefined) {
-        return;
-      }
-      const merged: Record<string, string> = { ...target.edits };
+      const edits: Record<string, string> = {};
       let units: DraftPatch['units'] = {};
       for (const { property, value } of declarations) {
         // 나중에 확정한 속성이 뒤에 와야 shorthand 와 겹칠 때 이긴다.
-        delete merged[property];
-        merged[property] = value;
+        delete edits[property];
+        edits[property] = value;
         // 컨트롤이 남긴 px 단위가 확정값(100% 등)을 다시 변환하지 않게 한다.
         units = { ...units, ...clearedUnitsOf(property) };
       }
-      storeRef.current.updateDraft(changeId, { edits: merged, units, replaceEdits: true });
+      storeRef.current.updateDraft(changeId, { edits, units, appendEdits: true });
     },
   });
 
   const { clearActive } = styleRequestPreview;
+
+  const styleReference = useStyleReference({
+    item: selectedDraft,
+    sendMessage: runtime.sendMessage,
+    subscribe: runtime.subscribe,
+    updateDraft: store.updateDraft,
+    onStart: () => {
+      // 임시 미리보기 값이 비교에 섞이지 않게 하고, 진행 중인 일반 Pick 표시를 끈다.
+      clearActive();
+      setPickActive(false);
+      setNotice(null);
+    },
+  });
 
   const connected = daemon.ws === 'open' && daemon.pairing !== 'required';
   const unparsedLog = useUnparsedLog({
@@ -679,6 +689,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
   const togglePick = async (): Promise<void> => {
     const next = !pickActive;
+    styleReference.reset();
     if (next) {
       contextPickRef.current = null;
       if (storeRef.current.state.moveMode) {
@@ -702,6 +713,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
 
   const toggleMove = async (): Promise<void> => {
     const next = !storeRef.current.state.moveMode;
+    styleReference.reset();
     if (next && pickActive) {
       setPickActive(false);
     }
@@ -836,6 +848,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const handleScopeChange = (next: ChangeScope): void => {
     // changeId 가 그대로라 훅이 전환을 알 수 없다. 이전 범위로 만든 결과가 적용되지 않게 중단한다.
     styleRequestPreview.clearActive();
+    styleReference.reset();
     scopeRef.current = next;
     setScope(next);
     if (selectedDraft !== null) {
@@ -1093,6 +1106,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                     ? {}
                     : { styleRequestPreview: styleRequestPreview.state })}
                   unparsedLog={unparsedLog}
+                  styleReference={styleReference}
                 />
               )}
             </section>

@@ -13,6 +13,7 @@ import {
   type PendingChange,
   type ReleaseResponse,
   type SkippedItem,
+  type StyleReference,
   type WsServerEvent,
 } from '@csspicker/shared';
 import { generateClaimToken, tokensEqual } from './token.js';
@@ -79,6 +80,7 @@ export const QUEUE_FULL_RETRY_AFTER_MS = 5_000;
 /** 격리 필터의 교차 확정·재검증 반영 대상 필드 — 상태·식별자는 바꾸지 않는다. */
 export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verification'> & {
   readonly mutation?: DomMoveMutation;
+  readonly styleReference?: StyleReference;
   /** undefined=기존 warnings 유지, 빈 배열=기존 warnings 키 제거, 비어 있지 않으면 교체. */
   readonly warnings?: readonly ChangeWarning[];
 };
@@ -289,7 +291,8 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
       if (entry === undefined || isTerminal(entry.change.status)) {
         return false;
       }
-      const { reactTarget, verification, mutation, warnings } = structuredClone(patch);
+      const { reactTarget, verification, mutation, styleReference, warnings } =
+        structuredClone(patch);
       const current = entry.change;
       const withWarnings = (value: PendingChange): PendingChange => {
         if (warnings === undefined) {
@@ -314,6 +317,7 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
           ...current,
           reactTarget,
           ...(verification === undefined ? {} : { verification }),
+          ...(styleReference === undefined ? {} : { styleReference }),
         });
       }
       return true;

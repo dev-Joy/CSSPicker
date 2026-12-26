@@ -34,15 +34,37 @@ const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: nu
 const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   let next = item;
   if (patch.edits !== undefined || patch.units !== undefined) {
-    const edits = { ...(patch.replaceEdits === true ? {} : item.edits), ...patch.edits };
+    const edits = { ...(patch.replaceEdits === true ? {} : item.edits) };
+    for (const [property, value] of Object.entries(patch.edits ?? {})) {
+      // 가져온 longhand 뒤에 와야 직접 고친 shorthand 가 이긴다(INT-20261225-011037).
+      if (patch.appendEdits === true || item.styleReference !== undefined) {
+        delete edits[property];
+      }
+      edits[property] = value;
+    }
     const units = { ...item.units, ...patch.units };
     const rootFontSizePx = item.rootFontSizePx ?? EDIT_ROOT_FONT_SIZE_PX;
     const afterByProperty = new Map<string, string>();
     for (const [property, raw] of Object.entries(edits)) {
       afterByProperty.set(property, afterOf(raw, units[property], rootFontSizePx));
     }
-    const changes = collectChanges(item.baseline, afterByProperty, (property) => units[property]);
+    const styleReference =
+      patch.styleReference === undefined ? item.styleReference : patch.styleReference;
+    const changes = collectChanges(
+      item.baseline,
+      afterByProperty,
+      (property) => units[property],
+      Boolean(styleReference),
+    );
     next = { ...next, edits, units, changes };
+    if (item.styleReference !== undefined && patch.replaceEdits !== true) {
+      const direct = Object.keys(patch.edits ?? {});
+      const kept = item.styleReference.direct?.filter((property) => !direct.includes(property));
+      next = {
+        ...next,
+        styleReference: { ...item.styleReference, direct: [...(kept ?? []), ...direct] },
+      };
+    }
   }
   if (patch.scope !== undefined) {
     next = {
@@ -79,6 +101,10 @@ const applyDraftPatch = (item: EditItem, patch: DraftPatch): EditItem => {
   }
   if (patch.styleRequest !== undefined) {
     next = { ...next, styleRequest: patch.styleRequest };
+  }
+  if (patch.styleReference !== undefined) {
+    const { styleReference: _removed, ...rest } = next;
+    next = patch.styleReference === null ? rest : { ...rest, styleReference: patch.styleReference };
   }
   if (patch.detachedTarget !== undefined) {
     next = { ...next, detachedTarget: patch.detachedTarget };

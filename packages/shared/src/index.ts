@@ -457,6 +457,14 @@ export {
   type StylePropsAllowedKey,
 } from './schemas/style-props.js';
 export {
+  STYLE_REFERENCE_GROUPS,
+  STYLE_REFERENCE_LIMITS,
+  StyleReferenceGroupSchema,
+  StyleReferenceSchema,
+  type StyleReference,
+  type StyleReferenceGroup,
+} from './schemas/style-reference.js';
+export {
   ProjectRootBindingSchema,
   ProjectRootCandidateSchema,
   ProjectRootResolutionSchema,

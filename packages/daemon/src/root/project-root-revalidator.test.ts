@@ -351,6 +351,29 @@ describe('createProjectRootRevalidator integration (AC-07)', () => {
     expect(originEvents).toEqual([]);
     fakeRevalidator.dispose();
   });
+
+  it('stores the re-resolved styleReference but keeps it out of WS events (INT-20261225-011037)', async () => {
+    const origin = 'http://localhost:5173';
+    const draft = draftAtFile(origin, {
+      styleReference: {
+        location: { file: project.file, line: 3, column: 1, source: 'debugSource' },
+        classTokens: [],
+        groups: ['color'],
+        tokens: [],
+        previewed: false,
+      },
+    });
+    const change = await createChangePipeline().process(draft);
+    store.add([change]);
+    events.length = 0;
+    await manual.set(origin, project.root);
+    await revalidator.idle();
+    expect(store.getByIds([change.id]).changes[0]).toMatchObject({
+      styleReference: { location: { file: 'src/components/Button.tsx' } },
+    });
+    expect(events.map((event) => event.type)).toContain('change:revalidated');
+    expect(JSON.stringify(events)).not.toContain('styleReference');
+  });
 });
 
 describe('createProjectRootRevalidator scheduling (serial · coalescing · dispose)', () => {

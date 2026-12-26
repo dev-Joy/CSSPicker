@@ -1,4 +1,4 @@
-import { normalizeStyleRequest } from '@csspicker/shared';
+import { formatSourceLocation, normalizeStyleRequest } from '@csspicker/shared';
 import type { Baseline } from '../diff/baseline';
 import type { DraftPatch } from '../edit-store/types';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
@@ -6,6 +6,7 @@ import { GROUP_FALLBACK_LABEL, sanitizeSegment } from '../playground/generate-pr
 import { hueToHex } from '../playground/hue-to-hex';
 import { PLAYGROUND_TARGET_GROUPS } from '../playground/types';
 import type { PlaygroundTargetGroup, ShadowLevel } from '../playground/types';
+import type { styleReferenceOf } from '../style-copy/compose-reference-edits';
 import { PLAIN_CONTROLS } from './catalog';
 import type { PlainControlKey } from './catalog';
 import { borderEditValueOf, fullWidthEditValueOf } from './draft-patch';
@@ -40,12 +41,15 @@ export type EditPromptInput = EditPromptTarget & {
   readonly groups: readonly EditPromptGroup[];
   /** 스타일 변경 요청(자연어) — normalizeStyleRequest 로 정규화하고 120자 절단은 하지 않는다. */
   readonly styleRequest?: string | null;
+  /** INT-20261225-011037 — 스타일을 가져온 기준 요소와 가져온 변경. */
+  readonly copied?: ReturnType<typeof styleReferenceOf>;
 };
 
 export type EditPromptExtra = {
   /** item.changes 의 property 집합(변경 판정 SSOT — collectChanges 결과). */
   readonly changedProperties: ReadonlySet<string>;
   readonly styleRequest?: string | null;
+  readonly copied?: EditPromptInput['copied'];
 };
 
 const sanitizedOrNull = (value: string | null): string | null => {
@@ -115,6 +119,22 @@ const styleRequestBlockOf = (request: string): string | null => {
   return [STYLE_REQUEST_HEADING, ...lines.map((line) => `- ${line}`)].join('\n');
 };
 
+/** 컨트롤에 없는 속성(padding-top 등)도 빠지지 않도록 가져온 값을 모두 적는다. */
+const copiedBlockOf = ({ reference, changes }: NonNullable<EditPromptInput['copied']>): string => {
+  const { location, selector = '', componentName, classTokens, tokens, previewed } = reference;
+  const where =
+    location === null || location.source === 'unresolved'
+      ? selector
+      : formatSourceLocation(location);
+  const reused = [classTokens.join(' '), ...new Set(tokens.map(({ token }) => token))];
+  return [
+    `■ 스타일을 가져온 기준 요소 — \`${sanitizeSegment(componentName ?? '이름 없음')}\` (${sanitizeSegment(where)})`,
+    ...changes.map(({ property, after }) => `- \`${property}: ${after}\``),
+    `- 기준 요소가 쓰는 클래스·토큰(${sanitizeSegment(reused.filter(Boolean).join(', '))})을 재사용하고 기준 요소는 바꾸지 말아줘. 위치를 못 찾으면 값만 따라줘.`,
+    ...(previewed ? ['- 위 값은 아직 소스에 없는 미리보기 값이야.'] : []),
+  ].join('\n');
+};
+
 const constraintsBlockOf = (file: string | null, hasRequest: boolean): string =>
   [
     '■ 제약',
@@ -164,7 +184,8 @@ export const editPromptGroupsOf = (
 export const generateEditPrompt = (input: EditPromptInput): string => {
   const request = normalizeStyleRequest(input.styleRequest ?? undefined);
   const requestBlock = request === undefined ? null : styleRequestBlockOf(request);
-  if (input.groups.length === 0 && requestBlock === null) {
+  const copiedBlock = input.copied ? copiedBlockOf(input.copied) : null;
+  if (input.groups.length === 0 && requestBlock === null && copiedBlock === null) {
     return '';
   }
   const file = sanitizedOrNull(input.fileName);
@@ -182,6 +203,7 @@ export const generateEditPrompt = (input: EditPromptInput): string => {
     introOf(file, screenLabel, componentName),
     ...(requestBlock === null ? [] : [requestBlock]),
     ...groupBlocks,
+    ...(copiedBlock === null ? [] : [copiedBlock]),
     constraintsBlockOf(file, requestBlock !== null),
   ].join('\n\n');
 };
@@ -197,4 +219,5 @@ export const editPromptOf = (
     ...target,
     groups: editPromptGroupsOf(baseline, edits, extra.changedProperties),
     styleRequest: extra.styleRequest ?? null,
+    copied: extra.copied ?? null,
   });

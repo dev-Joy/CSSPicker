@@ -251,4 +251,37 @@ describe('generateEditPrompt', () => {
     expect(prompt).not.toMatch(/\n$/);
     expect(editPromptOf(TARGET, CARD_BASELINE, undefined, extra)).toBe(prompt);
   });
+  it('describes the reference element even when no control matches (INT-20261225-011037)', () => {
+    const copied = {
+      reference: {
+        location: { file: 'src/Ref.tsx', line: 7, column: 3, source: 'debugSource' as const },
+        componentName: 'RefButton',
+        classTokens: ['btn', 'btn-primary'],
+        selector: '#ref',
+        groups: ['spacing' as const],
+        tokens: [{ property: 'padding-top', token: 'var(--gap)' }],
+        previewed: false,
+      },
+      changes: [{ property: 'padding-top', before: null, beforeComputed: '', after: '8px' }],
+    };
+    const promptOf = (overrides: Partial<typeof copied.reference> = {}): string =>
+      editPromptOf(TARGET, baselineOf(), undefined, {
+        ...NO_CHANGES,
+        copied: { ...copied, reference: { ...copied.reference, ...overrides } },
+      });
+    const prompt = promptOf();
+    for (const text of [
+      '`RefButton` (src/Ref.tsx:7:3)',
+      '`padding-top: 8px`',
+      'btn btn-primary',
+      'var(--gap)',
+      '기준 요소는 바꾸지 말아줘',
+    ]) {
+      expect(prompt).toContain(text);
+    }
+    expect(prompt).not.toContain('미리보기 값');
+    expect(promptOf({ previewed: true })).toContain('미리보기 값');
+    const unresolved = { ...copied.reference.location, source: 'unresolved' as const };
+    expect(promptOf({ location: unresolved } as never)).toContain('`RefButton` (#ref)');
+  });
 });

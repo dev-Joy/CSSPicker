@@ -1,11 +1,11 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-26
+> Last updated: 2026-12-27
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 12 | 0 | 3 | 107 | 7 | **129** |
+| 건수 | 11 | 0 | 3 | 108 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -16,7 +16,6 @@
 | [INT-20261225-011032](planned/INT-20261225-011032-common-css-presets-and-levels/intent.md) | 자주 쓰는 CSS 추가와 정도 선택 버튼 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011033](planned/INT-20261225-011033-layout-followup-wrap-push-fill/intent.md) | 배치 후속(줄바꿈·한쪽 밀기·채우기·칸 병합) | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011034](planned/INT-20261225-011034-state-responsive-position-requests/intent.md) | 상태·화면 크기·위치 요청 처리 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-011037](planned/INT-20261225-011037-copy-style-from-element/intent.md) | 다른 요소 스타일 복사 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011038](planned/INT-20261225-011038-text-content-change-request/intent.md) | 글자 내용 변경 요청 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011039](planned/INT-20261225-011039-design-token-name-in-request/intent.md) | 프로젝트 색·토큰 이름 해석 | P2 | 0/1 | 2026-12-25 |
 | [INT-20261225-011040](planned/INT-20261225-011040-contextual-follow-up-requests/intent.md) | 앞 요청 이어받기 | P2 | 0/1 | 2026-12-25 |
@@ -139,6 +138,7 @@
 | [INT-20261225-011030](done/INT-20261225-011030-ai-preview-explicit-trigger/intent.md) | AI 미리보기를 사용자가 요청할 때만 호출 | 2026-12-26 | AI 미리보기를 `AI로 미리보기` 버튼을 누를 때만 호출(입력 멈춤·Enter·`미리보기 적용` 0건), 누르기 전 회사·요금 안내, 같은 문장 중복 호출 방지, README 5.5·5.6 변경, INT-20261224-123630 D-04 번복, 게이트 `조건부-실행` 1-pass 통과; 잔여: 회사별 실제 호출 미확인, 320px E2E는 재시도로 통과 |
 | [INT-20261225-011035](done/INT-20261225-011035-applied-result-verification/intent.md) | 반영 결과 자동 확인 | 2026-12-26 | 반영 완료 뒤 화면 계산값을 요청값과 비교해 `N건 중 M건 반영됨`과 다른 값을 표시, 증명할 수 없으면 `확인 불가`, 새로고침 뒤에도 탭 안에서 이어 확인, 자동 재전송 없음, 번들 상한 640KiB, `applied-verification` E2E 7/7(별도 작업 트리), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; 잔여: 부모 값 연결은 011031, 토큰 값은 011039, 실제 갱신 시간 미측정 |
 | [INT-20261225-011036](done/INT-20261225-011036-unparsed-request-local-log/intent.md) | 해석 실패 문장 로컬 수집 | 2026-12-26 | 켰을 때만 실패 구절·이유·횟수를 `~/.csspicker/unparsed-requests.json`(0600)에 최대 200개 저장, 보기·전체 삭제, `/style-previews/unparsed` 경로 4개(MCP `403`), 안전 거부·따옴표 문장 제외, E2E 2건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 직접 적은 개인정보는 못 거름, 다른 루프백 페이지의 조회는 못 막음, 전체 E2E 미실행 |
+| [INT-20261225-011037](done/INT-20261225-011037-copy-style-from-element/intent.md) | 다른 요소 스타일 복사 | 2026-12-27 | 기준 요소에서 다른 값만 `색`·`글자`·`여백`·`테두리·모서리·그림자` 묶음으로 가져와 미리보기, 묶음별 끄기·취소, 선택 필드 `styleReference`로 소스 위치·클래스·토큰 전달(프로젝트 밖은 `null`), E2E `style-copy` 6건(011028 포함 별도 트리), 게이트 `필수(하드)` 2-pass·재판정 PASS_WITH_NOTES; 잔여: 에이전트의 클래스 재사용은 보장 못 함, 데몬 지연 변경 전후 비교 미수행 |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

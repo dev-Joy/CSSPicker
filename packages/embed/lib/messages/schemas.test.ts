@@ -25,6 +25,7 @@ import {
   parseSetHoverPin,
   parseSetHoverPinResult,
   parseSetPreviewEmulation,
+  parseStyleReferenceResult,
 } from './schemas';
 
 const validEditContext = {
@@ -196,6 +197,45 @@ describe('feature payload guards', () => {
     expect(parseOverlayPickMode({ tabId: 1, enabled: true }).ok).toBe(true);
     expect(parseOverlayPickMode({ tabId: 1, enabled: 'yes' }).ok).toBe(false);
     expect(parseOverlayPickMode({ tabId: '1', enabled: true }).ok).toBe(false);
+  });
+
+  it('keeps the reference request of overlay pick mode (INT-20261225-011037)', () => {
+    const value = {
+      tabId: 1,
+      enabled: true,
+      purpose: 'reference',
+      changeId: 'c1',
+      targets: { scope: 'instance', mountTokens: ['i-1'] },
+    };
+    expect(parseOverlayPickMode(value)).toEqual({ ok: true, value });
+    expect(parseOverlayPickMode({ ...value, purpose: 'select' })).toEqual({
+      ok: true,
+      value: { tabId: 1, enabled: true },
+    });
+    expect(parseOverlayPickMode({ ...value, targets: undefined }).ok).toBe(false);
+    const edited = { ...value, edited: ['color'] };
+    expect(parseOverlayPickMode(edited)).toEqual({ ok: true, value: edited });
+    expect(parseOverlayPickMode({ ...value, edited: [1] }).ok).toBe(false);
+  });
+
+  it('validates style reference results (INT-20261225-011037)', () => {
+    const success = {
+      ok: true,
+      changeId: 'c1',
+      groups: { color: { color: 'red' } },
+      reference: { location: null, classTokens: [], tokens: [], previewed: false },
+      differentKind: false,
+    };
+    expect(parseStyleReferenceResult(success)).toEqual({ ok: true, value: success });
+    const failure = { ok: false, changeId: 'c1', reason: 'hover-wait' };
+    expect(parseStyleReferenceResult(failure)).toEqual({ ok: true, value: failure });
+    for (const invalid of [
+      { ...success, groups: 1 },
+      { ...failure, reason: 'other' },
+      { ...failure, changeId: '' },
+    ]) {
+      expect(parseStyleReferenceResult(invalid).ok).toBe(false);
+    }
   });
 
   it('validates pick state messages (NEW-07)', () => {

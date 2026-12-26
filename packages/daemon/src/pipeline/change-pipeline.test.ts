@@ -8,6 +8,7 @@ import {
   PostChangesResponseSchema,
   isDomMovePendingChange,
   type ComponentNode,
+  type PendingChange,
   type PendingChangeDraftInput,
   type SourceLocation,
   type StylePendingChangeDraftInput,
@@ -1909,5 +1910,104 @@ describe('createChangePipeline sourcePathHints and revalidate (INT-20261217-1823
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-011037)', () => {
+  let root: string;
+  let projectRoot: string | undefined;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'csspicker-style-reference-')));
+    for (const file of ['src/components/Button.tsx', 'src/Ref.tsx', 'node_modules/lib/index.js']) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), 'export const x = 1;\n');
+    }
+    projectRoot = root;
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const pipelineOf = () =>
+    createChangePipeline({
+      resolution: {
+        sourceMap: {
+          resolve: async (url) =>
+            url.endsWith('/ref.js') ? { source: 'src/Ref.tsx', line: 7, column: 3 } : null,
+        },
+        rootResolver: {
+          resolve: async () =>
+            projectRoot === undefined
+              ? { source: 'unresolved' }
+              : { projectRoot, source: 'manual-binding' },
+          inspect: async () => ({ resolution: { source: 'unresolved' }, candidates: [] }),
+          invalidate: () => {},
+        } satisfies ProjectRootResolver,
+        fs: nodeFsDeps,
+        runtime: 'darwin',
+      },
+    });
+
+  const inputWith = (location: SourceLocation | null): StylePendingChangeDraftInput => {
+    const base = draftInput({ origin: 'http://localhost:5173' });
+    return {
+      ...base,
+      reactTarget: { ...base.reactTarget, componentChain: [] },
+      styleReference: {
+        location,
+        classTokens: ['btn'],
+        groups: ['color'],
+        tokens: [],
+        previewed: false,
+      },
+    };
+  };
+  const bundle: SourceLocation = {
+    file: 'http://localhost:5173/ref.js',
+    line: 1,
+    column: 9,
+    source: 'unresolved',
+  };
+  const locationOf = (change: PendingChange): SourceLocation | null | undefined =>
+    isDomMovePendingChange(change) ? undefined : change.styleReference?.location;
+
+  it('maps the reference bundle location to its source and keeps the other fields', async () => {
+    const change = await pipelineOf().process(inputWith(bundle));
+    expect(locationOf(change)).toMatchObject({ file: 'src/Ref.tsx', line: 7, column: 3 });
+    expect(change).toMatchObject({ styleReference: { classTokens: ['btn'], groups: ['color'] } });
+    expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+  });
+
+  it.each(['node_modules/lib/index.js', '../outside/x.tsx', '/nowhere/x.tsx'])(
+    'nulls a protected or outside reference (%s) without warning about or dropping the item',
+    async (file) => {
+      const plain = await pipelineOf().process(inputWith(null));
+      const change = await pipelineOf().process(
+        inputWith({ file, line: 1, column: 1, source: 'debugSource' }),
+      );
+      expect(locationOf(change)).toBeNull();
+      expect(change.warnings).toEqual(plain.warnings);
+      expect(change.verification).toEqual(plain.verification);
+    },
+  );
+
+  it('does not warn on the item when the reference cannot be mapped', async () => {
+    const plain = await pipelineOf().process(inputWith(null));
+    const change = await pipelineOf().process(
+      inputWith({ ...bundle, file: 'http://localhost:5173/other.js' }),
+    );
+    expect(locationOf(change)?.source).toBe('unresolved');
+    expect(change.warnings).toEqual(plain.warnings);
+  });
+
+  it('keeps the original while projectRoot is unknown and resolves it on revalidate', async () => {
+    projectRoot = undefined;
+    const pipeline = pipelineOf();
+    const change = await pipeline.process(inputWith(bundle));
+    expect(locationOf(change)).toEqual(bundle);
+    projectRoot = root;
+    const result = await pipeline.revalidate(change);
+    expect(result?.styleReference?.location).toMatchObject({ file: 'src/Ref.tsx', line: 7 });
   });
 });

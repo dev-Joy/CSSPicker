@@ -20,6 +20,7 @@ import {
   INLINE_STYLE_PREVIEW_REASONS,
   PICK_STATE_REASONS,
   PREVIEW_VIEWPORTS,
+  STYLE_REFERENCE_FAILURES,
   type AgentPreviewClearPayload,
   type AgentPreviewPatch,
   type AgentPreviewResultPayload,
@@ -61,6 +62,8 @@ import {
   type SetHoverPinPayload,
   type StylePreviewContextRequestPayload,
   type StylePreviewContextResultPayload,
+  type StyleReferenceFailure,
+  type StyleReferenceResultPayload,
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
 } from './types';
@@ -86,11 +89,28 @@ const parseTabIdOnly = (value: unknown): ParseResult<{ readonly tabId: number }>
 const isPoint = (value: unknown): value is { readonly x: number; readonly y: number } =>
   isRecord(value) && isFiniteNumber(value['x']) && isFiniteNumber(value['y']);
 
+const isPropertyList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isNonEmptyString);
+
 export const parseOverlayPickMode = (value: unknown): ParseResult<OverlayPickModePayload> => {
   if (!isRecord(value) || !isInteger(value['tabId']) || typeof value['enabled'] !== 'boolean') {
     return fail();
   }
-  return ok({ tabId: value['tabId'], enabled: value['enabled'] });
+  const base = { tabId: value['tabId'], enabled: value['enabled'] };
+  if (value['purpose'] !== 'reference') {
+    return ok(base);
+  }
+  const fields = parseInlineTargetFields(value);
+  const edited = value['edited'];
+  if (!fields.ok || (edited !== undefined && !isPropertyList(edited))) {
+    return fail();
+  }
+  return ok({
+    ...base,
+    ...fields.value,
+    purpose: 'reference',
+    ...(edited === undefined ? {} : { edited }),
+  });
 };
 
 const isPickStateReason = (value: unknown): value is PickStateReason =>
@@ -497,6 +517,20 @@ export const parseStylePreviewContextResult = (
     return ok({ ...base, ok: false, reason });
   }
   return fail();
+};
+
+/** 본문은 같은 창의 수집기가 만들고 전송 전에 공유 스키마로 검증하므로 형태만 확인한다. */
+export const parseStyleReferenceResult = (
+  value: unknown,
+): ParseResult<StyleReferenceResultPayload> => {
+  if (!isRecord(value) || !isNonEmptyString(value['changeId'])) {
+    return fail();
+  }
+  const valid =
+    value['ok'] === true
+      ? isRecord(value['groups']) && isRecord(value['reference'])
+      : STYLE_REFERENCE_FAILURES.includes(value['reason'] as StyleReferenceFailure);
+  return valid ? ok(value as StyleReferenceResultPayload) : fail();
 };
 
 export const parseInlineStylePreviewClear = (

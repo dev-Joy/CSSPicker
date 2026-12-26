@@ -350,6 +350,18 @@ describe('EditStoreProvider', () => {
     expect(resent?.styleProps).toEqual(styleProps);
   });
 
+  it('keeps styleReference on resend (INT-20261225-011037)', () => {
+    setup(createBatch());
+    const styleReference = {
+      source: { location: null, classTokens: ['btn'], tokens: [], previewed: false },
+      groups: { color: { color: 'red' } },
+    };
+    const unknown = createEditItem({ changeId: 'unknown-ref', status: 'pending', styleReference });
+    act(() => store?.resendUnknown(unknown));
+    const resent = store?.state.items.find((item) => item.status === 'draft');
+    expect(resent?.styleReference).toEqual(styleReference);
+  });
+
   it('resets only drafts of the active tab', () => {
     setup(createBatch());
     const draft = createEditItem({ changeId: 'draft', tabId: 101, status: 'draft' });

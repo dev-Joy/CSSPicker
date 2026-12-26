@@ -828,6 +828,39 @@ describe('createWorkspaceIsolationFilter', () => {
     expect(ids((await wslFilter.apply([a, b], 'C:\\work\\project-a')).included)).toEqual([a.id]);
     expect(ids((await wslFilter.apply([a, b], 'c:/work/project-b/')).included)).toEqual([b.id]);
   });
+
+  it('keeps the item, rebases an inside styleReference and nulls the rest (INT-20261225-011037)', async () => {
+    const root = join(projectA, 'apps', 'web');
+    const base = confirmed(root);
+    const withFile = (file: string, source: 'debugSource' | 'unresolved' = 'debugSource') => ({
+      ...base,
+      styleReference: {
+        location: { file, line: 1, column: 1, source },
+        classTokens: [],
+        groups: ['color' as const],
+        tokens: [],
+        previewed: false,
+      },
+    });
+    const locate = async (change: PendingChange, workspaceRoot?: string) => {
+      const [first] = (await filter.apply([change], workspaceRoot)).included;
+      if (first === undefined || isDomMovePendingChange(first)) {
+        throw new Error('expected the style item to be kept');
+      }
+      return first.styleReference?.location;
+    };
+    expect(await locate(withFile('src/Ref.tsx'), projectA)).toMatchObject({
+      file: 'apps/web/src/Ref.tsx',
+    });
+    for (const outside of [
+      withFile(join(projectB, 'src', 'components', 'Button.tsx')),
+      withFile('../../../project-b/src/components/Button.tsx'),
+      withFile('http://localhost:5173/ref.js', 'unresolved'),
+    ]) {
+      expect(await locate(outside, root)).toBeNull();
+      expect(await locate(outside)).toBeNull();
+    }
+  });
 });
 
 describe('createWorkspaceIsolationFilter FR-6 attack scenarios (AC-3 · AC-4 · AC-6)', () => {
