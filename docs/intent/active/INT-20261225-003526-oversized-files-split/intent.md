@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-003526
 title: 1,000줄 초과 파일 5개 책임별 모듈 분리
-status: planned
+status: active
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-27
 updated_at: 2026-12-25T00:35:26+09:00
 ---
 
@@ -24,8 +24,8 @@ updated_at: 2026-12-25T00:35:26+09:00
 
 ## 제약 (Constraints)
 - 동작 변경 없는 구조 분리만 한다.
-- embed 파일 분리는 번들 크기에 영향을 줄 수 있다. 현재 565,211B / 상한 583,680B, 여유 18,469B.
-- planned embed intent(INT-20261224-125448·125449·130819~130822)가 `InspectorPanel.tsx`의 라인 번호를 근거로 인용한다. 먼저 분리하면 근거 라인이 모두 밀린다.
+- embed 파일 분리는 번들 크기에 영향을 줄 수 있다. 상한은 720KiB(737,280B)다. 현재 크기는 Phase 2 착수 때 다시 잰다.
+- embed 파일을 인용하거나 고칠 예정인 intent INT-20261225-011031·011032·011033·011034·011038·011039·011040·011041·011042이 남아 있다. 먼저 분리하면 근거 위치가 밀리고 충돌한다. 처음 적었던 INT-20261224-125448·125449·130819~130822는 모두 끝났다.
 
 ## 배경 · 결정 · 참조 (Context handoff)
 - 원 요구: [P2] 1,000줄 초과 초대형 God 파일 5개(mcp-config.ts, parse-style-request.ts, code-anchor-verifier.ts, InspectorPanel.tsx, schemas.ts) 책임별 모듈 분리 — packages/cli, embed, daemon (2026-12-24 종합 진단) (출처: IDEA-20261224-114800)
@@ -44,4 +44,9 @@ updated_at: 2026-12-25T00:35:26+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] Phase 1: cli `mcp-config.ts`, daemon `code-anchor-verifier.ts` 분리 (2026-12-27)
+- [ ] T-02 [P2] Phase 2 착수 확인: INT-20261225-011031·011032·011033·011034·011038·011039·011040·011041·011042 완료, 줄 수·export·사용처 재집계
+- [ ] T-03 [P2] `parse-style-request.ts` 분리
+- [ ] T-04 [P2] `schemas.ts` 분리
+- [ ] T-05 [P2] `InspectorPanel.tsx` 분리
+- [ ] T-06 [P2] 통합 검증(전체 테스트·번들·브라우저·정합성 2-pass)
