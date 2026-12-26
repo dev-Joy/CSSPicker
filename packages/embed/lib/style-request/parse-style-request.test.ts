@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateSafePreviewDeclaration } from '@csspicker/shared';
 import { parseStyleRequest } from './parse-style-request';
+import { STYLE_REQUEST_FAILURE_GUIDES, STYLE_REQUEST_PLACEHOLDER } from './style-request-guides';
 
 vi.mock('@csspicker/shared', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@csspicker/shared')>();
@@ -1224,4 +1225,29 @@ describe('잘못 적용되는 선언 (INT-20261225-011027)', () => {
       { input: 'font-size: 2px 크게', reason: 'invalid-value', deferredToAgent: false },
     ]);
   });
+});
+
+describe('입력란에 보이는 예시 (INT-20261225-011029 AC-2)', () => {
+  it('placeholder 문장을 그대로 해석한다', () => {
+    const result = parseStyleRequest(STYLE_REQUEST_PLACEHOLDER.replace('예: ', ''));
+    expect(result.declarations.map((entry) => `${entry.property}: ${entry.value}`)).toEqual([
+      'color: blue',
+      'background-color: green',
+      'font-size: 1.25em',
+    ]);
+    expect(result.failures).toEqual([]);
+  });
+
+  it.each(Object.entries(STYLE_REQUEST_FAILURE_GUIDES))(
+    '%s 안내의 예시는 모두 해석된다',
+    (_reason, guide) => {
+      const examples = [...guide.matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? '');
+      expect(examples.length).toBeGreaterThan(0);
+      for (const example of examples) {
+        const result = parseStyleRequest(example);
+        expect(result.declarations.length).toBeGreaterThan(0);
+        expect(result.failures).toEqual([]);
+      }
+    },
+  );
 });

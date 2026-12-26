@@ -7,15 +7,15 @@
 - Tier 2. 컴포넌트 1개의 문구와 표시 구조, 관련 테스트와 README를 바꾼다. 상태 타입·훅·전송 동작은 바꾸지 않는다.
 
 ## 2. 실행 순서 (Steps)
-1. **전제 확인**: `README.md:294`의 안전 거부 설명이 고쳐져 있는지(2026-12-25에 먼저 고침, spec §10), 011030의 버튼 줄과 `available` 문구, 011027의 `no-border` 이유와 문구가 들어갔는지 본다. **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 1,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다. 검증: `pnpm --filter @csspicker/embed test` 통과. 되돌리기: 변경 없음.
-2. **예시 고정**: `parse-style-request.test.ts`에 placeholder와 spec §6.2 예시가 실패 0건인지 확인하는 테스트를 넣는다. 화면과 테스트가 같은 상수를 쓰도록 예시 문구를 컴포넌트에서 export한다. 검증: `pnpm --filter @csspicker/embed exec vitest run lib/style-request/parse-style-request.test.ts`(상수를 만들기 전에는 실패). 되돌리기: 테스트 파일 복원.
-3. **실패 테스트 작성**: `StyleRequestInput.test.tsx`에서 기존 문구 6곳을 새 기대값으로 바꾸고 묶음·전달 안내·`aria-describedby` 테스트와 `no-border` 묶음 테스트를 더한다. `EditPanel.test.tsx:761`, `InspectorPanel.test.tsx:420`도 바꾼다. 검증: `pnpm --filter @csspicker/embed exec vitest run components embed/InspectorPanel.test.tsx`가 새 단언에서 실패. 되돌리기: 테스트 복원.
+1. **전제 확인**: `README.md` 5.5의 안전 거부 설명이 고쳐져 있는지(2026-12-25에 먼저 고침, spec §10), 011030의 버튼 줄과 `available` 문구, 011027의 `no-border` 이유와 문구가 들어갔는지 본다. **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 1,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다. 검증: `pnpm --filter @csspicker/embed test` 통과. 되돌리기: 변경 없음.
+2. **예시 고정**: `parse-style-request.test.ts`에 placeholder와 spec §6.2 예시가 실패 0건인지 확인하는 테스트를 넣는다. 화면과 테스트가 같은 상수를 쓰도록 예시 문구를 `packages/embed/lib/style-request/style-request-guides.ts`에 둔다. 검증: `pnpm --filter @csspicker/embed exec vitest run lib/style-request/parse-style-request.test.ts`(상수를 만들기 전에는 실패). 되돌리기: 테스트 파일 복원.
+3. **실패 테스트 작성**: `StyleRequestInput.test.tsx`에서 기존 문구 6곳을 새 기대값으로 바꾸고 묶음·전달 안내·`aria-describedby` 테스트와 `no-border` 묶음 테스트를 더한다. `EditPanel.test.tsx`, `InspectorPanel.test.tsx`도 바꾼다. 검증: `pnpm --filter @csspicker/embed exec vitest run components embed/InspectorPanel.test.tsx`가 새 단언에서 실패. 되돌리기: 테스트 복원.
 4. **구현**: `StyleRequestInput.tsx`의 placeholder·상시 안내 위치·실패 묶음을 바꾼다. 011027의 `no-border` 문구는 그대로 옮긴다. 검증: 단계 2·3 명령 통과, `pnpm --filter @csspicker/embed typecheck`. 되돌리기: 파일 복원.
-5. **README**: 안전 거부 설명은 먼저 고쳤으므로 `README.md:294`의 실패 안내 설명만 새 문구에 맞춘다. 검증: `pnpm lint:docs`. 되돌리기: README 복원.
+5. **README**: 안전 거부 설명은 먼저 고쳤으므로 `README.md` 5.5의 실패 안내 설명만 새 문구에 맞춘다. 검증: `pnpm lint:docs`. 되돌리기: README 복원.
 6. **화면·번들 확인**: `pnpm --filter @csspicker/embed build && wc -c packages/embed/dist/inspector.iife.js`. 브라우저 폭 320px에서 긴 실패 문장을 넣어 가로 스크롤이 없는지 본다. E2E는 011030이 더한 320px 확인에 실패 안내를 추가한다: `pnpm build` 후 `pnpm test:e2e e2e/tests/ui/style-preview-llm.spec.ts`. 되돌리기: 해당 테스트 복원.
 
 ## 3. Intent 태스크 매핑
-- `T-01`(착수 시 분해 예정) ↔ Step 1~6. 착수할 때 예시 고정(2)·표시(3·4)·문서와 확인(5·6)으로 나눈다.
+- `T-01` 예시 고정(Step 2) · `T-02` 표시(Step 3·4) · `T-03` 문서와 확인(Step 5·6). 모두 완료(2026-12-26, [result.md](result.md)).
 
 ## 4. 검증 계획 (DoD)
 - 게이트: 조건부-실행 / 근거: 저위험 조건 ①(변경 파일 3개 초과)·③(FR 6건·AC 11건) 미충족 / 방식: 1-pass

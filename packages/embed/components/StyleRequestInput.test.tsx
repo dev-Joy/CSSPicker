@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../lib/testing/render';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
+import { parseStyleRequest } from '../lib/style-request/parse-style-request';
 import { StyleRequestInput, type StyleRequestInputProps } from './StyleRequestInput';
 
 const setTextareaValue = (textarea: HTMLTextAreaElement, value: string): void => {
@@ -46,10 +47,12 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
     expect(textarea.getAttribute('aria-label')).toBe('스타일 변경 요청');
     expect(textarea.getAttribute('maxlength')).toBe('500');
     expect(textarea.value).toBe('배경색 토마토');
-    expect(textarea.placeholder).toBe('예: 배경색을 토마토색으로');
+    expect(textarea.placeholder).toBe('예: 글자색 파란색, 배경색 초록색, 글자 크게');
     expect(textarea.maxLength).toBe(500);
     expect(container.textContent).toContain('스타일 변경 요청(자연어)');
-    expect(container.textContent).toContain('선택한 요소의 스타일 변경만 요청할 수 있어요');
+    const hint = container.querySelector(`#${textarea.getAttribute('aria-describedby')}`);
+    expect(hint?.textContent).toBe('여러 개는 쉼표(,)로 나눠 적어주세요');
+    expect(container.textContent).not.toContain('선택한 요소의 스타일 변경만 요청할 수 있어요');
     expect(container.querySelector('[data-style-request-count="true"]')?.textContent).toBe('7/500');
     expect(container.querySelector('[data-style-request-preview-status="true"]')).toBeNull();
     expect(Array.from(container.querySelectorAll('button'))).toHaveLength(0);
@@ -169,8 +172,10 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
     expect(live).not.toBeNull();
     expect(live.textContent).toContain('부분 적용: 1개 속성 적용');
     expect(live.textContent).toContain('예쁘게');
-    expect(live.textContent).toContain('상대·모호한 표현');
-    expect(live.textContent).toContain('에이전트 전달');
+    expect(live.textContent).toContain('"모서리 둥글게"처럼 바꿀 부분을 적어보세요');
+    expect(live.querySelector('[data-agent-handoff]')?.textContent).toBe(
+      '전송하면 적은 문장이 에이전트에게 전달돼요',
+    );
     const failure = live.querySelector('[data-preview-failure="true"]') as HTMLElement;
     expect(failure.getAttribute('data-failure-reason')).toBe('relative-or-ambiguous');
     expect(failure.getAttribute('data-deferred-to-agent')).toBe('true');
@@ -202,8 +207,8 @@ describe('StyleRequestInput (INT-20261218-123839 AC-04·AC-08)', () => {
     expect(cancelButton.disabled).toBe(true);
     expect(confirmButton.disabled).toBe(true);
     const live = container.querySelector('[aria-live="polite"]') as HTMLElement;
-    expect(live.textContent).toContain('안전 검증 거부');
-    expect(live.textContent).not.toContain('에이전트 전달');
+    expect(live.textContent).toContain('따옴표나 특수 기호를 빼고');
+    expect(live.querySelector('[data-agent-handoff]')).toBeNull();
     expect(
       live.querySelector('[data-preview-failure="true"]')?.getAttribute('data-deferred-to-agent'),
     ).toBe('false');
@@ -396,5 +401,75 @@ describe('StyleRequestInput AI preview (INT-20261224-123630 FR-11·FR-18)', () =
     expect(view.llm.textContent).toBe(
       '바로 미리보기하지 못한 표현이 있어요. AI로 미리보기를 누르면 요청 문장과 요소 정보를 Google에 보내요(요금이 생길 수 있어요)',
     );
+  });
+});
+
+describe('StyleRequestInput 실패 안내 (INT-20261225-011029)', () => {
+  const renderFailures = (failures: StyleRequestPreviewState['failures']) => {
+    const { container } = render(
+      <Controlled
+        initialValue="입력한 문장"
+        previewState={{ active: true, status: 'partial', appliedCount: 1, failures }}
+      />,
+    );
+    return {
+      container,
+      groups: [...container.querySelectorAll('[data-failure-group]')].map((group) => ({
+        reason: group.getAttribute('data-failure-group'),
+        inputs: [...group.querySelectorAll('[data-preview-failure]')].map((el) => el.textContent),
+        text: group.textContent ?? '',
+      })),
+      handoffs: container.querySelectorAll('[data-agent-handoff]').length,
+    };
+  };
+
+  it('같은 이유는 묶고 안내를 한 번만 보인다 (AC-6)', () => {
+    const { container, groups, handoffs } = renderFailures([
+      { input: '예쁘게', reason: 'relative-or-ambiguous', deferredToAgent: true },
+      { input: '투명도 50', reason: 'invalid-value', deferredToAgent: false },
+      { input: '멋지게', reason: 'relative-or-ambiguous', deferredToAgent: true },
+    ]);
+    expect(groups.map(({ reason, inputs }) => [reason, inputs])).toEqual([
+      ['relative-or-ambiguous', ['예쁘게', '멋지게']],
+      ['invalid-value', ['투명도 50']],
+    ]);
+    expect(groups[0]?.text.split('적어보세요')).toHaveLength(2);
+    expect(handoffs).toBe(1);
+    expect(container.textContent).toContain('1개 속성 적용, 3개 항목 미적용');
+    // 실패 안내는 알림 영역 1곳에만 있고, 쉼표 안내는 입력한 뒤에도 남는다(AC-1·AC-9).
+    expect(container.querySelectorAll('[aria-live], [role="alert"], [role="status"]')).toHaveLength(
+      1,
+    );
+    expect(container.querySelector('[aria-live] [data-agent-handoff]')).not.toBeNull();
+    expect(container.querySelector('#edit-style-request-hint')).not.toBeNull();
+  });
+
+  it.each([
+    [
+      '왼쪽으로 이동하고 3×3배열에 글자 좀 크게하고 글자색은 파랗고 버튼색 초록색이고',
+      ['쉼표로 나눠 "글자 크게"처럼 짧게'],
+      1,
+    ],
+    ['예쁘게 해줘', ['처럼'], 1],
+    ['투명도 50', ['"투명도 0.5"나 "모서리 8px"처럼'], 1],
+    ['글자색 "파란색"', ['따옴표나 특수 기호를 빼고'], 0],
+    ['position: fixed, 예쁘게', ['따옴표나 특수 기호를 빼고', '바꿀 부분을 적어보세요'], 1],
+  ])('%s: 고쳐 쓰는 방법과 전달 여부를 알린다 (AC-3~5)', (input, guides, handoffCount) => {
+    const { groups, handoffs } = renderFailures(parseStyleRequest(input).failures);
+    expect(groups).toHaveLength(guides.length);
+    guides.forEach((guide, index) => expect(groups[index]?.text).toContain(guide));
+    expect(handoffs).toBe(handoffCount);
+  });
+
+  it('테두리가 없는 요소의 안내도 묶어서 보인다 (AC-11)', () => {
+    const { groups, handoffs } = renderFailures([
+      { input: '테두리 빨간색', reason: 'no-border', deferredToAgent: false },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.reason).toBe('no-border');
+    expect(groups[0]?.text).toContain(
+      '테두리가 없는 부분이 있어요. "테두리 1px 실선 빨강"처럼 두께와 모양을 함께 적어보세요',
+    );
+    expect(handoffs).toBe(1);
   });
 });

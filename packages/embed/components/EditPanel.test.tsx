@@ -784,9 +784,7 @@ describe('EditPanel', () => {
         ).click(),
       );
       expect(onPreviewConfirm).toHaveBeenCalledTimes(1);
-      expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain(
-        '에이전트 전달',
-      );
+      expect(container.querySelector('[aria-live="polite"] [data-agent-handoff]')).not.toBeNull();
       expect(sendButtonOf(container).disabled).toBe(false);
       expect(container.querySelector('[data-send-block="true"]')).toBeNull();
     });

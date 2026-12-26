@@ -1,5 +1,5 @@
 # Spec: 스타일 요청 입력란 안내·실패 문구 개선
-- Intent: [INT-20261225-011029](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011029](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:29+09:00
 
 ## 1. 개요
@@ -15,13 +15,13 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 대상 | 근거 | 변경 |
 | :--- | :--- | :--- |
-| placeholder | `packages/embed/components/StyleRequestInput.tsx:164` | 새 예시 |
-| 실패 문구 | `packages/embed/components/StyleRequestInput.tsx:29` `FAILURE_REASON_LABELS`, `:224`~`:238` 목록 | 이유별 묶음과 고쳐 쓰기 안내 |
-| 상시 안내 | `packages/embed/components/StyleRequestInput.tsx:242` | 쉼표 안내로 교체, 입력란 바로 아래로 이동 |
-| 컴포넌트 초기화 | `packages/embed/components/EditPanel.tsx:178` | 변경 없음(011041에서 `key` 추가) |
-| 테스트 | `packages/embed/components/StyleRequestInput.test.tsx:47`·`:50`·`:166`·`:167`·`:197`·`:198`, `packages/embed/components/EditPanel.test.tsx:761`, `packages/embed/embed/InspectorPanel.test.tsx:420` | 새 문구로 변경 |
+| placeholder | `packages/embed/components/StyleRequestInput.tsx` | 새 예시 |
+| 실패 문구 | `packages/embed/components/StyleRequestInput.tsx`의 `FAILURE_REASON_LABELS`와 실패 목록. 문구는 새 파일 `packages/embed/lib/style-request/style-request-guides.ts`로 옮김 | 이유별 묶음과 고쳐 쓰기 안내 |
+| 상시 안내 | `packages/embed/components/StyleRequestInput.tsx` | 쉼표 안내로 교체, 입력란 바로 아래로 이동 |
+| 컴포넌트 초기화 | `packages/embed/components/EditPanel.tsx`의 `StyleRequestInput` 사용부 | 변경 없음(011041에서 `key` 추가) |
+| 테스트 | `packages/embed/components/StyleRequestInput.test.tsx`, `packages/embed/components/EditPanel.test.tsx`, `packages/embed/embed/InspectorPanel.test.tsx` | 새 문구로 변경 |
 | 예시 보장 | `packages/embed/lib/style-request/parse-style-request.test.ts` | 화면의 모든 예시를 파싱 |
-| 문서 | `README.md:294` | 실패 안내 설명만 맞춤. 안전 거부 설명은 2026-12-25에 먼저 고침(§10) |
+| 문서 | `README.md` 5.5 | 실패 안내 설명만 맞춤. 안전 거부 설명은 2026-12-25에 먼저 고침(§10) |
 
 - 저장·전송 데이터는 바뀌지 않는다.
 
@@ -31,13 +31,13 @@
 - **FR-3**: 실패는 이유별로 묶는다. 이유마다 실패한 구절을 나열하고 안내는 1번만 보인다. 적용된 구절은 넣지 않는다.
 - **FR-4**: 이유별 안내는 §6.2를 쓴다. 따옴표 안의 예시는 모두 파서에서 실패 0건이어야 하며 테스트로 고정한다.
 - **FR-5**: 안전 거부가 아닌 실패가 1건 이상이면 묶음 아래에 `전송하면 적은 문장이 에이전트에게 전달돼요`를 1번 보인다. 안전 거부만 있으면 보이지 않는다.
-- **FR-6**: 실패 안내에는 `확정`을 권하지 않는다. 적용된 속성이 없으면 `확정`은 비활성이다(`packages/embed/components/StyleRequestInput.tsx:123`).
+- **FR-6**: 실패 안내에는 `확정`을 권하지 않는다. 적용된 속성이 없으면 `확정`은 비활성이다(`packages/embed/components/StyleRequestInput.tsx`).
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1 접근성**: 쉼표 안내를 `aria-describedby`로 입력란에 연결한다. 실패 안내는 기존 `aria-live="polite"` 영역 안에 두고 중첩된 알림 영역을 만들지 않는다.
 - **NFR-2 깜빡임**: 0.7초 동안은 이전 안내를 유지하고 해석이 끝날 때 한 번만 바꾼다(기존 동작 유지).
 - **NFR-3 폭**: 화면 폭 320px에서 줄바꿈되고 가로로 넘치지 않는다. 사용자가 적은 긴 구절에도 `[overflow-wrap:anywhere]`를 쓴다.
-- **NFR-4 번들**: 예상 증가 약 1,500 bytes(추정). 상한은 `packages/embed/scripts/build-embed.mjs:18` 583,680 bytes.
+- **NFR-4 번들**: 예상 증가 약 1,500 bytes(추정). 상한은 `packages/embed/scripts/build-embed.mjs` 583,680 bytes.
 - **NFR-5 문구**: INT-20261224-130820의 "실패 문구에 다음 행동 1줄" 원칙과 130819의 쉬운 말을 따른다.
 
 ## 6. 인터페이스 · 데이터 스키마
@@ -63,7 +63,7 @@
 - 문장 전체가 한 덩어리로 실패(시나리오 4): 현재 파서는 전체를 `unresolved-value` 1건으로 돌려주므로 쉼표 안내가 맞는다.
 - 안전 거부와 다른 실패가 섞임(`position: fixed, 예쁘게`): 두 묶음을 모두 보이고 전달 안내도 보인다.
 - `따옴표`가 원인이 아닌 안전 거부(`color: red !important`, `position: fixed`): "특수 기호" 안내로 충분하지 않을 수 있으나 원인별 세분은 파서 변경이라 하지 않는다.
-- AI 결과가 적용됨: 기존처럼 AI 대상이던 실패는 목록에서 빠진다(`packages/embed/lib/style-request/use-style-request-preview.ts:518`).
+- AI 결과가 적용됨: 기존처럼 AI 대상이던 실패는 목록에서 빠진다(`packages/embed/lib/style-request/use-style-request-preview.ts`).
 - 미리보기 콜백 없이 쓰는 기존 형태: placeholder와 쉼표 안내만 보인다.
 
 ## 8. 수용 기준 (AC-n)
@@ -86,7 +86,7 @@
   - S-2 같은 이유는 묶는다. 폐기: 구절마다 반복(길고 스크린리더가 같은 말을 되풀이함).
   - S-3 전달 안내는 `deferredToAgent`가 아니라 "안전 거부 여부"로 정한다. 아래 확인 결과 잘못된 값이 든 문장도 실제로 전달되기 때문이다. 폐기: 기존 기준(실제와 다른 안내).
   - S-4 README 5.5는 구현할 때 실패 안내가 바뀐 만큼만 고친다. 안전 거부 설명은 먼저 고쳤다.
-- 확인된 사실: 입력 원문은 해석 결과와 관계없이 초안에 저장되고(`packages/embed/components/EditPanel.tsx:180`), 전송할 때 제어 문자만 지운 뒤 포함된다(`packages/embed/lib/edit-store/types.ts:285`·`:298`). 이 경로에 안전 검사는 없다. 따라서 **안전 거부된 문장도 전송하면 에이전트에 간다.** `README.md:294`는 전달하지 않는다고 적고 있었으나 2026-12-25에 사실대로 고쳤다. 데몬(`packages/daemon/src/pipeline/change-pipeline.ts:758`)·MCP(`packages/mcp-server/src/pending-view.ts:22`)·헤드리스 프롬프트(`packages/daemon/src/runner/prompt-builder.ts:52`)도 문장 내용을 이유로 막지 않는다. 코드로 확인했고 실제 전송 실행은 하지 않았다.
+- 확인된 사실: 입력 원문은 해석 결과와 관계없이 초안에 저장되고(`packages/embed/components/EditPanel.tsx`), 전송할 때 제어 문자만 지운 뒤 포함된다(`packages/embed/lib/edit-store/types.ts`의 `normalizeStyleRequest` 호출부). 이 경로에 안전 검사는 없다. 따라서 **안전 거부된 문장도 전송하면 에이전트에 간다.** `README.md`는 전달하지 않는다고 적고 있었으나 2026-12-25에 사실대로 고쳤다. 데몬(`packages/daemon/src/pipeline/change-pipeline.ts`)·MCP(`packages/mcp-server/src/pending-view.ts`)·헤드리스 프롬프트(`packages/daemon/src/runner/prompt-builder.ts`)도 문장 내용을 이유로 막지 않는다. 코드로 확인했고 실제 전송 실행은 하지 않았다.
 - 리스크: 안전 거부 때 전달 안내를 생략하므로 사용자가 "전달되지 않는다"고 오해할 수 있다. 전송 동작은 유지하고 README에 사실을 적는 것으로 정했다(§10).
 - 전제: 011028이 파서를 넓혀도 예시 문장은 계속 해석된다(테스트로 보장).
 - 환경: CSSPicker 0.1.189, 2026-12-25 빌드, 파서 직접 실행 + teraplan `http://localhost:5173/user/login` 로그인 버튼(Playwright headless Chromium). 예시 문장은 2026-12-25 파서를 직접 실행해 확인했다.

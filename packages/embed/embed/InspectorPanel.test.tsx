@@ -848,7 +848,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain(
       '부분 적용: 1개 속성 적용',
     );
-    expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain('에이전트 전달');
+    expect(container.querySelector('[aria-live="polite"] [data-agent-handoff]')).not.toBeNull();
 
     const confirm = container.querySelector(
       'button[data-style-request-preview-action="confirm"]',

@@ -248,8 +248,10 @@ test('화면 폭 320px에서 AI 버튼과 안내가 패널을 가로로 넘치�
   await pickButton(stack);
   const { page } = stack;
   await page.setViewportSize({ width: 320, height: 900 });
-  await setTextValue(page, INPUT, LAYOUT_REQUEST);
+  // 띄어쓰기 없는 긴 실패 구절도 줄바꿈되어야 한다(INT-20261225-011029).
+  await setTextValue(page, INPUT, `${LAYOUT_REQUEST}, ${'가나다abc'.repeat(20)}`);
   await expect(llmStatus(page, 'available')).toBeVisible();
+  await expect(page.locator('[data-preview-failure]')).toHaveCount(2);
   const overflow = await page.locator('[data-cp-embed-panel]').evaluate((panel, selector) => {
     const button = panel.querySelector(selector);
     const row = button?.parentElement;

@@ -221,6 +221,59 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(flow.status()).toBe('');
   });
 
+  it('고치거나 지우거나 다른 요소를 고르면 이전 실패 안내가 사라진다 (INT-20261225-011029 AC-7)', async () => {
+    const flow = setup();
+    const groups = () => view?.container.querySelectorAll('[data-failure-group]').length;
+    const fail = async () => {
+      flow.type('투명도 50');
+      await flow.wait(700);
+      expect(groups()).toBe(1);
+    };
+    await fail();
+    flow.type('투명도 0.5');
+    await flow.wait(700);
+    expect(groups()).toBe(0);
+    expect(flow.target.style.getPropertyValue('opacity')).toBe('0.5');
+    await fail();
+    flow.type('');
+    await flow.wait(700);
+    expect(groups()).toBe(0);
+    await fail();
+    flow.select('change-2');
+    await flow.wait(0);
+    expect(groups()).toBe(0);
+  });
+
+  it('이어 입력하는 동안 안내를 바꾸지 않고 멈춘 뒤 한 번 바꾼다 (INT-20261225-011029 AC-8)', async () => {
+    const flow = setup();
+    flow.type('투명도 50');
+    await flow.wait(700);
+    const live = view?.container.querySelector('[aria-live="polite"]') as HTMLElement;
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(live, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+    for (const value of ['투명도 5', '투명도 ', '투명도 60']) {
+      flow.type(value);
+      expect(observer.takeRecords()).toHaveLength(0);
+      act(() => vi.advanceTimersByTime(600));
+      expect(observer.takeRecords()).toHaveLength(0);
+    }
+    expect(live.textContent).toContain('투명도 50');
+    act(() => vi.advanceTimersByTime(100));
+    await flow.wait(0);
+    expect(live.textContent).toContain('투명도 60');
+    observer.takeRecords();
+    const settled = live.innerHTML;
+    await flow.wait(5_000);
+    expect(observer.takeRecords()).toHaveLength(0);
+    expect(live.innerHTML).toBe(settled);
+    observer.disconnect();
+  });
+
   it('auto-applies a locally resolvable request without any daemon call (AC-2)', async () => {
     const flow = setup();
     flow.type(LOCAL_REQUEST);

@@ -1,12 +1,16 @@
+import { Fragment } from 'react';
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
 import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
 import type {
-  StyleRequestFailureReason,
   StyleRequestLlmFailureReason,
   StyleRequestLlmState,
   StyleRequestPreviewState,
 } from '../lib/style-request/parse-style-request';
+import {
+  STYLE_REQUEST_FAILURE_GUIDES,
+  STYLE_REQUEST_PLACEHOLDER,
+} from '../lib/style-request/style-request-guides';
 import { UI_TERMS } from '../lib/ui-terms';
 import { Button, Textarea } from './ui';
 
@@ -28,16 +32,6 @@ export type StyleRequestInputProps = {
   readonly onPreviewCancel?: () => void;
   readonly onPreviewConfirm?: () => void;
   readonly previewState?: StyleRequestPreviewState;
-};
-
-const FAILURE_REASON_LABELS: Readonly<Record<StyleRequestFailureReason, string>> = {
-  'unsupported-property': '지원하지 않는 속성',
-  'unresolved-value': '해석하지 못한 값',
-  'relative-or-ambiguous': '상대·모호한 표현',
-  'invalid-value': '잘못된 값',
-  'safety-rejected': '안전 검증 거부',
-  'no-border':
-    '테두리가 없는 부분이 있어요. "테두리 1px 실선 빨강"처럼 두께와 모양을 함께 적어보세요',
 };
 
 const PROVIDER_LABELS: Readonly<Record<LlmProviderId, string>> = {
@@ -131,6 +125,7 @@ export function StyleRequestInput({
     onPreviewCancel !== undefined ||
     onPreviewConfirm !== undefined ||
     previewState !== undefined;
+  const failures = previewState?.failures ?? [];
   const llm = previewState?.llm;
   const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
   const cancelDisabled = previewState?.active !== true && llm?.phase !== 'generating';
@@ -175,8 +170,17 @@ export function StyleRequestInput({
           event.preventDefault();
           onPreviewApply(value);
         }}
-        placeholder="예: 배경색을 토마토색으로"
+        placeholder={STYLE_REQUEST_PLACEHOLDER}
+        aria-describedby="edit-style-request-hint"
       />
+      <div className="flex flex-wrap items-center justify-between">
+        <p id="edit-style-request-hint" className="text-xs text-slate-500">
+          여러 개는 쉼표(,)로 나눠 적어주세요
+        </p>
+        <span className="text-xs text-slate-500" data-style-request-count="true">
+          {value.length}/{STYLE_REQUEST_MAX_LENGTH}
+        </span>
+      </div>
       {hasPreviewUi ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {onPreviewApply === undefined ? null : (
@@ -249,29 +253,39 @@ export function StyleRequestInput({
               부모·자식 변경은 확정해도 저장되지 않고, 요청 문장으로 에이전트에 전달됩니다
             </p>
           ) : null}
-          {previewState !== undefined && previewState.failures.length > 0 ? (
-            <ul className="space-y-0.5 text-xs text-amber-700" data-preview-failures="true">
-              {previewState.failures.map((failure, index) => (
-                <li
-                  key={`${index}-${failure.input}`}
-                  data-preview-failure="true"
-                  data-failure-reason={failure.reason}
-                  data-deferred-to-agent={failure.deferredToAgent ? 'true' : 'false'}
-                >
-                  {failure.input} — {FAILURE_REASON_LABELS[failure.reason]}
-                  {failure.deferredToAgent ? ' (에이전트 전달)' : ''}
+          {failures.length > 0 ? (
+            <ul
+              className="space-y-0.5 text-xs text-amber-700 [overflow-wrap:anywhere]"
+              data-preview-failures="true"
+            >
+              {[...new Set(failures.map((failure) => failure.reason))].map((reason) => (
+                <li key={reason} data-failure-group={reason}>
+                  {failures
+                    .filter((failure) => failure.reason === reason)
+                    .map((failure, index) => (
+                      <Fragment key={`${index}-${failure.input}`}>
+                        {index > 0 ? ', ' : ''}
+                        <span
+                          data-preview-failure="true"
+                          data-failure-reason={reason}
+                          data-deferred-to-agent={failure.deferredToAgent ? 'true' : 'false'}
+                        >
+                          {failure.input}
+                        </span>
+                      </Fragment>
+                    ))}{' '}
+                  — {STYLE_REQUEST_FAILURE_GUIDES[reason]}
                 </li>
               ))}
             </ul>
           ) : null}
+          {failures.some((failure) => failure.reason !== 'safety-rejected') ? (
+            <p className="text-xs text-slate-600" data-agent-handoff="true">
+              전송하면 적은 문장이 에이전트에게 전달돼요
+            </p>
+          ) : null}
         </div>
       ) : null}
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-slate-500">선택한 요소의 스타일 변경만 요청할 수 있어요</p>
-        <span className="text-xs text-slate-500" data-style-request-count="true">
-          {value.length}/{STYLE_REQUEST_MAX_LENGTH}
-        </span>
-      </div>
     </div>
   );
 }
