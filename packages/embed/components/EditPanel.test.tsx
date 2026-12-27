@@ -803,4 +803,85 @@ describe('EditPanel', () => {
       expect(container.querySelector('[data-style-request-preview-status="true"]')).toBeNull();
     });
   });
+
+  it('문장이 같은 다른 요소를 골라도 추천 목록을 닫는다 (INT-20261225-011041 AC-14)', () => {
+    const panelFor = (changeId: string, styleRequest: string) => (
+      <EditPanel
+        item={createItem({ changeId, styleRequest })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+        onStyleRequestPreviewApply={() => undefined}
+      />
+    );
+    const { container, rerender } = render(panelFor(UUID_A, '글'));
+    const textarea = container.querySelector('#edit-style-request') as HTMLTextAreaElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    act(() => {
+      setter?.call(textarea, '글자');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    rerender(panelFor(UUID_A, '글자'));
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(5);
+    rerender(panelFor(UUID_B, '글자'));
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(0);
+  });
+
+  it('요소를 여러 번 바꿔도 배치와 입력란은 하나씩이다 (INT-20261225-011041)', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const panelFor = (changeId: string) => (
+      <EditPanel
+        item={createItem({ changeId })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+        onStyleRequestPreviewApply={() => undefined}
+        layout={{
+          applyLayout: () => undefined,
+          resetLayout: () => undefined,
+          choose: () => undefined,
+          pick: () => undefined,
+        }}
+      />
+    );
+    const { container, rerender } = render(panelFor(UUID_A));
+    const gaps = 'input[aria-label="요소 사이 간격"]';
+    for (const changeId of [UUID_B, 'change-c', UUID_A]) {
+      rerender(panelFor(changeId));
+      expect(container.querySelectorAll(gaps)).toHaveLength(1);
+      expect(container.querySelectorAll('#edit-style-request')).toHaveLength(1);
+    }
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('전송 버튼을 누르면 전송하고 추천 목록을 닫는다 (INT-20261225-011041)', () => {
+    const onSend = vi.fn();
+    const panelFor = (styleRequest: string) => (
+      <EditPanel
+        item={createItem({ styleRequest })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={onSend}
+        onStyleRequestPreviewApply={() => undefined}
+      />
+    );
+    const { container, rerender } = render(panelFor('글'));
+    const textarea = container.querySelector('#edit-style-request') as HTMLTextAreaElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+        textarea,
+        '글자',
+      );
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    rerender(panelFor('글자'));
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(5);
+    act(() => sendButtonOf(container).click());
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(0);
+  });
 });

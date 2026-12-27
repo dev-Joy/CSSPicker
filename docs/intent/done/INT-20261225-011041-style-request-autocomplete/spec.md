@@ -1,5 +1,5 @@
 # Spec: 스타일 요청 입력 자동완성
-- Intent: [INT-20261225-011041](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011041](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:41+09:00
 
 ## 1. 개요
@@ -15,12 +15,13 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 대상 | 근거 | 변경 |
 | :--- | :--- | :--- |
-| 입력란 | `packages/embed/components/StyleRequestInput.tsx:138` `Textarea`, `:148` `onKeyDown` | 추천 목록과 키 처리 |
-| 추천 자료 | 새 파일 `packages/embed/lib/style-request/suggestions.ts` | 목록·찾기·넣기 함수 |
-| 컴포넌트 초기화 | `packages/embed/components/EditPanel.tsx:178` | `key={item.changeId}` 추가 |
-| 파서 | `packages/embed/lib/style-request/parse-style-request.ts:175` `splitTopLevel` | 변경 없음. 구분 기호 기준으로만 참고 |
-| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts:354` `apply` | 변경 없음. 넣은 뒤 기존 콜백을 1회 호출 |
-| 테스트 | `packages/embed/lib/style-request/parse-style-request.test.ts`, `packages/embed/components/StyleRequestInput.test.tsx`, `packages/embed/embed/style-preview-flow.test.tsx:235` | 추천 보장, 키·조합 테스트 |
+| 입력란 | `packages/embed/components/StyleRequestInput.tsx` `Textarea`, `onKeyDown` | 추천 목록과 키 처리 |
+| 추천 자료 | 새 파일 `packages/embed/lib/style-request/suggestions.ts` | 목록·찾기·넣을 문장 만들기 |
+| 입력란 글자 바꾸기 | 새 파일 `packages/embed/lib/style-request/replace-textarea-text.ts` `replaceTextareaText` | 실행 취소 기록을 지키며 바꾸기 |
+| 컴포넌트 초기화 | `packages/embed/components/EditPanel.tsx` | `changeId`로 만든 `key` 추가. 같은 부모의 다른 `key`와 겹치지 않게 앞말을 붙인다 |
+| 파서 | `packages/embed/lib/style-request/parse-style-request.ts` `splitTopLevel` | 변경 없음. 구분 기호 기준으로만 참고 |
+| 훅 | `packages/embed/lib/style-request/use-style-request-preview.ts` `apply` | 변경 없음. 넣은 뒤 기존 콜백을 1회 호출 |
+| 테스트 | `packages/embed/lib/style-request/parse-style-request.test.ts`, `packages/embed/components/StyleRequestInput.test.tsx`, `packages/embed/embed/style-preview-flow.test.tsx` | 추천 보장, 키·조합 테스트 |
 
 - `packages/embed/lib/style-request/dictionary.ts`는 고치지 않는다. 사전 단어를 자동으로 조합하면 어색하거나 해석되지 않는 문장이 생겨 고정 목록을 쓴다.
 - 저장·전송 데이터는 바뀌지 않는다.
@@ -30,7 +31,7 @@
 - **FR-2**: 추천은 모두 파서에서 실패 0건, 선언 1개 이상이어야 하며 테스트로 고정한다.
 - **FR-3**: 입력한 구절이 비었거나, 맞는 추천이 없거나, 추천과 똑같으면 목록을 보이지 않는다. 빈 입력란에서도 보이지 않는다.
 - **FR-4**: 커서가 문장 끝에 있을 때만 보인다. 넣는 위치는 항상 마지막 구절이고 앞 구절은 그대로 둔다. 500자를 넘게 되는 추천은 뺀다.
-- **FR-5**: 추천을 고르면 입력란에 넣고 로컬 미리보기를 1회 실행한 뒤 목록을 닫고 입력란에 포커스를 둔다. AI는 호출하지 않는다.
+- **FR-5**: 추천을 고르면 입력란에 넣고 로컬 미리보기를 1회 실행한 뒤 목록을 닫고 입력란에 포커스를 둔다. AI는 호출하지 않는다. 넣은 뒤 Ctrl+Z 한 번으로 넣기 전 문장으로 돌아간다.
 - **FR-6**: 키 동작은 §6.2를 따른다. 고르지 않은 상태의 Enter와 Shift+Enter는 지금과 같다.
 - **FR-7**: 한글 조합 중에도 추천은 보이지만 입력란의 값을 바꾸거나 키를 가로채지 않는다.
 - **FR-8**: 다른 요소를 고르면 목록이 닫힌다.
@@ -39,7 +40,7 @@
 - **NFR-1 접근성**: 목록은 `role="listbox"`, 항목은 `role="option"`과 `aria-selected`다. 입력란에는 `aria-autocomplete="list"`·`aria-controls`·`aria-activedescendant`를 둔다. 추천 개수와 조작법은 화면에 보이지 않는 `role="status"` 1곳에서 알린다. INT-20261224-130821과 기준을 맞춘다.
 - **NFR-2 속도**: 찾기는 고정 목록을 동기로 훑는다. 타이머·네트워크를 쓰지 않는다.
 - **NFR-3 배치**: 목록은 입력란 바로 아래 문서 흐름 안에 둔다. 겹쳐 띄우지 않아 버튼을 가리거나 패널에서 잘리지 않는다. 화면 폭 320px에서 가로로 넘치지 않는다. 항목 높이는 최소 28px다.
-- **NFR-4 번들**: 예상 증가 약 2,900 bytes(추정). 이 중 추천 자료와 찾기 함수는 1,355 bytes로 쟀다(2026-12-25, 추천 27개 시제품을 rolldown 1.3.4로 단독 최소화한 크기이며 실제 번들에서의 증가량이 아니다). 상한은 `packages/embed/scripts/build-embed.mjs:18` 583,680 bytes.
+- **NFR-4 번들**: 실제 증가 3,730 bytes(처음 추정 2,900), 구현 뒤 643,157 bytes. 상한은 `packages/embed/scripts/build-embed.mjs` 737,280 bytes(720KiB, 처음 583,680에서 사용자 승인으로 올림).
 - **NFR-5**: 외부 의존성을 추가하지 않는다.
 
 ## 6. 인터페이스 · 데이터 스키마
@@ -50,7 +51,8 @@ export const suggestionsFor: (value: string) => readonly string[]; // 최대 5�
 export const acceptSuggestion: (value: string, suggestion: string) => string;
 ```
 - 비교 방법: 한글을 두벌식 입력 순서의 자모로 풀어 앞부분이 같은지 본다. `글잣`(→ `글자색`을 치는 중), `백`(→ `배경색`을 치는 중)처럼 받침으로 잠깐 붙는 글자 때문에 목록이 사라지지 않는다.
-- 넣기: 마지막 쉼표·줄바꿈까지 남기고 추천을 붙인다. 쉼표 뒤에는 공백 1개를 둔다.
+- 넣을 문장: 마지막 쉼표·줄바꿈까지 남기고 추천을 붙인다. 쉼표 뒤에는 공백 1개를 둔다.
+- 입력란에 넣기: `replaceTextareaText`가 달라진 뒷부분만 편집 명령(`execCommand`의 `insertText`)으로 바꾼다. 값을 직접 쓰면 Ctrl+Z가 문장을 섞는다. 명령을 쓸 수 없으면 `onChange`로 직접 바꾼다.
 
 추천 목록 [확정: 27개, 이 순서]. 2026-12-25 파서로 27개 모두 실패 0건, 선언 1개임을 확인했다.
 - `글자 크게`, `글자 작게`, `글자 굵게`, `글자색 파란색`, `글자색 흰색`, `글자색 검정색`, `글자 정렬 가운데`, `글자 크기 16px`
@@ -67,7 +69,7 @@ export const acceptSuggestion: (value: string, suggestion: string) => string;
 | Enter(고른 항목 있음) | 추천을 넣고 미리보기 1회 | — |
 | Enter(고른 항목 없음) | 목록을 닫고 입력한 문장으로 미리보기 | 지금과 같음 |
 | Shift+Enter | 줄바꿈 | 지금과 같음 |
-| Escape | 목록만 닫음. 다시 입력하면 다시 추천 | 지금과 같음 |
+| Escape | 목록만 닫음(`preventDefault`로 패널이 함께 닫히지 않게 함). 다시 입력하면 다시 추천 | 지금과 같음 |
 | Tab | 가로채지 않음. 다음 요소로 이동 | 지금과 같음 |
 | 항목 클릭 | 추천을 넣고 미리보기 1회 | — |
 
@@ -77,16 +79,20 @@ export const acceptSuggestion: (value: string, suggestion: string) => string;
 - 알림 문구: `추천 <개수>개. 위아래 화살표로 고르고 Enter로 넣으세요`
 
 ### 6.3 닫는 시점 [확정]
-- 추천을 넣음, Escape, Enter·`미리보기 적용` 등 버튼 실행, 요소 변경, 맞는 추천이 없어짐.
+- 추천을 넣음, Escape, Enter, 커서가 문장 끝을 벗어남, 패널에서 입력란이 아닌 곳을 클릭함(`미리보기 적용` 등 버튼 포함), 요소 변경, 맞는 추천이 없어짐.
+- 다른 곳을 눌러 닫을 때는 누르는 순간이 아니라 `click`에 닫는다.
 - 포커스를 잃는 것만으로는 닫지 않는다. 누르는 순간 목록이 닫히면 아래 버튼이 위로 움직여 클릭이 빗나갈 수 있기 때문이다.
 
 ## 7. 예외 · 엣지 케이스
 - 조합 중 클릭: 항목은 포커스를 막지 않는다. 입력란이 포커스를 잃으며 조합이 끝난 다음 클릭이 처리되므로 조합 중 값 재기록이 없다. 넣을 때는 렌더 시점 값이 아니라 입력란의 현재 값을 쓴다.
 - 조합 중 ↓나 Enter: 첫 키는 조합을 끝내는 데 쓰인다. 브라우저에 따라 한 번 더 눌러야 할 수 있다. 실제 한글 입력기 동작은 확인하지 못해 수동 확인 항목으로 둔다.
 - 괄호 안 쉼표(`글자색 rgb(1, 2`): 마지막 조각 `2`로 시작하는 추천이 없어 목록이 뜨지 않는다.
-- 문장 중간으로 커서 이동: 방향키만으로는 값이 바뀌지 않으므로, 커서가 끝을 벗어나면 `onSelect`에서 목록을 닫는다.
+- 문장 중간으로 커서 이동: 방향키만으로는 값이 바뀌지 않으므로, 커서가 끝을 벗어나면 `keyup`과 `click`에서 목록을 닫는다. React의 `onSelect`는 Shadow DOM 안에서 오지 않아 쓰지 않는다.
+- 조합 중 커서 위치: 입력기에 따라 커서가 조합 중인 글자 앞에 있다고 알리므로, 조합 중에는 끝에서 한 글자 앞까지 문장 끝으로 본다.
+- 끌어서 선택하거나 우클릭 메뉴로 모두 선택: 목록이 남을 수 있다(한계).
+- `execCommand`가 예외를 던지는 문서(XHTML): 추천이 멈출 수 있다(한계).
 - 두 요소에 같은 문장이 남아 있음: `key`로 컴포넌트를 새로 만들어 목록을 닫는다.
-- Pick 모드 중 Escape: 기존 전역 처리(`packages/embed/lib/overlay/controller.ts:495`)가 Pick도 취소한다. 이 동작은 바꾸지 않는다.
+- Pick 모드 중 Escape: 기존 전역 처리(`packages/embed/lib/overlay/controller.ts`)가 Pick도 취소한다. 이 동작은 바꾸지 않는다.
 - 같은 뜻의 단어(`여백`처럼 추천이 그 말로 시작하지 않음): 추천하지 않는다.
 
 ## 8. 수용 기준 (AC-n)

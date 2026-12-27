@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011041
 title: 스타일 요청 입력 자동완성
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-27
 updated_at: 2026-12-25T01:10:41+09:00
 ---
 
@@ -28,9 +28,9 @@ updated_at: 2026-12-25T01:10:41+09:00
 
 ## 제약 (Constraints)
 - 외부 의존성을 추가하지 않는다.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 720 * 1024`(737,280 bytes, 사용자 승인으로 583,680에서 올림).
 - 검증: `pnpm --filter @csspicker/embed test`(AGENTS.md §4.7).
-- 조합 중인 입력창에 값을 다시 쓰지 않는다. 기존 테스트도 이를 확인한다(`packages/embed/embed/style-preview-flow.test.tsx:235`).
+- 조합 중인 입력창에 값을 다시 쓰지 않는다. 기존 테스트도 이를 확인한다(`packages/embed/embed/style-preview-flow.test.tsx`).
 - 가정: 추천을 고르는 키(Tab·방향키·Enter), 추천 개수, 추천 위치는 spec에서 확정한다.
 
 ## 배경 · 결정 · 참조 (Context handoff)
@@ -40,8 +40,8 @@ updated_at: 2026-12-25T01:10:41+09:00
 - D-03: 위험한 동작은 이 그룹 전체의 범위 밖이다: 사용자 확인 없는 소스 파일 수정, 사용자가 요청하지 않은 외부 전송, 안전 검증 완화, 뜻이 애매한 요청의 추측 적용, 요소 추가·삭제 — 근거: 사용자 지시 "위험한거 빼고" / 폐기 대안: 위험한 동작을 옵션으로 제공 (공통 — INT-20261225-011027)
 - 원 요구(추가분): "더!! 생각나는거 없어?" → 어시스턴트가 추가 기능을 제안 → "5,6,7,8,9도 해줘" (출처: 대화 요청, 2026-12-25)
 - D-04: 실제로 해석되는 표현만 추천한다 — 근거: 추천을 골랐는데 실패하면 안내로서 믿을 수 없음 / 폐기 대안: 자주 쓰는 표현을 해석 여부와 관계없이 추천
-- 참조: `packages/embed/components/StyleRequestInput.tsx:138-165` 입력란은 `Textarea`이고 추천 목록이 없다.
-- 참조: `packages/embed/components/StyleRequestInput.tsx:148-163` Enter는 조합 중이 아니고 보조 키가 없을 때 `onPreviewApply`를 부른다. Shift+Enter는 줄바꿈이다.
+- 참조: `packages/embed/components/StyleRequestInput.tsx` 입력란은 `Textarea`이고 추천 목록이 없다.
+- 참조: `packages/embed/components/StyleRequestInput.tsx` Enter는 조합 중이 아니고 보조 키가 없을 때 `onPreviewApply`를 부른다. Shift+Enter는 줄바꿈이다.
 - 참조: embed에서 `datalist`·`combobox`·`listbox`·자동완성 구현은 찾지 못했고, 기존 intent에도 자동완성 항목이 없다.
 - 참조: INT-20261224-130821(패널 키보드·스크린리더 접근성)과 접근성 기준을 맞춘다.
 - 범위 밖·전제: AI를 쓰는 추천, 입력 이력 저장, 오타 교정. 이 기능은 어시스턴트의 제안이며 실제 사용자 데이터에 근거한 것이 아니다.
@@ -53,4 +53,11 @@ updated_at: 2026-12-25T01:10:41+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 추천 자료와 찾기 (2026-12-27)
+- [x] T-02 [P2] 입력란의 목록·키·조합 처리 (2026-12-27)
+- [x] T-03 [P2] 브라우저 확인과 문서 (2026-12-27)
+
+## 결과
+- 완료일: 2026-12-27. 입력하는 동안 바로 해석되는 표현을 최대 5개 추천하고, 키보드나 클릭으로 마지막 구절에 넣는다(정합성 재판정 `PASS_WITH_NOTES`).
+- 실제 한글 입력기, 스크린리더 낭독, Chromium 외 브라우저는 확인하지 못했다. 번들은 643,157 bytes(+3,730, 상한 737,280)다.
+- 상세: [result.md](result.md)

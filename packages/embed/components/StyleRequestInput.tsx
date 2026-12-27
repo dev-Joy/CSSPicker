@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
 import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
@@ -18,6 +18,8 @@ import {
   type StyleChoicePick,
   type StyleRequestChoice,
 } from '../lib/style-request/style-choice';
+import { replaceTextareaText } from '../lib/style-request/replace-textarea-text';
+import { acceptSuggestion, suggestionsFor } from '../lib/style-request/suggestions';
 import { UI_TERMS } from '../lib/ui-terms';
 import { StyleLevelChoices, StyleRequestChoices } from './StyleRequestChoices';
 import { Button, Textarea } from './ui';
@@ -43,6 +45,8 @@ export type StyleRequestInputProps = {
   readonly onPreviewPick?: (choice: StyleRequestChoice, answer: StyleChoicePick) => void;
   readonly previewState?: StyleRequestPreviewState;
 };
+
+const SUGGESTIONS_ID = 'edit-style-request-suggestions';
 
 const PROVIDER_LABELS: Readonly<Record<LlmProviderId, string>> = {
   anthropic: 'Anthropic',
@@ -161,6 +165,71 @@ export function StyleRequestInput({
         ? `이 요소 안쪽이 바뀝니다 · 안쪽 요소 ${layout.affectedCount}개`
         : undefined;
 
+  // INT-20261225-011041 — 자동완성. 문장 끝에서 친 값과 지금 값이 같을 때만 추천을 보인다.
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isComposingRef = useRef(false);
+  const isAcceptingRef = useRef(false);
+  const [typedValue, setTypedValue] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const suggestions =
+    onPreviewApply !== undefined && typedValue === value ? suggestionsFor(value) : [];
+  const isOpen = suggestions.length > 0;
+  const activeSuggestion = suggestions[activeIndex];
+  const closeSuggestions = (): void => setTypedValue(null);
+  // 조합 중에는 입력기에 따라 커서가 조합 중인 글자 앞으로 보고될 수 있어 한 글자를 봐준다.
+  const isCaretAtEnd = ({ selectionStart, value: text }: HTMLTextAreaElement): boolean =>
+    selectionStart >= text.length - (isComposingRef.current ? 1 : 0);
+  const closeIfCaretMoved = (event: { readonly currentTarget: HTMLTextAreaElement }): void => {
+    if (!isCaretAtEnd(event.currentTarget)) {
+      closeSuggestions();
+    }
+  };
+  // 패널의 다른 버튼을 누르면 닫는다. 누르는 순간이 아니라 click 에 닫아 버튼이 밀려 빗나가지 않게 한다.
+  useEffect(() => {
+    const root = textareaRef.current?.getRootNode();
+    if (!isOpen || root === undefined) {
+      return undefined;
+    }
+    const closeOnClick = (event: Event): void => {
+      if (event.target !== textareaRef.current) {
+        setTypedValue(null);
+      }
+    };
+    root.addEventListener('click', closeOnClick);
+    return () => root.removeEventListener('click', closeOnClick);
+  }, [isOpen]);
+  const accept = (suggestion: string): void => {
+    const textarea = textareaRef.current;
+    if (textarea === null) {
+      return;
+    }
+    const next = acceptSuggestion(textarea.value, suggestion);
+    closeSuggestions();
+    // 넣는 동안 오는 input 이벤트는 값만 반영한다. 예약까지 하면 두 번 적용된다.
+    isAcceptingRef.current = true;
+    const isReplaced = replaceTextareaText(textarea, next);
+    isAcceptingRef.current = false;
+    if (!isReplaced) {
+      onChange(next);
+    }
+    onPreviewApply?.(next);
+  };
+  /** 추천 목록이 처리한 키면 true. 조합 중인 키는 부르기 전에 거른다. */
+  const handleSuggestionKey = (key: string): boolean => {
+    if (key === 'ArrowDown') {
+      setActiveIndex(Math.min(activeIndex + 1, suggestions.length - 1));
+    } else if (key === 'ArrowUp' && activeIndex >= 0) {
+      setActiveIndex(activeIndex - 1);
+    } else if (key === 'Enter' && activeSuggestion !== undefined) {
+      accept(activeSuggestion);
+    } else if (key === 'Escape') {
+      closeSuggestions();
+    } else {
+      return false;
+    }
+    return true;
+  };
+
   return (
     <div className="space-y-1.5">
       <label
@@ -170,6 +239,7 @@ export function StyleRequestInput({
         스타일 변경 요청(자연어)
       </label>
       <Textarea
+        ref={textareaRef}
         id="edit-style-request"
         aria-label="스타일 변경 요청"
         value={value}
@@ -177,27 +247,80 @@ export function StyleRequestInput({
         maxLength={STYLE_REQUEST_MAX_LENGTH}
         onChange={(event) => {
           onChange(event.target.value);
-          onPreviewSchedule?.(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          if (onPreviewApply === undefined || event.key !== 'Enter') {
+          if (isAcceptingRef.current) {
             return;
           }
+          setTypedValue(isCaretAtEnd(event.target) ? event.target.value : null);
+          setActiveIndex(-1);
+          onPreviewSchedule?.(event.target.value);
+        }}
+        onCompositionStart={() => {
+          isComposingRef.current = true;
+        }}
+        onCompositionEnd={() => {
+          isComposingRef.current = false;
+        }}
+        // React onSelect 는 document.activeElement 를 보므로 Shadow DOM 안에서는 오지 않는다.
+        onKeyUp={closeIfCaretMoved}
+        onClick={closeIfCaretMoved}
+        onKeyDown={(event) => {
           if (
+            onPreviewApply === undefined ||
             event.shiftKey ||
             event.ctrlKey ||
             event.metaKey ||
             event.altKey ||
-            event.nativeEvent.isComposing === true
+            event.nativeEvent.isComposing === true ||
+            event.keyCode === 229
           ) {
             return;
           }
+          if (isOpen && handleSuggestionKey(event.key)) {
+            // Escape 를 막아야 패널이 함께 닫히지 않는다.
+            event.preventDefault();
+            return;
+          }
+          if (event.key !== 'Enter') {
+            return;
+          }
           event.preventDefault();
+          closeSuggestions();
           onPreviewApply(value);
         }}
         placeholder={STYLE_REQUEST_PLACEHOLDER}
         aria-describedby="edit-style-request-hint"
+        aria-autocomplete={onPreviewApply === undefined ? undefined : 'list'}
+        aria-controls={isOpen ? SUGGESTIONS_ID : undefined}
+        aria-activedescendant={
+          activeSuggestion === undefined ? undefined : `${SUGGESTIONS_ID}-${activeIndex}`
+        }
       />
+      {isOpen ? (
+        <div
+          id={SUGGESTIONS_ID}
+          role="listbox"
+          aria-label="스타일 요청 추천"
+          className="overflow-hidden rounded-md border border-slate-200 bg-white"
+        >
+          {suggestions.map((suggestion, index) => (
+            <div
+              key={suggestion}
+              id={`${SUGGESTIONS_ID}-${index}`}
+              role="option"
+              aria-selected={index === activeIndex}
+              className="flex min-h-7 cursor-pointer items-center px-2.5 text-xs text-slate-700 [overflow-wrap:anywhere] hover:bg-slate-100 aria-selected:bg-slate-200"
+              onClick={() => accept(suggestion)}
+            >
+              {suggestion}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {onPreviewApply === undefined ? null : (
+        <p role="status" className="sr-only">
+          {isOpen ? `추천 ${suggestions.length}개. 위아래 화살표로 고르고 Enter로 넣으세요` : ''}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between">
         <p id="edit-style-request-hint" className="text-xs text-slate-500">
           여러 개는 쉼표(,)로 나눠 적어주세요

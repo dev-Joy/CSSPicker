@@ -223,6 +223,7 @@ export function EditPanel({
       {styleReference === undefined ? null : <StyleReferencePicker view={styleReference} />}
 
       <StyleRequestInput
+        key={`request-${item.changeId}`}
         value={item.styleRequest ?? ''}
         onChange={(styleRequest) => onChange({ styleRequest })}
         {...(onStyleRequestPreviewApply === undefined

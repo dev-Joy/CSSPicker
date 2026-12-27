@@ -7,16 +7,16 @@
 - Tier 2. embed 한 패키지에서 새 함수 파일 1개와 입력란 컴포넌트를 바꾼다. 계약·데몬·외부 의존성 변경은 없다. 키보드와 한글 조합이 걸려 있어 브라우저 확인을 더한다.
 
 ## 2. 실행 순서 (Steps)
-1. **전제 확인**: 011029의 쉼표 안내 위치, 011030의 버튼 줄, 011028 이후 파서를 확인한다. **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 2,900 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다. 검증: `pnpm --filter @csspicker/embed test` 통과. 되돌리기: 변경 없음.
+1. **전제 확인**: 011029의 쉼표 안내 위치, 011030의 버튼 줄, 011028 이후 파서를 확인한다. **착수 조건**: 최신 코드를 빌드해 남은 여유(737,280 − 현재 크기)를 잰다. 이 건의 처음 추정 증가량 2,900 bytes(실제 3,730)보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다(583,680에서 737,280으로 올린 것은 사용자 승인). 검증: `pnpm --filter @csspicker/embed test` 통과. 되돌리기: 변경 없음.
 2. **추천 자료**: `parse-style-request.test.ts`에 모든 추천의 실패 0건 테스트를, 새 `suggestions.test.ts`에 `글자`·`글ㅈ`·`글잣`·`글자색 흰색, 백`·`ㅁㄴㅇ`·빈 값·완전히 같은 값·괄호 안 쉼표·500자 초과 테스트를 먼저 쓴다. 그다음 `suggestions.ts`를 구현한다. 검증: `pnpm --filter @csspicker/embed exec vitest run lib/style-request`. 되돌리기: 새 파일 2개 삭제, 테스트 복원.
 3. **입력란 실패 테스트**: `StyleRequestInput.test.tsx`에 spec §6.2 표의 모든 행, 조합 중 키, 클릭, 역할 속성, 커서 이동을 넣는다. `style-preview-flow.test.tsx`에 추천을 넣은 뒤 적용 1회·생성 요청 0건·요소 변경 시 닫힘을 넣는다. 검증: `pnpm --filter @csspicker/embed exec vitest run components/StyleRequestInput.test.tsx embed/style-preview-flow.test.tsx`가 새 단언에서 실패. 되돌리기: 테스트 복원.
-4. **구현**: `StyleRequestInput.tsx`에 목록과 키 처리를 넣고 `EditPanel.tsx`에 `key`를 넣는다. 검증: 단계 3 명령 통과, `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`. 되돌리기: 두 파일 복원.
+4. **구현**: `StyleRequestInput.tsx`에 목록과 키 처리를 넣고 `EditPanel.tsx`에 `key`를 넣는다. 글자를 바꾸는 `replace-textarea-text.ts`를 더해 Ctrl+Z가 문장을 섞지 않게 한다. 검증: 단계 3 명령 통과, `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed typecheck`. 되돌리기: 두 파일 복원.
 5. **브라우저 확인**: 새 `e2e/tests/ui/style-request-autocomplete.spec.ts`에서 방향키 → Enter, 클릭, Escape, 목록이 열린 채 `미리보기 적용` 클릭, 320px 폭을 확인한다. 검증: `pnpm build` 후 `pnpm test:e2e e2e/tests/ui/style-request-autocomplete.spec.ts`, `pnpm typecheck:e2e`. 되돌리기: 파일 삭제.
-6. **번들 측정과 README**: `wc -c packages/embed/dist/inspector.iife.js`로 증가량을 잰다. `README.md:294`에 추천을 한 문장 더한다. 검증: `pnpm lint`. 되돌리기: README 복원.
+6. **번들 측정과 README**: `wc -c packages/embed/dist/inspector.iife.js`로 증가량을 잰다. `README.md`에 추천을 한 문장 더한다. 검증: `pnpm lint`. 되돌리기: README 복원.
 7. **수동 확인 기록**: 실제 한글 입력기로 `글자`를 친 직후 ↓·Enter·클릭을 해 보고 결과를 `result.md`에 적는다. 할 수 없으면 미확인으로 남긴다.
 
 ## 3. Intent 태스크 매핑
-- `T-01`(착수 시 분해 예정) ↔ Step 1~7. 착수할 때 추천 자료(2)·입력란(3·4)·확인과 문서(5~7)로 나눈다.
+- T-01은 Step 1·2(추천 자료), T-02는 Step 3·4(입력란), T-03은 Step 5~7(확인과 문서)이다. 모두 완료했으나 Step 7의 실제 한글 입력기 확인은 하지 못해 미확인으로 남겼다([result.md](result.md)).
 
 ## 4. 검증 계획 (DoD)
 - 게이트: 조건부-실행 / 근거: 저위험 조건 ①(변경 파일 3개 초과)·③(FR 8건·AC 14건) 미충족 / 방식: 1-pass

@@ -873,4 +873,23 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
     await flow.click('apply');
     expect(flow.notice()).toBe(notice);
   });
+
+  it('추천을 넣으면 한 번만 적용하고 AI 를 부르지 않는다 (INT-20261225-011041 AC-2·AC-6)', async () => {
+    const flow = setup();
+    const options = () => view?.container.querySelectorAll<HTMLElement>('[role="option"]') ?? [];
+    const write = vi.spyOn(flow.target.style, 'setProperty');
+    flow.type('글자색 흰색, 배');
+    act(() => options()[0]?.click());
+    await flow.wait(0);
+    expect(flow.textarea.value).toBe('글자색 흰색, 배경색 초록색');
+    expect(flow.target.style.getPropertyValue('color')).toBe('white');
+    expect(flow.target.style.getPropertyValue('background-color')).toBe('green');
+    const count = write.mock.calls.length;
+    expect(count).toBeGreaterThan(0);
+    await flow.wait(2_000);
+    expect(write).toHaveBeenCalledTimes(count);
+    expect(flow.generates).toHaveLength(0);
+    expect(flow.configCalls()).toBe(0);
+    expect(options()).toHaveLength(0);
+  });
 });

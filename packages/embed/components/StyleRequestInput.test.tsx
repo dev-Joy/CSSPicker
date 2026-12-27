@@ -686,3 +686,272 @@ describe('고르기 버튼 (INT-20261225-011032)', () => {
     expect(container.textContent).toContain('안내문');
   });
 });
+
+describe('StyleRequestInput 자동완성 (INT-20261225-011041)', () => {
+  const setup = (props: Partial<Parameters<typeof Controlled>[0]> = {}) => {
+    const onPreviewApply = vi.fn();
+    const onPreviewSchedule = vi.fn();
+    const onChangeSpy = vi.fn();
+    const { container } = render(
+      <Controlled
+        onPreviewApply={onPreviewApply}
+        onPreviewSchedule={onPreviewSchedule}
+        onChangeSpy={onChangeSpy}
+        {...props}
+      />,
+    );
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    const options = () => Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
+    return {
+      container,
+      textarea,
+      onPreviewApply,
+      onPreviewSchedule,
+      onChangeSpy,
+      options,
+      names: () => options().map((option) => option.textContent),
+      selected: () =>
+        options()
+          .filter((option) => option.getAttribute('aria-selected') === 'true')
+          .map((option) => option.textContent),
+      notice: () => container.querySelector('[role="status"]')?.textContent,
+      type: (value: string) => act(() => setTextareaValue(textarea, value)),
+      press: (key: string, init: KeyboardEventInit = {}): boolean => {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        act(() => textarea.dispatchEvent(event));
+        return event.defaultPrevented;
+      },
+    };
+  };
+
+  it('입력하면 추천과 역할·개수 안내를 보이고 고른 항목을 가리킨다 (AC-1·AC-12)', () => {
+    const view = setup();
+    expect(view.names()).toEqual([]);
+    expect(view.notice()).toBe('');
+    expect(view.textarea.getAttribute('aria-autocomplete')).toBe('list');
+    expect(view.textarea.hasAttribute('aria-controls')).toBe(false);
+
+    view.type('글자');
+    expect(view.names()).toHaveLength(5);
+    expect(view.selected()).toEqual([]);
+    expect(view.notice()).toBe('추천 5개. 위아래 화살표로 고르고 Enter로 넣으세요');
+    const list = view.container.querySelector('[role="listbox"]');
+    expect(list?.getAttribute('aria-label')).toBe('스타일 요청 추천');
+    expect(view.textarea.getAttribute('aria-controls')).toBe(list?.id);
+    expect(view.textarea.hasAttribute('aria-activedescendant')).toBe(false);
+
+    expect(view.press('ArrowDown')).toBe(true);
+    expect(view.textarea.getAttribute('aria-activedescendant')).toBe(view.options()[0]?.id);
+    expect(view.selected()).toEqual(['글자 크게']);
+
+    view.type('글자 크');
+    expect(view.selected()).toEqual([]);
+    expect(view.notice()).toContain('추천 2개');
+  });
+
+  it('↓는 끝에서 멈추고 ↑는 첫 항목에서 선택을 푼다 (FR-6)', () => {
+    const view = setup();
+    view.type('글자 크');
+    expect(view.press('ArrowUp')).toBe(false);
+    for (const expected of ['글자 크게', '글자 크기 16px', '글자 크기 16px']) {
+      expect(view.press('ArrowDown')).toBe(true);
+      expect(view.selected()).toEqual([expected]);
+    }
+    expect(view.press('ArrowUp')).toBe(true);
+    expect(view.selected()).toEqual(['글자 크게']);
+    expect(view.press('ArrowUp')).toBe(true);
+    expect(view.selected()).toEqual([]);
+    expect(view.names()).toHaveLength(2);
+    expect(view.press('Tab')).toBe(false);
+    expect(view.press('ArrowDown', { shiftKey: true })).toBe(false);
+    expect(view.selected()).toEqual([]);
+  });
+
+  it('고르고 Enter 를 누르면 마지막 구절에 넣고 한 번 적용한다 (AC-3·AC-6)', () => {
+    const view = setup();
+    view.type('글자색 흰색, 배');
+    view.onPreviewSchedule.mockClear();
+    view.press('ArrowDown');
+    expect(view.press('Enter')).toBe(true);
+    expect(view.textarea.value).toBe('글자색 흰색, 배경색 초록색');
+    expect(view.onPreviewApply.mock.calls).toEqual([['글자색 흰색, 배경색 초록색']]);
+    expect(view.onPreviewSchedule).not.toHaveBeenCalled();
+    expect(view.names()).toEqual([]);
+    expect(view.notice()).toBe('');
+  });
+
+  it('클릭하면 넣고 한 번 적용한 뒤 입력란에 포커스를 둔다 (AC-2)', () => {
+    const view = setup();
+    view.type('글자');
+    view.onPreviewSchedule.mockClear();
+    const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => view.options()[3]?.dispatchEvent(mouseDown));
+    // 막으면 조합이 끝나지 않은 채 값을 쓰게 된다.
+    expect(mouseDown.defaultPrevented).toBe(false);
+    act(() => view.options()[3]?.click());
+    expect(view.textarea.value).toBe('글자색 파란색');
+    expect(view.onPreviewApply.mock.calls).toEqual([['글자색 파란색']]);
+    expect(view.onPreviewSchedule).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(view.textarea);
+    expect(view.names()).toEqual([]);
+  });
+
+  it('고르지 않은 Enter 는 입력한 문장을 적용하고 Shift+Enter 는 막지 않는다 (AC-7)', () => {
+    const view = setup();
+    view.type('글자');
+    view.press('ArrowDown');
+    expect(view.press('Enter', { shiftKey: true })).toBe(false);
+    expect(view.onPreviewApply).not.toHaveBeenCalled();
+    view.press('ArrowUp');
+    expect(view.press('Enter')).toBe(true);
+    expect(view.onPreviewApply.mock.calls).toEqual([['글자']]);
+    expect(view.textarea.value).toBe('글자');
+    expect(view.names()).toEqual([]);
+  });
+
+  it('Escape 는 목록이 있을 때만 막고 다시 입력하면 다시 추천한다 (AC-8)', () => {
+    const view = setup();
+    view.type('글자');
+    expect(view.press('Escape')).toBe(true);
+    expect(view.names()).toEqual([]);
+    expect(view.textarea.value).toBe('글자');
+    expect(view.press('Escape')).toBe(false);
+    expect(view.press('ArrowDown')).toBe(false);
+    view.type('글');
+    expect(view.names()).toHaveLength(5);
+  });
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    '조합 중(%j)에는 키를 가로채거나 값을 쓰지 않는다 (AC-5)',
+    (init) => {
+      const view = setup();
+      act(() => view.textarea.dispatchEvent(new Event('compositionstart', { bubbles: true })));
+      const writes: string[] = [];
+      for (const value of ['글', '글ㅈ', '글잣']) {
+        view.type(value);
+        const spy = vi.spyOn(view.textarea, 'value', 'set');
+        expect(view.names()).toContain('글자색 파란색');
+        for (const key of ['ArrowDown', 'ArrowUp', 'Escape', 'Enter']) {
+          expect(view.press(key, init)).toBe(false);
+        }
+        expect(view.selected()).toEqual([]);
+        writes.push(...spy.mock.calls.map(([written]) => String(written)));
+        spy.mockRestore();
+      }
+      expect(writes).toEqual([]);
+      expect(view.onPreviewApply).not.toHaveBeenCalled();
+      expect(view.textarea.value).toBe('글잣');
+    },
+  );
+
+  it('조합 중에는 커서가 조합 글자 앞으로 보고되어도 목록을 유지한다 (FR-7)', () => {
+    const view = setup();
+    act(() => view.textarea.dispatchEvent(new Event('compositionstart', { bubbles: true })));
+    view.type('글자');
+    act(() => {
+      view.textarea.setSelectionRange(1, 1);
+      view.textarea.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+    });
+    expect(view.names()).toHaveLength(5);
+  });
+
+  it.each(['keyup', 'click'])('커서가 문장 끝을 벗어나면 닫는다: %s (AC-4)', (type) => {
+    const view = setup();
+    view.type('글자');
+    const fire = () => act(() => view.textarea.dispatchEvent(new Event(type, { bubbles: true })));
+    fire();
+    expect(view.names()).toHaveLength(5);
+    view.textarea.setSelectionRange(1, 1);
+    fire();
+    expect(view.names()).toEqual([]);
+  });
+
+  it('입력마다 목록을 한 번만 바꾸고 타이머를 만들지 않는다 (AC-10)', () => {
+    vi.useFakeTimers();
+    const view = setup();
+    for (const value of ['글', '글자', '글자 크']) {
+      view.type(value);
+      expect(view.names().length).toBeGreaterThan(0);
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    vi.useRealTimers();
+  });
+
+  it('버튼을 누르거나 값이 밖에서 바뀌면 닫는다', () => {
+    const view = setup();
+    view.type('글자');
+    act(() =>
+      view.container
+        .querySelector<HTMLButtonElement>('[data-style-request-preview-action="apply"]')
+        ?.click(),
+    );
+    expect(view.onPreviewApply.mock.calls).toEqual([['글자']]);
+    expect(view.names()).toEqual([]);
+
+    // 값을 받지 않는 부모: 입력란의 값이 마지막으로 친 값과 다르다.
+    const { container } = render(
+      <StyleRequestInput value="" onChange={() => undefined} onPreviewApply={() => undefined} />,
+    );
+    act(() => setTextareaValue(container.querySelector('textarea') as HTMLTextAreaElement, '글자'));
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(0);
+  });
+
+  it('편집 명령으로 넣어도 값은 한 번 바꾸고 예약 없이 한 번 적용한다 (AC-6)', () => {
+    const execCommand = vi.fn((_command: string, _showUi: boolean, text: string) => {
+      const textarea = document.activeElement as HTMLTextAreaElement;
+      const { value, selectionStart, selectionEnd } = textarea;
+      setTextareaValue(textarea, value.slice(0, selectionStart) + text + value.slice(selectionEnd));
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    try {
+      const view = setup();
+      view.type('글자색 흰색, 백');
+      view.onChangeSpy.mockClear();
+      view.onPreviewSchedule.mockClear();
+      act(() => view.options()[0]?.click());
+      expect(execCommand.mock.calls).toEqual([['insertText', false, '배경색 초록색']]);
+      expect(view.textarea.value).toBe('글자색 흰색, 배경색 초록색');
+      expect(view.onChangeSpy.mock.calls).toEqual([['글자색 흰색, 배경색 초록색']]);
+      expect(view.onPreviewApply.mock.calls).toEqual([['글자색 흰색, 배경색 초록색']]);
+      expect(view.onPreviewSchedule).not.toHaveBeenCalled();
+      expect(view.names()).toEqual([]);
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
+
+  it('고르기 버튼을 누르면 고르고 목록을 닫는다', () => {
+    const onPreviewPick = vi.fn();
+    const view = setup({
+      onPreviewPick,
+      previewState: {
+        active: false,
+        status: 'failed',
+        appliedCount: 0,
+        failures: [],
+        choices: [{ choice: { kind: 'object-fit', source: '사진' }, pick: {} }],
+      },
+    });
+    view.type('글자');
+    expect(view.names()).toHaveLength(5);
+    act(() =>
+      view.container.querySelector<HTMLElement>('[data-style-request-choice] button')?.click(),
+    );
+    expect(onPreviewPick).toHaveBeenCalledTimes(1);
+    expect(view.names()).toEqual([]);
+  });
+
+  it('미리보기 콜백이 없으면 추천하지 않는다', () => {
+    const { container } = render(<Controlled />);
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    act(() => setTextareaValue(textarea, '글자'));
+    expect(container.querySelector('[role="listbox"], [role="status"]')).toBeNull();
+    expect(textarea.hasAttribute('aria-autocomplete')).toBe(false);
+  });
+});

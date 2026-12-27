@@ -330,6 +330,9 @@
 | `isAllowedLocalValue` | [`packages/embed/lib/style-request/dictionary.ts`](../../packages/embed/lib/style-request/dictionary.ts) | isAllowedLocalValue(property, value) - 로컬 전용 속성이 정해진 값인지 확인한다 |
 | `parseCommonPhrase` | [`packages/embed/lib/style-request/parse-common.ts`](../../packages/embed/lib/style-request/parse-common.ts) | parseCommonPhrase(phrase, valueOf, colorOf) - 여러 선언이 되거나 값을 고르게 할 구절을 해석한다 |
 | `resolveChoice` | [`packages/embed/lib/style-request/style-choice.ts`](../../packages/embed/lib/style-request/style-choice.ts) | resolveChoice(choice, pick) - 고른 답이 모두 모이면 CSS 선언을 만든다 |
+| `suggestionsFor` | [`packages/embed/lib/style-request/suggestions.ts`](../../packages/embed/lib/style-request/suggestions.ts) | suggestionsFor(value) - 마지막 구절로 시작하는 추천을 최대 5개 돌려준다 |
+| `acceptSuggestion` | [`packages/embed/lib/style-request/suggestions.ts`](../../packages/embed/lib/style-request/suggestions.ts) | acceptSuggestion(value, suggestion) - 마지막 구절을 추천으로 바꾼 문장을 만든다 |
+| `replaceTextareaText` | [`packages/embed/lib/style-request/replace-textarea-text.ts`](../../packages/embed/lib/style-request/replace-textarea-text.ts) | replaceTextareaText(textarea, next) - 실행 취소 기록을 지키며 입력란의 글자를 바꾼다. false면 부른 쪽이 값을 바꾼다 |
 | `buildAgentPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildAgentPreviewRule(...) - FR-08 — 에이전트 프리뷰 규칙 직렬화. `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며, |
 | `buildPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
 | `rekeyPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | rekeyPreviewRule(...) - PREVIEW_REKEY — 규칙 문자열의 `[data-cp-preview~="<from>"]` 셀렉터를 `toId` 로 치환한다. hover 병기(`[data-cp-force-hover="true"]`)는 같은 베이스 셀렉터를 공유하므로 함께 치환된다. |

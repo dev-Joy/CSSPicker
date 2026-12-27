@@ -8,6 +8,7 @@ import {
   type StyleRequestCase,
 } from '../testing/style-request-corpus';
 import { STYLE_REQUEST_FAILURE_GUIDES, STYLE_REQUEST_PLACEHOLDER } from './style-request-guides';
+import { STYLE_REQUEST_SUGGESTIONS } from './suggestions';
 
 vi.mock('@csspicker/shared', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@csspicker/shared')>();
@@ -1699,5 +1700,13 @@ describe('평소 말투 해석 (INT-20261225-011028)', () => {
     const { declarations } = parseStyleRequest(input);
     expect(fastestMs(input)).toBeLessThan(100);
     expect(declarations.at(-1)).toMatchObject({ property: 'border-radius', value: '12px' });
+  });
+});
+
+describe('자동완성 추천 (INT-20261225-011041 FR-2)', () => {
+  it.each(STYLE_REQUEST_SUGGESTIONS)('%s 는 실패 없이 바로 적용된다', (suggestion) => {
+    const { declarations, failures } = parseStyleRequest(suggestion);
+    expect(failures).toEqual([]);
+    expect(declarations.length).toBeGreaterThan(0);
   });
 });
