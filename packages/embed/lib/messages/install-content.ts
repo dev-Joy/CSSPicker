@@ -26,6 +26,7 @@ import {
 import { createPreviewEngine, type PreviewEngine } from '../preview/engine';
 import {
   applyInlineStylePreview,
+  readLayoutState,
   clearInlineStylePreview,
   resolveSingleTarget,
   styleOf,
@@ -59,12 +60,14 @@ import {
   parsePreviewSet,
   parsePreviewToggleItem,
   parseSetHoverPin,
+  parseLayoutStateRequest,
   parseStylePreviewContextRequest,
 } from './schemas';
 import {
   FEATURE_MESSAGE_TYPES,
   type DomMoveHistoryUpdatedPayload,
   type PreviewTargets,
+  type LayoutStateResultPayload,
   type StylePreviewContextResultPayload,
 } from './types';
 
@@ -614,6 +617,28 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
             ...result,
             ...(requestSeq === undefined ? {} : { requestSeq }),
           },
+        }),
+      );
+    }),
+  );
+
+  unregister.push(
+    router.register(FEATURE_MESSAGE_TYPES.LAYOUT_STATE_REQUEST, (payload) => {
+      const parsed = parseLayoutStateRequest(payload);
+      if (!deps.isTopFrame || !parsed.ok) {
+        return;
+      }
+      const { changeId, targets, documentTarget, answers, saved } = parsed.value;
+      const element = resolveSingleTarget(deps.doc, {
+        target: inlineTargetsOf(targets),
+        ...(documentTarget === undefined ? {} : { documentTarget }),
+      });
+      const layout =
+        typeof element === 'string' ? null : readLayoutState(element, answers, changeId, saved);
+      fireAndForget(() =>
+        deps.sendRuntime({
+          type: FEATURE_MESSAGE_TYPES.LAYOUT_STATE_RESULT,
+          payload: { changeId, layout } satisfies LayoutStateResultPayload,
         }),
       );
     }),

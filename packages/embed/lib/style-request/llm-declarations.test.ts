@@ -44,4 +44,16 @@ describe('llm declarations (INT-20261224-123630 FR-15·FR-16)', () => {
     expect(withoutLocallyCovered(llm, [{ property: 'gap', value: '8px' }])).toEqual([]);
     expect(withoutLocallyCovered(llm, [{ property: 'row-gap', value: '8px' }])).toHaveLength(2);
   });
+
+  it('선택 요소의 flex 는 그 상자의 방향·줄바꿈을 덮지 않는다 (INT-20261225-011033)', () => {
+    const llm = ['flex-grow', 'flex-direction', 'flex-wrap'].map((property) => ({
+      property,
+      value: 'x',
+    }));
+    expect(
+      withoutLocallyCovered(llm, [{ property: 'flex', value: '1' }]).map(
+        ({ property }) => property,
+      ),
+    ).toEqual(['flex-direction', 'flex-wrap']);
+  });
 });

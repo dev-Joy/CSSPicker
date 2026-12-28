@@ -327,6 +327,8 @@
 | `chooseLayoutTarget` | [`packages/embed/lib/layout/layout-target.ts`](../../packages/embed/lib/layout/layout-target.ts) | chooseLayoutTarget(...) - 부모와 선택 요소 중 배치를 바꿀 대상을 정한다 |
 | `parseLayoutPhrase` | [`packages/embed/lib/layout/parse-layout.ts`](../../packages/embed/lib/layout/parse-layout.ts) | parseLayoutPhrase(phrase) - 구절을 배치 의도로 해석한다 |
 | `resolveLayout` | [`packages/embed/lib/layout/resolve-layout.ts`](../../packages/embed/lib/layout/resolve-layout.ts) | resolveLayout(box, intents) - 현재 배치 값과 의도로 CSS 선언을 계산한다 |
+| `resolveSelfLayout` | [`packages/embed/lib/layout/resolve-self-layout.ts`](../../packages/embed/lib/layout/resolve-self-layout.ts) | resolveSelfLayout(box, self, intents) - 부모 배치 안에서 선택 요소 하나를 밀기·채우기·칸 병합하는 선언을 계산한다 |
+| `readLayoutState` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | readLayoutState(self, answers) - 지금 배치에서 쓸 수 없는 컨트롤과 이유를 읽는다 |
 | `isAllowedLocalValue` | [`packages/embed/lib/style-request/dictionary.ts`](../../packages/embed/lib/style-request/dictionary.ts) | isAllowedLocalValue(property, value) - 로컬 전용 속성이 정해진 값인지 확인한다 |
 | `parseCommonPhrase` | [`packages/embed/lib/style-request/parse-common.ts`](../../packages/embed/lib/style-request/parse-common.ts) | parseCommonPhrase(phrase, valueOf, colorOf) - 여러 선언이 되거나 값을 고르게 할 구절을 해석한다 |
 | `resolveChoice` | [`packages/embed/lib/style-request/style-choice.ts`](../../packages/embed/lib/style-request/style-choice.ts) | resolveChoice(choice, pick) - 고른 답이 모두 모이면 CSS 선언을 만든다 |

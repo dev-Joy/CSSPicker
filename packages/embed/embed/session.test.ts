@@ -170,6 +170,17 @@ describe('style preview messages on the shared document (INT-20261224-123630)', 
       llm: { parent: 1 },
     });
 
+    // 배치 컨트롤 상태는 따로 읽고 AI 문맥에는 넣지 않는다(INT-20261225-011033).
+    const shown = document.body.innerHTML;
+    await send(FEATURE_MESSAGE_TYPES.LAYOUT_STATE_REQUEST, { ...base, answers: {} });
+    expect(received.at(-1)).toMatchObject({
+      type: FEATURE_MESSAGE_TYPES.LAYOUT_STATE_RESULT,
+      payload: { changeId: 'change-1', layout: { isWrapped: false, blocked: {} } },
+    });
+    expect(document.body.innerHTML).toBe(shown);
+    await send(FEATURE_MESSAGE_TYPES.STYLE_PREVIEW_CONTEXT_REQUEST, base);
+    expect(JSON.stringify(received.at(-1)?.payload)).not.toMatch(/blocked|isWrapped/);
+
     // 기존 해제 경로도 여러 요소를 함께 되돌린다.
     await send(FEATURE_MESSAGE_TYPES.PREVIEW_RESET_TAB, { changeIds: ['change-1'] });
     expect(parent.hasAttribute('style')).toBe(false);

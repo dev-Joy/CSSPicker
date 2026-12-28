@@ -1,5 +1,5 @@
 # Spec: 배치 후속(줄바꿈·한쪽 밀기·채우기·칸 병합)
-- Intent: [INT-20261225-011033](intent.md) | Status: planned | 작성일: 2026-12-25
+- Intent: [INT-20261225-011033](intent.md) | Status: done | 작성일: 2026-12-25
 - Intent updated_at: 2026-12-25T01:10:33+09:00
 
 ## 1. 개요
@@ -23,14 +23,15 @@
 ## 3. 영향 시스템 · 모듈 · 데이터
 | 영역 | 위치 | 바뀌는 점 |
 | :--- | :--- | :--- |
-| 배치 규칙 | `packages/embed/lib/layout/`(011031이 만듦) | 의도 종류와 방향별 규칙 추가 |
-| 사전·파서 | `packages/embed/lib/style-request/dictionary.ts:4`·`:72`, `packages/embed/lib/style-request/parse-style-request.ts:82`·`:1290` | 속성과 말 추가 |
-| 적용 검사 | `packages/embed/lib/preview/inline-style.ts:70`·`:133`·`:146` | 늘어난 로컬 속성 사용, 부모 보호 규칙 유지 |
-| 메시지 | `packages/embed/lib/messages/types.ts:238` | 배치 정보에 형제 중 순서 추가 |
-| 화면 | `packages/embed/components/LayoutControls.tsx`(011031이 만듦) | 줄바꿈과 `이 요소만` 컨트롤 |
+| 배치 규칙 | `packages/embed/lib/layout/`의 `layout-intent.ts`·`resolve-layout.ts` `resolveLayout`·`resolve-self-layout.ts` `resolveSelfLayout`(신규) | 의도 종류와 방향별 규칙 추가 |
+| 사전·파서 | `packages/embed/lib/style-request/dictionary.ts` `INLINE_PREVIEW_PROPERTIES`·`isAllowedLocalValue`, `packages/embed/lib/layout/parse-layout.ts` `parseLayoutPhrase` | 속성과 말 추가 |
+| 적용·읽기 | `packages/embed/lib/preview/inline-style.ts` `applyInlineStylePreview`·`readLayoutState` | 늘어난 로컬 속성 사용, 이전 밀기를 걷은 값 읽기, 컨트롤 상태 읽기. 부모 보호 규칙은 유지 |
+| 저장 | `packages/embed/lib/edit-store/confirmed-patch.ts` `confirmedPatchOf`·`savedLayoutOf`(신규), `reducer.ts`, `types.ts` `EditItem` | 밀기 기록 `placed`의 보관과 정리(§6.4) |
+| 메시지 | `packages/embed/lib/messages/types.ts` `LAYOUT_STATE_REQUEST`·`LAYOUT_STATE_RESULT` | 컨트롤 상태를 읽는 내부 메시지. AI에는 보내지 않음 |
+| 화면 | `packages/embed/components/LayoutControls.tsx`, `packages/embed/lib/layout/use-layout-state.ts` `useLayoutState`(신규) | 줄바꿈과 `이 요소만` 컨트롤, 쓸 수 없는 이유 |
 | 안내 대상 | `packages/embed/lib/overlay/dom-move-controller.ts` | 변경 없음. 순서 변경 요청의 안내만 연결 |
 
-- 공유 목록에는 필요한 속성이 이미 있다: `packages/shared/src/style-preview-safety.ts:30`·`:33`·`:35`·`:45`·`:66`. 공유 계약, 데몬, DB는 바꾸지 않는다.
+- 공유 목록에는 필요한 속성이 이미 있다: `packages/shared/src/style-preview-safety.ts`. 공유 계약, 데몬, DB는 바꾸지 않는다.
 - 부모 변경은 `parentChange`, 선택 요소 변경은 `changes`에 저장한다.
 
 ## 4. 기능 요구사항 (FR-n)
@@ -52,7 +53,7 @@
 - **NFR-1**: 컨트롤과 문장 해석의 AI 호출은 0건이다.
 - **NFR-2**: 모든 선언은 기존 안전 검증과 로컬 목록을 통과한다. `html`·`body` 부모는 바꾸지 않는다.
 - **NFR-3**: 요소의 순서와 개수를 바꾸지 않는다.
-- **NFR-4**: embed 번들은 583,680 bytes를 넘지 않는다. 현재 565,473 bytes, 여유 18,207 bytes. 이 작업의 증가량은 약 1,500 bytes로 추정한다(측정 전).
+- **NFR-4**: embed 번들은 737,280 bytes(720KiB)를 넘지 않는다. 처음 상한은 583,680 bytes였고 사용자 승인으로 올렸다. 구현 뒤 크기는 661,357 bytes다. 증가량은 처음에 1,500 bytes로 추정했으나 실제로는 18,200 bytes다.
 - **NFR-5**: 비활성 이유와 상태 문구를 보조기기에서 읽을 수 있다. 좁은 패널에서 넘치지 않는다.
 - **NFR-6**: 새 외부 의존성은 0건이다.
 
@@ -69,18 +70,23 @@
 | N칸 차지 | 적용 0건, grid에서만 된다고 안내 | 적용 0건, 같은 안내 | `grid-column: span N` |
 | 넘치면 다음 줄로 | `flex-wrap: wrap` | `flex-wrap: wrap`(옆 줄로 넘어감을 안내) | 적용 0건, `한 줄 개수`를 안내 |
 
-- `row-reverse`·`column-reverse`에서도 한쪽 여백은 화면의 실제 방향을 가리키므로 표를 그대로 쓴다. 끝에 있는 요소의 판정만 순서를 뒤집는다.
+- `row-reverse`·`column-reverse`와 `direction: rtl`에서도 한쪽 여백은 화면의 실제 방향을 가리키므로 표를 그대로 쓴다. 바뀌는 것은 어느 쪽이 배치의 끝쪽인지뿐이다(§6.2).
 - `direction: rtl`은 세로 flex의 왼쪽·오른쪽과 grid의 왼쪽·오른쪽에서 시작과 끝을 바꾼다. `wrap-reverse`는 `align-self`의 시작과 끝을 바꾼다. 세로쓰기는 011031처럼 적용하지 않는다.
-- 같은 축의 두 여백을 함께 `auto`로 두지 않는다. 오른쪽으로 민 뒤 왼쪽으로 밀면 이 미리보기에서 만든 반대쪽 `auto`는 지운다. 원래 있던 여백은 건드리지 않는다.
+- 같은 축의 두 여백을 함께 `auto`로 두지 않는다. 오른쪽으로 민 뒤 왼쪽으로 밀면 이 기능이 만든 반대쪽 `auto`는 지운다(§6.4). 원래 있던 여백은 건드리지 않는다.
+- 원래 자동 여백이 있는 요소:
+  - 정렬(`align-self`·`justify-self`)로 옮기는 방향이면 자동 여백 때문에 정렬이 듣지 않으므로 적용 0건이고 이유를 알린다.
+  - 여백으로 미는 방향이면 적용하고 `반대쪽에 원래 자동 여백이 있어 끝까지 가지 않습니다`를 알린다.
 
 ### 6.2 밀기에서 순서가 걸리는 경우 (확정)
-| 요청한 끝에 다른 요소가 있는가 | 오른쪽·아래로 밀기 | 왼쪽·위로 밀기 |
+| 미는 쪽 | 그쪽에 형제가 없음 | 그쪽에 형제가 있음 |
 | :--- | :--- | :--- |
-| 없음(이미 그쪽 끝 순서) | 적용 | 적용 |
-| 있음 | 적용하고 `뒤에 있는 요소 N개도 함께 밀립니다` 안내 | 적용 0건, 순서를 바꿔야 하므로 DOM 이동 기능 안내 |
+| 배치의 끝쪽 | 적용 | 적용하고 `뒤에 있는 요소 N개도 함께 밀립니다` 안내 |
+| 배치의 시작쪽 | 적용 | 적용 0건, 순서를 바꿔야 하므로 DOM 이동 기능 안내 |
+
+- 끝쪽은 배치가 흐르는 방향이다. `row`는 오른쪽, `column`은 아래쪽이다. `row-reverse`·`column-reverse`나 가로 배치의 `direction: rtl`이면 반대이고, 둘이 겹치면 다시 원래대로다.
 
 - 이 표는 한쪽 여백을 쓰는 경우에만 적용한다. `align-self`·`justify-self`는 다른 요소에 영향이 없다.
-- 왼쪽을 막는 이유: `margin-right: auto`는 앞에 있는 요소를 넘어갈 수 없어 선택 요소가 움직이지 않고 뒤 요소만 밀린다.
+- 시작쪽을 막는 이유: 여백은 앞에 있는 요소를 넘어갈 수 없어 선택 요소가 움직이지 않고 뒤 요소만 밀린다.
 
 ### 6.3 의도와 속성 (확정)
 ```typescript
@@ -91,9 +97,17 @@
 | { readonly kind: 'span'; readonly count: number }  // 1 이면 auto
 ```
 - 로컬 속성에 `flex-wrap`, `flex`, `align-self`, `justify-self`, `grid-column`을 더한다. 한쪽 여백과 `white-space`는 011032가 먼저 더한 것을 쓴다.
-- 011031의 `layout` 정보에 `indexInParent`(형제 중 순서)를 더한다. AI에는 보내지 않는다.
-- 칸 수는 2~24에서 읽고, 실제 상한은 부모의 계산된 `grid-template-columns` 칸 수다. 0·음수·소수는 `invalid-value`다.
+- 앞·뒤 형제 수는 페이지 쪽에서 배치를 계산할 때 읽는다. 따로 보내지 않는다.
+- 컨트롤을 쓸 수 있는지는 내부 메시지 `LAYOUT_STATE_REQUEST`로 묻고 `LAYOUT_STATE_RESULT`로 받는다. 결과는 `isWrapped`와 `blocked`(컨트롤마다 쓸 수 없는 이유)다. AI에는 보내지 않는다.
+- 칸 수는 1~24에서 읽고 1은 병합 해제다. 실제 상한은 부모의 계산된 `grid-template-columns` 칸 수다. 0·음수·소수는 `invalid-value`다.
+- `3칸으로 해줘`는 부모를 3칸으로 나누라는 말일 수도 있어 적용 0건이고 `한 줄에 3개씩`이나 `두 칸 차지하게`처럼 적도록 안내한다.
 - `두칸`은 부모가 grid일 때만 뜻이 정해지므로 다른 배치에서는 grid 안내를 보여 준다.
+
+### 6.4 밀기 기록과 다시 밀기 (구현 기준)
+- 확정한 밀기는 속성 이름과 방향(가로·세로)을 편집 항목의 `placed`에 기록한다. embed 안에서만 쓰고 전송하지 않는다.
+- **교체**: 같은 방향으로 다시 밀면 `placed`에 있는 이전 밀기를 걷은 상태에서 새로 계산하고, 결과로 통째로 바꾼다. 미리보기를 껐거나 부모의 방향이 바뀌었어도 같다.
+- **기록에서 빠지는 때**: 그 속성을 직접 고치면 기록만 빠진다. 뒤에 적은 `margin` 같은 단축 속성이 밀기를 덮으면 값과 기록을 함께 지운다. 스타일 가져오기와 그 취소에서는 기록을 지킨다.
+- **`이미 그렇게 되어 있습니다`**: 기록된 이전 밀기가 새 결과와 같고, 그 값이 실제로 걸려 있을 때만 나온다. 기록만 같고 다른 값이 덮었으면 다시 적용한다.
 
 ## 7. 예외 · 엣지 케이스
 | 상황 | 처리 |
@@ -107,6 +121,12 @@
 | `wrap 해주고 gap 8px` | 같은 상자에 두 선언 적용 |
 | `margin` 단축 속성이 있는 요소를 밀기 | 해당 방향만 바꾸고 나머지 방향은 유지 |
 | 선택 요소가 `position: absolute`·`fixed` | 부모 배치를 따르지 않으므로 `이 요소만` 요청은 적용 0건과 이유 안내 |
+| 부모가 block이고 `넘치면 다음 줄로 하고 가로로 나란히` | 말한 순서대로 계산하므로 줄바꿈은 실패로 알리고 가로 배치만 적용(한계) |
+| 직접 적은 여백·정렬을 밀기가 덮은 뒤 반대로 밀기 | 직접 적은 값이 아니라 페이지의 원래 값으로 돌아감(한계) |
+| 밀기 뒤 `margin` 전체 값을 넣었다 비움 | 밀기는 돌아오지 않음(한계) |
+| Raw CSS에 `margin`을 적음 | 밀기의 미리보기와 확정 결과가 다를 수 있음(한계) |
+| 미리보기를 끈 채 `이 요소 안쪽` 배치를 바꿈 | 저장한 값을 함께 계산하지 않음(한계) |
+| `이것만 왼쪽으로 보내주고 배경 빨간색`, `간격 한 칸하고 배경 빨강` | 적용 0건이고 실패로 알림(한계) |
 
 - **용어**: `칸`은 grid의 세로줄(열) 하나다. `끝으로`와 `쪽으로`는 같은 결과다.
 
@@ -124,7 +144,7 @@
 - **AC-11**: `이것만 오른쪽 끝으로 하지 마`와 `이거 맨 앞으로 옮겨줘`는 적용 0건이다. 뒤 문장은 DOM 이동 안내가 나오고 DOM 순서가 바뀌지 않는다.
 - **AC-12**: 부모가 `body`일 때 `넘치면 다음 줄로`는 `body`를 바꾸지 않고 이유를 보여 준다.
 - **AC-13**: 취소하면 부모와 선택 요소의 `style` 속성이 처음과 같다.
-- **AC-14**: 컨트롤과 같은 뜻의 문장은 같은 선언을 만든다. 쓸 수 없는 컨트롤은 비활성이고 이유가 보인다. AI 호출은 0건, 번들은 583,680 bytes 이하다.
+- **AC-14**: 컨트롤과 같은 뜻의 문장은 같은 선언을 만든다. 쓸 수 없는 컨트롤은 비활성이고 이유가 보인다. AI 호출은 0건, 번들은 737,280 bytes(720KiB) 이하다.
 
 ## 9. 가정과 리스크
 ### 확정된 결정

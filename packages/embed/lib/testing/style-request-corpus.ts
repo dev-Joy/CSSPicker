@@ -366,4 +366,6 @@ export const CHOICE_REQUESTS: readonly string[] = [
   '그림자 넣어줘',
   '그림자 연하게',
   '배경에 그라데이션 넣어줘',
+  '줄바꿈 안 되게',
+  '줄바꿈 안 되게 해줘',
 ];

@@ -7,6 +7,7 @@ import {
   isInlinePreviewActive,
   type InlineStyleApplyInput,
   withoutPreview,
+  readLayoutState,
 } from './inline-style';
 
 const documentTargetOf = (overrides: Partial<DocumentTarget> = {}): DocumentTarget => ({
@@ -778,6 +779,111 @@ describe('배치 의도 (INT-20261225-011031 FR-3·FR-7·FR-9·FR-10)', () => {
     expect(box.style.display).toBe('flex');
     expect(box.style.alignItems).toBe('center');
     expect(plan([], { llmPatches })).toMatchObject({ llm: { parent: 2 }, parentChildCount: 2 });
+  });
+});
+
+describe('선택 요소 하나만 배치 (INT-20261225-011033)', () => {
+  type Self = Extract<LayoutIntent, { kind: 'self-place' }>['to'];
+  const place = (to: Self): LayoutIntent => ({ kind: 'self-place', to, source: `이것만 ${to}` });
+  const wrap: LayoutIntent = { kind: 'wrap', value: 'wrap', source: '넘치면 다음 줄로' };
+  const setup = (parentStyle: string, inner: string) => {
+    document.body.innerHTML = `<section id="box" style="${parentStyle}">${inner}</section>`;
+    return {
+      box: document.getElementById('box') as HTMLElement,
+      self: document.querySelector('[data-cp-mount="i-1"]') as HTMLElement,
+    };
+  };
+  const SELF = '<b data-cp-mount="i-1" style="margin: 4px;"></b>';
+  const plan = (...intents: readonly LayoutIntent[]) => apply(['i-1'], [], { intents });
+
+  it('부모와 선택 요소에 각각 적용하고 취소하면 처음 그대로다 (AC-10·AC-13)', () => {
+    const { box, self } = setup('display: flex;', `<i></i>${SELF}`);
+    const before = document.body.innerHTML;
+    expect(plan(wrap, place('right'))).toMatchObject({
+      applied: true,
+      parentChildCount: 2,
+      layout: {
+        target: 'parent',
+        declarations: [{ property: 'margin-left', value: 'auto' }],
+        parentDeclarations: [{ property: 'flex-wrap', value: 'wrap' }],
+        failures: [],
+      },
+    });
+    expect(box.style.flexWrap).toBe('wrap');
+    expect([self.style.marginLeft, self.style.marginRight]).toEqual(['auto', '4px']);
+    clearInlineStylePreview(document);
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it('선택 요소만 바꾸면 부모가 바뀐다고 알리지 않는다', () => {
+    setup('display: flex', `<i></i>${SELF}`);
+    const result = plan(place('right'));
+    expect(result).toMatchObject({ applied: true, layout: { target: null, affectedCount: 0 } });
+    expect(result.parentChildCount).toBeUndefined();
+  });
+
+  it('앞에 다른 요소가 있으면 왼쪽으로 밀지 않는다. 보이지 않는 요소는 세지 않는다 (AC-4)', () => {
+    const hidden = '<style></style><i style="display: none"></i><i style="position: absolute"></i>';
+    setup('display: flex', `${hidden}${SELF}<i></i>`);
+    expect(plan(place('left')).layout?.declarations).toMatchObject([
+      { property: 'margin-right', value: 'auto' },
+    ]);
+    setup('display: flex', `<i></i>${SELF}`);
+    expect(plan(place('left'))).toMatchObject({
+      applied: false,
+      layout: { declarations: [], failures: [{ hint: expect.stringContaining('순서 바꾸기') }] },
+    });
+  });
+
+  it('한 줄 3칸에서 5칸은 적용하지 않는다 (AC-8)', () => {
+    const { self } = setup('display: grid; grid-template-columns: 9px 9px 9px', SELF);
+    expect(plan({ kind: 'span', count: 5, source: '다섯 칸' })).toMatchObject({
+      applied: false,
+      layout: { failures: [{ hint: expect.stringContaining('최대 3칸') }] },
+    });
+    plan({ kind: 'span', count: 3, source: '세 칸' });
+    expect(self.style.gridColumn).toContain('span 3');
+  });
+
+  it('body 는 바꾸지 않지만 그 안의 요소는 옮긴다 (AC-12)', () => {
+    document.body.innerHTML = `<i></i>${SELF}`;
+    document.body.style.display = 'flex';
+    const before = document.body.getAttribute('style');
+    const result = plan(wrap, place('right'));
+    expect(result.layout).toMatchObject({
+      declarations: [{ property: 'margin-left' }],
+      parentDeclarations: [],
+      failures: [{ source: '넘치면 다음 줄로' }],
+    });
+    expect(document.body.getAttribute('style')).toBe(before);
+    clearInlineStylePreview(document);
+    document.body.removeAttribute('style');
+  });
+
+  it('부모와 안쪽 중 고르기 전에는 아무것도 적용하지 않는다', () => {
+    const { self } = setup(
+      'display: block',
+      `<i></i>${SELF.replace('></b>', '><i></i><i></i></b>')}`,
+    );
+    const before = self.getAttribute('style');
+    const row: LayoutIntent = { kind: 'direction', value: 'row', source: '가로로' };
+    expect(plan(row, place('right'))).toMatchObject({
+      applied: false,
+      layout: { choices: ['target'], declarations: [] },
+    });
+    expect(self.getAttribute('style')).toBe(before);
+  });
+
+  it('배치 상태는 페이지를 바꾸지 않고 읽는다', () => {
+    const { self } = setup('display: flex; flex-wrap: wrap', `<i></i>${SELF}`);
+    const before = document.body.innerHTML;
+    const state = readLayoutState(self, {});
+    expect(state.isWrapped).toBe(true);
+    expect(Object.keys(state.blocked).filter((name) => state.blocked[name])).toEqual([
+      'left',
+      'span',
+    ]);
+    expect(document.body.innerHTML).toBe(before);
   });
 });
 

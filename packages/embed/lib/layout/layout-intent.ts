@@ -14,7 +14,22 @@ export type LayoutIntent = { readonly source: string } & (
       readonly value: 'start' | 'center' | 'end';
     }
   | { readonly kind: 'distribute' }
+  | { readonly kind: 'wrap'; readonly value: 'wrap' | 'nowrap' }
+  // INT-20261225-011033 §6.3 — 아래는 상자가 아니라 선택 요소 하나를 바꾼다.
+  | {
+      readonly kind: 'self-place';
+      readonly to: 'left' | 'right' | 'top' | 'bottom' | 'center';
+    }
+  | { readonly kind: 'fill' }
+  /** 1 이면 병합을 푼다. */
+  | { readonly kind: 'span'; readonly count: number }
 );
+
+export type SelfIntent = Extract<LayoutIntent, { readonly kind: 'self-place' | 'fill' | 'span' }>;
+export type BoxIntent = Exclude<LayoutIntent, SelfIntent>;
+
+export const isSelfIntent = (intent: LayoutIntent): intent is SelfIntent =>
+  /^(?:self-place|fill|span)$/.test(intent.kind);
 
 /** 애매한 요청에서 사용자가 고른 답. 편집 항목 동안 유지한다. */
 export type LayoutAnswers = {
@@ -31,13 +46,16 @@ export const layoutIntentKey = (intent: LayoutIntent): string =>
     ? 'display'
     : 'axis' in intent
       ? `${intent.kind}:${intent.axis}`
-      : intent.kind;
+      : intent.kind === 'self-place'
+        ? // 가운데가 어느 방향인지는 배치를 봐야 안다.
+          `self-place:${/^(?:left|right)$/.test(intent.to) ? 'horizontal' : intent.to === 'center' ? intent.to : 'vertical'}`
+        : intent.kind;
 
 /** 나중 조작이 이기도록 뒤로 옮긴다. 정렬·간격은 배치가 정해져야 하므로 배치는 앞자리에 둔다. */
-export const mergeLayoutIntents = (
-  earlier: readonly LayoutIntent[],
-  later: readonly LayoutIntent[],
-): readonly LayoutIntent[] => {
+export const mergeLayoutIntents = <T extends LayoutIntent>(
+  earlier: readonly T[],
+  later: readonly T[],
+): readonly T[] => {
   if (earlier.length === 0) {
     return later;
   }

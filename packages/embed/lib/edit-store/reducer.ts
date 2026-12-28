@@ -1,7 +1,12 @@
 import { canTransition } from '@csspicker/shared';
 import type { ChangeRevalidatedItem, ChangeStatus, CssValueUnit } from '@csspicker/shared';
 import { collectChanges, covers } from '../diff/baseline';
-import { LAYOUT_BOX_PROPERTIES, SUPERSEDED_BY, isFirstLayoutValue } from '../layout/resolve-layout';
+import {
+  LAYOUT_BOX_PROPERTIES,
+  SELF_LAYOUT_PROPERTIES,
+  SUPERSEDED_BY,
+  isFirstLayoutValue,
+} from '../layout/resolve-layout';
 import { applyUnit } from '../diff/units';
 import { definitionLocationTextOf } from './batch';
 import { hasDomMoveHistory, idOf, matches } from './selectors';
@@ -32,7 +37,8 @@ const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: nu
 };
 
 const isLayoutProperty = (property: string): boolean =>
-  property === 'gap' || LAYOUT_BOX_PROPERTIES.some((name) => name === property);
+  property === 'gap' ||
+  [...LAYOUT_BOX_PROPERTIES, ...SELF_LAYOUT_PROPERTIES].some((name) => name === property);
 
 type Placed = Pick<EditItem, 'reactTarget' | 'documentTarget' | 'pickedPlace'>;
 
@@ -129,12 +135,23 @@ const applyDraftPatch = (
       }
       edits[property] = value;
     }
+    // 뒤에 직접 적은 단축 속성이 덮은 밀기는 남아 있어도 듣지 않으므로 지운다.
+    for (const property of Object.keys(item.placed ?? {})) {
+      const names = Object.keys(edits);
+      if (
+        names
+          .slice(names.indexOf(property) + 1)
+          .some((key) => edits[key]?.trim() !== '' && covers(key, property))
+      ) {
+        delete edits[property];
+      }
+    }
     const units = { ...item.units, ...patch.units };
     // 미리보기로 확정한 배치는 화면 값과 비교한다. 그 뒤 직접 고친 속성은 기존 비교로 돌아간다.
     const layoutEdits = [
       ...(item.layoutEdits ?? []).filter((property) => edits[property] === item.edits[property]),
       ...(patch.appendEdits === true ? Object.keys(patch.edits ?? {}) : []).filter(
-        isLayoutProperty,
+        (property) => isLayoutProperty(property) || Object.hasOwn(patch.placed ?? {}, property),
       ),
     ];
     const rootFontSizePx = item.rootFontSizePx ?? EDIT_ROOT_FONT_SIZE_PX;
@@ -168,7 +185,18 @@ const applyDraftPatch = (
           ? isFirstLayoutValue(property, after, layoutBaseline, display)
           : undefined,
     });
-    next = { ...next, edits, units, changes, layoutEdits };
+    const placed = {
+      ...Object.fromEntries(
+        Object.entries(item.placed ?? {}).filter(
+          ([property]) =>
+            // 편집 전체를 다시 넘기는 가져오기는 값이 같으면 손대지 않은 것이다.
+            (patch.replaceEdits === true || !Object.hasOwn(patch.edits ?? {}, property)) &&
+            edits[property] === item.edits[property],
+        ),
+      ),
+      ...patch.placed,
+    };
+    next = { ...next, edits, units, changes, layoutEdits, placed };
     if (item.styleReference !== undefined && patch.replaceEdits !== true) {
       const direct = Object.keys(patch.edits ?? {});
       const kept = item.styleReference.direct?.filter((property) => !direct.includes(property));

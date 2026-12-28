@@ -34,6 +34,7 @@ const VISIBLE = [
   'justify-items',
   'row-gap',
   'column-gap',
+  'flex-wrap',
 ];
 const BLOCK: Values = { display: 'block' };
 const FLEX: Values = { display: 'flex', 'flex-direction': 'row', 'column-gap': '8px' };
@@ -66,6 +67,8 @@ const OPERATIONS: readonly Operation[] = [
   text('가로로 나란히'),
   text('간격 12px'),
   text('한 줄에 2개씩'),
+  press('넘치면 다음 줄로'),
+  text('넘치면 다음 줄로 하고 간격 12px'),
   ai({ 'grid-template-columns': '200px 200px' }),
   ai({ display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }),
   ai({ display: 'flex', 'flex-direction': 'row', 'justify-content': 'space-between' }),
@@ -98,7 +101,12 @@ const targetOf = (slotSelector: string): ReactTarget => ({ ...testReactTarget, s
 /** happy-dom 은 계산값에서 `gap` 을 두 방향으로 펼치지 않고 빈 처음 값을 돌려주므로 브라우저처럼 채운다. */
 const stubComputed = (box: Element, values: Values): void => {
   const native = window.getComputedStyle.bind(window);
-  const initial: Values = { 'flex-direction': 'row', 'grid-template-columns': 'none' };
+  const initial: Values = {
+    'flex-direction': 'row',
+    'flex-wrap': 'nowrap',
+    'grid-template-columns': 'none',
+    'writing-mode': 'horizontal-tb',
+  };
   const gapsOf = (): Values => {
     const gaps: Record<string, string> = { ...values };
     const tokens = (box.getAttribute('data-cp-preview') ?? '').split(' ');
@@ -304,7 +312,17 @@ const setup = async (values: Values) => {
       }
       control.click();
     });
-  return { computed, raw, click, run, status, pick, dropFirst };
+  /** 선택한 항목의 미리보기를 켜고 끈다. */
+  const togglePreview = (): Promise<void> =>
+    settle(() => {
+      const row = container.querySelector('[data-change-id][aria-current="true"]');
+      const control = row?.querySelector<HTMLElement>('input[type="checkbox"]');
+      if (!control) {
+        throw new Error('preview toggle not found');
+      }
+      control.click();
+    });
+  return { computed, raw, click, run, status, pick, dropFirst, togglePreview };
 };
 
 /** 화면에 같은 결과를 내는 값은 하나로 본다. */
@@ -316,6 +334,7 @@ const shown = (values: Values): string => {
   return JSON.stringify([
     values['display'],
     isFlex ? values['flex-direction'] || 'row' : '',
+    isFlex && values['flex-wrap'] === 'wrap',
     isGrid ? values['grid-template-columns'] : '',
     ...(isFlex || isGrid ? ['justify-content', 'align-items', 'row-gap', 'column-gap'] : []).map(
       (name) =>
@@ -473,5 +492,132 @@ describe('미리보기에 보이던 배치는 확정 뒤에도 그대로다 (INT
       found.push(...(await pairViolationsOf(values, [first, a], [second, b, child], mode)));
     }
     expect(found).toEqual([]);
+  });
+
+  describe('선택 요소 하나만 (INT-20261225-011033)', () => {
+    const child = () => getComputedStyle(document.querySelector('[data-cp-mount="i-one"]')!);
+    const read = () =>
+      ['margin-left', 'margin-right', 'align-self', 'flex-grow', 'grid-column'].map(
+        // happy-dom 은 처음 여백을 빈 값으로 돌려준다.
+        (name) => child().getPropertyValue(name) || (name.startsWith('margin') ? '0px' : ''),
+      );
+    const GRID: Values = { display: 'grid', 'grid-template-columns': '100px 100px' };
+
+    it.each<[string, Values, Operation]>([
+      ['오른쪽', FLEX, press('이것만 오른쪽')],
+      ['왼쪽', FLEX, press('이것만 왼쪽')],
+      ['위', FLEX, press('이것만 위')],
+      ['가운데', FLEX, text('이것만 가운데로')],
+      ['채우기', FLEX, text('남는 공간 다 채워줘')],
+      ['칸', GRID, number('차지할 칸 수', '2')],
+      ['부모와 함께', BLOCK, text('가로로 나란히 하고 이것만 오른쪽 끝으로')],
+    ])('%s: 미리보기에 보인 값이 확정 뒤에도 남는다', async (_name, values, operation) => {
+      const panel = await setup(values);
+      await panel.pick('parent');
+      const first = read();
+      await panel.run(operation);
+      const shownValues = read();
+      expect(shownValues).not.toEqual(first);
+      await panel.click('확정');
+      expect(read()).toEqual(shownValues);
+    });
+
+    it('확정한 오른쪽 밀기를 왼쪽으로 바꾸면 반대쪽 자동 여백이 남지 않는다', async () => {
+      const panel = await setup(FLEX);
+      await panel.pick('parent');
+      await panel.run(press('이것만 오른쪽'));
+      await panel.click('확정');
+      await panel.run(press('이것만 왼쪽'));
+      const shownValues = read();
+      expect(shownValues[0]).not.toBe('auto');
+      expect(shownValues[1]).toBe('auto');
+      await panel.click('확정');
+      expect(read()).toEqual(shownValues);
+    });
+
+    it.each<[string, Values, string, string, string]>([
+      ['가로', FLEX, '이것만 오른쪽', '이것만 왼쪽', 'margin-left'],
+      [
+        '세로',
+        { display: 'flex', 'flex-direction': 'column' },
+        '이것만 아래',
+        '이것만 위',
+        'margin-top',
+      ],
+    ])(
+      '%s: 확정한 항목의 미리보기를 끄고 반대로 밀어도 두 여백이 함께 auto 가 되지 않는다',
+      async (_name, values, first, second, margin) => {
+        const isAuto = () => child().getPropertyValue(margin) === 'auto';
+        const opposite = margin === 'margin-left' ? 'margin-right' : 'margin-bottom';
+        const panel = await setup(values);
+        await panel.pick('parent');
+        await panel.run(press(first));
+        await panel.click('확정');
+        expect(isAuto()).toBe(true);
+        await panel.togglePreview();
+        expect(isAuto()).toBe(false);
+        await panel.run(press(second));
+        await panel.click('확정');
+        await panel.togglePreview();
+        expect(child().getPropertyValue(opposite)).toBe('auto');
+        expect(isAuto()).toBe(false);
+      },
+    );
+
+    it('양쪽 여백을 직접 auto 로 적으면 둘 다 남는다', async () => {
+      const panel = await setup(FLEX);
+      await panel.pick('parent');
+      await panel.run(text('margin-left: auto'));
+      await panel.click('확정');
+      await panel.run(text('margin-right: auto'));
+      await panel.click('확정');
+      expect(read().slice(0, 2)).toEqual(['auto', 'auto']);
+    });
+
+    it('이미 민 쪽으로 다시 밀면 이미 그렇다고 알린다', async () => {
+      const panel = await setup(FLEX);
+      await panel.pick('parent');
+      await panel.run(press('이것만 오른쪽'));
+      await panel.click('확정');
+      await panel.run(press('이것만 오른쪽'));
+      expect(panel.status()).toContain('이미 그렇게 되어 있습니다');
+    });
+
+    it('요소를 고르기만 하면 페이지가 바뀌지 않는다', async () => {
+      const panel = await setup(FLEX);
+      const before = document.querySelector('main')?.innerHTML;
+      await panel.pick('parent');
+      expect(document.querySelector('main')?.innerHTML).toBe(before);
+    });
+
+    it('쓸 수 없는 컨트롤만 막고 배치를 바꾸면 다시 판정한다', async () => {
+      const panel = await setup(BLOCK);
+      const blocked = () =>
+        Array.from(document.querySelectorAll('[aria-label="배치"] [aria-disabled="true"]')).map(
+          (entry) => entry.getAttribute('aria-label') ?? entry.textContent,
+        );
+      await panel.pick('parent');
+      expect(blocked()).toContain('남는 공간 채우기');
+      expect(blocked()).toContain('차지할 칸 수');
+      await panel.run(press('가로'));
+      expect(blocked()).toEqual(['차지할 칸 수']);
+      await panel.run(number('한 줄 개수', '2'));
+      expect(blocked()).toEqual(['넘치면 다음 줄로', '남는 공간 채우기']);
+    });
+
+    it('줄바꿈 안 되게는 고른 쪽만 바꾼다 (AC-2)', async () => {
+      const panel = await setup({ ...FLEX, 'flex-wrap': 'wrap' });
+      await panel.pick('parent');
+      await panel.run(text('줄바꿈 안 되게'));
+      expect(panel.raw('flex-wrap')).toBe('wrap');
+      await panel.click('요소 배치');
+      expect(panel.raw('flex-wrap')).toBe('nowrap');
+      await panel.click('글자');
+      expect(panel.raw('flex-wrap')).toBe('wrap');
+      expect(child().getPropertyValue('white-space')).toBe('nowrap');
+      await panel.click('요소 배치');
+      await panel.click('확정');
+      expect(panel.raw('flex-wrap')).toBe('nowrap');
+    });
   });
 });

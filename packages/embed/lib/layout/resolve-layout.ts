@@ -1,6 +1,6 @@
 import { validateStylePreviewDeclaration } from '@csspicker/shared';
 import type { Baseline } from '../diff/baseline';
-import type { LayoutIntent } from './layout-intent';
+import type { BoxIntent } from './layout-intent';
 
 // INT-20261225-011031 §6.4 — 현재 배치의 계산값과 의도로 CSS 선언을 만든다(순수 함수).
 
@@ -16,6 +16,14 @@ export const LAYOUT_BOX_PROPERTIES = [
   'column-gap',
   'direction',
   'writing-mode',
+] as const;
+
+/** 확정한 배치를 화면 값과 비교해야 하는 선택 요소의 속성(INT-20261225-011033). */
+export const SELF_LAYOUT_PROPERTIES = [
+  'align-self',
+  'justify-self',
+  'flex',
+  'grid-column',
 ] as const;
 
 export type LayoutBox = Readonly<Record<(typeof LAYOUT_BOX_PROPERTIES)[number], string>>;
@@ -39,16 +47,31 @@ export const layoutEntriesOf = (
   element: Element,
 ): readonly { readonly property: string; readonly beforeComputed: string }[] => {
   const box = readLayoutBox(element);
+  const computed = element.ownerDocument.defaultView?.getComputedStyle(element);
   return Object.entries({
     ...box,
+    ...Object.fromEntries(
+      SELF_LAYOUT_PROPERTIES.map((name) => [
+        name,
+        flexSideOf(computed?.getPropertyValue(name) ?? ''),
+      ]),
+    ),
     ...(box['row-gap'] === box['column-gap'] ? { gap: box['row-gap'] } : {}),
   }).map(([property, beforeComputed]) => ({ property, beforeComputed }));
 };
+
+export type LayoutAxis = 'horizontal' | 'vertical';
 
 export type LayoutDeclaration = {
   readonly property: string;
   readonly value: string;
   readonly source: string;
+  /** 확정한 편집을 지워 보이는 값이다. 확정할 때 이 값 대신 그 편집을 지운다. */
+  readonly isReset?: boolean;
+  /** 이미 저장돼 있지만 화면에 없어 미리보기에만 함께 거는 값이다. 다시 저장하지 않는다. */
+  readonly isSaved?: boolean;
+  /** 선택 요소를 이 방향으로 민 선언이다. 같은 방향으로 다시 밀면 새 결과가 대신한다. */
+  readonly axis?: LayoutAxis;
 };
 
 export type LayoutFailure = {
@@ -67,27 +90,34 @@ export type LayoutResolution = {
 export const LAYOUT_FIRST_HINT = '먼저 가로 또는 세로를 고르세요';
 export const LAYOUT_BLOCKED_HINT = '배치는 기본 상태에서 바꿔 주세요';
 export const LAYOUT_SAME_NOTE = '이미 그렇게 되어 있습니다';
-const VERTICAL_WRITING_HINT = '세로쓰기에서는 바꿀 수 없어요';
+export const VERTICAL_WRITING_HINT = '세로쓰기에서는 바꿀 수 없어요';
 const COLUMN_SPREAD_NOTE = '세로로 벌어집니다';
-const VERTICAL_ROOM_NOTE = '높이에 여유가 없으면 차이가 안 보일 수 있습니다';
+export const VERTICAL_ROOM_NOTE = '높이에 여유가 없으면 차이가 안 보일 수 있습니다';
+const WRAP_GRID_HINT = '격자(grid) 배치는 한 줄 개수로 줄을 나눕니다';
+const COLUMN_WRAP_NOTE = '세로 배치라 넘치면 옆 줄로 넘어갑니다';
 
 /** 새 속성이 대신하는 이전 속성. 확정한 편집을 합칠 때도 같은 규칙을 쓴다. */
 export const SUPERSEDED_BY: Readonly<Record<string, readonly string[]>> = {
   gap: ['row-gap', 'column-gap'],
   'flex-direction': ['grid-template-columns', 'justify-items'],
-  'grid-template-columns': ['flex-direction'],
+  'grid-template-columns': ['flex-direction', 'flex-wrap'],
 };
 
 /** `한 줄에 N개` 가 만드는 값의 칸 수. */
 const columnsOf = (value: string): number =>
   Number(/^repeat\((\d+), minmax\(0(?:px)?, 1fr\)\)$/.exec(value)?.[1] ?? 0);
 
+/** 선 이름을 뺀 칸들. 괄호 안은 나누지 않는다. */
+const tracksOf = (value: string): readonly string[] =>
+  value.replace(/\[[^\]]*\]/g, ' ').match(/(?:\([^()]*\)|[^\s(])+/g) ?? [];
+
+/** 한 줄의 칸 수. 셀 수 없으면 0. */
+export const trackCountOf = (value: string): number =>
+  columnsOf(value) || (/^(?:none|subgrid)|repeat/.test(value) ? 0 : tracksOf(value).length);
+
 /** 계산값에서 너비가 같은 칸의 수. 칸마다 1px 까지는 나누면서 생긴 차이로 본다. */
 const equalTracksOf = (value: string): number => {
-  const tracks = value
-    .replace(/\[[^\]]*\]/g, ' ')
-    .trim()
-    .split(/\s+/);
+  const tracks = tracksOf(value);
   const widths = tracks.map((track) => (/^[\d.]+px$/.test(track) ? parseFloat(track) : NaN));
   return Math.max(...widths) - Math.min(...widths) <= 1 ? widths.length : 0;
 };
@@ -102,7 +132,10 @@ export const isSameLayoutValue = (property: string, current = '', next = ''): bo
     );
   }
   const normalize = (value: string): string =>
-    value === 'normal' || value === '0' ? '0px' : value;
+    value === 'normal' || value === '0'
+      ? '0px'
+      : // `flex: 1` 과 `span 2` 를 브라우저가 풀어 쓴 값.
+        value.replace(/^1 1 0(?:%|px)$/, '1').replace(/ \/ auto$/, '');
   return normalize(current.trim()) === normalize(next.trim());
 };
 
@@ -136,7 +169,7 @@ export const isFirstLayoutValue = (
 const columnsValueOf = (count: number): string => `repeat(${count}, minmax(0, 1fr))`;
 
 /** 문장·컨트롤이 만든 의도를 선언으로 바꾸기 전에 한곳에서 검사한다. */
-const isValidIntent = (intent: LayoutIntent): boolean => {
+const isValidIntent = (intent: BoxIntent): boolean => {
   switch (intent.kind) {
     case 'direction':
       return ['row', 'column', 'flex'].includes(intent.value);
@@ -153,15 +186,34 @@ const isValidIntent = (intent: LayoutIntent): boolean => {
         ['horizontal', 'vertical'].includes(intent.axis) &&
         ['start', 'center', 'end'].includes(intent.value)
       );
+    case 'wrap':
+      return ['wrap', 'nowrap'].includes(intent.value);
+    case 'distribute':
+      return true;
     default:
-      return intent.kind === 'distribute';
+      intent satisfies never;
+      return false;
   }
+};
+
+export const layoutTypeOf = (display = ''): string | undefined =>
+  /(?:flex|grid)$/.exec(display)?.[0];
+
+/** 화면의 왼쪽·위가 시작이 아니라 끝인 방향인지. */
+export const isFlippedSide = (box: Readonly<Record<string, string>>, isHorizontal: boolean) => {
+  const { 'flex-direction': direction = '' } = box;
+  const isMain = isHorizontal !== direction.startsWith('column');
+  const isReversed = isMain ? direction.endsWith('reverse') : box['flex-wrap'] === 'wrap-reverse';
+  return (
+    (isHorizontal && box['direction'] === 'rtl') !==
+    (layoutTypeOf(box['display']) === 'flex' && isReversed)
+  );
 };
 
 export const resolveLayout = (
   box: LayoutBox,
-  intents: readonly LayoutIntent[],
-): LayoutResolution => {
+  intents: readonly BoxIntent[],
+): LayoutResolution & { readonly box: LayoutBox } => {
   const current: Record<string, string> = { ...box };
   const declared = new Map<string, LayoutDeclaration>();
   const notes = new Set<string>();
@@ -186,7 +238,7 @@ export const resolveLayout = (
       declared.set(property, { property, value, source });
       current[property] = value;
     };
-    const layout = /(?:flex|grid)$/.exec(current['display'] ?? '')?.[0];
+    const layout = layoutTypeOf(current['display']);
 
     if (intent.kind === 'direction') {
       if (layout !== 'flex') {
@@ -219,9 +271,20 @@ export const resolveLayout = (
         set(intent.axis === 'horizontal' ? 'column-gap' : 'row-gap', intent.value);
       }
     } else {
-      const direction = current['flex-direction'] ?? '';
-      const isColumn = layout === 'flex' && direction.startsWith('column');
-      if (intent.kind === 'distribute') {
+      const isColumn = layout === 'flex' && (current['flex-direction'] ?? '').startsWith('column');
+      if (intent.kind === 'wrap') {
+        if (layout === 'grid') {
+          failures.push({ source, hint: WRAP_GRID_HINT });
+          continue;
+        }
+        // `wrap-reverse` 도 이미 다음 줄로 넘어간다.
+        if (!(intent.value === 'wrap' && current['flex-wrap'] === 'wrap-reverse')) {
+          set('flex-wrap', intent.value);
+        }
+        if (isColumn && intent.value === 'wrap') {
+          notes.add(COLUMN_WRAP_NOTE);
+        }
+      } else if (intent.kind === 'distribute') {
         set('justify-content', 'space-between');
         if (isColumn) {
           notes.add(COLUMN_SPREAD_NOTE);
@@ -229,15 +292,8 @@ export const resolveLayout = (
       } else {
         const isHorizontal = intent.axis === 'horizontal';
         const isMain = layout === 'flex' && isHorizontal !== isColumn;
-        let isFlipped = isHorizontal && current['direction'] === 'rtl';
-        if (
-          layout === 'flex' &&
-          (isMain ? direction.endsWith('reverse') : current['flex-wrap'] === 'wrap-reverse')
-        ) {
-          isFlipped = !isFlipped;
-        }
         const side =
-          intent.value === 'center' || !isFlipped
+          intent.value === 'center' || !isFlippedSide(current, isHorizontal)
             ? intent.value
             : intent.value === 'start'
               ? 'end'
@@ -261,5 +317,10 @@ export const resolveLayout = (
       notes.add(LAYOUT_SAME_NOTE);
     }
   }
-  return { declarations: [...declared.values()], notes: [...notes], failures };
+  return {
+    declarations: [...declared.values()],
+    notes: [...notes],
+    failures,
+    box: current as LayoutBox,
+  };
 };

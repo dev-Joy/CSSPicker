@@ -56,6 +56,10 @@ const FIT_OPTIONS: PickOptions = [
   ['cover', '꽉 채우기(일부 잘림)'],
   ['contain', '전체 보이기(빈 곳 생김)'],
 ];
+const WRAP_OPTIONS: PickOptions = [
+  ['items', '요소 배치'],
+  ['text', '글자'],
+];
 const DIRECTION_OPTIONS: PickOptions = [
   ['to bottom', '위아래'],
   ['to right', '좌우'],
@@ -107,6 +111,7 @@ export function StyleLevelChoices({ choice, pick, onPick }: StyleLevelChoicesPro
           )
         : null}
       {kind === 'object-fit' ? options('fit', FIT_OPTIONS) : null}
+      {kind === 'nowrap' ? options('wrap', WRAP_OPTIONS) : null}
       {kind === 'gradient' ? (
         <>
           {choice.direction === undefined ? options('direction', DIRECTION_OPTIONS) : null}

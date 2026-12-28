@@ -14,12 +14,12 @@
 ### Step 0. 착수 확인
 - INT-20261225-011031이 끝나 `packages/embed/lib/layout/`, 대상 선택, `parentChange` 저장이 동작하는지 확인한다. 아니면 시작하지 않는다.
 - INT-20261225-011032의 한쪽 여백과 `white-space`가 로컬 목록에 있는지 확인한다.
-- **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 1,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
+- **착수 조건**: 최신 코드를 빌드해 남은 여유(737,280 − 현재 크기)를 잰다. 이 건의 처음 추정 증가량 1,500 bytes(실제 18,200)보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다(583,680에서 737,280으로 올린 것은 사용자 승인).
 - **검증**: `pnpm --filter @csspicker/shared build && pnpm --filter @csspicker/embed build`
 - **되돌리기**: 변경 없음
 
 ### Step 1. 방향별 규칙
-- **파일**: `packages/embed/lib/layout/`의 규칙 파일과 테스트, `packages/embed/lib/style-request/dictionary.ts`(속성 5종), `packages/embed/lib/style-request/collect-preview-context.ts`·`packages/embed/lib/messages/types.ts`·`schemas.ts`(형제 중 순서)
+- **파일**: `packages/embed/lib/layout/`의 규칙 파일과 테스트, `packages/embed/lib/style-request/dictionary.ts`(속성 5종), `packages/embed/lib/preview/inline-style.ts`, `packages/embed/lib/edit-store/`(밀기 기록 `placed`), `packages/embed/lib/messages/types.ts`·`schemas.ts`·`install-content.ts`(컨트롤 상태)
 - **먼저 실패할 테스트**: spec §6.1·§6.2의 모든 칸, reverse·rtl·`wrap-reverse`, 칸 수 상한, block과 `absolute` 거부, 반대쪽 `auto` 제거
 - **작업**: `collect-preview-context.test.ts`의 로컬 속성 수를 5만큼 늘린다. 공유 목록 포함 단언은 유지한다.
 - **검증**: 공통 검증
@@ -51,11 +51,11 @@
 ## 3. Intent 태스크 매핑
 | intent 태스크 | 제안 결과 | Step |
 | :--- | :--- | :--- |
-| T-01 (착수 시 분해 예정) | `넘치면 다음 줄로` | 1·2·3 |
-| T-01 | 한쪽 밀기, 하나만 정렬 | 1·2·3 |
-| T-01 | 채우기, 칸 병합 | 1·2·3 |
-| T-01 | 배치가 없을 때 안내 | 1·2 |
-| T-01 | 전체 검증 | 0·4 |
+| T-01 (완료) | `넘치면 다음 줄로` | 1·2·3 |
+| T-02 (완료) | 한쪽 밀기, 하나만 정렬 | 1·2·3 |
+| T-03 (완료) | 채우기, 칸 병합 | 1·2·3 |
+| T-04 (완료) | 배치가 없을 때 안내 | 1·2 |
+| T-05 (완료) | 전체 검증 | 0·4 |
 
 ## 4. 검증 계획 (DoD)
 - 게이트: 조건부-실행 / 근거: 저위험 조건 ①(파일 3개 초과)·③(FR+AC 3건 초과) 미충족 / 방식: 1-pass
@@ -94,7 +94,7 @@
 - **지켜야 할 것**: `html`·`body` 부모 불변, 한쪽 여백이 `margin` 단축 속성을 덮어쓰지 않음, 요소 순서 불변.
 - **결정 유지**: D-01~D-04와 S-1~S-6을 따른다. `order` 속성, AI 보완, 칸 수 자동 조정으로 바꾸지 않는다.
 - **범위 밖**: 자유 위치 이동, grid 영역 이름, `grid-row`, 저장 구조 변경.
-- **미확정 값**: 번들 증가량은 추정이다.
+- **측정 값**: 번들은 661,357 bytes(+18,200, 상한 737,280)다.
 - **용어**: `칸`은 grid의 열이다. `한 줄 개수`는 상자의 설정이고 `N칸 차지`는 요소의 설정이다.
 - **파급**: 011041(자동완성)이 새 문장을 후보로 쓸 수 있다. INT-20261225-003526의 `parse-style-request.ts` 분리는 이 묶음 뒤에 한다.
 - **중단 조건**: 번들 상한 초과, 저장 구조나 공유 계약 변경 필요 시 멈추고 보고한다.

@@ -26,6 +26,7 @@ import type {
 } from '@csspicker/shared';
 import type { SyncResolved } from '../daemon-client/resync';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
+import type { LayoutAxis } from '../layout/resolve-layout';
 import type { PreviewTargets } from '../messages/types';
 import type { Baseline } from '../diff/baseline';
 import type { ConfirmedParent } from '../style-request/use-style-request-preview';
@@ -61,6 +62,8 @@ export type EditItem = {
   readonly edits: Readonly<Record<string, string>>;
   /** 미리보기 확정으로 들어온 배치 속성. 처음 값인지 화면 값과 비교한다. */
   readonly layoutEdits?: readonly string[];
+  /** `edits` 중 선택 요소를 한쪽으로 밀어 넣은 속성과 그 방향. 직접 고치면 빠진다. */
+  readonly placed?: Readonly<Record<string, LayoutAxis>>;
   /** 속성별 단위 선택(단위 없는 비수치 속성은 미기록). */
   readonly units: Readonly<Record<string, CssValueUnit>>;
   readonly changes: readonly CssDeclarationDiff[];
@@ -167,6 +170,7 @@ export type DraftPatch = {
   readonly replaceEdits?: boolean;
   /** 미리보기 확정이면 true. edits 를 기존 속성 뒤로 옮긴다(나중에 확정한 속성이 shorthand 와 겹칠 때 이긴다). */
   readonly appendEdits?: boolean;
+  readonly placed?: Readonly<Record<string, LayoutAxis>>;
   readonly units?: Readonly<Record<string, CssValueUnit>>;
   readonly rawCss?: string;
   readonly note?: string;

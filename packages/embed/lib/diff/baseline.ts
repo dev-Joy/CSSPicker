@@ -53,7 +53,7 @@ export const covers = (key: string, property: string): boolean => {
     (part !== undefined &&
       (key === 'border' ||
         (side !== undefined && [`border-${side}`, `border-${part}`].includes(key)))) ||
-    /^(gap>(row|column)-gap|(padding|margin)>\3-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius)$/.test(
+    /^(gap>(row|column)-gap|(padding|margin)>\3-(top|right|bottom|left)|background>background-color|font>(font-(size|weight|family)|line-height)|border-radius>border-\w+-\w+-radius|place-self>(align|justify)-self|flex>flex-(grow|shrink|basis))$/.test(
       `${key}>${property}`,
     )
   );

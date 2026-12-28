@@ -1132,7 +1132,8 @@ const parseValueForProperty = (
     case 'display':
       return parseKeywordValue(DISPLAY_KEYWORDS, value);
     default:
-      return validateStylePreviewDeclaration(property, value).ok
+      return isAllowedLocalValue(property, value) &&
+        validateStylePreviewDeclaration(property, value).ok
         ? ok(value)
         : failValue('invalid-value');
   }
@@ -1298,6 +1299,12 @@ const evaluatePhrase = (phrase: string): SinglePhraseResult => {
     };
   }
   const layout = parseLayoutPhrase(phrase);
+  if (layout !== null && 'choice' in layout) {
+    const { choice } = layout;
+    // 같은 줄바꿈을 다르게 말한 요청과 하나로 합쳐지게 의도와 같은 자리를 쓴다.
+    const value = JSON.stringify(choice);
+    return { ok: true, declarations: [{ property: 'layout:wrap', value, source: phrase, choice }] };
+  }
   if (layout !== null && 'intent' in layout) {
     const intent = { ...layout.intent, source: phrase };
     const property = `layout:${layoutIntentKey(intent)}`;
@@ -1458,7 +1465,7 @@ const propertyOf = (text: string): string | null => {
 
 const isLayout = (text: string): boolean => {
   const layout = parseLayoutPhrase(text);
-  return layout !== null && 'intent' in layout;
+  return layout !== null && !('reason' in layout);
 };
 
 /** 속성 앞의 모르는 말은 대상·조건일 수 있다. 방향은 그 조각에만 걸린다. */

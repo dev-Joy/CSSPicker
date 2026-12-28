@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBaseline } from '../diff/baseline';
-import { mergeLayoutIntents, type LayoutIntent } from './layout-intent';
+import { mergeLayoutIntents, type BoxIntent } from './layout-intent';
 import { chooseLayoutTarget } from './layout-target';
 import {
   LAYOUT_FIRST_HINT,
@@ -27,29 +27,31 @@ const box = (overrides: Partial<LayoutBox> = {}): LayoutBox => ({
   ...overrides,
 });
 const source = '문장';
-const direction = (value: 'row' | 'column' | 'flex'): LayoutIntent => ({
+const direction = (value: 'row' | 'column' | 'flex'): BoxIntent => ({
   kind: 'direction',
   value,
   source,
 });
-const columns = (count: number): LayoutIntent => ({ kind: 'columns', count, source });
-const gap = (axis: 'both' | 'horizontal' | 'vertical', value: string): LayoutIntent => ({
+const columns = (count: number): BoxIntent => ({ kind: 'columns', count, source });
+const gap = (axis: 'both' | 'horizontal' | 'vertical', value: string): BoxIntent => ({
   kind: 'gap',
   axis,
   value,
   source,
 });
-const align = (
-  axis: 'horizontal' | 'vertical',
-  value: 'start' | 'center' | 'end',
-): LayoutIntent => ({ kind: 'align', axis, value, source });
-const css = (overrides: Partial<LayoutBox>, ...intents: LayoutIntent[]): string =>
+const align = (axis: 'horizontal' | 'vertical', value: 'start' | 'center' | 'end'): BoxIntent => ({
+  kind: 'align',
+  axis,
+  value,
+  source,
+});
+const css = (overrides: Partial<LayoutBox>, ...intents: BoxIntent[]): string =>
   resolveLayout(box(overrides), intents)
     .declarations.map(({ property, value }) => `${property}: ${value}`)
     .join('; ');
 
 describe('resolveLayout (INT-20261225-011031 §6.4)', () => {
-  it.each<[string, Partial<LayoutBox>, LayoutIntent, string]>([
+  it.each<[string, Partial<LayoutBox>, BoxIntent, string]>([
     ['row 가로 끝', {}, align('horizontal', 'end'), 'justify-content: flex-end'],
     ['row 세로 가운데', {}, align('vertical', 'center'), 'align-items: center'],
     [
@@ -206,7 +208,7 @@ describe('resolveLayout (INT-20261225-011031 §6.4)', () => {
 });
 
 describe('무효 값 (§6.4)', () => {
-  const raw = (value: object): LayoutIntent => ({ source, ...value }) as LayoutIntent;
+  const raw = (value: object): BoxIntent => ({ source, ...value }) as BoxIntent;
   it.each([
     columns(2.5),
     columns(0),
@@ -222,7 +224,7 @@ describe('무효 값 (§6.4)', () => {
     raw({ kind: 'unknown' }),
   ])('%j 는 선언 없이 실패로 남긴다', (intent) => {
     for (const display of ['block', 'flex', 'grid']) {
-      expect(resolveLayout(box({ display }), [intent])).toEqual({
+      expect(resolveLayout(box({ display }), [intent])).toMatchObject({
         declarations: [],
         notes: [],
         failures: [{ source, reason: 'invalid-value' }],

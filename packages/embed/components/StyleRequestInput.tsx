@@ -161,7 +161,7 @@ export function StyleRequestInput({
     ? undefined
     : previewState.parentChildCount !== undefined
       ? `부모가 바뀝니다 · 함께 있는 요소 ${previewState.parentChildCount}개. 이 부모가 다른 곳에서도 쓰이면 함께 바뀝니다`
-      : layout?.declarations.length
+      : layout?.target === 'self' && layout.declarations.length > 0
         ? `이 요소 안쪽이 바뀝니다 · 안쪽 요소 ${layout.affectedCount}개`
         : undefined;
 

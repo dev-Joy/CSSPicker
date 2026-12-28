@@ -8,6 +8,8 @@ import type {
 import type { DaemonAdapter, GenerateStylePreviewOutcome } from '../edit-store/daemon-adapter';
 import { isRecord } from '../is-record';
 import { mergeLayoutIntents, type LayoutAnswers, type LayoutIntent } from '../layout/layout-intent';
+import { confirmedDeclarationsOf } from '../edit-store/confirmed-patch';
+import { confirmedLayoutOf } from '../layout/resolve-self-layout';
 import { LAYOUT_BLOCKED_HINT, type LayoutFailure } from '../layout/resolve-layout';
 import { defaultTimers, type TimerApi } from '../messages/runtime';
 import {
@@ -18,6 +20,7 @@ import {
   FEATURE_MESSAGE_TYPES,
   type InlineStyleLayoutResult,
   type PreviewTargets,
+  type SavedLayout,
   type StylePreviewContextResultPayload,
 } from '../messages/types';
 import {
@@ -37,6 +40,7 @@ import {
   type StyleRequestPreviewStatus,
 } from './parse-style-request';
 import {
+  intentOfPick,
   resolveChoice,
   styleChoiceKey,
   type OpenStyleChoice,
@@ -82,6 +86,8 @@ export type UseStyleRequestPreviewOptions = {
     /** 바꿀 부모 값이 있을 때만 넘긴다. */
     parent?: ConfirmedParent,
   ) => void;
+  /** 이 항목에 이미 저장한 배치. 새 밀기가 같은 방향의 이전 밀기를 대신한다. */
+  readonly saved?: SavedLayout;
   /** 기본 상태가 아닌 항목을 편집 중이라 배치를 바꿀 수 없다. */
   readonly layoutBlocked?: boolean;
   /** 확정한 편집의 미리보기가 바뀔 때마다 달라지는 값. 배치는 화면을 읽어 정하므로 다시 계산한다. */
@@ -105,6 +111,8 @@ export type StyleRequestPreviewController = {
   choose(answer: LayoutAnswers): void;
   /** 정도·방향처럼 고르게 한 값 하나에 답하고 다시 적용한다. */
   pick(choice: StyleRequestChoice, answer: StyleChoicePick): void;
+  /** 지금까지 고른 답. 배치 컨트롤 상태를 읽을 때 함께 쓴다. */
+  getAnswers(): LayoutAnswers;
   /** 컨트롤로 정한 배치만 지운다. */
   resetLayout(): void;
   cancel(): void;
@@ -288,6 +296,23 @@ export const useStyleRequestPreview = (
     [dispatchMessage],
   );
 
+  /** 문장을 해석하고 고른 답까지 반영한 배치 의도를 모은다. */
+  const spokenOf = useCallback((value: string) => {
+    const spoken = parseStyleRequest(value);
+    const choices = (spoken.choices ?? []).map((choice) => ({
+      choice,
+      pick: picksRef.current.get(styleChoiceKey(choice)) ?? {},
+    }));
+    return {
+      spoken,
+      choices,
+      textIntents: [
+        ...(spoken.layoutIntents ?? []),
+        ...choices.flatMap(({ choice, pick }) => intentOfPick(choice, pick)),
+      ],
+    };
+  }, []);
+
   /** 예약·진행 중 요청을 중단하고 순번을 올린다. 적용된 미리보기는 건드리지 않는다. */
   const invalidate = useCallback((): void => {
     requestSeqRef.current += 1;
@@ -348,7 +373,13 @@ export const useStyleRequestPreview = (
         declarations: active.declarations.map(({ property, value }) => ({ property, value })),
         ...(active.intents.length === 0
           ? {}
-          : { intents: active.intents, answers: answersRef.current }),
+          : {
+              intents: active.intents,
+              answers: answersRef.current,
+              ...(optionsRef.current.saved === undefined
+                ? {}
+                : { saved: optionsRef.current.saved }),
+            }),
         ...(active.choices.some(({ choice }) => choice.kind === FIT) ? { asksFit: true } : {}),
         ...(active.llm === undefined ? {} : { llmPatches: active.llm.patches }),
       });
@@ -530,12 +561,7 @@ export const useStyleRequestPreview = (
         return null;
       }
       const { changeId, targets, daemon, layoutBlocked = false } = optionsRef.current;
-      const spoken = parseStyleRequest(value);
-      const textIntents = spoken.layoutIntents ?? [];
-      const choices = (spoken.choices ?? []).map((choice) => ({
-        choice,
-        pick: picksRef.current.get(styleChoiceKey(choice)) ?? {},
-      }));
+      const { spoken, choices, textIntents } = spokenOf(value);
       const turns = [...picksRef.current.keys()];
       const placed = [
         ...spoken.declarations.map((entry, at) => ({ entry, at, turn: -1 })),
@@ -639,7 +665,7 @@ export const useStyleRequestPreview = (
         ? { value, parsed, intents, choices, changeId, requestSeq }
         : null;
     },
-    [invalidate, rememberValue, sendClear, sendSet],
+    [invalidate, rememberValue, sendClear, sendSet, spokenOf],
   );
 
   const apply = useCallback(
@@ -666,8 +692,8 @@ export const useStyleRequestPreview = (
 
   const applyLayout = (...intents: readonly LayoutIntent[]): void => {
     controlsRef.current = mergeLayoutIntents(controlsRef.current, intents);
-    seenIntentsRef.current = (parseStyleRequest(valueRef.current).layoutIntents ?? []).map(
-      (entry) => JSON.stringify(entry),
+    seenIntentsRef.current = spokenOf(valueRef.current).textIntents.map((entry) =>
+      JSON.stringify(entry),
     );
     apply(valueRef.current, true);
   };
@@ -681,7 +707,11 @@ export const useStyleRequestPreview = (
     const key = styleChoiceKey(choice);
     const picks = new Map(picksRef.current);
     picks.delete(key);
-    picksRef.current = picks.set(key, { ...picksRef.current.get(key), ...answer });
+    const picked = { ...picksRef.current.get(key), ...answer };
+    picksRef.current = picks.set(key, picked);
+    // 컨트롤을 누른 뒤에 고른 답이 이긴다.
+    const again = intentOfPick(choice, picked).map((entry) => JSON.stringify(entry));
+    seenIntentsRef.current = seenIntentsRef.current.filter((entry) => !again.includes(entry));
     apply(valueRef.current, true);
   };
 
@@ -754,13 +784,12 @@ export const useStyleRequestPreview = (
     if (layoutBlocked && (llm?.parent.length ?? 0) > 0) {
       blocked.push(valueRef.current.trim());
     }
-    const selfLayout = layout?.declarations ?? [];
-    const parentLayout = layout?.parentDeclarations ?? [];
-    const declarations = [
-      ...withoutLocallyCovered(llm?.self ?? [], [...active.declarations, ...selfLayout]),
-      ...active.declarations,
-      ...selfLayout,
-    ];
+    const parentLayout = confirmedLayoutOf(layout?.parentDeclarations ?? []);
+    const declarations = confirmedDeclarationsOf(
+      active.declarations,
+      layout?.declarations,
+      llm?.self,
+    );
     const parent = [...withoutLocallyCovered(llm?.parent ?? [], parentLayout), ...parentLayout];
     invalidate();
     forgetInput();
@@ -947,8 +976,11 @@ export const useStyleRequestPreview = (
     return unsubscribe;
   }, [subscribe]);
 
+  const getAnswers = useCallback((): LayoutAnswers => answersRef.current, []);
+
   return {
     state,
+    getAnswers,
     apply,
     schedule,
     requestAi,

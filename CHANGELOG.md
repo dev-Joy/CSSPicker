@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.261] - 2026-12-28
+
+### Added
+
+- 줄바꿈·한쪽 밀기·남는 공간 채우기·칸 병합을 컨트롤과 문장으로 변경 (`INT-20261225-011033`)
+
 ## [0.1.260] - 2026-12-27
 
 ### Added

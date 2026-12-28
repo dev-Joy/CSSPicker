@@ -5,6 +5,7 @@ import { tokenHintOf } from '../lib/diff/token-hint';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import type { EditItem, DraftPatch } from '../lib/edit-store/types';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
+import type { LayoutState } from '../lib/messages/types';
 import type { StyleRequestPreviewController } from '../lib/style-request/use-style-request-preview';
 import { selectSendBlockReason } from '../lib/edit-store/selectors';
 import { editPromptOf } from '../lib/plain-controls/generate-edit-prompt';
@@ -71,6 +72,8 @@ export type EditPanelProps = {
     StyleRequestPreviewController,
     'applyLayout' | 'choose' | 'pick' | 'resetLayout'
   >;
+  /** INT-20261225-011033 — 지금 배치에서 쓸 수 있는 컨트롤. */
+  readonly layoutState?: LayoutState | null;
   readonly styleRequestPreview?: StyleRequestPreviewState;
   /** INT-20261225-011036 — 실패한 문장 모으기. */
   readonly unparsedLog?: UnparsedLogView;
@@ -99,6 +102,7 @@ export function EditPanel({
   onStyleRequestPreviewCancel,
   onStyleRequestPreviewConfirm,
   layout,
+  layoutState = null,
   styleRequestPreview,
   unparsedLog,
   styleReference,
@@ -209,6 +213,7 @@ export function EditPanel({
         <LayoutControls
           key={item.changeId}
           blocked={pseudoState !== 'default'}
+          state={layoutState}
           onApply={layout.applyLayout}
           {...(item.parentChange === undefined
             ? {}

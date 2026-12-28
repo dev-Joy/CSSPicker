@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011033
 title: 배치 후속(줄바꿈·한쪽 밀기·채우기·칸 병합)
-status: planned
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-28
 updated_at: 2026-12-25T01:10:33+09:00
 ---
 
@@ -35,9 +35,9 @@ updated_at: 2026-12-25T01:10:33+09:00
 
 ## 제약 (Constraints)
 - INT-20261225-011031의 대상 선택과 부모 변경 저장 구조에 의존한다. 먼저 구현할 수 없다.
-- html·body 부모는 바꾸지 않는다(`packages/embed/lib/preview/inline-style.ts:146` `resolveRelatedTargets`).
+- html·body 부모는 바꾸지 않는다(`packages/embed/lib/preview/inline-style.ts` `resolveRelatedTargets`).
 - 한쪽 여백(`margin-left`)을 바꿀 때 기존 `margin` 단축 속성을 덮어쓰지 않는다.
-- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs:18` `SIZE_LIMIT_BYTES = 570 * 1024`(583,680 bytes), 현재 `packages/embed/dist/inspector.iife.js` 565473 bytes, 여유 18,207 bytes(이 그룹의 여러 intent가 함께 쓴다).
+- embed 번들 상한 준수: `packages/embed/scripts/build-embed.mjs` `SIZE_LIMIT_BYTES = 720 * 1024`(737,280 bytes, 사용자 승인으로 583,680에서 올림).
 - 검증: `pnpm --filter @csspicker/embed test`(AGENTS.md §4.7).
 - 가정: 부모 방향이 세로일 때의 매핑은 spec에서 표로 확정한다.
 
@@ -48,8 +48,8 @@ updated_at: 2026-12-25T01:10:33+09:00
 - D-03: 위험한 동작은 이 그룹 전체의 범위 밖이다: 사용자 확인 없는 소스 파일 수정, 사용자가 요청하지 않은 외부 전송, 안전 검증 완화, 뜻이 애매한 요청의 추측 적용, 요소 추가·삭제 — 근거: 사용자 지시 "위험한거 빼고" / 폐기 대안: 위험한 동작을 옵션으로 제공 (공통 — INT-20261225-011027)
 - 원 요구(추가분): "더 추가해줘 너가 말한것들" (출처: 대화 요청, 2026-12-25)
 - D-04: 순서 변경은 새로 만들지 않고 기존 DOM 이동 기능을 쓴다 — 근거: 이미 있는 기능 / 폐기 대안: `order` 속성으로 순서 바꾸기
-- 참조: `packages/shared/src/style-preview-safety.ts:30`·`:33`·`:35`·`:45`·`:66`에 `grid-column`·`flex`·`flex-wrap`·`align-self`·`margin-left`가 이미 허용돼 있다.
-- 참조: `packages/embed/lib/style-request/dictionary.ts:4` 로컬 속성 17종에는 위 속성이 없고 `:72` 범위 밖 목록에 `flex`·`flex-wrap`·`margin-left`가 있다.
+- 참조: `packages/shared/src/style-preview-safety.ts`에 `grid-column`·`flex`·`flex-wrap`·`align-self`·`margin-left`가 이미 허용돼 있다.
+- 참조: `packages/embed/lib/style-request/dictionary.ts` 로컬 속성 17종에는 위 속성이 없고 범위 밖 목록에 `flex`·`flex-wrap`·`margin-left`가 있다.
 - 참조: `packages/embed/lib/overlay/dom-move-controller.ts` 기존 DOM 이동 기능(순서 변경 담당)
 - 범위 밖·전제: 자유 위치 드래그 이동, grid 영역 이름 지정, 요소 순서 변경(기존 DOM 이동 기능 사용). 예로 든 요청 문장은 어시스턴트의 예상이며 실제 사용자 기록이 아니다.
 - 환경·재현: CSSPicker 0.1.189, 2026-12-25 빌드, 파서 직접 실행 + teraplan `http://localhost:5173/user/login` 로그인 버튼(Playwright headless Chromium). 1차 177문장: 온전 68 / 일부 2 / 잘못 적용 4 / 실패 103. 추가 66문장(기대값 없이 출력 확인): 온전 10 / 일부 1 / 잘못 적용 1 / 나머지 실패. 이 문장들은 어시스턴트가 만든 가상 문장이며 실제 사용자 로그가 아니다. (공통 — INT-20261225-011027)
@@ -60,4 +60,13 @@ updated_at: 2026-12-25T01:10:33+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [x] T-01 [P2] 줄바꿈 (2026-12-28)
+- [x] T-02 [P2] 한쪽 밀기와 하나만 정렬 (2026-12-28)
+- [x] T-03 [P2] 채우기와 칸 병합 (2026-12-28)
+- [x] T-04 [P2] 배치가 없을 때의 안내 (2026-12-28)
+- [x] T-05 [P2] 브라우저 검증과 문서 (2026-12-28)
+
+## 결과
+- 완료일: 2026-12-28. 줄바꿈, 한 요소만 밀기·정렬, 남는 공간 채우기, 칸 병합을 버튼과 문장으로 AI 없이 미리 보고 저장한다(정합성 재판정 `PASS_WITH_NOTES`).
+- 번들은 661,357 bytes(상한 737,280)로 18,200 bytes 늘었다(처음 추정 1,500). 직접 적은 여백과 밀기가 겹칠 때의 한계는 결과 문서에 적었다.
+- 상세: [result.md](result.md)

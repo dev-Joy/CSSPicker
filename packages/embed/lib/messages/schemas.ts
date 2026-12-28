@@ -43,6 +43,8 @@ import {
   type EditContextResult,
   type Highlight2DNodePayload,
   type InlineStyleLayoutResult,
+  type LayoutStateResultPayload,
+  type SavedLayout,
   type InlineStyleLlmResult,
   type InlineStylePreviewClearPayload,
   type InlineStylePreviewResultPayload,
@@ -477,16 +479,32 @@ const isInlineStylePreviewReason = (
 ): value is (typeof INLINE_STYLE_PREVIEW_REASONS)[number] =>
   typeof value === 'string' && (INLINE_STYLE_PREVIEW_REASONS as readonly string[]).includes(value);
 
+/** 같은 창의 패널이 만들고, 적용할 값은 적용 직전에 다시 검증한다. */
+const isSavedLayout = (value: unknown): value is SavedLayout =>
+  isRecord(value) &&
+  isRecord(value['placed']) &&
+  [value['self'], value['parent']].every(
+    (entries) =>
+      Array.isArray(entries) &&
+      entries.every(
+        (entry) =>
+          isRecord(entry) &&
+          typeof entry['property'] === 'string' &&
+          typeof entry['value'] === 'string',
+      ),
+  );
+
 const parseInlineTargetFields = (
   value: Record<string, unknown>,
 ): ParseResult<Omit<InlineStylePreviewSetPayload, 'declarations' | 'llmPatches'>> => {
-  const { tabId, changeId, requestSeq } = value;
+  const { tabId, changeId, requestSeq, saved } = value;
   const targets = parsePreviewTargets(value['targets']);
   const documentTarget = DocumentTargetSchema.optional().safeParse(value['documentTarget']);
   if (
     !isInteger(tabId) ||
     !isNonEmptyString(changeId) ||
     !isOptionalInteger(requestSeq) ||
+    (saved !== undefined && !isSavedLayout(saved)) ||
     !targets.ok ||
     !documentTarget.success
   ) {
@@ -498,6 +516,7 @@ const parseInlineTargetFields = (
     targets: targets.value,
     ...(documentTarget.data === undefined ? {} : { documentTarget: documentTarget.data }),
     ...(requestSeq === undefined ? {} : { requestSeq }),
+    ...(saved === undefined ? {} : { saved }),
   });
 };
 
@@ -538,6 +557,31 @@ export const parseInlineStylePreviewSet = (
     ...(answers === undefined ? {} : { answers: answers as LayoutAnswers }),
     ...(asksFit === true ? { asksFit } : {}),
   });
+};
+
+export const parseLayoutStateRequest = (
+  value: unknown,
+): ParseResult<
+  Omit<InlineStylePreviewSetPayload, 'declarations' | 'llmPatches'> & {
+    readonly answers: LayoutAnswers;
+  }
+> => {
+  if (!isRecord(value) || !isRecord(value['answers'])) {
+    return fail();
+  }
+  const fields = parseInlineTargetFields(value);
+  return fields.ok ? ok({ ...fields.value, answers: value['answers'] as LayoutAnswers }) : fail();
+};
+
+/** 본문은 같은 창에서 읽은 값이라 형태만 확인한다. */
+export const parseLayoutStateResult = (value: unknown): ParseResult<LayoutStateResultPayload> => {
+  if (!isRecord(value) || !isNonEmptyString(value['changeId'])) {
+    return fail();
+  }
+  const { layout } = value;
+  return layout === null || (isRecord(layout) && isRecord(layout['blocked']))
+    ? ok(value as LayoutStateResultPayload)
+    : fail();
 };
 
 export const parseStylePreviewContextRequest = (

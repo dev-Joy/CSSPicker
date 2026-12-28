@@ -48,6 +48,8 @@ export const withoutLocallyCovered = <T extends StyleDeclarationLike>(
         (entry) =>
           property === entry.property ||
           (entry.property === 'gap' && property.endsWith('-gap')) ||
-          (property.startsWith(`${entry.property}-`) && property !== 'border-radius'),
+          (property.startsWith(`${entry.property}-`) &&
+            // `flex` 는 자식의 속성이고 뒤의 둘은 상자의 속성이다.
+            !/^(?:border-radius|flex-direction|flex-wrap)$/.test(property)),
       ),
   );

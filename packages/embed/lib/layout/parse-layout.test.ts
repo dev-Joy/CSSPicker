@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { REORDER_HINT } from './resolve-self-layout';
 import { parseStyleRequest } from '../style-request/parse-style-request';
 
 const read = (text: string) => {
@@ -50,6 +51,118 @@ describe('배치 문장 해석 (INT-20261225-011031 §6.5)', () => {
     ],
   ])('%s', (text, intents) => {
     expect(read(text)).toEqual({ css: [], intents, reasons: [], hints: [] });
+  });
+
+  // INT-20261225-011033 §6.5
+  it.each<[string, readonly object[]]>([
+    ['wrap 해주고', [{ kind: 'wrap', value: 'wrap' }]],
+    ['이것만 오른쪽으로 해주고', [{ kind: 'self-place', to: 'right' }]],
+    ['넘치면 다음 줄로', [{ kind: 'wrap', value: 'wrap' }]],
+    ['자리가 없으면 다음 줄로 넘겨줘', [{ kind: 'wrap', value: 'wrap' }]],
+    ['wrap 해주고 gap 8px', [{ kind: 'wrap', value: 'wrap' }, gap('both', '8px')]],
+    ['줄바꿈 안 되게 말고 넘치면 다음 줄로', [{ kind: 'wrap', value: 'wrap' }]],
+    ['이것만 오른쪽 끝으로', [{ kind: 'self-place', to: 'right' }]],
+    ['요 버튼만 맨 오른쪽에 붙여줄래?', [{ kind: 'self-place', to: 'right' }]],
+    ['이것만 왼쪽 끝으로', [{ kind: 'self-place', to: 'left' }]],
+    ['이것만 가운데로', [{ kind: 'self-place', to: 'center' }]],
+    ['이것만 위로', [{ kind: 'self-place', to: 'top' }]],
+    ['이거만 아래로 내려줘', [{ kind: 'self-place', to: 'bottom' }]],
+    ['남는 공간 다 채워줘', [{ kind: 'fill' }]],
+    ['나머지 꽉 채워', [{ kind: 'fill' }]],
+    ['두 칸 차지하게', [{ kind: 'span', count: 2 }]],
+    ['두칸', [{ kind: 'span', count: 2 }]],
+    ['2칸 차지하게', [{ kind: 'span', count: 2 }]],
+    ['다섯 칸 차지하게', [{ kind: 'span', count: 5 }]],
+    ['한 칸으로 되돌려줘', [{ kind: 'span', count: 1 }]],
+    ['두 칸 차지하지 말고 세 칸 차지하게', [{ kind: 'span', count: 3 }]],
+    [
+      '넘치면 다음 줄로 하고 이것만 오른쪽 끝으로',
+      [
+        { kind: 'wrap', value: 'wrap' },
+        { kind: 'self-place', to: 'right' },
+      ],
+    ],
+  ])('%s', (text, intents) => {
+    expect(read(text)).toEqual({ css: [], intents, reasons: [], hints: [] });
+  });
+
+  it.each([
+    '이것만 오른쪽 끝으로 하지 마',
+    '이것만 오른쪽 끝으로 안 가게',
+    '이것만 오른쪽으로 보내지 말고 배경 빨강',
+    '이것만 오른쪽 말고 이것만 왼쪽으로',
+    '이것만 오른쪽으로 하고 이것만 왼쪽으로',
+    '이것만 오른쪽 끝으로 유지',
+    '이것만 빼고 오른쪽으로',
+    '이것만 조금 오른쪽으로',
+    '이것만 오른쪽으로 10px',
+    '이것만 가운데 정렬',
+    '오른쪽 끝으로 보내줘',
+    '맨 오른쪽에 붙여줘',
+    '버튼만 오른쪽 끝으로',
+    '남는 공간 채우지 마',
+    '남는 공간은 그대로 두고 배경 빨강',
+    '넘치면 다음 줄로 넘기지 마',
+    '다음 줄로',
+    '줄바꿈 하지 마',
+    '줄바꿈 안 되게 하지 마',
+    '줄바꿈은 그대로 두고 배경 빨강',
+    '두 칸 차지하지 마',
+    '두 칸 띄워줘',
+    '한두 칸 차지하게',
+    '1 2칸 차지하게',
+    '0칸 차지하게',
+    '-1칸 차지하게',
+    '2.5칸 차지하게',
+    '세로로 두 칸 차지하게',
+    '모바일에서 이것만 오른쪽 끝으로',
+    '호버하면 이것만 오른쪽 끝으로',
+    'flex-wrap: 이상한값',
+    'align-self: middle',
+    'flex: abc',
+  ])('%s 는 적용하지 않는다 (AC-11)', (text) => {
+    const { css, intents, reasons } = read(text);
+    expect([css, intents]).toEqual([[], []]);
+    expect(reasons.length).toBeGreaterThan(0);
+  });
+
+  it.each(['3칸으로 해줘', '3칸으로', '두 칸으로 만들어줘', '세 칸으로 나눠줘'])(
+    '%s 는 부모의 한 줄 칸 수일 수도 있어 적용하지 않고 안내한다',
+    (text) => {
+      const { css, intents, hints } = read(text);
+      expect([css, intents]).toEqual([[], []]);
+      expect(hints.join()).toContain('한 줄에 3개씩');
+    },
+  );
+
+  it.each(['한 줄에 3칸으로 해줘', '한 줄에 3칸 해줘'])('%s 는 부모의 칸 수로 읽는다', (text) => {
+    expect(read(text).intents).toEqual([{ kind: 'columns', count: 3 }]);
+  });
+
+  it('3칸으로 하고 뒤에 다른 말이 이어져도 칸 병합으로 읽지 않는다', () => {
+    const { intents, hints } = read('3칸으로 하고 배경 빨강');
+    expect(intents).toEqual([]);
+    expect(hints.join()).toContain('한 줄에 3개씩');
+  });
+
+  it('순서를 바꾸라는 말은 옮기기 기능을 안내한다 (AC-11)', () => {
+    for (const text of ['이거 맨 앞으로 옮겨줘', '순서 맨 뒤로']) {
+      expect(read(text)).toEqual({
+        css: [],
+        intents: [],
+        reasons: ['unsupported-property'],
+        hints: [REORDER_HINT],
+      });
+    }
+  });
+
+  it('줄바꿈 안 되게는 무엇을 막을지 고르게 하고 반대로 말하면 마지막이 이긴다 (AC-2)', () => {
+    expect(parseStyleRequest('줄바꿈 안 되게')).toMatchObject({
+      declarations: [],
+      choices: [{ kind: 'nowrap' }],
+      failures: [],
+    });
+    expect(parseStyleRequest('넘치면 다음 줄로, 줄바꿈 안 되게').layoutIntents ?? []).toEqual([]);
   });
 
   it('mixes with ordinary declarations and keeps the source words', () => {

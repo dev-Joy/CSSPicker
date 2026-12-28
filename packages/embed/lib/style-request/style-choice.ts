@@ -1,3 +1,4 @@
+import type { LayoutIntent } from '../layout/layout-intent';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
 
 // INT-20261225-011032 §6.2·§6.4 — 추측하지 않고 버튼으로 고르게 하는 값.
@@ -19,6 +20,8 @@ export type StyleRequestChoice = {
     }
   | { readonly kind: 'space-side'; readonly sides: readonly SpaceSide[]; readonly value: string }
   | { readonly kind: 'object-fit' }
+  /** INT-20261225-011033 — `줄바꿈 안 되게` 가 요소 배치인지 글자인지. */
+  | { readonly kind: 'nowrap' }
   /** 색은 항상 2개이고, 말하지 않았거나 모르는 색은 빈 문자열이다. */
   | { readonly kind: 'gradient'; readonly direction?: string; readonly colors: readonly string[] }
 );
@@ -32,6 +35,7 @@ export type StyleChoicePick = {
   readonly side?: string;
   readonly level?: string;
   readonly fit?: string;
+  readonly wrap?: string;
   readonly direction?: string;
   readonly from?: string;
   readonly to?: string;
@@ -53,6 +57,13 @@ export const styleChoiceKey = (choice: UnsourcedChoice): string => {
   return `choice:${[kind, target, property, sides].join(':')}`;
 };
 
+/** 고른 답이 배치 요청이면 그 의도. */
+export const intentOfPick = (
+  { kind, source }: StyleRequestChoice,
+  pick: StyleChoicePick,
+): readonly LayoutIntent[] =>
+  kind === 'nowrap' && pick.wrap === 'items' ? [{ kind: 'wrap', value: 'nowrap', source }] : [];
+
 /** 답이 모두 모이면 선언을 만들고, 모자라면 빈 배열을 돌려준다. */
 export const resolveChoice = (
   choice: StyleRequestChoice,
@@ -60,7 +71,11 @@ export const resolveChoice = (
 ): readonly { readonly property: string; readonly value: string; readonly source: string }[] => {
   let properties: readonly string[];
   let value: string | undefined;
-  if (choice.kind === 'object-fit') {
+  if (choice.kind === 'nowrap') {
+    // 요소 배치는 선언이 아니라 의도다(`intentOfPick`).
+    properties = ['white-space'];
+    value = pick.wrap === 'text' ? 'nowrap' : undefined;
+  } else if (choice.kind === 'object-fit') {
     properties = ['object-fit'];
     value = pick.fit;
   } else if (choice.kind === 'gradient') {

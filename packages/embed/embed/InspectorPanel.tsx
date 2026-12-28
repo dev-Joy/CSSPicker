@@ -37,6 +37,8 @@ import {
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
 import { useStyleReference } from '../lib/style-copy/use-style-reference';
+import { confirmedPatchOf, savedLayoutOf } from '../lib/edit-store/confirmed-patch';
+import { useLayoutState } from '../lib/layout/use-layout-state';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
 import { useUnparsedLog } from '../lib/style-request/use-unparsed-log';
 import { useAppliedVerification } from '../lib/verify/use-applied-verification';
@@ -50,9 +52,7 @@ import {
 } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
-import type { DraftPatch } from '../lib/edit-store/types';
 import { AUTH_FAILED_MESSAGE, CHECK_CONNECTION } from '../lib/error-messages';
-import { clearedUnitsOf } from '../lib/plain-controls/draft-patch';
 import { UI_TERMS } from '../lib/ui-terms';
 import type { EmbedDaemonClient } from './auth-client';
 import { createEmbedConnection, type EmbedConnectionSnapshot } from './connection';
@@ -220,6 +220,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       ),
     [store.state.items],
   );
+  const savedLayout = selectedDraft === null ? undefined : savedLayoutOf(selectedDraft);
   const styleRequestPreview = useStyleRequestPreview({
     pageRevision,
     changeId: selectedDraft?.changeId ?? null,
@@ -232,24 +233,11 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     sendMessage: runtime.sendMessage,
     subscribe: runtime.subscribe,
     daemon: previewDaemon,
+    ...(savedLayout === undefined ? {} : { saved: savedLayout }),
     layoutBlocked: (selectedDraft?.styleContext.pseudoState ?? 'default') !== 'default',
     onConfirmDeclarations: (changeId, declarations, parent) => {
-      const edits: Record<string, string> = {};
-      let units: DraftPatch['units'] = {};
-      for (const { property, value } of declarations) {
-        // 나중에 확정한 속성이 뒤에 와야 shorthand 와 겹칠 때 이긴다.
-        delete edits[property];
-        edits[property] = value;
-        // 컨트롤이 남긴 px 단위가 확정값(100% 등)을 다시 변환하지 않게 한다.
-        units = { ...units, ...clearedUnitsOf(property) };
-      }
       const target = storeRef.current.state.items.find((item) => item.changeId === changeId);
-      storeRef.current.updateDraft(changeId, {
-        edits,
-        units,
-        appendEdits: true,
-        ...(parent === undefined ? {} : { parent }),
-      });
+      storeRef.current.updateDraft(changeId, confirmedPatchOf(declarations, parent));
       if (parent !== undefined && target?.parentTarget === undefined) {
         setNotice(errorNotice('부모 위치를 찾지 못해 값은 저장하지 않고 문장만 전달합니다'));
       }
@@ -257,6 +245,21 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   });
 
   const { clearActive } = styleRequestPreview;
+  const layoutState = useLayoutState({
+    changeId: selectedDraft?.changeId ?? null,
+    ...(selectedDraft === null ? {} : { targets: selectedDraft.previewTargets }),
+    ...(selectedDraft?.documentTarget === undefined
+      ? {}
+      : { documentTarget: selectedDraft.documentTarget }),
+    tabId: EMBED_TAB_ID,
+    frameId: EMBED_FRAME_ID,
+    sendMessage: runtime.sendMessage,
+    subscribe: runtime.subscribe,
+    getAnswers: styleRequestPreview.getAnswers,
+    ...(savedLayout === undefined ? {} : { saved: savedLayout }),
+    pageRevision,
+    previewState: styleRequestPreview.state,
+  });
 
   const styleReference = useStyleReference({
     item: selectedDraft,
@@ -1127,6 +1130,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
                   onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
                   layout={styleRequestPreview}
+                  layoutState={layoutState}
                   {...(styleRequestPreview.state === null
                     ? {}
                     : { styleRequestPreview: styleRequestPreview.state })}

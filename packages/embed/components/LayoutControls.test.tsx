@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { LayoutState } from '../lib/messages/types';
 import { cleanupDom, render } from '../lib/testing/render';
 import { LayoutControls } from './LayoutControls';
 
@@ -9,7 +10,13 @@ afterEach(() => {
   cleanupDom();
 });
 
-const setup = (props: { readonly blocked?: boolean; readonly onReset?: () => void } = {}) => {
+const setup = (
+  props: {
+    readonly blocked?: boolean;
+    readonly state?: LayoutState;
+    readonly onReset?: () => void;
+  } = {},
+) => {
   const onApply = vi.fn();
   const { container } = render(<LayoutControls blocked={false} onApply={onApply} {...props} />);
   const click = (name: string): void => {
@@ -86,5 +93,49 @@ describe('LayoutControls', () => {
     const { container } = setup({ blocked: true });
     expect(container.querySelector('button, input')).toBeNull();
     expect(container.textContent).toContain('배치는 기본 상태에서 바꿔 주세요');
+  });
+
+  it('선택 요소 하나만 바꾸는 의도를 만든다 (INT-20261225-011033 FR-12)', () => {
+    const { onApply, click, type } = setup();
+    for (const name of ['왼쪽', '오른쪽', '위', '아래', '가운데']) {
+      click(`이것만 ${name}`);
+    }
+    click('남는 공간 채우기');
+    type('차지할 칸 수', '2');
+    click('넘치면 다음 줄로');
+    expect(onApply.mock.calls.map(([{ source: _source, ...intent }]) => intent)).toEqual([
+      ...['left', 'right', 'top', 'bottom', 'center'].map((to) => ({ kind: 'self-place', to })),
+      { kind: 'fill' },
+      { kind: 'span', count: 2 },
+      { kind: 'wrap', value: 'wrap' },
+    ]);
+  });
+
+  it('줄바꿈이 켜져 있으면 눌린 상태이고 다시 누르면 끈다', () => {
+    const { container, onApply, click } = setup({ state: { isWrapped: true, blocked: {} } });
+    expect(container.querySelector('[aria-pressed="true"]')?.textContent).toBe('넘치면 다음 줄로');
+    click('넘치면 다음 줄로');
+    expect(onApply.mock.calls[0]?.[0]).toMatchObject({ kind: 'wrap', value: 'nowrap' });
+  });
+
+  it('쓸 수 없는 컨트롤은 눌러도 적용하지 않고 이유를 읽을 수 있다 (AC-14)', () => {
+    const hint = 'grid 배치에서만 됩니다';
+    const { container, onApply, click } = setup({
+      state: { isWrapped: false, blocked: { fill: hint, span: hint, wrap: '다른 이유' } },
+    });
+    click('남는 공간 채우기');
+    click('넘치면 다음 줄로');
+    expect(onApply).not.toHaveBeenCalled();
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="차지할 칸 수"]');
+    expect(input?.readOnly).toBe(true);
+    const disabled = Array.from(container.querySelectorAll('[aria-disabled="true"]'));
+    expect(disabled).toHaveLength(3);
+    for (const control of disabled) {
+      const id = control.getAttribute('aria-describedby') ?? '';
+      expect(document.getElementById(id)?.textContent).toMatch(/이유|grid/);
+    }
+    expect(container.querySelectorAll('[data-layout-reason]')).toHaveLength(2);
+    click('이것만 오른쪽');
+    expect(onApply).toHaveBeenCalledTimes(1);
   });
 });

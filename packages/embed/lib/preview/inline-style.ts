@@ -1,19 +1,46 @@
-import { MAX_PREVIEW_SELECTOR_MATCHES, validateSafePreviewDeclaration } from '@csspicker/shared';
+import {
+  MAX_PREVIEW_SELECTOR_MATCHES,
+  validateSafePreviewDeclaration,
+  validateStylePreviewDeclaration,
+} from '@csspicker/shared';
 import type { DocumentTarget, StylePreviewPatch } from '@csspicker/shared';
-import type { LayoutAnswers, LayoutChoice, LayoutIntent } from '../layout/layout-intent';
+import { covers } from '../diff/baseline';
+import {
+  isSelfIntent,
+  type BoxIntent,
+  type LayoutAnswers,
+  type LayoutChoice,
+  type LayoutIntent,
+} from '../layout/layout-intent';
 import { chooseLayoutTarget } from '../layout/layout-target';
-import { readLayoutBox, resolveLayout } from '../layout/resolve-layout';
+import {
+  LAYOUT_FIRST_HINT,
+  LAYOUT_SAME_NOTE,
+  SELF_LAYOUT_PROPERTIES,
+  flexSideOf,
+  readLayoutBox,
+  resolveLayout,
+  type LayoutBox,
+  type LayoutDeclaration,
+} from '../layout/resolve-layout';
+import {
+  PLACEMENT_PROPERTIES,
+  resolveSelfLayout,
+  type SelfBox,
+} from '../layout/resolve-self-layout';
 import { isOwnCollectorElement } from '../main-world/install';
 import type {
   InlineStyleLayoutResult,
   InlineStyleLlmResult,
   InlineStylePreviewReason,
+  LayoutState,
+  SavedLayout,
   PreviewTargets,
 } from '../messages/types';
 import { INLINE_PREVIEW_PROPERTY_SET, isAllowedLocalValue } from '../style-request/dictionary';
 import { sanitizeLlmDeclarations, withoutLocallyCovered } from '../style-request/llm-declarations';
 import { PREVIEW_STYLE_SELECTOR } from './engine';
-import { PREVIEW_ATTR } from './rule';
+import { PREVIEW_ATTR, parentPreviewKey } from './rule';
 import { resolveTargetElements } from './targets';
 
 // INT-20261218-123839 — 선택 요소 1개 인라인 스타일 즉시 미리보기·스냅샷 복원(D-04·FR-04~FR-06).
@@ -37,6 +64,7 @@ export type InlineStyleApplyInput = {
   readonly answers?: LayoutAnswers;
   /** 이미지 맞춤을 고르게 하려 한다. 이미지가 아니면 건너뛴 것으로 알린다. */
   readonly asksFit?: boolean;
+  readonly saved?: SavedLayout;
 };
 
 export type InlineStyleApplyResult = {
@@ -414,8 +442,12 @@ const liftElement = (snapshot: ElementSnapshot): (() => void) => {
 };
 
 /** 확정 전 인라인 미리보기와 `marked` 의 확정한 규칙을 잠시 걷고 읽는다. */
-const readLifted = <T>(doc: Document, marked: Element | null, read: () => T): T => {
-  const snapshots = activeByDocument.get(doc)?.elements ?? [];
+const readLifted = <T>(
+  doc: Document,
+  marked: Element | null,
+  read: () => T,
+  snapshots = activeByDocument.get(doc)?.elements ?? [],
+): T => {
   const marks = marked?.getAttribute(PREVIEW_ATTR) ?? null;
   if (snapshots.length === 0 && marks === null) {
     return read();
@@ -526,13 +558,401 @@ const findSkippedBorderProperties = (
 
 const PARENT_BLOCKED_HINT = '페이지 전체를 감싸는 부모는 바꿀 수 없어요';
 
+const EMPTY_LAYOUT: InlineStyleLayoutResult = {
+  target: null,
+  declarations: [],
+  parentDeclarations: [],
+  affectedCount: 0,
+  notes: [],
+  failures: [],
+  choices: [],
+};
+
+/** 이 요소의 여백을 `auto` 로 만든 확정한 편집의 표식들. */
+const autoOwnersOf = (self: Element, margin: string): readonly string[] => {
+  const rules = (self.ownerDocument.querySelector(PREVIEW_STYLE_SELECTOR)?.textContent ?? '').split(
+    '}',
+  );
+  return (self.getAttribute(PREVIEW_ATTR) ?? '').split(/\s+/).filter((mark) =>
+    rules.some(
+      (rule) =>
+        rule.trim().startsWith(`[${PREVIEW_ATTR}~="${mark}"] {`) &&
+        // 뒤에 적은 단축 속성이 덮었으면 걸려 있지 않다.
+        Array.from(rule.matchAll(/ ([\w-]+): ([^;]*) !important;/g))
+          .filter(([, property = '']) => covers(property, margin))
+          .at(-1)?.[0] === ` ${margin}: auto !important;`,
+    ),
+  );
+};
+
+/** 페이지를 잠시 바꾸고 읽은 뒤 제자리로 돌린다. */
+const readChanged = <T>(
+  elements: readonly Element[],
+  change: () => readonly (() => void)[],
+  read: () => T,
+): T => {
+  const doc = elements[0]?.ownerDocument;
+  const release = doc === undefined ? undefined : holdPage(doc);
+  const undo = change();
+  try {
+    return readSettled(elements, read);
+  } finally {
+    for (const back of undo) {
+      back();
+    }
+    release?.();
+  }
+};
+
+/** 화면에 없는 저장값을 잠시 건다. */
+const showSaved = (
+  element: Element,
+  declarations: readonly InlineStyleDeclarationInput[],
+): (() => void) => {
+  const before = element.getAttribute('style');
+  const style = styleOf(element);
+  if (style !== null) {
+    setImportant(style, new Map(declarations.map(({ property, value }) => [property, value])));
+  }
+  return () => {
+    // 속성을 한 번 읽어야 Chromium 이 빈 style="" 을 남기지 않는다.
+    if (element.getAttribute('style') !== before) {
+      if (before === null) {
+        element.removeAttribute('style');
+      } else {
+        element.setAttribute('style', before);
+      }
+    }
+  };
+};
+
+/** 확정한 규칙에서 고른 선언만 잠시 뺀다. */
+const hideDeclarations = (
+  doc: Document,
+  isHidden: (mark: string, property: string, value: string) => boolean,
+): (() => void) => {
+  const style = doc.querySelector(PREVIEW_STYLE_SELECTOR);
+  const before = style?.textContent ?? '';
+  const after = before.replace(
+    /\[data-cp-preview~="([^"]*)"\] \{([^}]*)\}/g,
+    (_rule, mark: string, body: string) =>
+      `[${PREVIEW_ATTR}~="${mark}"] {${body.replace(
+        / ([\w-]+): ([^;]*) !important;/g,
+        (declaration, property: string, value: string) =>
+          isHidden(mark, property, value) ? '' : declaration,
+      )}}`,
+  );
+  if (style === null || after === before) {
+    return () => undefined;
+  }
+  style.textContent = after;
+  return () => {
+    style.textContent = before;
+  };
+};
+
+const isMarkShown = (element: Element, mark: string): boolean =>
+  (element.getAttribute(PREVIEW_ATTR) ?? '').split(/\s+/).includes(mark) &&
+  (element.ownerDocument.querySelector(PREVIEW_STYLE_SELECTOR)?.textContent ?? '').includes(
+    `[${PREVIEW_ATTR}~="${mark}"] {`,
+  );
+
+const MARGINS = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'];
+
+/** 이 항목이 저장한 이전 밀기를 걷은 상태를 읽는다. 저장했지만 화면에 없는 나머지 값은 함께 걸고 읽는다. */
+const placementBaseOf =
+  (self: Element, changeId: string, { saved, typed }: Known): SelfBox['readBase'] =>
+  (lifted) => {
+    const doc = self.ownerDocument;
+    const hidden = [
+      ...hiddenSelfOf(self, changeId, saved).filter(({ property }) => !lifted.includes(property)),
+      ...typed,
+    ];
+    const isLifted = (mark: string, property: string): boolean =>
+      mark === changeId && lifted.includes(property);
+    const readAuto = (margin: string, value: string): boolean =>
+      // 테스트 DOM 과 일부 브라우저에는 computedStyleMap 이 없다.
+      (self.computedStyleMap?.().get(margin)?.toString() ?? value) === 'auto' ||
+      (self.computedStyleMap === undefined &&
+        !typed.some(({ property }) => covers(property, margin)) &&
+        autoOwnersOf(self, margin).length > 0);
+    const read = () => {
+      const computed = doc.defaultView?.getComputedStyle(self);
+      const values = Object.fromEntries(
+        PLACEMENT_PROPERTIES.map((name) => [
+          name,
+          flexSideOf(computed?.getPropertyValue(name) ?? ''),
+        ]),
+      );
+      return {
+        values,
+        autos: MARGINS.filter((margin) => readAuto(margin, values[margin] ?? '')),
+        others: MARGINS.filter((margin) =>
+          autoOwnersOf(self, margin).some((mark) => mark !== changeId),
+        ),
+      };
+    };
+    const readWithout = (isHidden: (mark: string, property: string, value: string) => boolean) =>
+      readChanged(
+        [self],
+        () => [
+          hideDeclarations(doc, isHidden),
+          ...(hidden.length === 0 ? [] : [showSaved(self, hidden)]),
+        ],
+        read,
+      );
+    const base = lifted.length + hidden.length === 0 ? read() : readWithout(isLifted);
+    const alone =
+      base.others.length === 0
+        ? undefined
+        : readWithout(
+            (mark, property, value) =>
+              isLifted(mark, property) ||
+              (mark !== changeId && value === 'auto' && MARGINS.includes(property)),
+          );
+    return {
+      values: base.values,
+      autos: base.autos,
+      withoutOthers: Object.fromEntries(
+        base.others
+          .filter((margin) => alone?.autos.includes(margin) === false)
+          .map((margin) => [margin, alone?.values[margin] || '0px']),
+      ),
+    };
+  };
+
+const readSelfBox = (self: Element, parent: Element, changeId: string, known: Known): SelfBox => {
+  const { saved, typed } = known;
+  const pending = [...hiddenSelfOf(self, changeId, saved), ...typed];
+  const view = self.ownerDocument.defaultView;
+  const read = (element: Element, property: string): string =>
+    view?.getComputedStyle(element).getPropertyValue(property) ?? '';
+  const items = Array.from(parent.children)
+    .filter(
+      (child) =>
+        child === self ||
+        !(
+          isOwnCollectorElement(child) ||
+          /^(?:script|style|template)$/i.test(child.localName) ||
+          read(child, 'display') === 'none' ||
+          /^(?:absolute|fixed)$/.test(read(child, 'position'))
+        ),
+    )
+    .sort((left, right) => Number(read(left, 'order')) - Number(read(right, 'order')));
+  const before = items.indexOf(self);
+  return {
+    position: read(self, 'position'),
+    values: readChanged(
+      [self],
+      () => [showSaved(self, pending)],
+      () =>
+        Object.fromEntries(
+          SELF_LAYOUT_PROPERTIES.map((name) => [name, flexSideOf(read(self, name))]),
+        ),
+    ),
+    before,
+    after: items.length - before - 1,
+    isFilled: items.some((item) => Number(read(item, 'flex-grow')) > 0),
+    placed: Object.fromEntries(
+      saved.self.flatMap(({ property, value }) => {
+        const axis = saved.placed[property];
+        // 함께 적은 값이 덮는 밀기는 확정하면 사라진다.
+        return axis === undefined || typed.some((entry) => covers(entry.property, property))
+          ? []
+          : [[property, { axis, value }]];
+      }),
+    ),
+    readBase: placementBaseOf(self, changeId, known),
+  };
+};
+
+const NOTHING_SAVED: SavedLayout = { self: [], parent: [], placed: {} };
+
+/** 배치를 계산할 때 화면과 함께 볼 값. */
+type Known = {
+  readonly saved: SavedLayout;
+  /** 같은 요청에서 직접 적은 선언. 저장한 값 뒤, 배치 앞에 걸린다. */
+  readonly typed: readonly InlineStyleDeclarationInput[];
+};
+
+/** 저장했지만 화면에 없는 선택 요소의 값. */
+const hiddenSelfOf = (self: Element, changeId: string, saved: SavedLayout): SavedLayout['self'] =>
+  isMarkShown(self, changeId) ? [] : saved.self;
+
+/** AI 가 준 선언도 저장되므로 로컬 문법에 없는 속성은 공유 문법으로 본다. */
+const isSafeSaved = ({ property, value }: InlineStyleDeclarationInput): boolean =>
+  isSafeDeclaration({ property, value }) || validateStylePreviewDeclaration(property, value).ok;
+
+/** 저장값도 화면에 거므로 다른 선언과 같은 기준으로 거른다. */
+const safeSavedOf = (saved: SavedLayout = NOTHING_SAVED): SavedLayout => ({
+  self: saved.self.filter(isSafeSaved),
+  parent: saved.parent.filter(isSafeSaved),
+  placed: saved.placed,
+});
+
+/** 저장했지만 화면에 없는 부모 배치. 미리보기를 껐거나 표식을 붙일 수 없는 요소다. */
+const hiddenParentOf = (
+  { parent }: RelatedTargets,
+  changeId: string,
+  saved: SavedLayout,
+): SavedLayout['parent'] =>
+  parent === null || isMarkShown(parent, parentPreviewKey(changeId)) ? [] : saved.parent;
+
 /** 이전 미리보기를 지운 뒤에 불러야 미리보기 전 값을 기준으로 계산한다. */
 const planLayout = (
   self: Element,
   related: RelatedTargets,
   intents: readonly LayoutIntent[],
   answers: LayoutAnswers,
+  changeId: string,
+  known: Known,
 ): InlineStyleLayoutResult => {
+  const { parent } = related;
+  const hidden = hiddenParentOf(related, changeId, known.saved);
+  if (parent === null || hidden.length === 0) {
+    return planShownLayout(self, related, intents, answers, changeId, known);
+  }
+  // 저장한 부모 배치 안에서 놓이므로 그 상태로 계산하고 함께 보여 준다.
+  const plan = readChanged(
+    [self, parent],
+    () => [showSaved(parent, hidden)],
+    () => planShownLayout(self, related, intents, answers, changeId, known),
+  );
+  // 저장만 되어 있고 화면에는 없으므로 이미 그렇다고 하지 않고 보여 준다.
+  const isOnlySaved = plan.notes.includes(LAYOUT_SAME_NOTE);
+  if (
+    (plan.target === 'self' && !intents.some(isSelfIntent)) ||
+    (plan.declarations.length + plan.parentDeclarations.length === 0 && !isOnlySaved)
+  ) {
+    return plan;
+  }
+  const next = plan.parentDeclarations.map(({ property }) => property);
+  return {
+    ...plan,
+    notes: plan.notes.filter((note) => note !== LAYOUT_SAME_NOTE),
+    target: plan.target ?? 'parent',
+    affectedCount: plan.affectedCount || resolveRelatedTargets(parent).childCount,
+    parentDeclarations: [
+      ...hidden
+        .filter(({ property }) => !next.includes(property))
+        .map((entry) => ({ ...entry, source: '', isSaved: true })),
+      ...plan.parentDeclarations,
+    ],
+  };
+};
+
+const planShownLayout = (
+  self: Element,
+  related: RelatedTargets,
+  intents: readonly LayoutIntent[],
+  answers: LayoutAnswers,
+  changeId: string,
+  known: Known,
+): InlineStyleLayoutResult => {
+  const selfIntents = intents.filter(isSelfIntent);
+  const boxIntents = intents.filter((intent) => !isSelfIntent(intent));
+  const { box, ...plan } =
+    boxIntents.length === 0
+      ? { ...EMPTY_LAYOUT, box: undefined }
+      : planBoxLayout(self, related, boxIntents, answers);
+  // 부모 배치가 정해지지 않았으면 그 안에서 어떻게 놓을지도 정할 수 없다.
+  if (selfIntents.length === 0 || plan.choices.includes('target')) {
+    return plan;
+  }
+  const { parent } = related;
+  if (parent === null) {
+    const failures = selfIntents.map(({ source }) => ({ source, hint: LAYOUT_FIRST_HINT }));
+    return { ...plan, failures: [...plan.failures, ...failures] };
+  }
+  const own = resolveSelfLayout(
+    box ?? readLayoutBox(parent),
+    readSelfBox(self, parent, changeId, known),
+    selfIntents,
+  );
+  const placed = own.declarations.filter(isSafeDeclaration);
+  // 저장했지만 화면에 없는 나머지 값도 함께 보여 준다.
+  const isSame = own.notes.includes(LAYOUT_SAME_NOTE);
+  const hidden =
+    placed.length > 0 || isSame
+      ? hiddenSelfOf(self, changeId, known.saved).filter(
+          ({ property }) =>
+            ![...known.typed, ...placed].some((entry) => covers(entry.property, property)),
+        )
+      : [];
+  const hasBox = plan.declarations.length + plan.parentDeclarations.length > 0;
+  return {
+    ...plan,
+    ...(hasBox ? {} : { target: null, affectedCount: 0 }),
+    declarations: [
+      ...plan.declarations,
+      ...hidden.map((entry) => ({ ...entry, source: '', isSaved: true })),
+      ...placed,
+    ],
+    notes: [...new Set([...plan.notes, ...own.notes])].filter(
+      // 저장만 되어 있고 화면에는 없으므로 이미 그렇다고 하지 않고 보여 준다.
+      (note) => note !== LAYOUT_SAME_NOTE || hidden.length === 0,
+    ),
+    failures: [...plan.failures, ...own.failures],
+  };
+};
+
+/** 화면에 보이는 배치에서 쓸 수 없는 배치 컨트롤과 이유. 읽기만 한다. */
+export const readLayoutState = (
+  self: Element,
+  answers: LayoutAnswers,
+  changeId = '',
+  savedLayout?: SavedLayout,
+): LayoutState => {
+  const saved = safeSavedOf(savedLayout);
+  const related = resolveRelatedTargets(self);
+  // 확정 전 미리보기가 걸려 있으면 저장한 부모 배치도 이미 함께 걸려 있다.
+  const hidden = activeByDocument.has(self.ownerDocument)
+    ? []
+    : hiddenParentOf(related, changeId, saved);
+  const read = () => readShownLayoutState(self, related, answers, changeId, saved);
+  return related.parent === null || hidden.length === 0
+    ? read()
+    : readChanged([self, related.parent], () => [showSaved(related.parent ?? self, hidden)], read);
+};
+
+const readShownLayoutState = (
+  self: Element,
+  related: RelatedTargets,
+  answers: LayoutAnswers,
+  changeId: string,
+  saved: SavedLayout,
+): LayoutState => {
+  const { parent } = related;
+  const wrap = planBoxLayout(self, related, [{ kind: 'wrap', value: 'wrap', source: '' }], answers);
+  const blocked: Record<string, string | undefined> = {
+    // 안쪽을 고르면 되는 때는 막지 않는다.
+    wrap: wrap.choices.length > 0 ? undefined : wrap.failures[0]?.hint,
+  };
+  if (parent !== null) {
+    const box = readLayoutBox(parent);
+    const own = readSelfBox(self, parent, changeId, { saved, typed: [] });
+    for (const intent of [
+      ...(['left', 'right', 'top', 'bottom', 'center'] as const).map(
+        (to) => ({ kind: 'self-place', to }) as const,
+      ),
+      { kind: 'fill' } as const,
+      { kind: 'span', count: 2 } as const,
+    ]) {
+      blocked['to' in intent ? intent.to : intent.kind] = resolveSelfLayout(box, own, [
+        { ...intent, source: '' },
+      ]).failures[0]?.hint;
+    }
+  }
+  return { isWrapped: wrap.notes.includes(LAYOUT_SAME_NOTE), blocked };
+};
+
+/** `box` 는 부모를 바꿨을 때 바뀐 뒤의 부모 배치다. */
+const planBoxLayout = (
+  self: Element,
+  related: RelatedTargets,
+  intents: readonly BoxIntent[],
+  answers: LayoutAnswers,
+): InlineStyleLayoutResult & { readonly box?: LayoutBox } => {
   const parentChildCount =
     related.parent === null ? 0 : resolveRelatedTargets(related.parent).childCount;
   const target = chooseLayoutTarget({
@@ -541,28 +961,19 @@ const planLayout = (
     selfChildCount: related.childCount,
     ...(answers.target === undefined ? {} : { answer: answers.target }),
   });
-  const plan: InlineStyleLayoutResult = {
-    target: null,
-    declarations: [],
-    parentDeclarations: [],
-    affectedCount: 0,
-    notes: [],
-    failures: [],
-    choices: [],
-  };
   if (target === 'choose') {
-    return { ...plan, choices: ['target'] };
+    return { ...EMPTY_LAYOUT, choices: ['target'] };
   }
   if (target === 'inside' || target === 'blocked') {
     return {
-      ...plan,
+      ...EMPTY_LAYOUT,
       choices: target === 'inside' ? [target] : [],
       failures: intents.map(({ source }) => ({ source, hint: PARENT_BLOCKED_HINT })),
     };
   }
   const { axis } = answers;
   const choices: LayoutChoice[] = [];
-  const settled = intents.flatMap((intent): readonly LayoutIntent[] => {
+  const settled = intents.flatMap((intent): readonly BoxIntent[] => {
     if (intent.kind !== 'align' || intent.axis !== 'choose') {
       return [intent];
     }
@@ -574,7 +985,10 @@ const planLayout = (
     return axes.map((chosen) => ({ ...intent, axis: chosen }));
   });
   const isParent = target === 'parent' && related.parent !== null;
-  const resolution = resolveLayout(readLayoutBox(isParent ? related.parent : self), settled);
+  const { box, ...resolution } = resolveLayout(
+    readLayoutBox(isParent ? related.parent : self),
+    settled,
+  );
   const declarations = resolution.declarations.filter(isSafeDeclaration);
   return {
     ...resolution,
@@ -583,6 +997,7 @@ const planLayout = (
     parentDeclarations: isParent ? declarations : [],
     affectedCount: isParent ? parentChildCount : related.childCount,
     choices,
+    ...(isParent ? { box } : {}),
   };
 };
 
@@ -627,13 +1042,29 @@ function planPreview(
   }
 
   const related = resolveRelatedTargets(element);
+  const asked = sanitizeLlmDeclarations(
+    llmPatches
+      .filter(({ target }) => target === 'self')
+      .flatMap(({ declarations }) => declarations),
+  ).declarations;
+  const typed = [
+    ...asked.filter(({ property }) => !local.has(property)),
+    ...Array.from(local, ([property, value]) => ({ property, value })),
+  ];
   const layout =
     intents.length === 0
       ? undefined
       : readSettled([element, related.parent], () =>
-          planLayout(element, related, intents, answers),
+          planLayout(element, related, intents, answers, input.changeId, {
+            saved: safeSavedOf(input.saved),
+            typed,
+          }),
         );
-  for (const { property, value } of layout?.declarations ?? []) {
+  const isHidden = ({ isSaved }: LayoutDeclaration): boolean => isSaved === true;
+  const hidden = (layout?.declarations ?? []).filter(isHidden);
+  for (const { property, value } of (layout?.declarations ?? []).filter(
+    (entry) => !isHidden(entry),
+  )) {
     local.delete(property);
     local.set(property, value);
   }
@@ -657,7 +1088,16 @@ function planPreview(
   const llmChildren = llmDeclarationsOf('children');
 
   const plans: ElementPlan[] = [];
-  const self = new Map([...llmSelf, ...local]);
+  const self = new Map<string, string>();
+  // 저장한 값, AI 값, 직접 적은 값과 배치 순서로 뒤가 이긴다.
+  for (const [property, value] of [
+    ...hidden.map((entry) => [entry.property, entry.value] as const),
+    ...llmSelf,
+    ...local,
+  ]) {
+    self.delete(property);
+    self.set(property, value);
+  }
   const isMedia = /^(?:img|video)$/.test(element.localName);
   const skippedProperties = [
     ...findSkippedBorderProperties(element, self, local),

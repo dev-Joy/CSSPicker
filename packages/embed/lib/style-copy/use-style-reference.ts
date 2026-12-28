@@ -12,7 +12,7 @@ import {
   type StyleReferenceFailure,
   type StyleReferenceResultPayload,
 } from '../messages/types';
-import { composeReferenceEdits } from './compose-reference-edits';
+import { referencePatchOf, type CopiedReference } from './compose-reference-edits';
 
 // INT-20261225-011037 — 다른 요소 스타일 가져오기 상태(시작·결과·묶음 켜고 끄기·취소).
 
@@ -33,12 +33,7 @@ const isCoveredByRawCss = ({ rawCss, styleReference }: EditItem): boolean => {
   });
 };
 
-type Copied = Extract<StyleReferenceResultPayload, { readonly ok: true }> & {
-  /** 가져오기 직전 상태. 이미 가져온 항목이면 그 기준 정보도 들고 있다가 취소할 때 되돌린다. */
-  readonly base: Pick<EditItem, 'edits' | 'units' | 'styleReference'>;
-  /** 켜진 묶음. 아직 적용하지 않았으면 null. */
-  readonly enabled: readonly StyleReferenceGroup[] | null;
-};
+type Copied = Extract<StyleReferenceResultPayload, { readonly ok: true }> & CopiedReference;
 
 type State = {
   readonly changeId: string;
@@ -105,37 +100,11 @@ export const useStyleReference = (options: UseStyleReferenceOptions): StyleRefer
     if (current === null) {
       return;
     }
-    const { base, groups, reference } = copied;
     const kept = STYLE_REFERENCE_GROUPS.filter((group) => enabled?.includes(group));
-    const direct = copied.enabled === null ? [] : (current.styleReference?.direct ?? []);
-    const used = kept.flatMap((group) => (groups[group] ? [[group, groups[group]]] : []));
-    const prior = base.styleReference;
-    const cancelled = prior && {
-      ...prior,
-      direct: [...(prior.direct ?? []).filter((name) => !direct.includes(name)), ...direct],
-    };
-    optionsRef.current.updateDraft(current.changeId, {
-      ...composeReferenceEdits({
-        base,
-        current,
-        groups,
-        direct,
-        enabled: kept,
-      }),
-      styleReference:
-        enabled === null
-          ? (cancelled ?? null)
-          : {
-              // 묶음을 모두 끄면 남는 값은 이전에 가져온 것이다.
-              ...(used.length === 0 && prior !== undefined
-                ? prior
-                : {
-                    source: reference,
-                    groups: Object.fromEntries(used),
-                  }),
-              direct,
-            },
-    });
+    optionsRef.current.updateDraft(
+      current.changeId,
+      referencePatchOf(copied, current, enabled === null ? null : kept),
+    );
     setState((previous) => previous && { ...previous, copied: { ...copied, enabled: kept } });
   };
   const applyRef = useRef(apply);

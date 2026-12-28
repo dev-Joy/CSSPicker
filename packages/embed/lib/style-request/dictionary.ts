@@ -10,6 +10,15 @@ export const LOCAL_ONLY_PREVIEW_PROPERTIES = [
   'background-image',
 ] as const;
 
+/** 선택 요소의 배치와 줄바꿈(INT-20261225-011033 §6.3). */
+const LAYOUT_ITEM_PROPERTIES = [
+  'flex-wrap',
+  'flex',
+  'align-self',
+  'justify-self',
+  'grid-column',
+] as const;
+
 export const INLINE_PREVIEW_PROPERTIES = [
   'background-color',
   'color',
@@ -48,6 +57,7 @@ export const INLINE_PREVIEW_PROPERTIES = [
   'margin-right',
   'margin-bottom',
   'margin-left',
+  ...LAYOUT_ITEM_PROPERTIES,
   ...LOCAL_ONLY_PREVIEW_PROPERTIES,
 ] as const;
 
@@ -57,7 +67,17 @@ export const INLINE_PREVIEW_PROPERTY_SET: ReadonlySet<string> = new Set(
   INLINE_PREVIEW_PROPERTIES,
 );
 
-const LOCAL_ONLY_VALUES: Readonly<Record<string, RegExp>> = {
+const SELF_ALIGNMENT =
+  /^(?:auto|normal|stretch|baseline|(?:(?:un)?safe )?(?:center|(?:flex-|self-)?(?:start|end)))$/;
+const GRID_LINE = String.raw`(?:auto|(?:span )?[1-9]\d{0,2}|-[1-9]\d{0,2})`;
+
+/** 공유 문법이 없는 속성은 모르는 값이 성공으로 보이지 않게 여기서 거른다. */
+const LOCAL_VALUES: Readonly<Record<string, RegExp>> = {
+  'flex-wrap': /^(?:nowrap|wrap|wrap-reverse)$/,
+  flex: /^(?:none|auto|initial|\d*\.?\d+(?: \d*\.?\d+)?(?: (?:auto|content|0|\d*\.?\d+(?:px|r?em|ch|%)))?)$/,
+  'align-self': SELF_ALIGNMENT,
+  'justify-self': SELF_ALIGNMENT,
+  'grid-column': new RegExp(`^${GRID_LINE}(?: / ${GRID_LINE})?$`),
   overflow: /^(?:hidden|auto)$/,
   'text-overflow': /^ellipsis$/,
   'text-decoration': /^(?:underline|none)$/,
@@ -69,14 +89,14 @@ const GRADIENT_VALUE = new RegExp(
   String.raw`^linear-gradient\(to (?:bottom|right|bottom right), ${GRADIENT_COLOR}, ${GRADIENT_COLOR}\)$`,
 );
 
-/** 로컬 전용 속성은 표에 있는 값만 쓴다. 파서와 적용 단계가 함께 쓴다. */
+/** 표에 있는 속성은 정해진 값만 쓴다. 파서와 적용 단계가 함께 쓴다. */
 export const isAllowedLocalValue = (property: string, value: string): boolean => {
   if (property === 'background-image') {
     return (GRADIENT_VALUE.exec(value)?.slice(1) ?? ['']).every(
       (color) => /[#(]/.test(color) || CSS_NAMED_COLORS.has(color),
     );
   }
-  return LOCAL_ONLY_VALUES[property]?.test(value) ?? true;
+  return LOCAL_VALUES[property]?.test(value) ?? true;
 };
 
 export type PropertyKeywordEntry = {

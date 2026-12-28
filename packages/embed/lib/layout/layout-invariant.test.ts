@@ -3,7 +3,7 @@ import { createBaseline } from '../diff/baseline';
 import { editReducer } from '../edit-store/reducer';
 import { INITIAL_EDIT_STATE, type DraftPatch, type EditItem } from '../edit-store/types';
 import { UUID_B, createEditItem } from '../testing/edit-item';
-import { mergeLayoutIntents, type LayoutIntent } from './layout-intent';
+import { mergeLayoutIntents, type BoxIntent } from './layout-intent';
 import { resolveLayout, type LayoutBox } from './resolve-layout';
 
 // INT-20261225-011031 — 어떤 순서로 조작해도 저장한 값이 미리보기와 같고 마지막 조작이 이긴다.
@@ -12,7 +12,7 @@ type Declaration = { readonly property: string; readonly value: string };
 type Target = 'parent' | 'self';
 
 const source = '조작';
-const OPERATIONS: readonly LayoutIntent[] = [
+const OPERATIONS: readonly BoxIntent[] = [
   { kind: 'direction', value: 'row', source },
   { kind: 'direction', value: 'column', source },
   { kind: 'columns', count: 3, source },
@@ -123,13 +123,13 @@ const savedOf = (item: EditItem, target: Target): readonly Declaration[] =>
 const mismatchOf = (
   first: LayoutBox,
   target: Target,
-  operations: readonly LayoutIntent[],
+  operations: readonly BoxIntent[],
   confirmAt: number,
 ): string | null => {
   let item = draftOf(first, target);
   let page = first;
   for (const round of [operations.slice(0, confirmAt), operations.slice(confirmAt)]) {
-    let intents: readonly LayoutIntent[] = [];
+    let intents: readonly BoxIntent[] = [];
     for (const operation of round) {
       intents = mergeLayoutIntents(intents, [operation]);
       const { declarations } = resolveLayout(page, intents);
@@ -172,14 +172,14 @@ describe('배치 조작 불변 조건', () => {
   });
 
   it('부모의 모든 값을 원복하면 부모 변경이 없다', () => {
-    const gap = (axis: 'horizontal' | 'vertical' | 'both', value: string): LayoutIntent => ({
+    const gap = (axis: 'horizontal' | 'vertical' | 'both', value: string): BoxIntent => ({
       kind: 'gap',
       axis,
       value,
       source,
     });
-    const start: LayoutIntent = { kind: 'align', axis: 'horizontal', value: 'start', source };
-    const changes: readonly LayoutIntent[] = [
+    const start: BoxIntent = { kind: 'align', axis: 'horizontal', value: 'start', source };
+    const changes: readonly BoxIntent[] = [
       { kind: 'direction', value: 'column', source },
       { kind: 'direction', value: 'row', source },
       { kind: 'columns', count: 3, source },
@@ -189,8 +189,8 @@ describe('배치 조작 불변 조건', () => {
       gap('vertical', '9px'),
       { kind: 'distribute', source },
     ];
-    const row: LayoutIntent = { kind: 'direction', value: 'row', source };
-    const cases: readonly (readonly [LayoutBox, readonly LayoutIntent[]])[] = [
+    const row: BoxIntent = { kind: 'direction', value: 'row', source };
+    const cases: readonly (readonly [LayoutBox, readonly BoxIntent[]])[] = [
       [FLEX, [row, start, gap('both', '4px')]],
       [FLEX, [row, start, gap('horizontal', '4px'), gap('vertical', '4px')]],
       [{ ...FLEX, 'row-gap': 'normal', 'column-gap': 'normal' }, [row, start, gap('both', '0')]],

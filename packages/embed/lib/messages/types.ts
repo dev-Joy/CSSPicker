@@ -16,7 +16,7 @@ import type {
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { ComputedDeclaration } from '../diff/baseline';
 import type { LayoutAnswers, LayoutChoice, LayoutIntent } from '../layout/layout-intent';
-import type { LayoutDeclaration, LayoutFailure } from '../layout/resolve-layout';
+import type { LayoutDeclaration, LayoutFailure, LayoutAxis } from '../layout/resolve-layout';
 import type { StyleReferenceSource, StyleReferenceValues } from '../style-copy/collect-style-diff';
 
 // spec §6.4 — ② 소유 메시지 타입(네임스페이스). ① 타입과 충돌하지 않도록 별도 상수로 관리한다.
@@ -42,6 +42,9 @@ export const FEATURE_MESSAGE_TYPES = {
   /** INT-20261224-123630 FR-13 — LLM 미리보기용 구조·스타일 컨텍스트 수집(embed 내부 전용). */
   STYLE_PREVIEW_CONTEXT_REQUEST: 'STYLE_PREVIEW_CONTEXT_REQUEST',
   STYLE_PREVIEW_CONTEXT_RESULT: 'STYLE_PREVIEW_CONTEXT_RESULT',
+  /** INT-20261225-011033 — 배치 컨트롤을 쓸 수 있는지 읽는다(embed 내부 전용). */
+  LAYOUT_STATE_REQUEST: 'LAYOUT_STATE_REQUEST',
+  LAYOUT_STATE_RESULT: 'LAYOUT_STATE_RESULT',
   /** INT-20261225-011037 — 스타일을 가져올 기준 요소를 읽은 결과. */
   STYLE_REFERENCE_RESULT: 'STYLE_REFERENCE_RESULT',
   /** INT-20261215-143721 — 에이전트 라이브 프리뷰 적용·정리·결과 회신. */
@@ -261,6 +264,15 @@ export type InlineStylePreviewSetPayload = {
   readonly intents?: readonly LayoutIntent[];
   readonly answers?: LayoutAnswers;
   readonly asksFit?: boolean;
+  readonly saved?: SavedLayout;
+};
+
+/** INT-20261225-011033 — 이 항목에 이미 저장한 배치. 미리보기를 끄면 화면에서는 읽을 수 없다. */
+export type SavedLayout = {
+  readonly self: readonly InlineStylePreviewDeclaration[];
+  readonly parent: readonly InlineStylePreviewDeclaration[];
+  /** `self` 중 밀기로 넣은 속성과 그 방향. */
+  readonly placed: Readonly<Record<string, LayoutAxis>>;
 };
 
 /** INT-20261225-011031 — 배치 의도를 계산해 적용한 결과. 화면 상태에 달린 이유는 failures 로만 알린다. */
@@ -273,6 +285,20 @@ export type InlineStyleLayoutResult = {
   readonly notes: readonly string[];
   readonly failures: readonly LayoutFailure[];
   readonly choices: readonly LayoutChoice[];
+};
+
+/** INT-20261225-011033 — 누르기 전에 알아야 하는 배치 컨트롤 상태. AI 에는 보내지 않는다. */
+export type LayoutState = {
+  /** 바꿀 상자가 이미 다음 줄로 넘긴다. */
+  readonly isWrapped: boolean;
+  /** 컨트롤 → 쓸 수 없는 이유. 쓸 수 있으면 없다. */
+  readonly blocked: Readonly<Record<string, string | undefined>>;
+};
+
+export type LayoutStateResultPayload = {
+  readonly changeId: string;
+  /** 요소를 찾지 못하면 null. */
+  readonly layout: LayoutState | null;
 };
 
 /** LLM 패치 적용 결과. self·parent 는 선언 수, children 은 요소 수다. */

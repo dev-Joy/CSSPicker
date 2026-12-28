@@ -325,6 +325,17 @@ describe('EditStoreProvider', () => {
     expect(store?.state.items.find((item) => item.changeId !== 'old')).toMatchObject(parent);
   });
 
+  it('keeps which edits came from a push on resend (INT-20261225-011033)', () => {
+    setup(createBatch());
+    const pushed = {
+      edits: { 'margin-left': 'auto' },
+      layoutEdits: ['margin-left'],
+      placed: { 'margin-left': 'horizontal' },
+    } as const;
+    act(() => store?.resendUnknown(createEditItem({ changeId: 'old', ...pushed })));
+    expect(store?.state.items.find((item) => item.changeId !== 'old')).toMatchObject(pushed);
+  });
+
   it('keeps documentTarget on resend (INT-20261211-140648)', () => {
     setup(createBatch());
     const documentTarget = {
