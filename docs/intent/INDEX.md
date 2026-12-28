@@ -5,20 +5,20 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 3 | 2 | 3 | 114 | 7 | **129** |
+| 건수 | 0 | 5 | 3 | 114 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
-| [INT-20261225-011038](planned/INT-20261225-011038-text-content-change-request/intent.md) | 글자 내용 변경 요청 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-011039](planned/INT-20261225-011039-design-token-name-in-request/intent.md) | 프로젝트 색·토큰 이름 해석 | P2 | 0/1 | 2026-12-25 |
-| [INT-20261225-011042](planned/INT-20261225-011042-contrast-warning/intent.md) | 낮은 대비 경고 | P2 | 0/1 | 2026-12-25 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261225-003526](active/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 1/6 | 2026-12-27 |
+| [INT-20261225-011038](active/INT-20261225-011038-text-content-change-request/intent.md) | 글자 내용 변경 요청 | P2 | 0/5 | 2026-12-29 |
+| [INT-20261225-011039](active/INT-20261225-011039-design-token-name-in-request/intent.md) | 프로젝트 색·토큰 이름 해석 | P2 | 0/3 | 2026-12-29 |
 | [INT-20261225-011040](active/INT-20261225-011040-contextual-follow-up-requests/intent.md) | 앞 요청 이어받기 | P2 | 0/3 | 2026-12-28 |
+| [INT-20261225-011042](active/INT-20261225-011042-contrast-warning/intent.md) | 낮은 대비 경고 | P2 | 0/4 | 2026-12-29 |
 
 ## Hold (보류)
 | ID | 제목 | 보류 사유 | 재개 조건 | 갱신 |

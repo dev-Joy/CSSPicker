@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.264] - 2026-12-29
+
+### Changed
+
+- 디자인 토큰 이름·글자 내용 변경·대비 경고 intent 착수 (`INT-20261225-011039`, `INT-20261225-011038`, `INT-20261225-011042`)
+
 ## [0.1.263] - 2026-12-29
 
 ### Added

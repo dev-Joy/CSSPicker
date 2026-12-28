@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011038
 title: 글자 내용 변경 요청
-status: planned
+status: active
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-29
 updated_at: 2026-12-25T01:10:38+09:00
 ---
 
@@ -57,4 +57,8 @@ updated_at: 2026-12-25T01:10:38+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 공유 계약과 데몬·MCP·실행기의 글자 변경 받기(plan Step 1~4)
+- [ ] T-02 [P2] 글자 변경 문장 해석(plan Step 5) (depends: T-01)
+- [ ] T-03 [P2] 글자 미리보기와 되돌리기(plan Step 6) (depends: T-01)
+- [ ] T-04 [P2] 저장·전송·화면 연결(plan Step 7) (depends: T-02, T-03)
+- [ ] T-05 [P2] 브라우저 검증과 번들 크기 확인(plan Step 8) (depends: T-04)

@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011039
 title: 프로젝트 색·토큰 이름 해석
-status: planned
+status: active
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-29
 updated_at: 2026-12-25T01:10:39+09:00
 ---
 
@@ -55,4 +55,6 @@ updated_at: 2026-12-25T01:10:39+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 공유 계약과 에이전트 전달(plan 0~3단계)
+- [ ] T-02 [P2] 토큰 이름 해석과 적용·저장(plan 4·5단계) (depends: T-01)
+- [ ] T-03 [P2] 고르기 화면과 전체 확인(plan 6·7단계) (depends: T-02)

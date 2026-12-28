@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011042
 title: 낮은 대비 경고
-status: planned
+status: active
 priority: P2
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-29
 updated_at: 2026-12-25T01:10:42+09:00
 ---
 
@@ -51,4 +51,7 @@ updated_at: 2026-12-25T01:10:42+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] (착수 시 분해 예정)
+- [ ] T-01 [P2] 대비 계산과 화면 읽기 함수(plan Step 1~3)
+- [ ] T-02 [P2] 미리보기 연결(plan Step 4) (depends: T-01)
+- [ ] T-03 [P2] 경고 표시(plan Step 5) (depends: T-02)
+- [ ] T-04 [P2] 브라우저 검증과 번들 크기 확인(plan Step 6) (depends: T-03)
