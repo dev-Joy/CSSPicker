@@ -11,7 +11,7 @@
 
 ### Step 1. 착수 확인
 - 작업: 011027(여러 선언 구조), 011031(배치 대상, `parentChange`, 부모 편집 컨텍스트, `parentResolution`), 011030 spec §6.4(입력란 순서), 011033의 결과를 읽고 이름을 맞춘다. spec의 `경로:라인`을 다시 확인한다. `git status`로 다른 작업의 변경을 구분한다.
-- **착수 조건**: 최신 코드를 빌드해 남은 여유(583,680 − 현재 크기)를 잰다. 이 건의 추정 증가량 4,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
+- **착수 조건**: 최신 코드를 빌드해 남은 여유(737,280 − 현재 크기)를 잰다. 이 건의 추정 증가량 4,500 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
 - 검증: `pnpm test`, `pnpm --filter @csspicker/embed build`로 시작 크기 기록.
 - 롤백: 변경 없음.
 
@@ -38,14 +38,15 @@
 - 검증: `pnpm --filter @csspicker/embed test`. 롤백: 새 파일 제거와 호출 삭제. 충족: AC-4·AC-7·AC-8·AC-19.
 
 ### Step 6. 상태 미리보기와 저장
-- 파일: `use-style-request-preview.ts`, `InspectorPanel.tsx`, `lib/edit-store/`(항목 생성), 테스트.
-- 작업: 임시 규칙이 취소·확정·선택 변경에서 지워지는 테스트 → FR-8·FR-9.
-- 검증: embed 테스트와 `pnpm typecheck`. 롤백: 이 단계만 되돌리면 상태 구절은 안내만 나온다. 충족: AC-5·AC-6.
+- 파일: `use-style-request-preview.ts`, `InspectorPanel.tsx`, `lib/edit-store/state-items.ts`(신규, 항목 생성), 테스트(`embed/state-request.test.tsx`, `embed/state-transition.test.tsx` 신규).
+- 작업: 임시 규칙이 취소·확정·선택 변경에서 지워지는 테스트 → FR-8·FR-9, FR-10의 합치기. 현재 항목의 상태는 자동으로 바꾸지 않는다.
+- 표 기반 테스트: 문장 × 시점(입력 중, 미리보기, AI 권유·생성·결과, 확정 뒤) × 상태 전환을 모두 돌려, 처음부터 마지막 상태에서 확정한 결과와 같은지 확인한다.
+- 검증: embed 테스트와 `pnpm typecheck`. 롤백: 이 단계만 되돌리면 상태 구절은 안내만 나온다. 충족: AC-5·AC-6·AC-20·AC-21·AC-23·AC-24.
 
 ### Step 7. 조건·위치 요청
-- 파일: `condition-phrases.ts`(신규), `components/StyleRequestInput.tsx`, `lib/edit-store/types.ts`, `prompt-builder.ts`, `generate-edit-prompt.ts`, `tools.ts`, 테스트.
-- 작업: FR-12~FR-22. 부모·선택 요소 대상별 전달과 고르기 전 0건, 닫기 0건 테스트를 먼저 쓴다.
-- 검증: 세 패키지 테스트와 `pnpm typecheck`. 롤백: 새 파일과 선택 화면 제거. 충족: AC-9~AC-14·AC-16·AC-17.
+- 파일: `condition-phrases.ts`(신규), `components/StyleRequestInput.tsx`, `lib/edit-store/types.ts`, `lib/edit-store/confirmed-patch.ts`, `lib/edit-store/selectors.ts`, `prompt-builder.ts`, `generate-edit-prompt.ts`, `tools.ts`, 테스트(`embed/saved-layout-steps.test.tsx` 신규 포함).
+- 작업: FR-12~FR-22. 부모·선택 요소 대상별 전달과 고르기 전 0건, 닫기 0건 테스트를 먼저 쓴다. 조건부 배치는 확정 뒤의 모습에서 계산한다(`lib/preview/inline-style.ts`).
+- 검증: 세 패키지 테스트와 `pnpm typecheck`. 롤백: 새 파일과 선택 화면 제거. 충족: AC-9~AC-14·AC-16·AC-17·AC-22·AC-25·AC-26.
 
 ### Step 8. 브라우저 검증과 크기
 - 파일: `e2e/tests/ui/state-request.spec.ts`(신규).
@@ -56,7 +57,10 @@
 ## 3. Intent 태스크 매핑
 | 태스크 | Step |
 | :--- | :--- |
-| T-01 [P2] (착수 시 분해 예정) | Step 1~8 전체. 상태 결함은 Step 2, 상태 요청은 Step 5·6, 조건·위치는 Step 3·4·7 |
+| T-01 [P2] 상태 정보 누락 수정 | Step 2 |
+| T-02 [P2] 상태(hover 등) 요청 해석·미리보기·저장 | Step 5·6 |
+| T-03 [P2] 화면 크기 조건·위치 요청 계약·전달 | Step 3·4·7 |
+| T-04 [P2] 브라우저 검증과 번들 크기 확인 | Step 1(착수 확인·시작 크기)·8 |
 
 ## 4. 검증 계획 (DoD)
 | 시나리오 | 확인 | 시나리오 | 확인 |
@@ -73,11 +77,14 @@
 | 10 | AC-13 | 22 | AC-5 |
 | 11 | AC-9·AC-16·AC-17 | 23 | AC-19 |
 | 12 | AC-11 | 24 | AC-19 |
+| 추가 | AC-20·AC-21 (Step 6, Step 8 E2E) | 추가 | AC-22 (Step 7) |
+| 추가 | AC-23 (Step 6 표 기반 테스트) | 추가 | AC-24 (Step 6 표 기반 테스트) |
+| 추가 | AC-25 (Step 7) | 추가 | AC-26 (Step 7, Step 8 E2E) |
 - 완료 조건: `pnpm test`·`pnpm typecheck`·`pnpm build`·`pnpm test:e2e` 통과, 브라우저 콘솔 오류 0건, 번들 상한 이하.
 - 게이트: 필수(하드) / 근거: ① Tier 3, ② 공개 계약 변경 / 방식: 2-pass
 
 ## 5. 리스크 · 파급
-- 묶음 번들: 예상 4,500 bytes(추정)를 여유 18,207 bytes에서 쓴다. 앞 intent들의 실제 사용량을 Step 1에서 확인한다.
+- 묶음 번들: 처음 예상은 4,500 bytes(추정)였으나 첫 전체 구현(`9033669`)에서 24,493 bytes 늘었다. 현재 694,678 bytes(`48de462`), 상한 737,280 bytes까지 여유 42,602다.
 - 기존 단언 8곳이 바뀐다. 잘못 적용을 막는 단언까지 지우지 않는다.
 - D-03에 따라 위치·겹침은 고른 뒤에도 화면에 적용하지 않는다. 구현 중 자동 적용으로 바꾸지 않는다.
 - 011031이 바뀌면 `structuredParent`도 따라 바뀐다. Step 1에서 완성된 스키마를 보고 맞춘다.
