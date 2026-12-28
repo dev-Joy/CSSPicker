@@ -601,10 +601,18 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       }
       const { requestSeq, targets, tabId: _tabId, ...input } = parsed.value;
       restoreHighlight();
-      const { layoutElements, ...result } = applyInlineStylePreview(deps.doc, {
+      const applied = applyInlineStylePreview(deps.doc, {
         ...input,
         target: inlineTargetsOf(targets),
       });
+      const { layoutElements, stateRules, ...shown } = applied;
+      preview?.setStates(input.changeId, stateRules);
+      let result: typeof shown = shown;
+      if (preview === null && stateRules !== undefined) {
+        // 규칙을 넣을 수 없으면 일부만 보여 주지 않는다.
+        clearInlineStylePreview(deps.doc);
+        result = { applied: false, appliedCount: 0, reason: 'unsupported-target' };
+      }
       if (layoutElements !== undefined) {
         highlightedLayout = layoutElements;
         selectionHighlight?.move(layoutElements.self, layoutElements.parent);
@@ -688,6 +696,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         return;
       }
       restoreHighlight();
+      preview?.clearStates(parsed.value.changeId);
       if (parsed.value.changeId === undefined) {
         clearInlineStylePreview(deps.doc);
       } else {

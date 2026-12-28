@@ -1,4 +1,5 @@
 import { formatSourceLocation, normalizeStyleRequest } from '@csspicker/shared';
+import type { PseudoState, StructuredRequest } from '@csspicker/shared';
 import type { Baseline } from '../diff/baseline';
 import type { DraftPatch, EditItem } from '../edit-store/types';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
@@ -6,6 +7,7 @@ import { GROUP_FALLBACK_LABEL, sanitizeSegment } from '../playground/generate-pr
 import { hueToHex } from '../playground/hue-to-hex';
 import { PLAYGROUND_TARGET_GROUPS } from '../playground/types';
 import type { PlaygroundTargetGroup, ShadowLevel } from '../playground/types';
+import { viewportLabelOf } from '../style-request/condition-phrases';
 import type { styleReferenceOf } from '../style-copy/compose-reference-edits';
 import { PLAIN_CONTROLS } from './catalog';
 import type { PlainControlKey } from './catalog';
@@ -45,6 +47,11 @@ export type EditPromptInput = EditPromptTarget & {
   readonly copied?: ReturnType<typeof styleReferenceOf>;
   /** INT-20261225-011031 — 부모 요소에 할 변경. */
   readonly parentChange?: EditItem['parentChange'] | null;
+  /** INT-20261225-011034 — 이 상태의 스타일만 고친다. 없거나 default 면 문구를 바꾸지 않는다. */
+  readonly pseudoState?: PseudoState;
+  /** INT-20261225-011034 — 확정한 화면 크기·위치 요청. */
+  readonly structured?: EditItem['structuredRequests'];
+  readonly structuredParent?: EditItem['structuredParent'];
 };
 
 export type EditPromptExtra = {
@@ -53,6 +60,9 @@ export type EditPromptExtra = {
   readonly styleRequest?: string | null;
   readonly copied?: EditPromptInput['copied'];
   readonly parentChange?: EditPromptInput['parentChange'];
+  readonly pseudoState?: EditPromptInput['pseudoState'];
+  readonly structured?: EditPromptInput['structured'];
+  readonly structuredParent?: EditPromptInput['structuredParent'];
 };
 
 const sanitizedOrNull = (value: string | null): string | null => {
@@ -103,11 +113,12 @@ const introOf = (
   file: string | null,
   screenLabel: string | null,
   componentName: string | null,
+  state: string | null,
 ): string => {
   const where = [file, screenLabel].filter((part): part is string => part !== null).join(' ');
   const subject = componentName === null ? '선택한 요소' : `\`${componentName}\` 요소`;
   const prefix = where.length === 0 ? '' : `${where}의 `;
-  return `${prefix}${subject} 스타일을 다음과 같이 조정해줘.`;
+  return `${prefix}${subject}${state === null ? '' : `의 ${state} 상태`} 스타일을 다음과 같이 조정해줘.`;
 };
 
 const STYLE_REQUEST_HEADING = '■ 스타일 변경 요청(자연어)';
@@ -148,7 +159,41 @@ const parentBlockOf = ({
     ...changes.map(({ property, after }) => `- \`${property}: ${after}\``),
   ].join('\n');
 
-const constraintsBlockOf = (file: string | null, hasRequest: boolean): string =>
+const REQUEST_MEANINGS: Readonly<Record<Exclude<StructuredRequest['kind'], 'responsive'>, string>> =
+  {
+    'pin-viewport': '스크롤해도 화면 위에 고정되게 해줘',
+    'pin-scroll': '스크롤 영역 안에서 위에 고정되게 해줘',
+    'raise-above': '다른 요소에 가려지지 않게 위로 올려줘',
+    'check-clipping': '부모 영역에서 잘리는지 확인하고 원인을 알려줘',
+    'keep-on-hover': '마우스를 올려도 색이 바뀌지 않게 해줘',
+  };
+
+const structuredBlockOf = (
+  requests: readonly StructuredRequest[],
+  parent: EditPromptInput['structuredParent'],
+): string =>
+  [
+    '■ 화면 크기·위치 요청',
+    ...requests.map(({ kind, target, viewport, declarations, text }) => {
+      const quoted = `("${sanitizeSegment(text)}")`;
+      if (kind !== 'responsive') {
+        return `- ${REQUEST_MEANINGS[kind]} ${quoted}`;
+      }
+      const where =
+        target !== 'parent' || parent === undefined
+          ? ''
+          : `부모 요소(${sanitizeSegment(parent.documentTarget?.selector ?? formatSourceLocation(parent.reactTarget.location))})의 `;
+      const values = declarations.map(({ property, value }) => `\`${property}: ${value}\``);
+      return `- ${viewportLabelOf(viewport ?? {})}에서만 ${where}${values.join(', ')} ${quoted}`;
+    }),
+    '- 기기 이름은 프로젝트의 기존 breakpoint를 따르고, 조건 밖의 화면은 바꾸지 말아줘.',
+  ].join('\n');
+
+const constraintsBlockOf = (
+  file: string | null,
+  hasRequest: boolean,
+  state: string | null,
+): string =>
   [
     '■ 제약',
     file === null
@@ -157,6 +202,7 @@ const constraintsBlockOf = (file: string | null, hasRequest: boolean): string =>
     '- 공용 컴포넌트·전역 테마 토큰 계약을 바꿔야 하면 영향 범위(다른 화면 동작)를 먼저 설명하고 승인을 받아줘.',
     '- 기존 동작과 위에 적지 않은 다른 속성 값은 그대로 유지해줘.',
     ...(hasRequest ? ['- 스타일 변경 요청은 선택 요소의 CSS 스타일 변경으로만 해석해줘.'] : []),
+    ...(state === null ? [] : ['- 기본 상태의 값은 바꾸지 말아줘.']),
   ].join('\n');
 
 /**
@@ -199,17 +245,24 @@ export const generateEditPrompt = (input: EditPromptInput): string => {
   const requestBlock = request === undefined ? null : styleRequestBlockOf(request);
   const copiedBlock = input.copied ? copiedBlockOf(input.copied) : null;
   const parentBlock = input.parentChange ? parentBlockOf(input.parentChange) : null;
+  const structuredBlock = input.structured
+    ? structuredBlockOf(input.structured, input.structuredParent)
+    : null;
   if (
     input.groups.length === 0 &&
     requestBlock === null &&
     copiedBlock === null &&
-    parentBlock === null
+    parentBlock === null &&
+    structuredBlock === null
   ) {
     return '';
   }
   const file = sanitizedOrNull(input.fileName);
   const screenLabel = sanitizedOrNull(input.screenLabel);
   const componentName = sanitizedOrNull(input.componentName);
+
+  const { pseudoState = 'default' } = input;
+  const state = pseudoState === 'default' ? null : pseudoState;
 
   const groupBlocks = input.groups.map(({ group, lines }) =>
     [
@@ -219,12 +272,13 @@ export const generateEditPrompt = (input: EditPromptInput): string => {
   );
 
   return [
-    introOf(file, screenLabel, componentName),
+    introOf(file, screenLabel, componentName, state),
     ...(requestBlock === null ? [] : [requestBlock]),
     ...groupBlocks,
     ...(copiedBlock === null ? [] : [copiedBlock]),
     ...(parentBlock === null ? [] : [parentBlock]),
-    constraintsBlockOf(file, requestBlock !== null),
+    ...(structuredBlock === null ? [] : [structuredBlock]),
+    constraintsBlockOf(file, requestBlock !== null, state),
   ].join('\n\n');
 };
 
@@ -241,4 +295,7 @@ export const editPromptOf = (
     styleRequest: extra.styleRequest ?? null,
     copied: extra.copied ?? null,
     parentChange: extra.parentChange ?? null,
+    pseudoState: extra.pseudoState ?? 'default',
+    structured: extra.structured,
+    structuredParent: extra.structuredParent,
   });

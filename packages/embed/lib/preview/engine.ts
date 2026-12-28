@@ -1,4 +1,5 @@
 import { AGENT_PREVIEW_KEY_PREFIX, PREVIEW_STYLE_ID } from '@csspicker/shared';
+import { PREVIEW_STATES } from './rule';
 
 // FR-06 — 탭당 단일 Unlayered `<style id="__csspicker_preview__">`.
 // `Map<changeId, { cssRule, enabled }>` 를 삽입 순서대로 재직렬화하고(enabled 만), 페이지가 지우면
@@ -46,6 +47,12 @@ const createDefaultObserverFactory = (doc: Document): MutationObserverFactory =>
 
 // `[id=...]` 는 quirks 모드에서도 대소문자를 구분해 `element.id ===` 비교와 동일하다(`#id` 는 아님).
 export const PREVIEW_STYLE_SELECTOR = `style[id="${PREVIEW_STYLE_ID}"]`;
+
+/** 규칙이 걸리는 상태의 차례. 상태 규칙이 아니면 맨 앞이다. */
+const stateRankOf = (cssRule: string): number =>
+  PREVIEW_STATES.findIndex(
+    (state) => state === /^\[data-cp-preview~="[^"]*"\]:(\w+)/.exec(cssRule)?.[1],
+  );
 
 type MutableEntry = {
   cssRule: string;
@@ -97,6 +104,8 @@ export const createPreviewEngine = (options: PreviewEngineOptions): PreviewEngin
         userRules.push(entry.cssRule);
       }
     }
+    // 같은 요소에서 누르는 동안의 값이 나중에 확정한 hover 값에 가려지지 않게 한다. 같은 상태는 넣은 순서대로다.
+    userRules.sort((left, right) => stateRankOf(left) - stateRankOf(right));
     return [...userRules, ...agentRules].join('\n');
   };
 

@@ -37,7 +37,11 @@ import {
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
 import { useStyleReference } from '../lib/style-copy/use-style-reference';
-import { confirmedPatchOf, savedLayoutOf } from '../lib/edit-store/confirmed-patch';
+import {
+  confirmedPatchOf,
+  savedLayoutOf,
+  savedLayoutStepsOf,
+} from '../lib/edit-store/confirmed-patch';
 import { useLayoutState } from '../lib/layout/use-layout-state';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
 import { useUnparsedLog } from '../lib/style-request/use-unparsed-log';
@@ -52,6 +56,13 @@ import {
 } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { draftFromContext, type Selection } from '../lib/edit-store/draft-from-context';
+import {
+  deriveStateItem,
+  derivedItemOf,
+  isDerivedDraftOf,
+  planStates,
+} from '../lib/edit-store/state-items';
+import { newChangeId } from '../lib/ids/uuid';
 import { AUTH_FAILED_MESSAGE, CHECK_CONNECTION } from '../lib/error-messages';
 import { UI_TERMS } from '../lib/ui-terms';
 import type { EmbedDaemonClient } from './auth-client';
@@ -223,6 +234,9 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const savedLayout = selectedDraft === null ? undefined : savedLayoutOf(selectedDraft);
   const styleRequestPreview = useStyleRequestPreview({
     pageRevision,
+    ...(selectedDraft?.edits['transition'] === undefined
+      ? {}
+      : { savedTransition: selectedDraft.edits['transition'] }),
     changeId: selectedDraft?.changeId ?? null,
     ...(selectedDraft === null ? {} : { targets: selectedDraft.previewTargets }),
     ...(selectedDraft?.documentTarget === undefined
@@ -234,11 +248,40 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     subscribe: runtime.subscribe,
     daemon: previewDaemon,
     ...(savedLayout === undefined ? {} : { saved: savedLayout }),
-    layoutBlocked: (selectedDraft?.styleContext.pseudoState ?? 'default') !== 'default',
-    onConfirmDeclarations: (changeId, declarations, parent) => {
-      const target = storeRef.current.state.items.find((item) => item.changeId === changeId);
-      storeRef.current.updateDraft(changeId, confirmedPatchOf(declarations, parent));
-      if (parent !== undefined && target?.parentTarget === undefined) {
+    ...(selectedDraft === null
+      ? {}
+      : { savedSteps: savedLayoutStepsOf(selectedDraft, store.state.items) }),
+    itemState: selectedDraft?.styleContext.pseudoState ?? 'default',
+    onReplaceRequestText: (changeId, styleRequest) =>
+      storeRef.current.updateDraft(changeId, { styleRequest }),
+    onConfirmDeclarations: (changeId, declarations, parent, structured) => {
+      const { items } = storeRef.current.state;
+      const target = items.find((item) => item.changeId === changeId);
+      if (target === undefined) {
+        return;
+      }
+      const { own, others } = planStates(target, declarations);
+      if (own.length > 0 || parent !== undefined || structured !== undefined) {
+        storeRef.current.updateDraft(changeId, {
+          ...confirmedPatchOf(own, parent),
+          ...(structured === undefined ? {} : { structured }),
+        });
+      }
+      for (const { state, declarations: values } of others) {
+        let id = derivedItemOf(items, changeId, state)?.changeId;
+        if (id === undefined) {
+          id = newChangeId();
+          storeRef.current.dispatch({
+            type: 'draft/add',
+            item: deriveStateItem(target, state, id),
+          });
+        }
+        storeRef.current.updateDraft(id, confirmedPatchOf(values));
+      }
+      if (
+        target.parentTarget === undefined &&
+        (parent !== undefined || structured?.requests.some((entry) => entry.target === 'parent'))
+      ) {
         setNotice(errorNotice('부모 위치를 찾지 못해 값은 저장하지 않고 문장만 전달합니다'));
       }
     },
@@ -551,7 +594,11 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                     entry.tabId === nextSelection.tabId,
                 );
           if (previous !== undefined) {
-            storeRef.current.dispatch({ type: 'item/remove', changeId: previous.changeId });
+            for (const entry of storeRef.current.state.items) {
+              if (entry === previous || isDerivedDraftOf(entry, previous.changeId)) {
+                storeRef.current.dispatch({ type: 'item/remove', changeId: entry.changeId });
+              }
+            }
           }
         } else {
           if (contextPickRef.current === parsed.value.pickId) {
@@ -872,6 +919,15 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       });
   };
 
+  /** 상태별로 나눠 만든 항목도 같은 요소를 바꾸므로 함께 확인한 것으로 본다. */
+  const confirmInstance = (changeId: string): void => {
+    for (const item of store.state.items) {
+      if (item.changeId === changeId || isDerivedDraftOf(item, changeId)) {
+        store.confirmInstance(item.changeId);
+      }
+    }
+  };
+
   const handleScopeChange = (next: ChangeScope): void => {
     // changeId 가 그대로라 훅이 전환을 알 수 없다. 이전 범위로 만든 결과가 적용되지 않게 중단한다.
     styleRequestPreview.clearActive();
@@ -879,7 +935,11 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     scopeRef.current = next;
     setScope(next);
     if (selectedDraft !== null) {
-      store.updateDraft(selectedDraft.changeId, { scope: next });
+      for (const item of store.state.items) {
+        if (item === selectedDraft || isDerivedDraftOf(item, selectedDraft.changeId)) {
+          store.updateDraft(item.changeId, { scope: next });
+        }
+      }
     }
   };
 
@@ -1100,7 +1160,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   onPreviewToggle={(enabled) =>
                     store.togglePreview(selectedDraft.changeId, enabled)
                   }
-                  onConfirmInstance={() => store.confirmInstance(selectedDraft.changeId)}
+                  onConfirmInstance={() => confirmInstance(selectedDraft.changeId)}
                   onSend={() => void handleSend()}
                   sendDisabled={selectMoveEditLocked(store.state)}
                   hoverPinActive={hoverPin.active}
@@ -1152,7 +1212,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             onReset={() => store.resetTab()}
             sending={selectMoveEditLocked(store.state)}
             onTogglePreview={store.togglePreview}
-            onConfirmInstance={store.confirmInstance}
+            onConfirmInstance={confirmInstance}
             onUndo={(item) => void store.undo(item)}
             onRemove={(item) => store.removeItem(item.changeId)}
             onForceRelease={(item) => void store.forceReleaseClaimed(item)}

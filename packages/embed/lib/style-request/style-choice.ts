@@ -1,14 +1,36 @@
+import type { StructuredRequest } from '@csspicker/shared';
 import type { LayoutIntent } from '../layout/layout-intent';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
+import type { RequestState } from './state-phrases';
 
 // INT-20261225-011032 §6.2·§6.4 — 추측하지 않고 버튼으로 고르게 하는 값.
 
 export type SpaceSide = 'top' | 'right' | 'bottom' | 'left';
 
+/** INT-20261225-011034 — 미리보지 않고 뜻만 전달하는 요청. 배치는 화면을 보고 선언으로 바꾼다. */
+export type ParsedStructuredRequest = Pick<
+  StructuredRequest,
+  'kind' | 'viewport' | 'declarations' | 'text'
+> & { readonly intents?: readonly LayoutIntent[] };
+
+export type ChoiceOption = {
+  readonly label: string;
+  readonly effect:
+    | {
+        readonly type: 'declare';
+        readonly declarations: readonly { readonly property: string; readonly value: string }[];
+      }
+    | { readonly type: 'request'; readonly request: ParsedStructuredRequest }
+    /** 입력란 전체를 이 문장으로 바꾼다. */
+    | { readonly type: 'replace-text'; readonly text: string };
+};
+
 export type StyleRequestChoice = {
   readonly source: string;
   /** 문장에서 이 말보다 앞에 있는 선언 수. 고른 값을 말한 자리에 넣는 데 쓴다. */
   readonly at?: number;
+  /** 고른 값을 쓸 상태. 없으면 기본 상태다. */
+  readonly state?: RequestState;
 } & (
   | {
       readonly kind: 'level';
@@ -22,6 +44,13 @@ export type StyleRequestChoice = {
   | { readonly kind: 'object-fit' }
   /** INT-20261225-011033 — `줄바꿈 안 되게` 가 요소 배치인지 글자인지. */
   | { readonly kind: 'nowrap' }
+  /** `닫기` 를 누르면 입력란을 dismissText 로 바꾼다. */
+  | {
+      readonly kind: 'options';
+      readonly label: string;
+      readonly options: readonly ChoiceOption[];
+      readonly dismissText: string;
+    }
   /** 색은 항상 2개이고, 말하지 않았거나 모르는 색은 빈 문자열이다. */
   | { readonly kind: 'gradient'; readonly direction?: string; readonly colors: readonly string[] }
 );
@@ -39,7 +68,12 @@ export type StyleChoicePick = {
   readonly direction?: string;
   readonly from?: string;
   readonly to?: string;
+  /** 고른 options 의 순번. */
+  readonly option?: string;
 };
+
+/** 고르지 않고 닫는다. */
+export const DISMISS_OPTION = 'dismiss';
 
 export type OpenStyleChoice = {
   readonly choice: StyleRequestChoice;
@@ -53,8 +87,9 @@ export const LEVEL_VALUES: Readonly<Record<string, readonly string[]>> = {
 };
 
 export const styleChoiceKey = (choice: UnsourcedChoice): string => {
-  const { kind, target, property, sides } = choice as Record<string, unknown>;
-  return `choice:${[kind, target, property, sides].join(':')}`;
+  const { kind, target, property, sides, state, source } = choice as Record<string, unknown>;
+  const parts = [kind, target, property, sides];
+  return `choice:${[...parts, ...(state ? [state] : []), ...(kind === 'options' ? [source] : [])].join(':')}`;
 };
 
 /** 고른 답이 배치 요청이면 그 의도. */
@@ -64,11 +99,40 @@ export const intentOfPick = (
 ): readonly LayoutIntent[] =>
   kind === 'nowrap' && pick.wrap === 'items' ? [{ kind: 'wrap', value: 'nowrap', source }] : [];
 
+const optionOf = (choice: StyleRequestChoice, pick: StyleChoicePick): ChoiceOption | undefined =>
+  choice.kind === 'options' && pick.option !== undefined
+    ? choice.options[Number(pick.option)]
+    : undefined;
+
+/** 고른 답이 구조화 요청이면 그 요청. */
+export const requestOfPick = (
+  choice: StyleRequestChoice,
+  pick: StyleChoicePick,
+): readonly ParsedStructuredRequest[] => {
+  const effect = optionOf(choice, pick)?.effect;
+  return effect?.type === 'request' ? [effect.request] : [];
+};
+
 /** 답이 모두 모이면 선언을 만들고, 모자라면 빈 배열을 돌려준다. */
 export const resolveChoice = (
   choice: StyleRequestChoice,
   pick: StyleChoicePick,
-): readonly { readonly property: string; readonly value: string; readonly source: string }[] => {
+): readonly {
+  readonly property: string;
+  readonly value: string;
+  readonly source: string;
+  readonly state?: RequestState;
+}[] => {
+  const place = {
+    source: choice.source,
+    ...(choice.state === undefined ? {} : { state: choice.state }),
+  };
+  if (choice.kind === 'options') {
+    const effect = optionOf(choice, pick)?.effect;
+    return effect?.type === 'declare'
+      ? effect.declarations.map((entry) => ({ ...entry, ...place }))
+      : [];
+  }
   let properties: readonly string[];
   let value: string | undefined;
   if (choice.kind === 'nowrap') {
@@ -102,7 +166,5 @@ export const resolveChoice = (
             : sides.map((name) => `${side}-${name}`);
     }
   }
-  return value === undefined
-    ? []
-    : properties.map((property) => ({ property, value, source: choice.source }));
+  return value === undefined ? [] : properties.map((property) => ({ property, value, ...place }));
 };

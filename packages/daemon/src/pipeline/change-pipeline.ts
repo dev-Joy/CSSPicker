@@ -10,11 +10,13 @@ import {
   type ComponentNode,
   type DomMoveMutation,
   type ParentChange,
+  type ParentResolution,
   type PendingChange,
   type PendingChangeDraftInput,
   type ReactTarget,
   type SourceAnchorVerification,
   type SourceLocation,
+  type StructuredParent,
   type StyleReference,
   type VerificationReason,
 } from '@csspicker/shared';
@@ -118,6 +120,7 @@ export type ResolvableChange = {
   readonly sourcePathHints?: readonly string[];
   readonly styleReference?: StyleReference;
   readonly parentChange?: ParentChange;
+  readonly structuredParent?: StructuredParent;
 };
 
 export type RevalidationResult = Pick<
@@ -127,6 +130,7 @@ export type RevalidationResult = Pick<
   readonly mutation?: DomMoveMutation;
   readonly styleReference?: StyleReference;
   readonly parentChange?: ParentChange;
+  readonly structuredParent?: StructuredParent;
 };
 
 export type ChangePipeline = {
@@ -774,19 +778,16 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
             scanBudget,
           );
 
-    // spec §6.1.18 — 부모 위치 문제는 항목 경고로 섞지 않고 부모 verification 으로만 알린다.
-    let parentChange: ParentChange | undefined;
-    if (input.parentChange !== undefined) {
+    // spec §6.1.18·§6.1.19 — 부모 위치 문제는 항목 경고로 섞지 않고 부모 verification 으로만 알린다.
+    // parentChange 와 structuredParent 는 같은 부모이므로 한 번만 해석한다.
+    const { parentChange, structuredParent } = input;
+    const parentTarget = (parentChange ?? structuredParent)?.reactTarget;
+    let parentPlace: ParentResolution | undefined;
+    if (parentTarget !== undefined) {
       const issues: ChangeWarning[] = [];
-      const parent = await resolveTarget(
-        resolution,
-        input.parentChange.reactTarget,
-        context,
-        issues,
-      );
+      const parent = await resolveTarget(resolution, parentTarget, context, issues);
       const isProtectedParent = issues.some(({ code }) => code === PROTECTED_AREA_WARNING.code);
-      parentChange = {
-        ...input.parentChange,
+      parentPlace = {
         reactTarget: parent.reactTarget,
         verification: isProtectedParent
           ? { ...parent.verification, confidence: 'ambiguous' }
@@ -800,7 +801,10 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       ...(warnings.length === 0 ? {} : { warnings }),
       ...(mutation === undefined ? {} : { mutation }),
       ...(styleReference === undefined ? {} : { styleReference }),
-      ...(parentChange === undefined ? {} : { parentChange }),
+      ...(parentChange === undefined ? {} : { parentChange: { ...parentChange, ...parentPlace } }),
+      ...(structuredParent === undefined
+        ? {}
+        : { structuredParent: { ...structuredParent, ...parentPlace } }),
     };
   };
 
@@ -855,11 +859,19 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
         };
       } else {
         // D-06④: 비-extension 클라이언트 방어 — styleRequest 제어문자 제거·trim 후 저장(빈 값이면 키 생략)
-        const { styleRequest: rawStyleRequest, ...rest } = input;
+        const { styleRequest: rawStyleRequest, structuredRequests, ...rest } = input;
         const styleRequest = normalizeStyleRequest(rawStyleRequest);
         base = {
           ...rest,
           ...(styleRequest === undefined ? {} : { styleRequest }),
+          ...(structuredRequests === undefined
+            ? {}
+            : {
+                structuredRequests: structuredRequests.map((request) => ({
+                  ...request,
+                  text: normalizeStyleRequest(request.text) ?? '',
+                })),
+              }),
           ...common,
         };
       }
@@ -909,6 +921,9 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
         ...(isDomMovePendingChange(change) || change.parentChange === undefined
           ? {}
           : { parentChange: change.parentChange }),
+        ...(isDomMovePendingChange(change) || change.structuredParent === undefined
+          ? {}
+          : { structuredParent: change.structuredParent }),
       };
       try {
         const result = await resolveLocations(
@@ -923,6 +938,9 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
           ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
           ...(result.styleReference === undefined ? {} : { styleReference: result.styleReference }),
           ...(result.parentChange === undefined ? {} : { parentChange: result.parentChange }),
+          ...(result.structuredParent === undefined
+            ? {}
+            : { structuredParent: result.structuredParent }),
         };
       } catch {
         return null;

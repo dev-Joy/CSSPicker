@@ -15,6 +15,8 @@ import type {
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { ComputedDeclaration } from '../diff/baseline';
+import type { RequestViewport } from '../style-request/condition-phrases';
+import type { RequestState } from '../style-request/state-phrases';
 import type { LayoutAnswers, LayoutChoice, LayoutIntent } from '../layout/layout-intent';
 import type { LayoutDeclaration, LayoutFailure, LayoutAxis } from '../layout/resolve-layout';
 import type { StyleReferenceSource, StyleReferenceValues } from '../style-copy/collect-style-diff';
@@ -265,6 +267,33 @@ export type InlineStylePreviewSetPayload = {
   readonly answers?: LayoutAnswers;
   readonly asksFit?: boolean;
   readonly saved?: SavedLayout;
+  /** INT-20261225-011034 — 상태별 값과, 계산만 하는 다른 화면 크기의 배치. */
+  readonly stateDeclarations?: readonly {
+    readonly state: RequestState;
+    readonly declarations: readonly InlineStylePreviewDeclaration[];
+  }[];
+  readonly savedTransition?: string;
+  readonly conditional?: readonly ConditionalLayout[];
+};
+
+export type LayoutLayer = {
+  /** 선택 요소 안쪽의 배치. */
+  readonly self: readonly InlineStylePreviewDeclaration[];
+  readonly parent: readonly InlineStylePreviewDeclaration[];
+};
+
+/** 이미 저장한 배치 하나. viewport 가 있으면 그 화면 크기에서만 쓴다. */
+export type SavedLayoutStep = LayoutLayer & { readonly viewport?: RequestViewport };
+
+/** 다른 화면 크기에 쓸 배치 요청 하나. */
+export type ConditionalLayout = {
+  readonly intents: readonly LayoutIntent[];
+  /** 이 조건에서도 함께 적용되는 앞 요청의 순번. */
+  readonly under: readonly number[];
+  /** 저장한 조건 없는 배치. */
+  readonly saved: readonly LayoutLayer[];
+  /** 저장한 조건부 배치 중 이 조건에서도 쓰이는 것. */
+  readonly savedUnder: readonly LayoutLayer[];
 };
 
 /** INT-20261225-011033 — 이 항목에 이미 저장한 배치. 미리보기를 끄면 화면에서는 읽을 수 없다. */
@@ -348,6 +377,10 @@ export type InlineStylePreviewResultPayload = {
   /** 부모를 바꿨을 때 부모의 직계 자식 수. */
   readonly parentChildCount?: number;
   readonly overflows?: boolean;
+  /** `conditional` 과 같은 순서의 계산 결과. */
+  readonly conditional?: readonly InlineStyleLayoutResult[];
+  /** 지금 쓰는 전환과 합쳐 실제로 보인 값. 확정하면 이 값을 저장한다. */
+  readonly transition?: string;
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */

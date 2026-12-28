@@ -18,6 +18,10 @@ vi.mock('@csspicker/shared', async (importOriginal) => {
   };
 });
 
+/** 지금 화면의 기본 상태에 바로 적용되는 선언. */
+const defaultsOf = ({ declarations }: ReturnType<typeof parseStyleRequest>) =>
+  declarations.filter(({ state }) => state === undefined);
+
 const safeSpy = vi.mocked(validateSafePreviewDeclaration);
 
 beforeEach(() => {
@@ -441,10 +445,10 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
   });
 
   it('keeps a single phrase when the first token is not a property keyword (FR-1)', () => {
-    const hover = parseStyleRequest('호버 시 배경색 빨강');
-    expect(hover.declarations).toEqual([]);
-    expect(hover.failures).toEqual([
-      { input: '호버 시 배경색 빨강', reason: 'unsupported-property', deferredToAgent: true },
+    const visited = parseStyleRequest('방문하면 배경색 빨강');
+    expect(visited.declarations).toEqual([]);
+    expect(visited.failures).toEqual([
+      { input: '방문하면 배경색 빨강', reason: 'unresolved-value', deferredToAgent: true },
     ]);
 
     const valueOnly = parseStyleRequest('흰색으로 바꿔줘');
@@ -656,12 +660,16 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
 
   it('AC-13: absorbs the state-modifier tail into one deferred failure', () => {
     const hover = parseStyleRequest('배경색 빨강 호버 시 배경색 파랑');
-    expect(hover.declarations).toEqual([
+    expect(defaultsOf(hover)).toEqual([
       { property: 'background-color', value: 'red', source: '배경색 빨강' },
     ]);
-    expect(hover.failures).toEqual([
-      { input: '호버 시 배경색 파랑', reason: 'unsupported-property', deferredToAgent: true },
-    ]);
+    expect(hover.declarations).toContainEqual({
+      property: 'background-color',
+      value: 'blue',
+      source: '호버 시 배경색 파랑',
+      state: 'hover',
+    });
+    expect(hover.failures).toEqual([]);
 
     const english = parseStyleRequest('글자색 흰색 hover 배경색 파랑 모서리 각지게');
     expect(english.declarations).toEqual([
@@ -676,30 +684,24 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
     ]);
   });
 
-  it.each([
-    '마우스 오버',
-    '마우스오버',
-    '포커스',
-    'focus',
-    'active',
-    '클릭',
-    '눌렀을 때',
-    '호버시',
-  ])('AC-13: absorbs the tail after state modifier "%s"', (modifier) => {
-    const result = parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`);
-    expect(result.declarations).toEqual([
-      { property: 'background-color', value: 'red', source: '배경색 빨강' },
-    ]);
-    expect(result.failures).toEqual([
-      {
-        input: `${modifier} 배경색 파랑`,
-        reason: 'unsupported-property',
-        deferredToAgent: true,
-      },
-    ]);
-  });
+  it.each(['마우스 오버', '마우스오버', '포커스', 'focus', 'active', '클릭'])(
+    'AC-13: absorbs the tail after state modifier "%s"',
+    (modifier) => {
+      const result = parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`);
+      expect(result.declarations).toEqual([
+        { property: 'background-color', value: 'red', source: '배경색 빨강' },
+      ]);
+      expect(result.failures).toEqual([
+        {
+          input: `${modifier} 배경색 파랑`,
+          reason: 'unsupported-property',
+          deferredToAgent: true,
+        },
+      ]);
+    },
+  );
 
-  it.each([':hover', ':focus', ':active', '(hover)', 'hover-시', '눌렀을때', '누르면'])(
+  it.each([':hover', ':focus', ':active', '(hover)', 'hover-시'])(
     'AC-13: absorbs the tail after punctuated or compact state modifier "%s"',
     (modifier) => {
       const result = parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`);
@@ -715,6 +717,27 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
       ]);
     },
   );
+
+  it.each([
+    ['눌렀을 때', 'active'],
+    ['눌렀을때', 'active'],
+    ['누르면', 'active'],
+    ['호버시', 'hover'],
+  ])('INT-20261225-011034: %s 뒤의 값은 %s 상태에만 쓴다', (modifier, state) => {
+    const result = parseStyleRequest(`배경색 빨강 ${modifier} 배경색 파랑`);
+    expect(defaultsOf(result)).toEqual([
+      { property: 'background-color', value: 'red', source: '배경색 빨강' },
+    ]);
+    expect(result.declarations.filter((entry) => entry.state !== undefined)).toEqual([
+      {
+        property: 'background-color',
+        value: 'blue',
+        source: `${modifier} 배경색 파랑`,
+        state,
+      },
+    ]);
+    expect(result.failures).toEqual([]);
+  });
 
   it('AC-13: absorbs a parenthesized state modifier containing spaces', () => {
     const result = parseStyleRequest('배경색 빨강 (호버 시) 글자색 흰색');
@@ -734,10 +757,14 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
     ]);
   });
 
-  it('AC-13: reports a state tail without a property as unsupported-property', () => {
+  it('AC-13: reports a state tail without a property as a failure', () => {
     const result = parseStyleRequest('배경색 빨강 호버 시 더 밝게');
-    expect(result.failures).toEqual([
-      { input: '호버 시 더 밝게', reason: 'unsupported-property', deferredToAgent: true },
+    expect(defaultsOf(result)).toEqual([
+      { property: 'background-color', value: 'red', source: '배경색 빨강' },
+    ]);
+    expect(result.declarations).toHaveLength(1);
+    expect(result.failures).toMatchObject([
+      { input: '호버 시 더 밝게', reason: 'relative-or-ambiguous', deferredToAgent: true },
     ]);
   });
 
@@ -750,18 +777,16 @@ describe('parseStyleRequest (INT-20261218-123839 AC-01~AC-03·AC-08)', () => {
 
   it('AC-14: keeps leading-state requests and other chunks unaffected', () => {
     const leading = parseStyleRequest('호버 시 배경색 빨강');
-    expect(leading.declarations).toEqual([]);
-    expect(leading.failures).toEqual([
-      { input: '호버 시 배경색 빨강', reason: 'unsupported-property', deferredToAgent: true },
-    ]);
+    expect(defaultsOf(leading)).toEqual([]);
+    expect(leading.failures).toEqual([]);
 
+    // 표시 없는 뒷말은 어느 상태인지 추측하지 않는다(INT-20261225-011034 FR-6).
     const chunked = parseStyleRequest('배경색 빨강 호버 시 글자색 흰색, 모서리 각지게');
-    expect(chunked.declarations).toEqual([
+    expect(defaultsOf(chunked)).toEqual([
       { property: 'background-color', value: 'red', source: '배경색 빨강' },
-      { property: 'border-radius', value: '0px', source: '모서리 각지게' },
     ]);
-    expect(chunked.failures).toEqual([
-      { input: '호버 시 글자색 흰색', reason: 'unsupported-property', deferredToAgent: true },
+    expect(chunked.failures).toMatchObject([
+      { input: '모서리 각지게', reason: 'state-unclear', deferredToAgent: true },
     ]);
 
     const outOfScope = parseStyleRequest('글자색 흰색 top 10px 모서리 8px');
@@ -1161,10 +1186,8 @@ describe('parseStyleRequest (INT-20261224-123629 AC-1~AC-5)', () => {
     ]);
 
     const hover = parseStyleRequest('호버 시 버튼 파랗게');
-    expect(hover.declarations).toEqual([]);
-    expect(hover.failures).toEqual([
-      { input: '호버 시 버튼 파랗게', reason: 'unsupported-property', deferredToAgent: true },
-    ]);
+    expect(defaultsOf(hover)).toEqual([]);
+    expect(hover.declarations).toMatchObject([{ value: 'blue', state: 'hover' }]);
   });
 });
 
@@ -1253,7 +1276,7 @@ describe('입력란에 보이는 예시 (INT-20261225-011029 AC-2)', () => {
       expect(examples.length).toBeGreaterThan(0);
       for (const example of examples) {
         const result = parseStyleRequest(example);
-        expect(result.declarations.length).toBeGreaterThan(0);
+        expect(result.declarations.length + (result.structured?.length ?? 0)).toBeGreaterThan(0);
         expect(result.failures).toEqual([]);
       }
     },
@@ -1261,9 +1284,28 @@ describe('입력란에 보이는 예시 (INT-20261225-011029 AC-2)', () => {
 });
 
 describe('평소 말투 해석 (INT-20261225-011028)', () => {
+  it.each([
+    '호버 시 배경 빨강으로 하고 글자 흰색',
+    '호버 시 배경 빨강 + 글자 흰색',
+    '호버 시 배경 빨강 & 글자 흰색',
+    '호버 시 배경 빨강/글자 흰색',
+    '모바일에서 배경 빨강/글자 흰색',
+    '모바일에서 배경 빨강으로 하고 글자 흰색',
+    '휴대폰에서 배경 빨강 + 글자 흰색',
+  ])('%s: 상태·조건은 나눈 조각 전체에 걸린다 (INT-20261225-011034)', (input) => {
+    const result = parseStyleRequest(input);
+    expect(defaultsOf(result)).toEqual([]);
+    expect(result.failures).toEqual([]);
+    const scoped = result.structured?.[0]?.declarations ?? result.declarations;
+    expect(scoped.map(({ property, value }) => `${property}: ${value}`)).toEqual([
+      'background-color: red',
+      'color: white',
+    ]);
+  });
+
   const applied = (input: string): Record<string, string> =>
     Object.fromEntries(
-      parseStyleRequest(input).declarations.map(({ property, value }) => [property, value]),
+      defaultsOf(parseStyleRequest(input)).map(({ property, value }) => [property, value]),
     );
 
   /** wrong: 기대에 없는 선언이 나온 문장. complete: 기대한 선언이 모두 나온 문장. */
@@ -1349,8 +1391,6 @@ describe('평소 말투 해석 (INT-20261225-011028)', () => {
     '글자색은 바꾸지 말고 빨강',
     '글자색은 그대로 두고 빨강',
     '글자 말고 빨강',
-    '모바일에서 글자 크게 하고 배경 흰색',
-    '호버 시 배경 빨강으로 하고 글자 흰색',
     '글자색 노을색',
     '글자 가운데로 옮겨줘',
     '흰색 글자 파란 배경',
@@ -1362,12 +1402,7 @@ describe('평소 말투 해석 (INT-20261225-011028)', () => {
 
   it.each([
     // 조건은 나눈 조각 전체에 걸린다
-    '호버 시 배경 빨강 + 글자 흰색',
-    '호버 시 배경 빨강 & 글자 흰색',
-    '호버 시 배경 빨강/글자 흰색',
-    '모바일에서 배경 흰색/글자 검정',
     '핸드폰은 배경 흰색으로 하고 글자 검정',
-    '휴대폰에서 배경 흰색 + 글자 검정',
     '스마트폰 배경 흰색으로 하고 글자 검정',
     '아이폰에서 배경 흰색으로 하고 글자 검정',
     '갤럭시에서는 배경 흰색 & 글자 검정',

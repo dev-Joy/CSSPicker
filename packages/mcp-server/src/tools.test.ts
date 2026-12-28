@@ -9,6 +9,7 @@ import {
   PostPreviewsClearResponseSchema,
   ReleaseResponseSchema,
   RenewResponseSchema,
+  STRUCTURED_REQUEST_KINDS,
   ScreenshotUploadResponseSchema,
   isDomMovePendingChange,
   type DomMovePendingChange,
@@ -181,6 +182,59 @@ describe('MCP tools (AC-10)', () => {
       parentChange: { changes: parentChange.changes, affectedCount: 3 },
     });
     expect(first).not.toHaveProperty('parentChange.verification.matchCount', 77);
+  });
+
+  it('list_pending_changes explains state, viewportWidth and structured requests (INT-20261225-011034 AC-3)', async () => {
+    const { tools } = await mcp!.client.listTools();
+    const description =
+      tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+    for (const token of [
+      "styleContext.pseudoState is present and not 'default'",
+      'styleContext.viewportWidth',
+      'not a screen-size condition',
+      'structuredRequests',
+      'structuredParent',
+      'prefers-reduced-motion',
+      ...STRUCTURED_REQUEST_KINDS,
+    ]) {
+      expect(description).toContain(token);
+    }
+  });
+
+  it('list_pending_changes returns structured requests and their parent as data (INT-20261225-011034 AC-16)', async () => {
+    const d = await startDaemon();
+    const text = '모바일에서는 세로로-xyz';
+    const base = draftInput({ changes: [], styleRequest: text });
+    const structuredRequests = [
+      {
+        kind: 'responsive',
+        target: 'parent',
+        viewport: { device: 'mobile' },
+        declarations: [{ property: 'flex-direction', value: 'column' }],
+        text,
+      },
+    ];
+    const res = await d.json('POST', '/changes', {
+      items: [
+        {
+          ...base,
+          structuredRequests,
+          structuredParent: { reactTarget: base.reactTarget, affectedCount: 3 },
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const result = await mcp!.call('list_pending_changes', {});
+    const [first] = McpListPendingResultSchema.parse(result.structuredContent).changes;
+    expect(first).toMatchObject({
+      changes: [],
+      userDesiredVisualResult: { text },
+      structuredRequests,
+      structuredParent: { affectedCount: 3 },
+    });
+    expect(first).not.toHaveProperty('parentChange');
+    const { tools } = await mcp!.client.listTools();
+    expect(JSON.stringify(tools)).not.toContain(text);
   });
 
   it('list_pending_changes returns styleReference as data (INT-20261225-011037 AC-9)', async () => {

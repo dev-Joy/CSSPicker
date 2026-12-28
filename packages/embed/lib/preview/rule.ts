@@ -17,6 +17,14 @@ export { FORCE_HOVER_ATTR };
 /** 선택 요소의 부모에 붙이는 표식이자 규칙 키. */
 export const parentPreviewKey = (changeId: string): string => `${changeId}::parent`;
 
+/** INT-20261225-011034 — 확정 전 상태 미리보기의 표식 앞머리. */
+export const STATE_PREVIEW_PREFIX = '__state__:';
+
+/** 확정 전 상태 미리보기의 규칙 키. 누르는 동안의 값이 올렸을 때의 값을 이기도록 이 순서로 넣는다. */
+export const PREVIEW_STATES = ['default', 'hover', 'focus', 'active'] as const;
+export const statePreviewKey = (changeId: string, state: PseudoState): string =>
+  `${STATE_PREVIEW_PREFIX}${changeId}:${state}`;
+
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** CSS 속성 선택자 문자열 값으로 안전하게 escape 한다(따옴표·역슬래시). */

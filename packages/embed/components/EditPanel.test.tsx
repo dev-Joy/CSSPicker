@@ -261,6 +261,26 @@ describe('EditPanel', () => {
     ]);
   });
 
+  it('names the hover state in the prompt of a hover item (INT-20261225-011034 AC-2)', () => {
+    const { container } = render(
+      <EditPanel
+        item={createItem({
+          styleContext: { ...testStyleContext, pseudoState: 'hover' },
+          styleRequest: '글자 흰색',
+        })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+    const prompt = container.querySelector(
+      'textarea[aria-label="생성 프롬프트"]',
+    ) as HTMLTextAreaElement;
+    expect(prompt.value).toContain('요소의 hover 상태 스타일을');
+    expect(prompt.value).toContain('- 기본 상태의 값은 바꾸지 말아줘.');
+  });
+
   it('drops the declaration rows and renders a prompt for the item (AC-1·AC-7)', () => {
     const { container } = render(
       <EditPanel

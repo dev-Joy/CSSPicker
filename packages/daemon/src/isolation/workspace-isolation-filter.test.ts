@@ -6,6 +6,7 @@ import {
   isDomMovePendingChange,
   type PendingChange,
   type SourceAnchorVerification,
+  type StylePendingChange,
 } from '@csspicker/shared';
 import { createCodeAnchorVerifier } from '../anchor/code-anchor-verifier.js';
 import { nodeFsDeps } from '../fs-deps.js';
@@ -922,6 +923,85 @@ describe('createWorkspaceIsolationFilter', () => {
       expect(uncertain.included).toHaveLength(1);
       expect(parentOf(uncertain.included[0])?.verification).toMatchObject({
         confidence: 'ambiguous',
+      });
+    });
+
+    describe('structuredParent (INT-20261225-011034 AC-18)', () => {
+      /** withParent 와 같은 부모를 `structuredParent` 로 둔다. both 면 parentChange 도 남긴다. */
+      const structured = (item: PendingChange, both = false): PendingChange => {
+        const { parentChange, ...rest } = item as StylePendingChange;
+        const { changes: _changes, ...structuredParent } = parentChange!;
+        return {
+          ...rest,
+          structuredRequests: [
+            {
+              kind: 'responsive',
+              target: 'parent',
+              viewport: { maxWidth: 768 },
+              declarations: [{ property: 'display', value: 'flex' }],
+              text: '768px 이하에서 세로로',
+            },
+          ],
+          structuredParent,
+          ...(both ? { parentChange } : {}),
+        };
+      };
+      const structuredOf = (change: PendingChange | undefined) =>
+        change === undefined || isDomMovePendingChange(change)
+          ? undefined
+          : change.structuredParent;
+
+      it('rebases an inside parent and drops the whole item when the parent is outside', async () => {
+        const root = join(projectA, 'apps', 'web');
+        const base = confirmed(root);
+        for (const both of [false, true]) {
+          const { included } = await filter.apply(
+            [structured(withParent(base, 'src/Row.tsx'), both)],
+            projectA,
+          );
+          expect(structuredOf(included[0])).toMatchObject({
+            reactTarget: { location: { file: 'apps/web/src/Row.tsx' } },
+            verification: {
+              resolvedRelativeFile: 'apps/web/src/Row.tsx',
+              candidateFiles: ['src/Row.tsx'],
+            },
+          });
+          expect(parentOf(included[0])?.verification).toEqual(
+            both ? structuredOf(included[0])?.verification : undefined,
+          );
+          expect(included[0]).toMatchObject({ structuredRequests: [{ kind: 'responsive' }] });
+        }
+        for (const outside of [
+          withParent(base, join(projectB, 'src', 'components', 'Button.tsx')),
+          withParent(base, '../../../project-b/src/components/Button.tsx'),
+          withParent(base, 'src/Row.tsx', 'path-outside-project-root'),
+        ]) {
+          expect((await filter.apply([structured(outside)], root)).included).toEqual([]);
+          expect((await filter.apply([structured(outside)])).included).toEqual([]);
+        }
+      });
+
+      it('cross-confirms the parent and keeps the item when only the parent is uncertain', async () => {
+        const { repo } = nestedProject();
+        const file = 'apps/web/src/components/Button.tsx';
+        const item = unresolved(file);
+        for (const both of [false, true]) {
+          const { updated } = await filter.apply([structured(withParent(item, file), both)], repo);
+          expect(structuredOf(updated[0])).toMatchObject({
+            affectedCount: 2,
+            verification: { confidence: 'exact' },
+          });
+          expect(parentOf(updated[0])?.verification).toEqual(
+            both ? structuredOf(updated[0])?.verification : undefined,
+          );
+        }
+        const uncertain = await filter.apply(
+          [structured(withParent(item, 'src/Missing.tsx'))],
+          repo,
+        );
+        expect(structuredOf(uncertain.included[0])?.verification).toMatchObject({
+          confidence: 'ambiguous',
+        });
       });
     });
   });

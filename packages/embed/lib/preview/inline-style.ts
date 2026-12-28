@@ -3,7 +3,7 @@ import {
   validateSafePreviewDeclaration,
   validateStylePreviewDeclaration,
 } from '@csspicker/shared';
-import type { DocumentTarget, StylePreviewPatch } from '@csspicker/shared';
+import type { DocumentTarget, PseudoState, StylePreviewPatch } from '@csspicker/shared';
 import { covers } from '../diff/baseline';
 import {
   isSelfIntent,
@@ -30,17 +30,24 @@ import {
 } from '../layout/resolve-self-layout';
 import { isOwnCollectorElement } from '../main-world/install';
 import type {
+  ConditionalLayout,
   InlineStyleLayoutResult,
   InlineStyleLlmResult,
   InlineStylePreviewReason,
+  LayoutLayer,
   LayoutState,
   SavedLayout,
   PreviewTargets,
 } from '../messages/types';
 import { INLINE_PREVIEW_PROPERTY_SET, isAllowedLocalValue } from '../style-request/dictionary';
 import { sanitizeLlmDeclarations, withoutLocallyCovered } from '../style-request/llm-declarations';
+import {
+  isTransitionValue,
+  mergeTransition,
+  type RequestState,
+} from '../style-request/state-phrases';
 import { PREVIEW_STYLE_SELECTOR } from './engine';
-import { PREVIEW_ATTR, parentPreviewKey } from './rule';
+import { PREVIEW_ATTR, STATE_PREVIEW_PREFIX, parentPreviewKey } from './rule';
 import { resolveTargetElements } from './targets';
 
 // INT-20261218-123839 — 선택 요소 1개 인라인 스타일 즉시 미리보기·스냅샷 복원(D-04·FR-04~FR-06).
@@ -54,6 +61,17 @@ export type InlineStyleDeclarationInput = {
 
 export type InlineStylePreviewTarget = PreviewTargets;
 
+export type StateDeclarations = {
+  readonly state: RequestState;
+  readonly declarations: readonly InlineStyleDeclarationInput[];
+};
+
+/** 규칙으로 보여야 하는 값. 인라인 `!important` 는 `:hover` 규칙을 항상 이긴다. */
+export type StateRules = {
+  readonly element: Element;
+  readonly declarations: ReadonlyMap<PseudoState, ReadonlyMap<string, string>>;
+};
+
 export type InlineStyleApplyInput = {
   readonly changeId: string;
   readonly declarations: readonly InlineStyleDeclarationInput[];
@@ -62,6 +80,12 @@ export type InlineStyleApplyInput = {
   readonly llmPatches?: readonly StylePreviewPatch[];
   readonly intents?: readonly LayoutIntent[];
   readonly answers?: LayoutAnswers;
+  /** INT-20261225-011034 — 올리거나 누르는 동안만 쓰는 값. 인라인이 아니라 규칙으로 보인다. */
+  readonly stateDeclarations?: readonly StateDeclarations[];
+  /** 이 항목에 저장해 둔 전환. 없으면 요소의 지금 값에 더한다. */
+  readonly savedTransition?: string;
+  /** 다른 화면 크기에 쓸 배치. 계산만 하고 화면은 바꾸지 않는다. */
+  readonly conditional?: readonly ConditionalLayout[];
   /** 이미지 맞춤을 고르게 하려 한다. 이미지가 아니면 건너뛴 것으로 알린다. */
   readonly asksFit?: boolean;
   readonly saved?: SavedLayout;
@@ -79,6 +103,10 @@ export type InlineStyleApplyResult = {
   /** `overflow` 를 적용했을 때만 있다. 말줄임이면 가로만 본다. */
   readonly overflows?: boolean;
   /** 배치로 바꾼 부모와 선택 요소. 강조 표시에 쓴다. */
+  readonly stateRules?: StateRules;
+  readonly conditional?: readonly InlineStyleLayoutResult[];
+  /** 지금 쓰는 전환과 합쳐 실제로 보인 값. */
+  readonly transition?: string;
   readonly layoutElements?: { readonly parent: Element; readonly self: Element };
 };
 
@@ -115,6 +143,9 @@ const isSafeDeclaration = (declaration: InlineStyleDeclarationInput): boolean =>
   const { property, value } = declaration;
   if (typeof property !== 'string' || typeof value !== 'string') {
     return false;
+  }
+  if (property === 'transition') {
+    return isTransitionValue(value);
   }
   if (!INLINE_PREVIEW_PROPERTY_SET.has(property)) {
     return false;
@@ -219,24 +250,28 @@ const readDeclarations = (style: CSSStyleDeclaration): Map<string, StyleValue> =
   return declarations;
 };
 
+/** 다시 넣어도 `style` 의 선언이 빠지지 않는 텍스트인지. */
+const isLosslessText = (element: Element, style: CSSStyleDeclaration, text: string): boolean => {
+  const scratch = element.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span');
+  const copy = styleOf(scratch);
+  if (copy !== null) {
+    copy.cssText = text;
+  }
+  return copy === null || copy.length === style.length;
+};
+
 /**
  * 다시 넣어도 선언이 빠지지 않는 인라인 스타일 텍스트. `border: 1px solid var(--x)` 의 한쪽만 덮어쓰면
  * Chromium 이 나머지를 빈 값으로 직렬화해, 그 텍스트를 다시 넣으면 테두리가 사라진다.
  */
-const losslessTextOf = (element: Element, style: CSSStyleDeclaration): string | undefined => {
-  const scratch = element.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span');
-  const copy = styleOf(scratch);
-  return [style.cssText, element.getAttribute('style') ?? ''].find((text) => {
-    if (copy !== null) {
-      copy.cssText = text;
-    }
-    return copy === null || copy.length === style.length;
-  });
-};
+const losslessTextOf = (element: Element, style: CSSStyleDeclaration): string | undefined =>
+  [style.cssText, element.getAttribute('style') ?? ''].find((text) =>
+    isLosslessText(element, style, text),
+  );
 
 /** 미리보기가 바꾼 속성만 되돌리고 그 속성을 반환한다. 원본 값을 읽을 수 없는 속성은 `lost` 를 따른다. */
 const restoreProperties = (
-  snapshot: ElementSnapshot,
+  snapshot: Pick<ElementSnapshot, 'original' | 'applied'>,
   style: CSSStyleDeclaration,
   lost: 'keep' | 'remove',
 ): readonly string[] =>
@@ -449,7 +484,10 @@ const readLifted = <T>(
   snapshots = activeByDocument.get(doc)?.elements ?? [],
 ): T => {
   const marks = marked?.getAttribute(PREVIEW_ATTR) ?? null;
-  if (snapshots.length === 0 && marks === null) {
+  const stateMarked = Array.from(
+    doc.querySelectorAll(`[${PREVIEW_ATTR}*="${STATE_PREVIEW_PREFIX}"]`),
+  ).filter((element) => element !== marked);
+  if (snapshots.length === 0 && marks === null && stateMarked.length === 0) {
     return read();
   }
   const release = holdPage(doc);
@@ -457,6 +495,16 @@ const readLifted = <T>(
   try {
     for (const snapshot of snapshots) {
       undo.push(liftElement(snapshot));
+    }
+    for (const element of stateMarked) {
+      const all = element.getAttribute(PREVIEW_ATTR) ?? '';
+      undo.push(() => element.setAttribute(PREVIEW_ATTR, all));
+      const kept = all.split(/\s+/).filter((mark) => !mark.startsWith(STATE_PREVIEW_PREFIX));
+      if (kept.length === 0) {
+        element.removeAttribute(PREVIEW_ATTR);
+      } else {
+        element.setAttribute(PREVIEW_ATTR, kept.join(' '));
+      }
     }
     marked?.removeAttribute(PREVIEW_ATTR);
     return read();
@@ -611,8 +659,25 @@ const showSaved = (
 ): (() => void) => {
   const before = element.getAttribute('style');
   const style = styleOf(element);
+  const values = new Map(declarations.map(({ property, value }) => [property, value]));
+  if (style !== null && before !== null && !isLosslessText(element, style, before)) {
+    // 텍스트를 다시 넣으면 원본 선언이 빠지므로 바꾼 속성만 되돌린다. 값을 읽을 수 없는 속성은
+    // 되살릴 수 없어 건드리지 않는다.
+    const original = readDeclarations(style);
+    const lost = [...original].flatMap(([property, { value }]) => (value === '' ? [property] : []));
+    for (const property of values.keys()) {
+      if (lost.some((other) => covers(property, other) || covers(other, property))) {
+        values.delete(property);
+      }
+    }
+    setImportant(style, values);
+    const applied = readDeclarations(style);
+    return () => {
+      restoreProperties({ original, applied }, style, 'remove');
+    };
+  }
   if (style !== null) {
-    setImportant(style, new Map(declarations.map(({ property, value }) => [property, value])));
+    setImportant(style, values);
   }
   return () => {
     // 속성을 한 번 읽어야 Chromium 이 빈 style="" 을 남기지 않는다.
@@ -624,6 +689,53 @@ const showSaved = (
       }
     }
   };
+};
+
+type ConfirmLayer = {
+  readonly declarations: readonly InlineStyleDeclarationInput[];
+  readonly parentDeclarations: readonly InlineStyleDeclarationInput[];
+};
+
+/** 확정하면 걸려 있을 값을 잠시 걸고 읽는다. 뒤의 층이 이긴다. */
+const readAfterConfirm = <T>(
+  self: Element,
+  parent: Element | null,
+  layers: readonly ConfirmLayer[],
+  read: () => T,
+): T => {
+  const shown = [
+    { element: self, declarations: layers.flatMap(({ declarations }) => declarations) },
+    ...(parent === null
+      ? []
+      : [
+          {
+            element: parent,
+            declarations: layers.flatMap(({ parentDeclarations }) => parentDeclarations),
+          },
+        ]),
+  ].flatMap(({ element, declarations }) => {
+    const values = new Map<string, string>();
+    for (const { property, value } of declarations) {
+      // 뒤에 다시 적어야 단축 속성과 겹칠 때 이긴다.
+      values.delete(property);
+      values.set(property, value);
+    }
+    return values.size === 0
+      ? []
+      : [
+          {
+            element,
+            declarations: Array.from(values, ([property, value]) => ({ property, value })),
+          },
+        ];
+  });
+  return shown.length === 0
+    ? readSettled([self, parent], read)
+    : readChanged(
+        parent === null ? [self] : [self, parent],
+        () => shown.map(({ element, declarations }) => showSaved(element, declarations)),
+        read,
+      );
 };
 
 /** 확정한 규칙에서 고른 선언만 잠시 뺀다. */
@@ -952,6 +1064,7 @@ const planBoxLayout = (
   related: RelatedTargets,
   intents: readonly BoxIntent[],
   answers: LayoutAnswers,
+  isElsewhere = false,
 ): InlineStyleLayoutResult & { readonly box?: LayoutBox } => {
   const parentChildCount =
     related.parent === null ? 0 : resolveRelatedTargets(related.parent).childCount;
@@ -988,6 +1101,7 @@ const planBoxLayout = (
   const { box, ...resolution } = resolveLayout(
     readLayoutBox(isParent ? related.parent : self),
     settled,
+    isElsewhere,
   );
   const declarations = resolution.declarations.filter(isSafeDeclaration);
   return {
@@ -1011,16 +1125,55 @@ export function applyInlineStylePreview(
   return typeof planned === 'function' ? planned() : planned;
 }
 
+/** 계산된 전환. 속성과 시간의 개수가 다르면 `transition` 은 비어 있으므로 하나씩 맞춰 적는다. */
+const transitionOf = (element: Element): string => {
+  const style = getComputedStyle(element);
+  const listOf = (name: string): string[] =>
+    style
+      .getPropertyValue(`transition-${name}`)
+      .split(/,(?![^(]*\))/)
+      .map((value) => value.trim());
+  const properties = listOf('property').filter((name) => name !== '');
+  if (properties.length === 0) {
+    return style.getPropertyValue('transition');
+  }
+  const [durations, timings, delays, behaviors] = [
+    'duration',
+    'timing-function',
+    'delay',
+    'behavior',
+  ].map(listOf);
+  return properties
+    .map((property, index) => {
+      const at = (values: readonly string[] = [], initial: string): string => {
+        const value = values[index % values.length] ?? '';
+        return value === '' || value === initial ? '' : ` ${value}`;
+      };
+      const delay = at(delays, '0s');
+      return `${property}${at(durations, '') || ' 0s'}${at(timings, 'ease')}${delay}${at(behaviors, 'normal')}`;
+    })
+    .join(', ');
+};
+
 /** 이전 미리보기를 걷은 상태에서 부른다. 적용할 것이 있으면 적용하는 함수를 반환한다. */
 function planPreview(
   doc: Document,
   input: InlineStyleApplyInput,
 ): InlineStyleApplyResult | (() => InlineStyleApplyResult) {
-  const { llmPatches = [], intents = [], answers = {}, asksFit = false } = input;
+  const {
+    llmPatches = [],
+    intents = [],
+    answers = {},
+    asksFit = false,
+    stateDeclarations = [],
+    conditional = [],
+  } = input;
   if (
     input.declarations.length === 0 &&
     llmPatches.length === 0 &&
     intents.length === 0 &&
+    stateDeclarations.length === 0 &&
+    input.conditional === undefined &&
     !asksFit
   ) {
     return { applied: false, appliedCount: 0 };
@@ -1032,6 +1185,11 @@ function planPreview(
     }
     local.delete(declaration.property);
     local.set(declaration.property, declaration.value);
+  }
+  if (
+    !stateDeclarations.every((entry) => entry.declarations.every((one) => isSafeDeclaration(one)))
+  ) {
+    return { applied: false, appliedCount: 0, reason: 'safety-rejected' };
   }
   const element = resolveSingleTarget(doc, input);
   if (element === 'detached' || element === 'ambiguous') {
@@ -1049,16 +1207,17 @@ function planPreview(
   ).declarations;
   const typed = [
     ...asked.filter(({ property }) => !local.has(property)),
-    ...Array.from(local, ([property, value]) => ({ property, value })),
+    // 전환은 자리를 바꾸지 않는다. 함께 걸면 배치를 읽는 동안 값이 움직인다.
+    ...Array.from(local, ([property, value]) => ({ property, value })).filter(
+      ({ property }) => property !== 'transition',
+    ),
   ];
+  const saved = safeSavedOf(input.saved);
   const layout =
     intents.length === 0
       ? undefined
       : readSettled([element, related.parent], () =>
-          planLayout(element, related, intents, answers, input.changeId, {
-            saved: safeSavedOf(input.saved),
-            typed,
-          }),
+          planLayout(element, related, intents, answers, input.changeId, { saved, typed }),
         );
   const isHidden = ({ isSaved }: LayoutDeclaration): boolean => isSaved === true;
   const hidden = (layout?.declarations ?? []).filter(isHidden);
@@ -1087,6 +1246,47 @@ function planPreview(
   const llmParent = llmDeclarationsOf('parent');
   const llmChildren = llmDeclarationsOf('children');
 
+  const confirmed: readonly ConfirmLayer[] = [
+    {
+      declarations: typed,
+      parentDeclarations: related.parentAllowed
+        ? Array.from(llmParent, ([property, value]) => ({ property, value }))
+        : [],
+    },
+    // 저장해 둔 값은 아래에서 순서대로 건다.
+    ...(layout === undefined
+      ? []
+      : [
+          {
+            declarations: layout.declarations.filter((entry) => !isHidden(entry)),
+            parentDeclarations: layout.parentDeclarations.filter((entry) => !isHidden(entry)),
+          },
+        ]),
+  ];
+  const layersOf = (layers: readonly LayoutLayer[]): readonly ConfirmLayer[] =>
+    layers.map(({ self: own, parent: outer }) => ({
+      declarations: own.filter(isSafeSaved),
+      parentDeclarations: outer.filter(isSafeSaved),
+    }));
+  const elsewhere: InlineStyleLayoutResult[] = [];
+  for (const { intents: requested, under, saved: before, savedUnder } of conditional) {
+    const earlier = under.flatMap((at) => elsewhere[at] ?? []);
+    const { box: _box, ...plan } = readAfterConfirm(
+      element,
+      related.parent,
+      [...layersOf(before), ...confirmed, ...layersOf(savedUnder), ...earlier],
+      () =>
+        planBoxLayout(
+          element,
+          related,
+          requested.filter((intent) => !isSelfIntent(intent)),
+          answers,
+          true,
+        ),
+    );
+    elsewhere.push(plan);
+  }
+
   const plans: ElementPlan[] = [];
   const self = new Map<string, string>();
   // 저장한 값, AI 값, 직접 적은 값과 배치 순서로 뒤가 이긴다.
@@ -1106,6 +1306,44 @@ function planPreview(
   for (const property of skippedProperties) {
     self.delete(property);
   }
+  const rules = new Map<PseudoState, Map<string, string>>();
+  for (const { state, declarations } of stateDeclarations) {
+    const values = new Map(declarations.map(({ property, value }) => [property, value]));
+    const skipped = [
+      ...findSkippedBorderProperties(element, new Map([...self, ...values]), values),
+      ...(values.has('object-fit') && !isMedia ? ['object-fit'] : []),
+    ];
+    for (const property of skipped) {
+      values.delete(property);
+      skippedProperties.push(`${state}:${property}`);
+    }
+    rules.set(state, values);
+  }
+  if (self.has('transition')) {
+    const changed = [...rules.values()].flatMap((values) => [...values.keys()]);
+    const merged = mergeTransition(input.savedTransition || transitionOf(element), changed);
+    self.delete('transition');
+    if (changed.length > 0 && merged === null) {
+      skippedProperties.push('transition');
+    } else if (changed.length > 0 && merged !== null) {
+      self.set('transition', merged);
+    }
+  }
+  const transition = self.get('transition');
+  const stateCount = [...rules.values()].reduce((count, values) => count + values.size, 0);
+  const isInState = (property: string): boolean =>
+    [...rules.values()].some((values) =>
+      [...values.keys()].some((other) => covers(other, property) || covers(property, other)),
+    );
+  const appliedCount = self.size + stateCount;
+  const defaults = new Map<string, string>();
+  for (const [property, value] of self) {
+    if (property === 'transition' || isInState(property)) {
+      self.delete(property);
+      defaults.set(property, value);
+    }
+  }
+  rules.set('default', defaults);
   if (self.size > 0) {
     plans.push({ element, declarations: self });
   }
@@ -1133,14 +1371,17 @@ function planPreview(
   const extraFields = {
     ...(input.llmPatches === undefined ? {} : { llm }),
     ...(skippedProperties.length === 0 ? {} : { skippedProperties }),
+    ...(transition === undefined ? {} : { transition }),
     ...(layout === undefined ? {} : { layout }),
+    ...(input.conditional === undefined ? {} : { conditional: elsewhere }),
   };
+  const hasRules = stateCount + defaults.size > 0;
   return () => {
     const elements = applyPlans(plans);
     if (elements === null) {
       return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
     }
-    if (elements.length === 0) {
+    if (elements.length === 0 && !hasRules) {
       return { applied: false, appliedCount: 0, reason: 'nothing-applied', ...extraFields };
     }
     activeByDocument.set(doc, { changeId: input.changeId, elements });
@@ -1151,8 +1392,9 @@ function planPreview(
         (!local.has('text-overflow') && element.scrollHeight > element.clientHeight));
     return {
       applied: true,
-      appliedCount: self.size + localOf.parent.length,
+      appliedCount: appliedCount + localOf.parent.length,
       ...extraFields,
+      ...(hasRules ? { stateRules: { element, declarations: rules } } : {}),
       ...(local.has('overflow') ? { overflows } : {}),
       ...(parent === null
         ? {}
@@ -1166,8 +1408,9 @@ function planPreview(
 
 /** 자연어 미리보기가 요소나 조상에 걸려 있는지 판정한다(INT-20261225-011035 FR-4). */
 export const isInlinePreviewActive = (doc: Document, element: Element): boolean =>
-  activeByDocument.get(doc)?.elements.some((snapshot) => snapshot.element.contains(element)) ??
-  false;
+  (activeByDocument.get(doc)?.elements.some((snapshot) => snapshot.element.contains(element)) ??
+    false) ||
+  element.closest(`[${PREVIEW_ATTR}*="${STATE_PREVIEW_PREFIX}"]`) !== null;
 
 export function clearInlineStylePreview(doc: Document, changeId?: string): void {
   const active = activeByDocument.get(doc);

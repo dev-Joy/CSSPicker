@@ -1,5 +1,6 @@
 import { AGENT_PREVIEW_KEY_PREFIX } from '@csspicker/shared';
 import type { PreviewEngine } from './engine';
+import type { StateRules } from './inline-style';
 import {
   clearAgentPreviewMarks,
   clearPreviewMarks,
@@ -10,7 +11,16 @@ import {
   resolveTargetElements,
 } from './targets';
 import type { AgentPreviewPatch, PreviewTargets } from '../messages/types';
-import { PREVIEW_ATTR, buildAgentPreviewRule, parentPreviewKey, rekeyPreviewRule } from './rule';
+import {
+  PREVIEW_ATTR,
+  PREVIEW_STATES,
+  STATE_PREVIEW_PREFIX,
+  buildAgentPreviewRule,
+  buildPreviewRule,
+  parentPreviewKey,
+  rekeyPreviewRule,
+  statePreviewKey,
+} from './rule';
 
 // FR-06·FR-08 — 프리뷰 엔진과 문서 타깃 마킹을 묶는 창구.
 // 마지막 Pick 의 mount 토큰을 기본값으로 두고, PREVIEW_SET payload 가 있으면 그것을 우선한다.
@@ -49,6 +59,13 @@ export type AgentPreviewApplyResult = {
 
 export type PreviewController = {
   set(input: PreviewSetInput): PreviewSetResult;
+  /**
+   * 확정 전 상태 미리보기. 이전 것은 어느 항목 것이든 지운다.
+   * 인라인 미리보기와 함께 걸고 지우므로 `remove`(저장한 규칙만 지움)로는 지워지지 않는다.
+   */
+  setStates(changeId: string, rules?: StateRules): void;
+  /** changeId 가 없으면 모두 지운다. */
+  clearStates(changeId?: string): void;
   toggle(changeId: string, enabled: boolean): void;
   remove(changeId: string): void;
   resetTab(changeIds: readonly string[]): void;
@@ -83,6 +100,16 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
     for (const key of [changeId, parentPreviewKey(changeId)]) {
       engine.delete(key);
       clearPreviewMarks(doc, key);
+    }
+  };
+
+  const clearStates = (changeId?: string): void => {
+    const prefix = `${STATE_PREVIEW_PREFIX}${changeId === undefined ? '' : `${changeId}:`}`;
+    for (const { changeId: key } of engine.entries()) {
+      if (key.startsWith(prefix)) {
+        engine.delete(key);
+        clearPreviewMarks(doc, key);
+      }
     }
   };
 
@@ -151,6 +178,26 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
       }
       return { marked, detached: marked === 0 };
     },
+    setStates(changeId, rules) {
+      clearStates();
+      for (const state of rules === undefined ? [] : PREVIEW_STATES) {
+        const declarations = rules?.declarations.get(state);
+        if (rules === undefined || declarations === undefined || declarations.size === 0) {
+          continue;
+        }
+        const key = statePreviewKey(changeId, state);
+        markPreviewElements([rules.element], key);
+        engine.set(
+          key,
+          buildPreviewRule({
+            changeId: key,
+            changes: Array.from(declarations, ([property, after]) => ({ property, after })),
+            pseudoState: state,
+          }),
+        );
+      }
+    },
+    clearStates,
     toggle(changeId, enabled) {
       engine.toggle(changeId, enabled);
       engine.toggle(parentPreviewKey(changeId), enabled);
@@ -161,6 +208,7 @@ export const createPreviewController = (options: PreviewControllerOptions): Prev
     resetTab(changeIds) {
       for (const changeId of changeIds) {
         removeRule(changeId);
+        clearStates(changeId);
       }
     },
     rekey(fromId, toId) {

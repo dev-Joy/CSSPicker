@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testReactTarget } from '../testing/edit-item';
 import { createBaseline } from '../diff/baseline';
 import type { AuthoredDeclaration } from '../messages/types';
 import { SHADOW_VALUE_OF } from '../playground/catalog';
@@ -54,6 +55,21 @@ const EXPECTED = [
 ].join('\n');
 
 describe('generateEditPrompt', () => {
+  it('names the state and protects the default one only outside the default state', () => {
+    const at = (pseudoState?: 'default' | 'hover' | 'focus' | 'active') =>
+      editPromptOf(TARGET, CARD_BASELINE, undefined, {
+        ...CARD_CHANGED,
+        ...(pseudoState === undefined ? {} : { pseudoState }),
+      });
+
+    expect(at('default')).toBe(EXPECTED);
+    for (const state of ['hover', 'focus', 'active'] as const) {
+      expect(at(state)).toBe(
+        `${EXPECTED.replace('요소 스타일을', `요소의 ${state} 상태 스타일을`)}\n- 기본 상태의 값은 바꾸지 말아줘.`,
+      );
+    }
+  });
+
   it('formats the spec §6.3 blocks deterministically', () => {
     const prompt = editPromptOf(TARGET, CARD_BASELINE, undefined, CARD_CHANGED);
 
@@ -283,5 +299,37 @@ describe('generateEditPrompt', () => {
     expect(promptOf({ previewed: true })).toContain('미리보기 값');
     const unresolved = { ...copied.reference.location, source: 'unresolved' as const };
     expect(promptOf({ location: unresolved } as never)).toContain('`RefButton` (#ref)');
+  });
+});
+
+describe('화면 크기·위치 요청 (INT-20261225-011034 FR-19)', () => {
+  it('조건·대상·뜻을 적고 요청이 없으면 쓰지 않는다', () => {
+    const input = {
+      fileName: null,
+      screenLabel: null,
+      componentName: null,
+      groups: [],
+      styleRequest: '모바일에서는 세로로, 위에 고정해줘',
+    };
+    expect(generateEditPrompt(input)).not.toContain('화면 크기·위치');
+    const prompt = generateEditPrompt({
+      ...input,
+      structured: [
+        {
+          kind: 'responsive',
+          target: 'parent',
+          viewport: { device: 'mobile' },
+          declarations: [{ property: 'flex-direction', value: 'column' }],
+          text: '모바일에서는 세로로',
+        },
+        { kind: 'pin-scroll', declarations: [], text: '위에 고정해줘' },
+      ],
+      structuredParent: { reactTarget: testReactTarget, affectedCount: 2 },
+    });
+    expect(prompt).toContain(
+      '- 모바일 화면에서만 부모 요소(/repo/src/App.tsx:12:5)의 `flex-direction: column` ("모바일에서는 세로로")',
+    );
+    expect(prompt).toContain('- 스크롤 영역 안에서 위에 고정되게 해줘 ("위에 고정해줘")');
+    expect(prompt).toContain('조건 밖의 화면은 바꾸지 말아줘');
   });
 });

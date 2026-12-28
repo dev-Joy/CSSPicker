@@ -1929,12 +1929,14 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
     rmSync(root, { recursive: true, force: true });
   });
 
-  const pipelineOf = () =>
+  const pipelineOf = (onMap: () => void = () => {}) =>
     createChangePipeline({
       resolution: {
         sourceMap: {
-          resolve: async (url) =>
-            url.endsWith('/ref.js') ? { source: 'src/Ref.tsx', line: 7, column: 3 } : null,
+          resolve: async (url) => {
+            onMap();
+            return url.endsWith('/ref.js') ? { source: 'src/Ref.tsx', line: 7, column: 3 } : null;
+          },
         },
         rootResolver: {
           resolve: async () =>
@@ -2065,6 +2067,82 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
         reactTarget: { location: { file: 'src/Ref.tsx' } },
         verification: { projectRoot: root },
         changes: [{ after: '10px' }],
+      });
+    });
+
+    describe('structuredParent (spec §6.1.19, INT-20261225-011034)', () => {
+      const structured = (location: SourceLocation): StylePendingChangeDraftInput => {
+        const { parentChange, ...input } = withParent(location);
+        return {
+          ...input,
+          structuredRequests: [
+            {
+              kind: 'responsive',
+              target: 'parent',
+              viewport: { device: 'mobile' },
+              declarations: [{ property: 'display', value: 'flex' }],
+              text: ' 모바일에서는\u200B 세로로 ',
+            },
+          ],
+          structuredParent: { reactTarget: parentChange!.reactTarget, affectedCount: 3 },
+        };
+      };
+      const structuredOf = (change: PendingChange) =>
+        isDomMovePendingChange(change) ? undefined : change.structuredParent;
+
+      it('maps and verifies a parent that has no unconditional change', async () => {
+        const change = await pipelineOf().process(structured(bundle));
+        expect(structuredOf(change)).toMatchObject({
+          reactTarget: { location: { file: 'src/Ref.tsx' } },
+          affectedCount: 3,
+          verification: { projectRoot: root, originalLine: 7 },
+        });
+        expect(change).not.toHaveProperty('parentChange');
+        expect(change).toMatchObject({ structuredRequests: [{ text: '모바일에서는 세로로' }] });
+        expect(PendingChangeSchema.safeParse(change).success).toBe(true);
+      });
+
+      it('resolves the shared parent once and gives both fields the same place', async () => {
+        const input = { ...withParent(bundle), ...structured(bundle) };
+        const onMap = vi.fn();
+        await pipelineOf(onMap).process(withParent(bundle));
+        const once = onMap.mock.calls.length;
+        onMap.mockClear();
+        const change = await pipelineOf(onMap).process(input);
+        expect(onMap).toHaveBeenCalledTimes(once);
+        expect(structuredOf(change)).toEqual({
+          reactTarget: parentOf(change)?.reactTarget,
+          verification: parentOf(change)?.verification,
+          affectedCount: 3,
+        });
+        expect(parentOf(change)?.verification?.projectRoot).toBe(root);
+        expect(structuredOf(change)).not.toHaveProperty('changes');
+      });
+
+      it('never confirms a protected parent', async () => {
+        const change = await pipelineOf().process(
+          structured({
+            file: 'node_modules/lib/index.js',
+            line: 1,
+            column: 1,
+            source: 'debugSource',
+          }),
+        );
+        expect(structuredOf(change)?.verification?.confidence).toBe('ambiguous');
+      });
+
+      it('resolves the parent again on revalidate', async () => {
+        projectRoot = undefined;
+        const pipeline = pipelineOf();
+        const change = await pipeline.process(structured(bundle));
+        projectRoot = root;
+        const result = await pipeline.revalidate(change);
+        expect(result?.structuredParent).toMatchObject({
+          reactTarget: { location: { file: 'src/Ref.tsx' } },
+          verification: { projectRoot: root },
+          affectedCount: 3,
+        });
+        expect(result).not.toHaveProperty('parentChange');
       });
     });
   });

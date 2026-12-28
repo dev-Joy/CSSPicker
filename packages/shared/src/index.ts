@@ -37,6 +37,8 @@ export {
   MAX_RUN_TIMEOUT_MS,
   MAX_SOURCE_PATH_HINTS,
   MAX_SOURCE_PATH_HINT_LENGTH,
+  MAX_STRUCTURED_REQUESTS,
+  MAX_STRUCTURED_REQUEST_DECLARATIONS,
   MAX_STYLE_PREVIEW_CONTEXT_CHILDREN,
   MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH,
   MAX_STYLE_PREVIEW_VALUE_LENGTH,
@@ -464,6 +466,17 @@ export {
   type ParentChangeInput,
   type ParentResolution,
 } from './schemas/parent-change.js';
+export {
+  STRUCTURED_REQUEST_DEVICES,
+  STRUCTURED_REQUEST_KINDS,
+  StructuredParentInputSchema,
+  StructuredParentSchema,
+  StructuredRequestSchema,
+  type StructuredParent,
+  type StructuredParentInput,
+  type StructuredRequest,
+  type StructuredRequestKind,
+} from './schemas/structured-request.js';
 export {
   STYLE_REFERENCE_GROUPS,
   STYLE_REFERENCE_LIMITS,

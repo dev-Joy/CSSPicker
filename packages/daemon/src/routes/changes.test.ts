@@ -878,6 +878,35 @@ describe('GET /changes/pending workspaceRoot isolation (AC-09)', () => {
     });
   });
 
+  it('persists the cross-confirmed structuredParent (INT-20261225-011034)', async () => {
+    daemon = await setup();
+    const base = item('http://localhost:4000');
+    const [change] = await post(daemon, [
+      {
+        ...base,
+        structuredRequests: [
+          {
+            kind: 'responsive',
+            target: 'parent',
+            viewport: { device: 'mobile' },
+            declarations: [{ property: 'display', value: 'flex' }],
+            text: '모바일에서는 세로로',
+          },
+        ],
+        structuredParent: { reactTarget: base.reactTarget, affectedCount: 2 },
+      } as typeof base,
+    ]);
+    await pending(daemon, `?workspaceRoot=${encodeURIComponent(projectA)}`);
+    const stored = GetChangesResponseSchema.parse(
+      (await daemon.request({ path: `/changes?ids=${change?.id}` })).json(),
+    ).changes[0];
+    expect(stored).toMatchObject({
+      structuredRequests: [{ target: 'parent' }],
+      structuredParent: { affectedCount: 2, verification: { projectRoot: projectA } },
+    });
+    expect(stored).not.toHaveProperty('parentChange');
+  });
+
   it('applies limit after the isolation filter (filter → limit → claim)', async () => {
     daemon = await setup();
     const [b1, a1, a2] = await post(daemon, [

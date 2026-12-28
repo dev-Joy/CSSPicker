@@ -101,6 +101,16 @@ describe('DomMoveMutationSchema & ChangeMutationSchema (spec §6.1.13)', () => {
     ).toBe(true);
   });
 
+  it('rejects structuredRequests on dom_move (INT-20261225-011034)', () => {
+    const request = { kind: 'pin-viewport', declarations: [], text: '위에 고정해줘' };
+    expect(
+      PendingChangeSchema.safeParse({
+        ...sampleDomMovePendingChange(),
+        structuredRequests: [request],
+      }).success,
+    ).toBe(false);
+  });
+
   it('rejects styleReference on dom_move (INT-20261225-011037)', () => {
     const styleReference = {
       location: null,

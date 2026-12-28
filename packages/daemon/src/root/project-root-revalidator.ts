@@ -65,7 +65,7 @@ export const createProjectRootRevalidator = (
         warnings,
         ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
         ...(result.styleReference === undefined ? {} : { styleReference: result.styleReference }),
-        ...parentResolutionOf(result.parentChange),
+        ...parentResolutionOf(result.parentChange ?? result.structuredParent),
       };
       if (!deps.store.updateResolution(change.id, patch)) {
         continue;
@@ -76,7 +76,7 @@ export const createProjectRootRevalidator = (
         ...(result.verification === undefined ? {} : { verification: result.verification }),
         warnings,
         ...(result.mutation === undefined ? {} : { mutation: result.mutation }),
-        ...parentResolutionOf(result.parentChange),
+        ...parentResolutionOf(result.parentChange ?? result.structuredParent),
       };
       const group = groups.get(change.tabId) ?? [];
       group.push(item);

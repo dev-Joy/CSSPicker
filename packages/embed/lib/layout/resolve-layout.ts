@@ -213,6 +213,8 @@ export const isFlippedSide = (box: Readonly<Record<string, string>>, isHorizonta
 export const resolveLayout = (
   box: LayoutBox,
   intents: readonly BoxIntent[],
+  /** 다른 화면 크기에 쓸 값이면 지금 화면과 같아도 빼지 않는다. */
+  isElsewhere = false,
 ): LayoutResolution & { readonly box: LayoutBox } => {
   const current: Record<string, string> = { ...box };
   const declared = new Map<string, LayoutDeclaration>();
@@ -227,7 +229,7 @@ export const resolveLayout = (
       continue;
     }
     let changed = false;
-    const set = (property: string, value: string, isForced = false): void => {
+    const set = (property: string, value: string, isForced = isElsewhere): void => {
       if (!isForced && isSameLayoutValue(property, current[property], value)) {
         return;
       }
@@ -241,17 +243,17 @@ export const resolveLayout = (
     const layout = layoutTypeOf(current['display']);
 
     if (intent.kind === 'direction') {
-      if (layout !== 'flex') {
+      if (layout !== 'flex' || isElsewhere) {
         set('display', 'flex', true);
       }
       if (intent.value !== 'flex') {
-        set('flex-direction', intent.value, layout !== 'flex');
+        set('flex-direction', intent.value, layout !== 'flex' || isElsewhere);
       }
     } else if (intent.kind === 'columns') {
-      if (layout !== 'grid') {
+      if (layout !== 'grid' || isElsewhere) {
         set('display', 'grid', true);
       }
-      set('grid-template-columns', columnsValueOf(intent.count), layout !== 'grid');
+      set('grid-template-columns', columnsValueOf(intent.count), layout !== 'grid' || isElsewhere);
     } else if (layout === undefined) {
       failures.push({ source, hint: LAYOUT_FIRST_HINT });
       continue;
@@ -263,7 +265,7 @@ export const resolveLayout = (
         const isSame = ['row-gap', 'column-gap'].every((property) =>
           isSameLayoutValue(property, current[property], intent.value),
         );
-        if (!isSame) {
+        if (!isSame || isElsewhere) {
           set('gap', intent.value, true);
           current['row-gap'] = current['column-gap'] = intent.value;
         }
@@ -278,7 +280,7 @@ export const resolveLayout = (
           continue;
         }
         // `wrap-reverse` 도 이미 다음 줄로 넘어간다.
-        if (!(intent.value === 'wrap' && current['flex-wrap'] === 'wrap-reverse')) {
+        if (isElsewhere || !(intent.value === 'wrap' && current['flex-wrap'] === 'wrap-reverse')) {
           set('flex-wrap', intent.value);
         }
         if (isColumn && intent.value === 'wrap') {
@@ -305,7 +307,10 @@ export const resolveLayout = (
             ? 'justify-items'
             : 'align-items';
         // 주축의 normal 은 시작 정렬과 같다.
-        if (!(value === 'flex-start' && isMain && /^(?:normal)?$/.test(current[property] ?? ''))) {
+        if (
+          isElsewhere ||
+          !(value === 'flex-start' && isMain && /^(?:normal)?$/.test(current[property] ?? ''))
+        ) {
           set(property, value);
         }
         if (changed && !isHorizontal) {

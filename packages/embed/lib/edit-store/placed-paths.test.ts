@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { referencePatchOf, type CopiedReference } from '../style-copy/compose-reference-edits';
 import { patchOfPlainChange } from '../plain-controls/draft-patch';
 import { INLINE_PREVIEW_PROPERTY_SET } from '../style-request/dictionary';
-import { createEditItem } from '../testing/edit-item';
-import { confirmedPatchOf, savedLayoutOf } from './confirmed-patch';
+import { createBaseline } from '../diff/baseline';
+import { createEditItem, testReactTarget, testStyleContext } from '../testing/edit-item';
+import { confirmedPatchOf, savedLayoutOf, savedLayoutStepsOf } from './confirmed-patch';
 import { editReducer } from './reducer';
+import { placeOf } from './selectors';
 import { INITIAL_EDIT_STATE, type DraftPatch, type EditAction, type EditItem } from './types';
 
 // INT-20261225-011033 — `edits` 를 바꾸는 모든 경로에서 밀기 기록(`placed`)이 값과 함께 유지·제거되는지 본다.
@@ -161,5 +163,194 @@ describe('밀기 기록은 값이 그대로일 때만 남는다', () => {
     ['Reset', { type: 'draft/resetTab', tabId: PUSHED.tabId }],
   ])('%s: 기록도 항목과 함께 사라진다', (_name, action) => {
     expect(reduce(PUSHED, action)).toBeUndefined();
+  });
+});
+
+describe('savedLayoutOf', () => {
+  it('선택 요소 안쪽의 배치는 자리로 보지 않는다 (INT-20261225-011034 AC-22)', () => {
+    const item = update(
+      createEditItem({ changes: [] }),
+      confirmedPatchOf([
+        { property: 'display', value: 'flex' },
+        { property: 'gap', value: '10px' },
+      ]),
+    );
+    expect(savedLayoutOf(item)).toBeUndefined();
+    expect(savedLayoutOf(createEditItem())).toBeUndefined();
+  });
+});
+
+describe('savedLayoutStepsOf (INT-20261225-011034 FR-13)', () => {
+  const at = (slotSelector: string) => ({ ...testReactTarget, slotSelector });
+  const diff = (property: string, after: string): EditItem['changes'][number] => ({
+    property,
+    before: null,
+    beforeComputed: '',
+    after,
+  });
+  const parentTarget = { reactTarget: at('box'), baseline: createBaseline([], []) };
+  const COLUMN = [{ property: 'flex-direction', value: 'column' }];
+  const column = [diff('flex-direction', 'column')];
+  const viewport = { maxWidth: 480 };
+  const itemOf = (changeId: string, extra: Partial<EditItem> = {}): EditItem =>
+    createEditItem({ changeId, reactTarget: at('one'), parentTarget, changes: [], ...extra });
+  const requestOf = (
+    target: 'self' | 'parent',
+    declarations = COLUMN,
+  ): NonNullable<EditItem['structuredRequests']>[number] => ({
+    kind: 'responsive',
+    text: '세로로',
+    target,
+    viewport,
+    declarations,
+  });
+  const CURRENT = itemOf('now');
+  const stepsWith = (...others: readonly EditItem[]) =>
+    savedLayoutStepsOf(CURRENT, [...others, CURRENT]);
+  const parentChange = { reactTarget: at('box'), affectedCount: 2, changes: column };
+
+  it.each<[string, Partial<EditItem>, ReturnType<typeof savedLayoutStepsOf>]>([
+    ['선택 요소의 값', { changes: column }, [{ self: COLUMN, parent: [] }]],
+    ['부모의 값', { parentChange }, [{ self: [], parent: COLUMN }]],
+    [
+      '선택 요소의 요청',
+      { structuredRequests: [requestOf('self')] },
+      [{ self: COLUMN, parent: [], viewport }],
+    ],
+    [
+      '부모의 요청',
+      { structuredRequests: [requestOf('parent')] },
+      [{ self: [], parent: COLUMN, viewport }],
+    ],
+    [
+      '부모를 직접 고른 항목',
+      { reactTarget: at('box'), parentTarget: undefined, changes: column } as Partial<EditItem>,
+      [{ self: [], parent: COLUMN }],
+    ],
+    ['형제가 바꾼 부모', { reactTarget: at('two'), parentChange }, [{ self: [], parent: COLUMN }]],
+    ['형제 자신', { reactTarget: at('two'), changes: column }, []],
+    [
+      '미리보기를 끈 항목',
+      { changes: column, previewEnabled: false },
+      [{ self: COLUMN, parent: [] }],
+    ],
+    [
+      '재검증으로 위치가 바뀐 항목',
+      { pickedPlace: placeOf(CURRENT), reactTarget: at('moved'), changes: column },
+      [{ self: COLUMN, parent: [] }],
+    ],
+    [
+      'hover 항목은 부모 값만',
+      {
+        styleContext: { ...testStyleContext, pseudoState: 'hover' },
+        changes: column,
+        parentChange,
+      },
+      [{ self: [], parent: COLUMN }],
+    ],
+    ['배치가 아닌 값', { changes: [diff('color', 'red')] }, []],
+    [
+      '숨기는 요청',
+      { structuredRequests: [requestOf('self', [{ property: 'display', value: 'none' }])] },
+      [],
+    ],
+    [
+      '화면 크기가 없는 요청',
+      { structuredRequests: [{ kind: 'pin-scroll', text: '위에 고정', declarations: [] }] },
+      [],
+    ],
+    ['적용 완료', { status: 'applied', changes: column }, []],
+    ['건너뜀', { status: 'skipped', changes: column }, []],
+    ['서버가 모르는 항목', { unknownAfterSync: true, previewEnabled: false, changes: column }, []],
+    ['이동 항목', { kind: 'dom_move', changes: column }, []],
+    ['되돌린 항목', { hiddenByUndo: true, changes: column }, []],
+    ['다른 탭', { tabId: 999, changes: column }, []],
+    [
+      '직접 적은 CSS 는 값 뒤에 온다',
+      {
+        changes: [diff('flex-direction', 'row')],
+        rawCss: 'color: red; FLEX-DIRECTION: column !important',
+      },
+      [{ self: [{ property: 'flex-direction', value: 'row' }, ...COLUMN], parent: [] }],
+    ],
+    ['꺼 둔 직접 적은 CSS', { rawCss: 'flex-direction: column', previewEnabled: false }, []],
+    ['규칙을 벗어나는 직접 적은 CSS', { rawCss: 'flex-direction: column; }' }, []],
+    [
+      'hover 항목의 직접 적은 CSS',
+      {
+        styleContext: { ...testStyleContext, pseudoState: 'hover' },
+        rawCss: 'flex-direction: column',
+      },
+      [],
+    ],
+  ])('%s', (_name, extra, expected) => {
+    expect(stepsWith(itemOf('other', extra))).toEqual(expected);
+  });
+
+  it('만든 순서를 지키고 현재 항목의 요청은 뺀다', () => {
+    const now = itemOf('now', { changes: column, structuredRequests: [requestOf('parent')] });
+    const row = itemOf('later', { changes: [diff('flex-direction', 'row')] });
+    expect(savedLayoutStepsOf(now, [now, row])).toEqual([
+      { self: COLUMN, parent: [] },
+      { self: [{ property: 'flex-direction', value: 'row' }], parent: [] },
+    ]);
+  });
+
+  describe('소스 위치가 없는 요소', () => {
+    const LOST: EditItem['reactTarget'] = {
+      ...testReactTarget,
+      location: { file: '', line: 1, column: 1, source: 'unresolved' },
+    };
+    const place = (selector: string, documentPath: string, reactTarget = LOST) => ({
+      reactTarget,
+      documentTarget: {
+        kind: 'single-html' as const,
+        documentPath,
+        selector,
+        selectorUnique: true,
+        matchCount: 1,
+        classTokens: [],
+        styleRules: [],
+      },
+    });
+    const pageItem = (changeId: string, path: string, extra: Partial<EditItem> = {}): EditItem =>
+      createEditItem({
+        changeId,
+        ...place('button.ok', path),
+        parentTarget: { ...place('.actions', path), baseline: createBaseline([], []) },
+        changes: column,
+        parentChange: { ...place('.actions', path), affectedCount: 2, changes: column },
+        ...extra,
+      });
+    const now = pageItem('now', '/settings', {
+      changes: [],
+      parentChange: undefined,
+    } as Partial<EditItem>);
+    const both = [{ self: COLUMN, parent: COLUMN }];
+
+    it('화면 주소가 같을 때만 같은 요소로 본다', () => {
+      expect(savedLayoutStepsOf(now, [pageItem('old', '/settings')])).toEqual(both);
+      expect(savedLayoutStepsOf(now, [pageItem('old', '/login')])).toEqual([]);
+    });
+
+    it('재검증으로 소스 위치를 찾은 항목도 고른 화면을 본다', () => {
+      const found = { pickedPlace: placeOf(now), reactTarget: testReactTarget };
+      expect(savedLayoutStepsOf(now, [pageItem('old', '/settings', found)])).toEqual(both);
+      expect(savedLayoutStepsOf(now, [pageItem('old', '/login', found)])).toEqual([]);
+    });
+
+    it('소스 위치가 있으면 화면 주소를 보지 않는다', () => {
+      const located = (changeId: string, path: string) =>
+        pageItem(changeId, path, {
+          ...place('button.ok', path, testReactTarget),
+          parentTarget: {
+            ...place('.actions', path, at('box')),
+            baseline: createBaseline([], []),
+          },
+        });
+      expect(savedLayoutStepsOf(located('now', '/settings'), [located('old', '/login')])).toEqual(
+        both,
+      );
+    });
   });
 });

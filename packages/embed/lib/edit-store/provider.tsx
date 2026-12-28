@@ -53,6 +53,8 @@ const resendOf = (item: EditItem): EditItem => ({
   ...(item.styleReference === undefined ? {} : { styleReference: item.styleReference }),
   ...(item.parentTarget === undefined ? {} : { parentTarget: item.parentTarget }),
   ...(item.parentChange === undefined ? {} : { parentChange: item.parentChange }),
+  ...(item.structuredRequests === undefined ? {} : { structuredRequests: item.structuredRequests }),
+  ...(item.structuredParent === undefined ? {} : { structuredParent: item.structuredParent }),
   instanceCount: item.instanceCount,
   ...(item.instanceCountTruncated === undefined
     ? {}

@@ -91,7 +91,7 @@ const applyIsolation = async (
       ...(change.verification === undefined ? {} : { verification: change.verification }),
       ...(isDomMovePendingChange(change)
         ? { mutation: change.mutation }
-        : parentResolutionOf(change.parentChange)),
+        : parentResolutionOf(change.parentChange ?? change.structuredParent)),
     });
   }
   return isolated;

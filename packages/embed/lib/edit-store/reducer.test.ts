@@ -9,7 +9,7 @@ import {
   type EditState,
 } from './types';
 import { createBaseline } from '../diff/baseline';
-import { UUID_A, UUID_B, createEditItem } from '../testing/edit-item';
+import { UUID_A, UUID_B, createEditItem, testReactTarget } from '../testing/edit-item';
 
 const ws = (event: WsServerEvent): { type: 'ws/event'; event: WsServerEvent } => ({
   type: 'ws/event',
@@ -962,6 +962,83 @@ describe('부모 배치 변경 (INT-20261225-011031 FR-11·FR-14)', () => {
       reactTarget: { slotSelector: 'moved' },
       verification,
       affectedCount: 2,
+    });
+  });
+});
+
+describe('화면 크기·위치 요청 저장 (INT-20261225-011034)', () => {
+  const request = {
+    kind: 'responsive' as const,
+    viewport: { maxWidth: 768 },
+    declarations: [{ property: 'font-size', value: '14px' }],
+    text: '768px 이하에서는 글자 14px',
+  };
+  const parentRequest = { ...request, target: 'parent' as const };
+  const update = (item: EditItem, patch: DraftPatch): EditItem =>
+    editReducer(
+      { ...INITIAL_EDIT_STATE, items: [item] },
+      { type: 'draft/update', changeId: UUID_A, patch },
+    ).items[0]!;
+  const parentTarget = {
+    reactTarget: { ...testReactTarget, slotSelector: 'parent' },
+    baseline: createBaseline([], []),
+  };
+  const saved = update(createEditItem({ styleRequest: request.text, parentTarget }), {
+    structured: { requests: [request, parentRequest], parentCount: 3 },
+  });
+
+  it('부모 요청이 있을 때만 부모 위치를 함께 둔다', () => {
+    expect(saved.structuredRequests).toEqual([request, parentRequest]);
+    expect(saved.structuredParent).toEqual({
+      reactTarget: parentTarget.reactTarget,
+      affectedCount: 3,
+    });
+    const selfOnly = update(saved, { structured: { requests: [request] } });
+    expect(selfOnly.structuredParent).toBeUndefined();
+    const { parentTarget: _parent, ...orphan } = createEditItem();
+    expect(
+      update(orphan, { structured: { requests: [request, parentRequest], parentCount: 3 } }),
+    ).toMatchObject({ structuredRequests: [request] });
+  });
+
+  it.each([
+    ['문장을 고침', { styleRequest: '768px 이하에서는 글자 15px' }],
+    ['상태를 바꿈', { pseudoState: 'hover' }],
+    ['지움', { structured: null }],
+  ] satisfies [string, DraftPatch][])('%s: 두 필드를 함께 지운다', (_name, patch) => {
+    const next = draftInputOf(update(saved, patch));
+    expect(next).not.toHaveProperty('structuredRequests');
+    expect(next).not.toHaveProperty('structuredParent');
+  });
+
+  it('다른 값만 고치면 그대로 둔다', () => {
+    const next = update(saved, { note: '메모', styleRequest: request.text });
+    expect(next.structuredRequests).toHaveLength(2);
+  });
+
+  it('데몬이 찾은 부모 위치를 받는다', () => {
+    const parentResolution = {
+      reactTarget: { ...testReactTarget, slotSelector: 'resolved' },
+      verification: { status: 'verified', matchedBy: 'debugSource' },
+    };
+    const next = editReducer(
+      {
+        ...INITIAL_EDIT_STATE,
+        items: [{ ...saved, status: 'pending', serverId: 'server-1' }],
+      },
+      ws({
+        type: 'change:revalidated',
+        payload: {
+          tabId: 101,
+          updates: [
+            { id: 'server-1', reactTarget: testReactTarget, warnings: [], parentResolution },
+          ],
+        },
+      } as unknown as WsServerEvent),
+    ).items[0];
+    expect(next?.structuredParent).toMatchObject({
+      reactTarget: { slotSelector: 'resolved' },
+      affectedCount: 3,
     });
   });
 });

@@ -5,7 +5,7 @@ import {
   type ChangeWarning,
   type ComponentNode,
   type DomMoveMutation,
-  type ParentChange,
+  type ParentResolution,
   type PendingChange,
   type ReactTarget,
   type SourceAnchorVerification,
@@ -58,6 +58,12 @@ export type WorkspaceIsolationFilter = {
   ): Promise<WorkspaceIsolationResult>;
 };
 
+/** §6.1.18·§6.1.19 — 항목에 붙은 부모 위치(`parentChange`·`structuredParent`). */
+const parentsOf = (change: PendingChange): ParentResolution[] =>
+  isDomMovePendingChange(change)
+    ? []
+    : [change.parentChange, change.structuredParent].filter((parent) => parent !== undefined);
+
 const locationsOf = (change: PendingChange): SourceLocation[] => {
   const locations: SourceLocation[] = [change.reactTarget.location];
   if (isDomMovePendingChange(change)) {
@@ -75,8 +81,8 @@ const locationsOf = (change: PendingChange): SourceLocation[] => {
     if (referenceReactTarget !== undefined) {
       locations.push(referenceReactTarget.location);
     }
-  } else if (change.parentChange !== undefined) {
-    locations.push(change.parentChange.reactTarget.location);
+  } else {
+    locations.push(...parentsOf(change).map(({ reactTarget }) => reactTarget.location));
   }
   return locations;
 };
@@ -309,12 +315,10 @@ export const createWorkspaceIsolationFilter = (
     hasWorkspaceRoot: boolean,
     parse: (raw: string, baseRoot?: string) => Promise<ParsedRuntimePath>,
   ): Promise<boolean> => {
-    const parentReason = isDomMovePendingChange(change)
-      ? undefined
-      : change.parentChange?.verification?.reason;
     if (
-      change.verification?.reason === 'path-outside-project-root' ||
-      parentReason === 'path-outside-project-root'
+      [change, ...parentsOf(change)].some(
+        ({ verification }) => verification?.reason === 'path-outside-project-root',
+      )
     ) {
       return true;
     }
@@ -452,6 +456,25 @@ export const createWorkspaceIsolationFilter = (
     return next;
   };
 
+  /** 부모 위치를 응답용으로 다시 계산한다. 루트 밖이면 null(항목 제외). */
+  const sanitizeParent = async <T extends ParentResolution>(
+    parent: T | undefined,
+    ctx: RebaseContext,
+  ): Promise<T | undefined | null> => {
+    if (parent === undefined) {
+      return undefined;
+    }
+    const reactTarget = await sanitizeSubReactTarget(parent.reactTarget, ctx);
+    if (reactTarget === null) {
+      return null;
+    }
+    const verification = await sanitizeVerification(parent.verification, ctx);
+    if (reactTarget === parent.reactTarget && verification === parent.verification) {
+      return parent;
+    }
+    return { ...parent, reactTarget, ...(verification === undefined ? {} : { verification }) };
+  };
+
   const sanitizeForMcp = async (
     change: PendingChange,
     ctx: RebaseContext,
@@ -554,21 +577,10 @@ export const createWorkspaceIsolationFilter = (
       }
     }
 
-    const parent = change.parentChange;
-    let nextParent = parent;
-    if (parent !== undefined) {
-      const reactTarget = await sanitizeSubReactTarget(parent.reactTarget, ctx);
-      if (reactTarget === null) {
-        return null;
-      }
-      const verification = await sanitizeVerification(parent.verification, ctx);
-      if (reactTarget !== parent.reactTarget || verification !== parent.verification) {
-        nextParent = {
-          ...parent,
-          reactTarget,
-          ...(verification === undefined ? {} : { verification }),
-        };
-      }
+    const nextParent = await sanitizeParent(change.parentChange, ctx);
+    const nextStructuredParent = await sanitizeParent(change.structuredParent, ctx);
+    if (nextParent === null || nextStructuredParent === null) {
+      return null;
     }
 
     if (
@@ -576,7 +588,8 @@ export const createWorkspaceIsolationFilter = (
       !chainChanged &&
       nextVerification === change.verification &&
       nextReference === reference &&
-      nextParent === parent
+      nextParent === change.parentChange &&
+      nextStructuredParent === change.structuredParent
     ) {
       return change;
     }
@@ -591,6 +604,7 @@ export const createWorkspaceIsolationFilter = (
       ...(nextVerification === undefined ? {} : { verification: nextVerification }),
       ...(nextReference === undefined ? {} : { styleReference: nextReference }),
       ...(nextParent === undefined ? {} : { parentChange: nextParent }),
+      ...(nextStructuredParent === undefined ? {} : { structuredParent: nextStructuredParent }),
     };
   };
 
@@ -649,13 +663,15 @@ export const createWorkspaceIsolationFilter = (
   };
 
   /** §6.1.18 — 부모만 불확실하면 항목은 두고 부모를 ambiguous 로 둔다. */
-  const crossConfirmParent = async (parent: ParentChange, root: string): Promise<ParentChange> => {
-    const { reactTarget } = parent;
+  const crossConfirmParent = async (
+    { reactTarget }: ParentResolution,
+    root: string,
+  ): Promise<ParentResolution> => {
     const { location } = reactTarget;
     const verification = await confirmTarget(reactTarget, root);
     if (verification === null || isProtectedArea(verification.resolvedFile ?? '', root)) {
       return {
-        ...parent,
+        reactTarget,
         verification: {
           confidence: 'ambiguous',
           projectRoot: root,
@@ -668,7 +684,6 @@ export const createWorkspaceIsolationFilter = (
       };
     }
     return {
-      ...parent,
       reactTarget: {
         ...reactTarget,
         location: syncLocationWithVerification(location, verification),
@@ -698,10 +713,20 @@ export const createWorkspaceIsolationFilter = (
       },
       verification,
     };
-    if (isDomMovePendingChange(confirmed) || confirmed.parentChange === undefined) {
+    // parentChange 와 structuredParent 는 같은 부모이므로 한 번만 확인한다(§6.1.19).
+    const [parent] = parentsOf(confirmed);
+    if (isDomMovePendingChange(confirmed) || parent === undefined) {
       return confirmed;
     }
-    return { ...confirmed, parentChange: await crossConfirmParent(confirmed.parentChange, root) };
+    const { parentChange, structuredParent } = confirmed;
+    const place = await crossConfirmParent(parent, root);
+    return {
+      ...confirmed,
+      ...(parentChange === undefined ? {} : { parentChange: { ...parentChange, ...place } }),
+      ...(structuredParent === undefined
+        ? {}
+        : { structuredParent: { ...structuredParent, ...place } }),
+    };
   };
 
   return {

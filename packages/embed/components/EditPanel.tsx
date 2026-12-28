@@ -188,6 +188,10 @@ export function EditPanel({
       styleRequest: item.styleRequest ?? null,
       copied: styleReferenceOf(item),
       parentChange: item.parentChange ?? null,
+      ...(item.structuredRequests === undefined
+        ? {}
+        : { structured: item.structuredRequests, structuredParent: item.structuredParent }),
+      pseudoState,
     },
   );
 

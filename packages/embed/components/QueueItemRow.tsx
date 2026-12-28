@@ -51,7 +51,21 @@ const declarationsOf = (changes: EditItem['changes']): string => {
   return rest > 0 ? `${parts.join(', ')} 외 ${rest}` : parts.join(', ');
 };
 
+const STATE_LABELS = { hover: '마우스 올림', focus: '포커스', active: '누르는 중' } as const;
+
 const summaryOf = (item: EditItem): string => {
+  const { pseudoState = 'default' } = item.styleContext;
+  const count = item.structuredRequests?.length ?? 0;
+  const summary = changeSummaryOf(item);
+  return [
+    ...(pseudoState === 'default' || item.kind === 'dom_move'
+      ? [summary]
+      : [`${STATE_LABELS[pseudoState]}: ${summary}`]),
+    ...(count === 0 ? [] : [`화면 크기·위치 요청 ${count}건`]),
+  ].join(' · ');
+};
+
+const changeSummaryOf = (item: EditItem): string => {
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
     return `[${UI_TERMS.move}] ${item.domMove.movedSelector} → ${item.domMove.referenceSelector} ${posLabel} (${item.domMove.fromIndex + 1}번째 → ${item.domMove.toIndex + 1}번째)`;

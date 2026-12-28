@@ -119,9 +119,24 @@ const statusTextOf = (previewState: StyleRequestPreviewState): string => {
       return '대상 요소를 찾지 못해 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요';
     case 'ambiguous':
       return '대상 요소가 1개가 아니어서 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요';
+    case 'deferred':
+      return `미리보기 없이 전달할 요청 ${previewState.pendingRequests ?? 0}건: 확정하면 저장합니다`;
     default:
       return '';
   }
+};
+
+/** 확정이 저장하지 않고 새 문장을 보여 주기만 했을 때 다음에 할 일. */
+const unsavedTextOf = (previewState: StyleRequestPreviewState, canConfirm: boolean): string => {
+  const hasOpenChoice =
+    (previewState.layout?.choices.length ?? 0) > 0 ||
+    (previewState.choices ?? []).some(({ pick }) => Object.keys(pick).length === 0);
+  if (!canConfirm) {
+    return `새 문장은 아직 저장하지 않았어요${hasOpenChoice ? '. 아래에서 골라 주세요' : ''}`;
+  }
+  const done =
+    previewState.status === 'deferred' ? '아직 저장하지 않았어요' : '새 문장을 미리봤어요';
+  return `${done}. ${hasOpenChoice ? '남은 것을 고르거나 ' : ''}확정을 한 번 더 눌러 주세요`;
 };
 
 export function StyleRequestInput({
@@ -136,6 +151,17 @@ export function StyleRequestInput({
   onPreviewPick,
   previewState,
 }: StyleRequestInputProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pick = (choice: StyleRequestChoice, answer: StyleChoicePick): void => {
+    onPreviewPick?.(choice, answer);
+    // 문장을 바꾼 버튼은 사라지므로 이어 쓸 입력란으로 옮긴다.
+    if (
+      choice.kind === 'options' &&
+      (choice.options[Number(answer.option)]?.effect.type ?? 'replace-text') === 'replace-text'
+    ) {
+      textareaRef.current?.focus();
+    }
+  };
   const hasPreviewUi =
     onPreviewApply !== undefined ||
     onPreviewCancel !== undefined ||
@@ -147,7 +173,10 @@ export function StyleRequestInput({
   const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
   const cancelDisabled = previewState?.active !== true && llm?.phase !== 'generating';
   const confirmDisabled =
-    previewState?.active !== true || (previewState.appliedCount <= 0 && relatedCount <= 0);
+    previewState?.active !== true ||
+    (previewState.appliedCount <= 0 &&
+      relatedCount <= 0 &&
+      (previewState.pendingRequests ?? 0) <= 0);
   // 선택 요소에 적용된 것이 없으면 AI 문구만 보여 준다("0개 속성"·"실패"와 겹치지 않게).
   const showStatusText =
     previewState !== undefined &&
@@ -166,7 +195,6 @@ export function StyleRequestInput({
         : undefined;
 
   // INT-20261225-011041 — 자동완성. 문장 끝에서 친 값과 지금 값이 같을 때만 추천을 보인다.
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isComposingRef = useRef(false);
   const isAcceptingRef = useRef(false);
   const [typedValue, setTypedValue] = useState<string | null>(null);
@@ -384,7 +412,14 @@ export function StyleRequestInput({
       ) : null}
       {hasPreviewUi ? (
         <div aria-live="polite" data-style-request-preview-status="true" className="space-y-1">
-          {previewState === undefined || !showStatusText ? null : (
+          {previewState?.isUnsaved === true ? (
+            <p className="text-xs font-semibold text-slate-700" data-preview-unsaved="true">
+              {unsavedTextOf(previewState, !confirmDisabled)}
+            </p>
+          ) : null}
+          {previewState === undefined ||
+          !showStatusText ||
+          previewState.status === 'idle' ? null : (
             <p className="text-xs text-slate-600">{statusTextOf(previewState)}</p>
           )}
           {llm === undefined ? null : (
@@ -452,7 +487,7 @@ export function StyleRequestInput({
                 <StyleLevelChoices
                   key={styleChoiceKey(open.choice)}
                   {...open}
-                  onPick={(answer) => onPreviewPick(open.choice, answer)}
+                  onPick={(answer) => pick(open.choice, answer)}
                 />
               ))}
         </div>

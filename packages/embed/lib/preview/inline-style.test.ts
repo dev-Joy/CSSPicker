@@ -991,3 +991,133 @@ describe('로컬 전용 속성 (INT-20261225-011032 FR-9·FR-10·FR-12)', () => 
     expect(element.style.padding).toBe('5px 8px 8px');
   });
 });
+
+describe('상태별 값과 다른 화면 크기의 배치 (INT-20261225-011034)', () => {
+  const blue = { property: 'background-color', value: 'blue' };
+  const red = { property: 'background-color', value: 'red' };
+  const rulesOf = (result: ReturnType<typeof apply>) =>
+    Object.fromEntries(
+      Array.from(result.stateRules?.declarations ?? [], ([state, values]) => [
+        state,
+        Object.fromEntries(values),
+      ]),
+    );
+
+  it.each([
+    ['같은 속성', blue, red],
+    [
+      '단축이 longhand 를 덮음',
+      { property: 'padding', value: '4px' },
+      { property: 'padding-top', value: '8px' },
+    ],
+    [
+      'longhand 를 단축이 덮음',
+      { property: 'padding-top', value: '4px' },
+      { property: 'padding', value: '8px' },
+    ],
+  ])('%s: 기본 값을 규칙으로 옮긴다', (_name, base, changed) => {
+    const target = createMountElement('i-1');
+    const result = apply(['i-1'], [base, { property: 'color', value: 'white' }], {
+      stateDeclarations: [{ state: 'hover', declarations: [changed] }],
+    });
+    expect(rulesOf(result)).toEqual({
+      hover: { [changed.property]: changed.value },
+      default: { [base.property]: base.value },
+    });
+    expect(result.appliedCount).toBe(3);
+    expect(target.style.getPropertyValue(base.property)).toBe('');
+    expect(target.style.getPropertyValue('color')).toBe('white');
+  });
+
+  it('요소가 없거나 위험한 값이면 규칙을 돌려주지 않는다', () => {
+    const stateDeclarations = [{ state: 'hover' as const, declarations: [red] }];
+    expect(apply(['i-9'], [], { stateDeclarations })).toEqual({
+      applied: false,
+      appliedCount: 0,
+      reason: 'detached',
+    });
+    createMountElement('i-1');
+    for (const unsafe of [
+      { property: 'background-color', value: 'url(x)' },
+      { property: 'transition', value: 'all 5s' },
+    ]) {
+      expect(
+        apply(['i-1'], [blue], { stateDeclarations: [{ state: 'hover', declarations: [unsafe] }] }),
+      ).toEqual({ applied: false, appliedCount: 0, reason: 'safety-rejected' });
+    }
+  });
+
+  it('테두리가 없으면 그 상태의 색만 건너뛴다', () => {
+    createMountElement('i-1');
+    const result = apply(['i-1'], [], {
+      stateDeclarations: [
+        { state: 'hover', declarations: [{ property: 'border-color', value: 'red' }, red] },
+      ],
+    });
+    expect(result.skippedProperties).toEqual(['hover:border-color']);
+    expect(rulesOf(result)['hover']).toEqual({ 'background-color': 'red' });
+  });
+
+  it('조건이 붙은 배치는 계산만 하고, 지금 화면과 같아도 빼지 않는다', () => {
+    document.body.innerHTML = `<section style="display: flex; flex-direction: column"><p
+      data-cp-mount="i-1"></p><p></p></section>`;
+    const before = document.body.innerHTML;
+    const result = apply(['i-1'], [], {
+      conditional: [
+        {
+          intents: [{ kind: 'direction', value: 'column', source: '세로로' }],
+          under: [],
+          saved: [],
+          savedUnder: [],
+        },
+      ],
+    });
+    expect(result).toMatchObject({ applied: false, reason: 'nothing-applied' });
+    expect(result.conditional).toMatchObject([
+      {
+        target: 'parent',
+        affectedCount: 2,
+        parentDeclarations: [
+          { property: 'display', value: 'flex' },
+          { property: 'flex-direction', value: 'column' },
+        ],
+      },
+    ]);
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it('저장한 배치는 조건 없는 것, 지금 문장, 조건이 맞는 것 순서로 걸고 안전하지 않은 값은 뺀다', () => {
+    document.body.innerHTML = `<section style="display: flex;"><p
+      data-cp-mount="i-1"></p><p></p></section>`;
+    const before = document.body.innerHTML;
+    const layer = (value: string) => ({
+      self: [],
+      parent: [{ property: 'flex-direction', value }],
+    });
+    const targetOf = (saved: string[], savedUnder: string[], spoken?: 'row' | 'column') => {
+      const align = {
+        intents: [
+          { kind: 'align', axis: 'horizontal', value: 'center', source: '가로 가운데' } as const,
+        ],
+        under: [],
+        saved: saved.map(layer),
+        savedUnder: savedUnder.map(layer),
+      };
+      const result = apply(['i-1'], [], {
+        conditional: [align],
+        ...(spoken === undefined
+          ? {}
+          : { intents: [{ kind: 'direction', value: spoken, source: '방향' }] }),
+      });
+      clearInlineStylePreview(document);
+      return result.conditional?.[0]?.parentDeclarations.map(({ property }) => property);
+    };
+    expect(targetOf([], [])).toEqual(['justify-content']);
+    expect(targetOf(['column'], [])).toEqual(['align-items']);
+    expect(targetOf(['column', 'row'], [])).toEqual(['justify-content']);
+    expect(targetOf(['row'], [], 'column')).toEqual(['align-items']);
+    expect(targetOf(['column'], ['row'], 'column')).toEqual(['justify-content']);
+    expect(targetOf(['column; color: red'], ['url(x)'])).toEqual(['justify-content']);
+    expect(document.body.innerHTML).toBe(before);
+  });
+});

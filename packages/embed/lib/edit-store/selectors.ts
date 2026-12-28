@@ -11,6 +11,19 @@ export const idOf = (item: EditItem): string => item.serverId ?? item.changeId;
 export const matches = (item: EditItem, id: string, tabId: number | undefined): boolean =>
   idOf(item) === id && (tabId === undefined || item.tabId === tabId);
 
+export type Placed = Pick<EditItem, 'reactTarget' | 'documentTarget' | 'pickedPlace'>;
+
+/** 고른 순간의 소스 위치와 선택자로 만든 요소 식별자. */
+export const placeOf = ({ reactTarget, documentTarget, pickedPlace }: Placed): string =>
+  pickedPlace ??
+  JSON.stringify([reactTarget.location, reactTarget.slotSelector, documentTarget?.selector]);
+
+/** effects 가 미리보기를 지우는 때와 같다. 서버가 모르는 항목은 꺼진 채로 남는다. */
+export const isPreviewGone = ({ status, unknownAfterSync, previewEnabled }: EditItem): boolean =>
+  status === 'applied' ||
+  status === 'skipped' ||
+  (unknownAfterSync === true && previewEnabled === false);
+
 export const selectVisibleItems = (state: EditState): EditItem[] => {
   const activeItems = state.items.filter((item) => item.hiddenByUndo !== true);
   if (state.showAllTabs || state.activeTabId === null) {

@@ -1,5 +1,5 @@
 import { act } from 'react';
-import type { DocumentTarget } from '@csspicker/shared';
+import type { DocumentTarget, PseudoState } from '@csspicker/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom, render } from '../testing/render';
 import type { LayoutIntent } from '../layout/layout-intent';
@@ -41,7 +41,7 @@ type HarnessProps = {
     declarations: readonly ParsedStyleDeclaration[],
   ) => void;
   readonly documentTarget?: DocumentTarget;
-  readonly layoutBlocked?: boolean;
+  readonly itemState?: PseudoState;
   readonly daemon?: UseStyleRequestPreviewOptions['daemon'];
 };
 
@@ -53,7 +53,7 @@ const Harness = ({
   subscribe,
   onConfirmDeclarations,
   documentTarget,
-  layoutBlocked,
+  itemState,
   daemon,
 }: HarnessProps) => {
   const controller = useStyleRequestPreview({
@@ -65,7 +65,7 @@ const Harness = ({
     sendMessage,
     subscribe,
     onConfirmDeclarations,
-    ...(layoutBlocked === undefined ? {} : { layoutBlocked }),
+    ...(itemState === undefined ? {} : { itemState }),
     ...(daemon === undefined ? {} : { daemon }),
   });
   latest = controller;
@@ -88,10 +88,12 @@ const createBus = () => {
   return { subscribe, emit, size: () => listeners.size };
 };
 
-const setup = (options: {
-  readonly changeId?: string | null;
-  readonly documentTarget?: DocumentTarget;
-} = {}) => {
+const setup = (
+  options: {
+    readonly changeId?: string | null;
+    readonly documentTarget?: DocumentTarget;
+  } = {},
+) => {
   const bus = createBus();
   const sendMessage = vi.fn((_message: StyleRequestPreviewMessage) => Promise.resolve(undefined));
   const onConfirmDeclarations =
@@ -102,9 +104,7 @@ const setup = (options: {
       sendMessage={sendMessage}
       subscribe={bus.subscribe}
       onConfirmDeclarations={onConfirmDeclarations}
-      {...(options.documentTarget === undefined
-        ? {}
-        : { documentTarget: options.documentTarget })}
+      {...(options.documentTarget === undefined ? {} : { documentTarget: options.documentTarget })}
     />,
   );
   return { view, bus, sendMessage, onConfirmDeclarations };
@@ -247,7 +247,12 @@ describe('useStyleRequestPreview (INT-20261218-123839 FR-03~FR-07)', () => {
     act(() =>
       bus.emit({
         type: FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_RESULT,
-        payload: { changeId: 'change-1', applied: false, appliedCount: 0, reason: 'safety-rejected' },
+        payload: {
+          changeId: 'change-1',
+          applied: false,
+          appliedCount: 0,
+          reason: 'safety-rejected',
+        },
       }),
     );
     expect(latest?.state).toMatchObject({ active: false, status: 'failed' });
@@ -456,7 +461,7 @@ describe('배치 의도 (INT-20261225-011031)', () => {
       sent,
       onConfirm,
       select: (id: string) => rerender(view(id)),
-      setBlocked: () => rerender(view('change-1', { layoutBlocked: true })),
+      setBlocked: () => rerender(view('change-1', { itemState: 'hover' })),
     };
   };
 
@@ -576,7 +581,7 @@ describe('배치 의도 (INT-20261225-011031)', () => {
   });
 
   it('refuses layout while another state is edited', () => {
-    const { box, sent } = setupLayout({ layoutBlocked: true });
+    const { box, sent } = setupLayout({ itemState: 'hover' });
     act(() => latest?.apply('가로로 나란히'));
     expect(sent).toEqual([]);
     expect(box.hasAttribute('style')).toBe(false);

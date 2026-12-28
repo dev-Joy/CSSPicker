@@ -336,6 +336,25 @@ describe('EditStoreProvider', () => {
     expect(store?.state.items.find((item) => item.changeId !== 'old')).toMatchObject(pushed);
   });
 
+  it('keeps the confirmed screen size requests on resend (INT-20261225-011034)', () => {
+    setup(createBatch());
+    const { reactTarget } = createEditItem();
+    const saved = {
+      structuredRequests: [
+        {
+          kind: 'responsive' as const,
+          target: 'parent' as const,
+          viewport: { device: 'mobile' as const },
+          declarations: [{ property: 'display', value: 'flex' }],
+          text: '모바일에서는 세로로',
+        },
+      ],
+      structuredParent: { reactTarget, affectedCount: 2 },
+    };
+    act(() => store?.resendUnknown(createEditItem({ changeId: 'old', ...saved })));
+    expect(store?.state.items.find((item) => item.changeId !== 'old')).toMatchObject(saved);
+  });
+
   it('keeps documentTarget on resend (INT-20261211-140648)', () => {
     setup(createBatch());
     const documentTarget = {

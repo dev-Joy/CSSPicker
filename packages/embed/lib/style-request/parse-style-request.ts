@@ -41,10 +41,13 @@ import {
   type PropertyOutline,
 } from './normalize-request';
 import { parseCommonPhrase } from './parse-common';
+import { parseScopedRequest } from './parse-scoped-request';
 import { DIRECTION_PATTERN, rewritePhrase } from './rewrite-phrase';
+import type { RequestState } from './state-phrases';
 import {
   styleChoiceKey,
   type OpenStyleChoice,
+  type ParsedStructuredRequest,
   type StyleRequestChoice,
   type UnsourcedChoice,
 } from './style-choice';
@@ -88,6 +91,9 @@ export const STYLE_REQUEST_FAILURE_REASONS = [
   'invalid-value',
   'safety-rejected',
   'no-border',
+  'state-unclear',
+  'condition-unclear',
+  'transition-alone',
 ] as const;
 
 export type StyleRequestFailureReason = (typeof STYLE_REQUEST_FAILURE_REASONS)[number];
@@ -96,6 +102,8 @@ export type ParsedStyleDeclaration = {
   readonly property: string;
   readonly value: string;
   readonly source: string;
+  /** INT-20261225-011034 — 값을 쓸 상태. 없으면 기본 상태다. */
+  readonly state?: RequestState;
   /** INT-20261225-011031 — 배치 의도. 해석하는 동안만 선언 자리를 차지하고 결과에서는 layoutIntents 로 뺀다. */
   readonly intent?: LayoutIntent;
   /** INT-20261225-011032 — 이 말에서 고르게 할 것. 결과에서는 choices 로 뺀다. */
@@ -106,6 +114,8 @@ export type StyleRequestFailure = {
   readonly input: string;
   readonly reason: StyleRequestFailureReason;
   readonly deferredToAgent: boolean;
+  /** 상태·조건에 걸린 말이라 AI 미리보기에 보내지 않는다. */
+  readonly isScoped?: boolean;
   /** 이유별 공통 안내 대신 보여 줄 안내. */
   readonly hint?: string;
 };
@@ -115,6 +125,12 @@ export type StyleRequestParseResult = {
   readonly failures: readonly StyleRequestFailure[];
   readonly layoutIntents?: readonly LayoutIntent[];
   readonly choices?: readonly StyleRequestChoice[];
+  /** INT-20261225-011034 — 미리보지 않고 확정하면 전달하는 화면 크기·위치 요청. */
+  readonly structured?: readonly ParsedStructuredRequest[];
+  /** 상태·조건·위치를 뺀 문장. AI 에는 이것만 보낸다. 없으면 입력 전체다. */
+  readonly aiText?: string;
+  /** `평소에는`·`부드럽게 바뀌게` 처럼 기본 상태를 콕 집어 말했다. */
+  readonly saysDefault?: boolean;
 };
 
 export const STYLE_REQUEST_PREVIEW_STATUSES = [
@@ -124,6 +140,8 @@ export const STYLE_REQUEST_PREVIEW_STATUSES = [
   'failed',
   'detached',
   'ambiguous',
+  /** 미리보기 없이 확정하면 전달할 요청만 있다. */
+  'deferred',
 ] as const;
 
 export type StyleRequestPreviewStatus = (typeof STYLE_REQUEST_PREVIEW_STATUSES)[number];
@@ -155,6 +173,10 @@ export type StyleRequestPreviewState = {
   /** 고르기 버튼과 지금까지 고른 답. */
   readonly choices?: readonly OpenStyleChoice[];
   readonly notes?: readonly string[];
+  /** 확정하면 저장할 화면 크기·위치 요청 수. */
+  readonly pendingRequests?: number;
+  /** 확정을 눌렀지만 고친 문장을 먼저 보여 주느라 아직 저장하지 않았다. */
+  readonly isUnsaved?: boolean;
 };
 
 type ParseOutcome<T> =
@@ -1526,6 +1548,16 @@ const isBetter = (next: ChunkResult, base: ChunkResult): boolean =>
   (next.failures.length === base.failures.length &&
     next.declarations.length > base.declarations.length);
 
+/** 나눈 결과는 원래 글의 부분 문자열이고 순서도 같다. */
+const locate = (source: Piece, parts: readonly string[]): Piece[] => {
+  let cursor = 0;
+  return parts.map((part) => {
+    const at = Math.max(source.text.indexOf(part, cursor), cursor);
+    cursor = at + part.length;
+    return cutPiece(source, at, cursor);
+  });
+};
+
 export function parseStyleRequest(input: string): StyleRequestParseResult {
   const normalized = normalizeInput(input);
   if (hasDangerousSyntax(normalized.replace(/[\r\n]/g, ' '))) {
@@ -1534,6 +1566,22 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
       failures: [{ input: input.trim(), reason: 'safety-rejected', deferredToAgent: false }],
     };
   }
+  const chunks = locate({ at: 0, text: normalized }, splitTopLevel(normalized));
+  return (
+    parseScopedRequest(input, normalized, chunks, parsePlain) ??
+    parseChunks(input, normalized, chunks)
+  );
+}
+
+/** 상태·조건이 없는 글. 안전 검증은 문장 전체에 이미 했다. */
+const parsePlain = (text: string): StyleRequestParseResult =>
+  parseChunks(text, text, locate({ at: 0, text }, splitTopLevel(text)));
+
+function parseChunks(
+  input: string,
+  normalized: string,
+  chunks: readonly Piece[],
+): StyleRequestParseResult {
   const phraseCache = new Map<string, SinglePhraseResult>();
   const evaluateCached = (phrase: string): SinglePhraseResult => {
     const cached = phraseCache.get(phrase);
@@ -1544,16 +1592,6 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
     const result = evaluatePhrase(phrase.replace(/\s+/gu, ' '));
     phraseCache.set(phrase, result);
     return result;
-  };
-
-  /** 나눈 결과는 원래 글의 부분 문자열이고 순서도 같다. */
-  const locate = (source: Piece, parts: readonly string[]): Piece[] => {
-    let cursor = 0;
-    return parts.map((part) => {
-      const at = Math.max(source.text.indexOf(part, cursor), cursor);
-      cursor = at + part.length;
-      return cutPiece(source, at, cursor);
-    });
   };
 
   const failWhole = (source: Piece): ChunkResult => ({
@@ -1662,7 +1700,6 @@ export function parseStyleRequest(input: string): StyleRequestParseResult {
       : base;
   };
 
-  const chunks = locate({ at: 0, text: normalized }, splitTopLevel(normalized));
   const manyTargets = hasManyTargets(
     chunks.flatMap((chunk) => splitPiece(chunk, CONNECTIVE_PATTERN)),
   );

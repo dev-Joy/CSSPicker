@@ -7,6 +7,7 @@ import {
   PendingChangeBaseSchema,
   refineSkipReason,
 } from './pending-change.js';
+import { refineStructuredRequests } from './structured-request.js';
 
 // spec §6.5 — MCP stdio 도구 인자. mark_changes_applied → AppliedResponse, release_changes → ReleaseResponse 는
 // http.ts 응답 스키마를 재사용한다. list_pending_changes 결과는 styleRequest 를 제거하고
@@ -105,6 +106,7 @@ export const McpStylePendingChangeSchema = PendingChangeBaseSchema.omit({ styleR
       ctx.addIssue({ code: 'custom', path: ['changes'], message: MCP_EMPTY_CHANGE_MESSAGE });
     }
     refineSkipReason(value, ctx);
+    refineStructuredRequests(value, ctx);
   });
 
 /** list_pending_changes dom_move 항목 view(spec §6.1.13·§6.5). */

@@ -10,7 +10,6 @@ import {
   type ChangeStatus,
   type ChangeWarning,
   type DomMoveMutation,
-  type ParentChange,
   type ParentResolution,
   type PendingChange,
   type ReleaseResponse,
@@ -88,9 +87,9 @@ export type ChangeResolutionPatch = Pick<PendingChange, 'reactTarget' | 'verific
   readonly warnings?: readonly ChangeWarning[];
 };
 
-/** 저장·이벤트에 쓰는 부모 위치 조각. 부모 changes 는 재검증으로 바뀌지 않는다. */
+/** 저장·이벤트에 쓰는 부모 위치 조각(`parentChange`·`structuredParent` 공용). 그 밖의 부모 값은 재검증으로 바뀌지 않는다. */
 export const parentResolutionOf = (
-  parent: ParentChange | undefined,
+  parent: ParentResolution | undefined,
 ): { parentResolution?: ParentResolution } =>
   parent === undefined
     ? {}
@@ -337,6 +336,9 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
           ...(parentResolution === undefined || current.parentChange === undefined
             ? {}
             : { parentChange: { ...current.parentChange, ...parentResolution } }),
+          ...(parentResolution === undefined || current.structuredParent === undefined
+            ? {}
+            : { structuredParent: { ...current.structuredParent, ...parentResolution } }),
         });
       }
       return true;

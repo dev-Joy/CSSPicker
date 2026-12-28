@@ -5,6 +5,7 @@ import {
   MAX_RAW_CSS_LENGTH,
   MAX_SOURCE_PATH_HINTS,
   MAX_SOURCE_PATH_HINT_LENGTH,
+  MAX_STRUCTURED_REQUESTS,
   STYLE_REQUEST_MAX_LENGTH,
 } from '../constants.js';
 import { normalizeStyleRequest } from '../normalize/style-request.js';
@@ -17,6 +18,12 @@ import { ChangeStatusSchema } from './source-location.js';
 import { StyleContextSchema } from './style-context.js';
 import { StylePropsSchema } from './style-props.js';
 import { StyleReferenceSchema } from './style-reference.js';
+import {
+  StructuredParentInputSchema,
+  StructuredParentSchema,
+  StructuredRequestSchema,
+  refineStructuredRequests,
+} from './structured-request.js';
 import { SourceAnchorVerificationSchema } from './verification.js';
 
 // spec §6.1.6
@@ -51,6 +58,8 @@ export const PendingChangeBaseSchema = z.object({
   verification: SourceAnchorVerificationSchema.optional(), // 데몬 부착
   styleReference: StyleReferenceSchema.optional(), // spec §6.1.17 — 스타일을 가져온 기준 요소(최소 1건 미계수)
   parentChange: ParentChangeSchema.optional(), // spec §6.1.18 — 부모 요소의 배치 변경
+  structuredRequests: z.array(StructuredRequestSchema).max(MAX_STRUCTURED_REQUESTS).optional(), // spec §6.1.19 — 조건·위치 요청(최소 1건 미계수)
+  structuredParent: StructuredParentSchema.optional(), // spec §6.1.19 — 대상이 부모인 요청의 부모 위치
   screenshotId: z.string().optional(),
   warnings: z.array(ChangeWarningSchema).optional(),
   kind: z.literal('style').optional(), // spec §6.1.6 하위 호환 — 미지정 시 스타일 변경
@@ -106,6 +115,7 @@ export const StylePendingChangeSchema = PendingChangeBaseSchema.superRefine((val
     ctx.addIssue({ code: 'custom', path: ['changes'], message: EMPTY_CHANGE_MESSAGE });
   }
   refineSkipReason(value, ctx);
+  refineStructuredRequests(value, ctx);
 });
 
 /** POST /changes 요청 본문 스타일 항목(spec §6.1.6 입력/저장 구분). clientChangeId 는 omit 대상이 아니다(필수). */
@@ -116,11 +126,15 @@ export const StylePendingChangeDraftInputSchema = PendingChangeBaseSchema.omit({
   skipReason: true,
   verification: true,
 })
-  .extend({ parentChange: ParentChangeInputSchema.optional() })
+  .extend({
+    parentChange: ParentChangeInputSchema.optional(),
+    structuredParent: StructuredParentInputSchema.optional(),
+  })
   .superRefine((value, ctx) => {
     if (!hasAtLeastOneChange(value)) {
       ctx.addIssue({ code: 'custom', path: ['changes'], message: EMPTY_CHANGE_MESSAGE });
     }
+    refineStructuredRequests(value, ctx);
   });
 
 // spec §6.1.13 — INT-20261215-140844 dom_move 별도 브랜치(BaseSchema 파생 후 refine 부착)

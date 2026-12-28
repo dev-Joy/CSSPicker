@@ -20,6 +20,8 @@ import type {
   PseudoState,
   ReactTarget,
   SourceAnchorVerification,
+  StructuredParentInput,
+  StructuredRequest,
   StyleContext,
   StyleProps,
   WsServerEvent,
@@ -29,6 +31,7 @@ import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { LayoutAxis } from '../layout/resolve-layout';
 import type { PreviewTargets } from '../messages/types';
 import type { Baseline } from '../diff/baseline';
+import type { ConfirmedStructured } from '../style-request/structured-requests';
 import type { ConfirmedParent } from '../style-request/use-style-request-preview';
 import { styleReferenceOf, type StyleReferenceDraft } from '../style-copy/compose-reference-edits';
 
@@ -75,6 +78,11 @@ export type EditItem = {
   /** INT-20261225-011031 — 직계 부모의 위치와 처음 값. 없으면 부모 변경을 저장할 수 없다. */
   readonly parentTarget?: ParentTarget;
   readonly parentChange?: ParentChange;
+  /** INT-20261225-011034 — 확정한 화면 크기·위치 요청. 부모를 바꾸는 요청이 있을 때만 부모 위치가 있다. */
+  readonly structuredRequests?: readonly StructuredRequest[];
+  readonly structuredParent?: StructuredParentInput;
+  /** 상태별로 나눠 만든 항목의 출처. 이 화면에서만 쓰고 전송하지 않는다. */
+  readonly derivedFrom?: { readonly changeId: string; readonly state: PseudoState };
   readonly instanceCount: number | null;
   readonly instanceCountTruncated?: boolean;
   /** E-12 — Pick 시점 root font-size(px). rem 환산 기준. */
@@ -179,6 +187,8 @@ export type DraftPatch = {
   readonly styleReference?: StyleReferenceDraft | null;
   /** 부모 값을 더한다. null 이면 부모 변경을 지운다. */
   readonly parent?: ConfirmedParent | null;
+  /** 화면 크기·위치 요청을 통째로 바꾼다. null 이면 지운다. */
+  readonly structured?: ConfirmedStructured | null;
   readonly pseudoState?: PseudoState;
   readonly scope?: ChangeScope;
   readonly hoverPinMode?: HoverPinMode;
@@ -262,6 +272,7 @@ const sourcePathHintsOf = (item: EditItem): string[] => {
     pushLocationHints(raw, node.definitionLocation);
   }
   pushLocationHints(raw, item.parentChange?.reactTarget.location);
+  pushLocationHints(raw, item.structuredParent?.reactTarget.location);
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     pushLocationHints(raw, item.domMove.movedElementSource);
     pushLocationHints(raw, item.domMove.referenceElementSource);
@@ -328,6 +339,10 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
     ...(styleRequest === undefined ? {} : { styleRequest }),
     ...(styleReference === undefined ? {} : { styleReference }),
     ...(item.parentChange === undefined ? {} : { parentChange: item.parentChange }),
+    ...(item.structuredRequests === undefined
+      ? {}
+      : { structuredRequests: item.structuredRequests.map((request) => ({ ...request })) }),
+    ...(item.structuredParent === undefined ? {} : { structuredParent: item.structuredParent }),
     ...hintField,
     ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
   };

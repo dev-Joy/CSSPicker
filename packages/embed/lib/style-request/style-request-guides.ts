@@ -17,4 +17,10 @@ export const STYLE_REQUEST_FAILURE_GUIDES: Readonly<Record<StyleRequestFailureRe
     '안전을 위해 미리보기하지 않았어요. 따옴표나 특수 기호를 빼고 "글자색 파란색"처럼 적어보세요',
   'no-border':
     '테두리가 없는 부분이 있어요. "테두리 1px 실선 빨강"처럼 두께와 모양을 함께 적어보세요',
+  'state-unclear':
+    '어느 상태에서 바꿀지 정하기 어려워요. "마우스 올리면 배경 파란색"처럼 적어보세요',
+  'condition-unclear':
+    '어느 화면에서 어떻게 바꿀지 정하기 어려워요. "모바일에서는 글자 14px"처럼 적어보세요',
+  'transition-alone':
+    '어떤 변화에 쓸지 함께 적어 주세요. "마우스 올리면 배경 파란색, 부드럽게 바뀌게"처럼 적어보세요',
 };

@@ -9,7 +9,7 @@ import {
 } from '../layout/resolve-layout';
 import { applyUnit } from '../diff/units';
 import { definitionLocationTextOf } from './batch';
-import { hasDomMoveHistory, idOf, matches } from './selectors';
+import { hasDomMoveHistory, idOf, isPreviewGone, matches, placeOf, type Placed } from './selectors';
 import {
   INITIAL_PROJECT_ROOTS_STATE,
   type DraftPatch,
@@ -39,19 +39,6 @@ const afterOf = (raw: string, unit: CssValueUnit | undefined, rootFontSizePx: nu
 const isLayoutProperty = (property: string): boolean =>
   property === 'gap' ||
   [...LAYOUT_BOX_PROPERTIES, ...SELF_LAYOUT_PROPERTIES].some((name) => name === property);
-
-type Placed = Pick<EditItem, 'reactTarget' | 'documentTarget' | 'pickedPlace'>;
-
-/** 고른 순간의 소스 위치와 선택자로 만든 요소 식별자. */
-const placeOf = ({ reactTarget, documentTarget, pickedPlace }: Placed): string =>
-  pickedPlace ??
-  JSON.stringify([reactTarget.location, reactTarget.slotSelector, documentTarget?.selector]);
-
-/** effects 가 미리보기를 지우는 때와 같다. 서버가 모르는 항목은 꺼진 채로 남는다. */
-const isPreviewGone = ({ status, unknownAfterSync, previewEnabled }: EditItem): boolean =>
-  status === 'applied' ||
-  status === 'skipped' ||
-  (unknownAfterSync === true && previewEnabled === false);
 
 /** `target` 요소에서 다른 항목도 바꾼 속성인지 판정한다. `withDirect` 면 그 요소를 직접 고친 항목도 본다. */
 const sharedWith = (
@@ -117,6 +104,27 @@ const withParent = (
   return changes.length === 0
     ? rest
     : { ...rest, parentChange: { ...target, changes, affectedCount: parent.affectedCount } };
+};
+
+/** 부모 위치를 모르면 부모를 바꾸는 요청은 저장하지 않는다. */
+const withStructured = (item: EditItem, structured: DraftPatch['structured']): EditItem => {
+  const { structuredRequests: _requests, structuredParent: _parent, ...rest } = item;
+  const { requests = [], parentCount } = structured ?? {};
+  const kept = requests.filter(
+    ({ target }) => target !== 'parent' || item.parentTarget !== undefined,
+  );
+  if (kept.length === 0) {
+    return rest;
+  }
+  if (!kept.some(({ target }) => target === 'parent') || item.parentTarget === undefined) {
+    return { ...rest, structuredRequests: kept };
+  }
+  const { baseline: _baseline, ...target } = item.parentTarget;
+  return {
+    ...rest,
+    structuredRequests: kept,
+    structuredParent: { ...target, affectedCount: Math.max(parentCount ?? 1, 1) },
+  };
 };
 
 /** edits/units 로 changes 를 다시 계산하고 scope·pseudoState·rawCss·note·styleRequest 를 반영한다(FR-04). */
@@ -248,6 +256,16 @@ const applyDraftPatch = (
   }
   if (patch.parent !== undefined) {
     next = withParent(next, patch.parent, items);
+  }
+  if (patch.structured !== undefined) {
+    next = withStructured(next, patch.structured);
+  } else if (
+    next.structuredRequests !== undefined &&
+    // 확정한 뒤 문장을 고치거나 기본 상태가 아니게 되면 뜻이 달라지므로 다시 확정하게 한다.
+    (next.styleRequest !== item.styleRequest ||
+      (next.styleContext.pseudoState ?? 'default') !== 'default')
+  ) {
+    next = withStructured(next, null);
   }
   if (patch.detachedTarget !== undefined) {
     next = { ...next, detachedTarget: patch.detachedTarget };
@@ -391,6 +409,12 @@ const applyRevalidated = (item: EditItem, update: ChangeRevalidatedItem): EditIt
   }
   if (next.parentChange !== undefined && update.parentResolution !== undefined) {
     next = { ...next, parentChange: { ...next.parentChange, ...update.parentResolution } };
+  }
+  if (next.structuredParent !== undefined && update.parentResolution !== undefined) {
+    next = {
+      ...next,
+      structuredParent: { ...next.structuredParent, ...update.parentResolution },
+    };
   }
   if (item.kind === 'dom_move' && update.mutation !== undefined) {
     next = { ...next, domMove: update.mutation };

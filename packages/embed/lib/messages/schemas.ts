@@ -44,6 +44,7 @@ import {
   type Highlight2DNodePayload,
   type InlineStyleLayoutResult,
   type LayoutStateResultPayload,
+  type ConditionalLayout,
   type SavedLayout,
   type InlineStyleLlmResult,
   type InlineStylePreviewClearPayload,
@@ -480,9 +481,7 @@ const isInlineStylePreviewReason = (
   typeof value === 'string' && (INLINE_STYLE_PREVIEW_REASONS as readonly string[]).includes(value);
 
 /** 같은 창의 패널이 만들고, 적용할 값은 적용 직전에 다시 검증한다. */
-const isSavedLayout = (value: unknown): value is SavedLayout =>
-  isRecord(value) &&
-  isRecord(value['placed']) &&
+const isLayoutLayer = (value: Record<string, unknown>): boolean =>
   [value['self'], value['parent']].every(
     (entries) =>
       Array.isArray(entries) &&
@@ -493,6 +492,9 @@ const isSavedLayout = (value: unknown): value is SavedLayout =>
           typeof entry['value'] === 'string',
       ),
   );
+
+const isSavedLayout = (value: unknown): value is SavedLayout =>
+  isRecord(value) && isRecord(value['placed']) && isLayoutLayer(value);
 
 const parseInlineTargetFields = (
   value: Record<string, unknown>,
@@ -520,6 +522,14 @@ const parseInlineTargetFields = (
   });
 };
 
+/** 없거나, 모든 항목이 조건에 맞는 객체인 배열인지. */
+const isListOf = (
+  value: unknown,
+  accepts: (entry: Record<string, unknown>) => boolean = () => true,
+): boolean =>
+  value === undefined ||
+  (Array.isArray(value) && value.every((entry) => isRecord(entry) && accepts(entry)));
+
 export const parseInlineStylePreviewSet = (
   value: unknown,
 ): ParseResult<InlineStylePreviewSetPayload> => {
@@ -540,8 +550,26 @@ export const parseInlineStylePreviewSet = (
   const fields = parseInlineTargetFields(value);
   const llmPatches = StylePreviewPatchSchema.array().optional().safeParse(value['llmPatches']);
   // 배치 의도는 같은 창의 패널이 만들고, 적용할 값은 적용 직전에 다시 검증한다.
-  const { intents, answers, asksFit } = value;
+  const { intents, answers, asksFit, stateDeclarations, conditional, savedTransition } = value;
   if (
+    !isListOf(
+      stateDeclarations,
+      (entry) =>
+        /^(?:hover|focus|active)$/.test(String(entry['state'])) &&
+        isListOf(
+          entry['declarations'] ?? null,
+          (one) => isNonEmptyString(one['property']) && typeof one['value'] === 'string',
+        ),
+    ) ||
+    (savedTransition !== undefined && typeof savedTransition !== 'string') ||
+    !isListOf(
+      conditional,
+      ({ intents: asked, under, saved, savedUnder }) =>
+        isListOf(asked ?? null) &&
+        Array.isArray(under) &&
+        under.every(isInteger) &&
+        [saved, savedUnder].every((layers) => isListOf(layers ?? null, isLayoutLayer)),
+    ) ||
     !fields.ok ||
     !llmPatches.success ||
     (intents !== undefined && !(Array.isArray(intents) && intents.every(isRecord))) ||
@@ -556,6 +584,17 @@ export const parseInlineStylePreviewSet = (
     ...(intents === undefined ? {} : { intents: intents as unknown as readonly LayoutIntent[] }),
     ...(answers === undefined ? {} : { answers: answers as LayoutAnswers }),
     ...(asksFit === true ? { asksFit } : {}),
+    ...(savedTransition === undefined ? {} : { savedTransition }),
+    ...(stateDeclarations === undefined
+      ? {}
+      : {
+          stateDeclarations: stateDeclarations as NonNullable<
+            InlineStylePreviewSetPayload['stateDeclarations']
+          >,
+        }),
+    ...(conditional === undefined
+      ? {}
+      : { conditional: conditional as readonly ConditionalLayout[] }),
   });
 };
 
@@ -654,6 +693,9 @@ const isInlineStyleLlmResult = (value: unknown): value is InlineStyleLlmResult =
 
 const LAYOUT_RESULT_LISTS = ['declarations', 'parentDeclarations', 'notes', 'failures', 'choices'];
 
+const isLayoutResult = (value: Record<string, unknown>): boolean =>
+  LAYOUT_RESULT_LISTS.every((key) => Array.isArray(value[key]));
+
 export const parseInlineStylePreviewResult = (
   value: unknown,
 ): ParseResult<InlineStylePreviewResultPayload> => {
@@ -676,13 +718,13 @@ export const parseInlineStylePreviewResult = (
   }
   const requestSeq = value['requestSeq'];
   const llm = value['llm'];
-  const { layout, parentChildCount, overflows } = value;
+  const { layout, parentChildCount, overflows, conditional, transition } = value;
   if (
     !isOptionalInteger(requestSeq) ||
     !isOptionalInteger(parentChildCount) ||
     (llm !== undefined && !isInlineStyleLlmResult(llm)) ||
-    (layout !== undefined &&
-      !(isRecord(layout) && LAYOUT_RESULT_LISTS.every((key) => Array.isArray(layout[key]))))
+    (layout !== undefined && !(isRecord(layout) && isLayoutResult(layout))) ||
+    !isListOf(conditional, isLayoutResult)
   ) {
     return fail();
   }
@@ -705,6 +747,10 @@ export const parseInlineStylePreviewResult = (
     ...(layout === undefined ? {} : { layout: layout as InlineStyleLayoutResult }),
     ...(parentChildCount === undefined ? {} : { parentChildCount }),
     ...(typeof overflows === 'boolean' ? { overflows } : {}),
+    ...(typeof transition === 'string' ? { transition } : {}),
+    ...(conditional === undefined
+      ? {}
+      : { conditional: conditional as readonly InlineStyleLayoutResult[] }),
   });
 };
 

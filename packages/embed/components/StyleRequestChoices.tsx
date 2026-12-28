@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type { LayoutAnswers, LayoutChoice } from '../lib/layout/layout-intent';
 import {
+  DISMISS_OPTION,
   LEVEL_VALUES,
   type OpenStyleChoice,
   type StyleChoicePick,
@@ -97,7 +98,7 @@ export function StyleLevelChoices({ choice, pick, onPick }: StyleLevelChoicesPro
       data-style-request-choice=""
       className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600"
     >
-      <span>{choice.source}</span>
+      <span>{kind === 'options' ? choice.label : choice.source}</span>
       {asksSide ? options('side', SPACE_OPTIONS) : null}
       {kind === 'level' && (!asksSide || pick.side !== undefined)
         ? options(
@@ -112,6 +113,17 @@ export function StyleLevelChoices({ choice, pick, onPick }: StyleLevelChoicesPro
         : null}
       {kind === 'object-fit' ? options('fit', FIT_OPTIONS) : null}
       {kind === 'nowrap' ? options('wrap', WRAP_OPTIONS) : null}
+      {kind === 'options'
+        ? options(
+            'option',
+            choice.options.map(({ label }, index) => [`${index}`, label]),
+          )
+        : null}
+      {kind === 'options' ? (
+        <Button size="xs" onClick={() => onPick({ option: DISMISS_OPTION })}>
+          닫기
+        </Button>
+      ) : null}
       {kind === 'gradient' ? (
         <>
           {choice.direction === undefined ? options('direction', DIRECTION_OPTIONS) : null}

@@ -599,6 +599,45 @@ describe('dom_move FR-09 payload guards', () => {
       ).toBe(false);
     });
 
+    it('조건부 배치와 함께 볼 저장 배치의 형태를 확인한다 (INT-20261225-011034 AC-22)', () => {
+      const base = { tabId: 7, changeId: 'c1', declarations: [], targets: { scope: 'instance' } };
+      const saved = { self: [], parent: [], placed: {} };
+      const intents = [{ kind: 'direction', value: 'row', source: '가로' }];
+      const layer = { self: [{ property: 'display', value: 'flex' }], parent: [] };
+      const layers = { saved: [layer], savedUnder: [layer, layer] };
+      const conditional = [
+        { intents, under: [], saved: [], savedUnder: [] },
+        { intents, under: [0], ...layers },
+      ];
+      expect(parseInlineStylePreviewSet({ ...base, conditional, saved })).toMatchObject({
+        ok: true,
+        value: { conditional, saved },
+      });
+      for (const bad of [
+        { conditional: {} },
+        { conditional: [intents] },
+        { conditional: [{ ...layers, under: [] }] },
+        { conditional: [{ ...layers, intents: [null], under: [] }] },
+        { conditional: [{ ...layers, intents }] },
+        { conditional: [{ ...layers, intents, under: ['0'] }] },
+        { conditional: [{ ...layers, intents, under: [0.5] }] },
+        ...['saved', 'savedUnder'].flatMap((name) =>
+          [
+            undefined,
+            {},
+            [null],
+            [{ self: [] }],
+            [{ self: [], parent: {} }],
+            [{ self: [{ property: 'display' }], parent: [] }],
+          ].map((bad) => ({ conditional: [{ intents, under: [], ...layers, [name]: bad }] })),
+        ),
+        { saved: { ...saved, self: {} } },
+        { saved: { ...saved, parent: [{ property: 'display' }] } },
+      ]) {
+        expect(parseInlineStylePreviewSet({ ...base, ...bad }).ok, JSON.stringify(bad)).toBe(false);
+      }
+    });
+
     it('passes layout intents, answers and results (INT-20261225-011031)', () => {
       const base = { tabId: 7, changeId: 'c1', declarations: [], targets: { scope: 'instance' } };
       const intents = [{ kind: 'direction', value: 'row', source: '가로' }];

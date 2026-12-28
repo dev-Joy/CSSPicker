@@ -6,7 +6,8 @@ import {
 } from '@csspicker/shared';
 import type { DaemonAdapter } from '../edit-store/daemon-adapter';
 import { defaultTimers, type TimerApi } from '../messages/runtime';
-import { parseStyleRequest } from './parse-style-request';
+import { loggableTextOf } from './loggable-text';
+import { parseStyleRequest, type StyleRequestFailureReason } from './parse-style-request';
 import { STYLE_REQUEST_DEBOUNCE_MS } from './use-style-request-preview';
 
 // INT-20261225-011036 — 바로 미리보기하지 못한 구절과 이유를, 사용자가 켰을 때만 데몬 파일에 모은다.
@@ -15,20 +16,26 @@ import { STYLE_REQUEST_DEBOUNCE_MS } from './use-style-request-preview';
 /** 자동 해석 뒤 이 시간 동안 입력이 없으면 저장한다. */
 const IDLE_MS = 5_000;
 
-/** 따옴표 안은 화면 문구일 수 있어 문장 전체를 저장하지 않는다. */
-const QUOTE_PATTERN = /["'`“”„‘’‚«»「」『』＂＇]/;
+/** 상태·조건을 정하지 못한 말은 데몬 기록에서 애매한 표현으로 센다. */
+const loggedReasonOf = (
+  reason: Exclude<StyleRequestFailureReason, 'safety-rejected' | 'no-border'>,
+): UnparsedRequestInput['reason'] =>
+  reason === 'state-unclear' || reason === 'condition-unclear' || reason === 'transition-alone'
+    ? 'relative-or-ambiguous'
+    : reason;
 
 const entriesOf = (value: string): readonly UnparsedRequestInput[] => {
-  if (QUOTE_PATTERN.test(value)) {
+  const text = loggableTextOf(value);
+  if (text === null) {
     return [];
   }
   const entries: UnparsedRequestInput[] = [];
-  for (const { input, reason } of parseStyleRequest(value).failures) {
+  for (const { input, reason } of parseStyleRequest(text).failures) {
     if (reason === 'safety-rejected') {
       return [];
     }
     if (reason !== 'no-border') {
-      entries.push({ text: input, reason });
+      entries.push({ text: input, reason: loggedReasonOf(reason) });
     }
   }
   return entries.slice(0, MAX_UNPARSED_REQUESTS_PER_POST);

@@ -399,6 +399,55 @@ describe('createProjectRootRevalidator integration (AC-07)', () => {
     expect(event).toMatchObject({ payload: { updates: [{ parentResolution: resolved }] } });
     expect(JSON.stringify(event)).not.toContain('affectedCount');
   });
+
+  it.each([false, true])(
+    'moves structuredParent through the same parentResolution (with parentChange: %s, INT-20261225-011034)',
+    async (both) => {
+      const origin = 'http://localhost:5173';
+      const base = draftAtFile(origin);
+      const parent = { reactTarget: base.reactTarget, affectedCount: 2 };
+      const change = await createChangePipeline().process({
+        ...base,
+        structuredRequests: [
+          {
+            kind: 'responsive',
+            target: 'parent',
+            viewport: { device: 'mobile' },
+            declarations: [{ property: 'display', value: 'flex' }],
+            text: '모바일에서는 세로로',
+          },
+        ],
+        structuredParent: parent,
+        ...(both
+          ? {
+              parentChange: {
+                ...parent,
+                changes: [
+                  { property: 'gap', before: null, beforeComputed: 'normal', after: '1px' },
+                ],
+              },
+            }
+          : {}),
+      });
+      store.add([change]);
+      events.length = 0;
+      await manual.set(origin, project.root);
+      await revalidator.idle();
+      const resolved = {
+        reactTarget: { location: { file: 'src/components/Button.tsx' } },
+        verification: { projectRoot: project.root },
+      };
+      const stored = store.getByIds([change.id]).changes[0];
+      expect(stored).toMatchObject({
+        structuredParent: { ...resolved, affectedCount: 2 },
+        ...(both ? { parentChange: { ...resolved, changes: [{ after: '1px' }] } } : {}),
+      });
+      expect('parentChange' in stored!).toBe(both);
+      expect(events.find(({ type }) => type === 'change:revalidated')).toMatchObject({
+        payload: { updates: [{ parentResolution: resolved }] },
+      });
+    },
+  );
 });
 
 describe('createProjectRootRevalidator scheduling (serial · coalescing · dispose)', () => {

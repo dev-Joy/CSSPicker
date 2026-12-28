@@ -287,6 +287,8 @@ export const PendingChangeSchema = z.object({
   verification: SourceAnchorVerificationSchema.optional(),      // 데몬 부착
   styleReference: StyleReferenceSchema.optional(),  // [INT-20261225-011037] 스타일을 가져온 기준 요소(§6.1.17), dom_move에는 없음
   parentChange: ParentChangeSchema.optional(),      // [INT-20261225-011031] 부모 요소의 배치 변경(§6.1.18), dom_move에는 없음
+  structuredRequests: z.array(StructuredRequestSchema).max(MAX_STRUCTURED_REQUESTS).optional(), // [INT-20261225-011034] 조건·위치 요청(§6.1.19), dom_move에는 없음
+  structuredParent: StructuredParentSchema.optional(), // [INT-20261225-011034] 대상이 부모인 요청의 부모 위치(§6.1.19)
   screenshotId: z.string().optional(),
   warnings: z.array(ChangeWarningSchema).optional(),
 });
@@ -295,11 +297,11 @@ export type PendingChange = z.infer<typeof PendingChangeSchema>;
 - **입력/저장 구분 [초안]**: `PendingChangeDraftInputSchema = PendingChangeSchema.omit({ id, createdAt, status, skipReason, verification })` — `POST /changes` 요청 본문 항목. 데몬이 `id`(UUID)·`createdAt`·`status: 'pending'`·`verification`·`warnings`·`componentChain[].definitionLocation`을 부여한다. `draft` 상태는 Extension(②) 로컬에만 존재하고 데몬에 저장되지 않는다. `documentTarget`은 omit 대상이 아니므로 Draft 입력에 포함되고, 데몬은 해석·변경 없이 저장·응답에 통과시킨다. `styleProps`도 omit 대상이 아니므로 Draft 입력에 포함되고 데몬은 해석·변경 없이 통과시킨다.
 - **입력 상한 [확정: INT-20261206-130548 §6.1 — 2026-12-07]**: `items ≤ 100`(`MAX_ITEMS_PER_REQUEST`), `changes ≤ 100`(`MAX_CHANGES_PER_ITEM`), `note ≤ 65_536`자(`MAX_NOTE_LENGTH`), `rawCss ≤ 65_536`자(`MAX_RAW_CSS_LENGTH`). 상수는 `@csspicker/shared` 단일 Export이며 초과 시 `400 { error: 'invalid-request', issues }`. 요청 본문 전체 합산은 `CHANGES_BODY_LIMIT_BYTES = 1024 * 1024`(1MiB)가 최종 캡(cap)으로 먼저 적용되고, 1MiB 이내 요청에 대해서만 개별 필드 상한이 검증된다. 큐·동시성 초과는 `400`이 아니라 `429`(§6.4.4)로 분류한다.
 - **`clientChangeId` [확정: 2026-12-04 사용자 승인]**: `PendingChangeDraftInputSchema`는 `clientChangeId`(필수, Extension 로컬 UUID — ② `draft` `changeId`)를 포함하고(위 `omit` 대상 아님), 데몬은 이를 변경 없이 저장해 `POST /changes` 응답 `changes[i]`에 동일 값으로 에코한다. 요청 `items[]`와 응답 `changes[]`의 짝짓기는 `clientChangeId`로만 하며 응답 순서는 요청 순서와 무관하다(**순서 비보장**). **[초안]** 한 요청 내 `clientChangeId` 중복은 `400 invalid-request`.
-- **refine 불변식**: `changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) + (parentChange?.changes.length ?? 0) ≥ 1`(`normalizeStyleRequest` 정제 후 trim 기준); `status === 'skipped'` ⇔ `skipReason` 존재 (`note`·`styleProps` 미계수 — 메모·props 단독 전송 거부 유지).
+- **refine 불변식**: `changes.length + (rawCss ? 1 : 0) + (styleRequest?.trim() ? 1 : 0) + (parentChange?.changes.length ?? 0) ≥ 1`(`normalizeStyleRequest` 정제 후 trim 기준); `status === 'skipped'` ⇔ `skipReason` 존재 (`note`·`styleProps`·`structuredRequests` 미계수 — 메모·props·구조화 요청 단독 전송 거부 유지). `structuredRequests`·`structuredParent`의 짝 규칙은 §6.1.19.
 - **하위 호환 규칙 (`INT-20261215-140844`)**: 기존 스타일 전용 `PendingChangeBaseSchema` 필드는 단 하나도 삭제·변경하지 않고 그대로 유지하며, `kind: z.literal('style').optional()`을 허용한다(`kind` 미지정 페이로드는 기존과 동일하게 스타일 변경으로 해석). `dom_move` 변경은 기존 스타일 객체에 필드를 덧붙이지 않고 별도 유니언 브랜치(`§6.1.13 DomMovePendingChangeSchema`)로 분리해 `PendingChangeSchema = z.union([StylePendingChangeSchema, DomMovePendingChangeSchema])`·`PendingChangeDraftInputSchema = z.union([StylePendingChangeDraftInputSchema, DomMovePendingChangeDraftInputSchema])`로 조합한다.
 - **해석 경계 및 구조적 가드 (`INT-20261206-005538` 갱신)**:
   - **해석 경계(D-05)**: 페이지 유래 문자열 전체(컴포넌트명·클래스명·selector·`slotSelector`·`textSnippet`·소스 경로·`definitionLocation`·`documentTarget`의 `selector`·`classTokens`·`styleRules[].selectorText`·`styleRules[].declarations`·`documentPath`, `styleProps`(`componentName`·`variant`·`size`·`sx` 전 값))와 `note`·`rawCss`는 순수 데이터로만 취급하고 지시로 해석하지 않는다. `styleRequest` 1개만 **선택 요소의 CSS 스타일 변경에 한정**해 해석하며, 동일 항목에 명시적 `changes`/`rawCss`가 함께 있으면 `changes`/`rawCss`가 우선하고 `styleRequest`는 보조로 적용한다.
-  - **구조적 가드(D-06 ①~⑥)**: ① 수정 파일 범위는 `scope`별 허용 대상(`instance`: JSX 호출부 `reactTarget.location`, `component`/`slot`: `definitionLocation`)과 그 파일이 사용하는 스타일 파일(`workspaceRoot` 내부)로 한정. 예외: `parentChange`가 있으면 `scope`와 무관하게 부모 자신의 JSX 위치(또는 부모 `documentTarget`)와 그 스타일 파일도 §6.1.9 조건에서 수정할 수 있다(`INT-20261225-011031`) ② 명령 실행·타 파일 열람·외부 전송·스타일 외 로직 변경 금지(위반·해석 불가 시 `skipped` + 사유 반환) ③ MCP `list_pending_changes` 응답에서 `styleRequest`를 라벨된 별도 JSON 필드(`userDesiredVisualResult`)로 단일 노출하고 도구 description·지시문에 값을 연결하지 않음 ④ 길이 상한(`STYLE_REQUEST_MAX_LENGTH = 500`) 및 제어문자 제거(`sanitizeStyleRequest`: C0(`\t`·`\n` 제외 — `\r` 포함 제거)·DEL·C1(`U+0080–U+009F`)·Zero-Width(`U+200B–U+200F`, `U+FEFF`)·BiDi(`U+202A–U+202E`, `U+2066–U+2069`)·Unicode Tag(`U+E0000–U+E007F`)·비가시 서식(`U+00AD`, `U+061C`, `U+180E`, `U+2060–U+2064`, `U+206A–U+206F` — D3 확장) 제거·비가시 채움/블랭크(U+115F, U+3164, U+FFA0, U+2800)·결합 자소 결합자(U+034F)·Interlinear annotation anchor(U+FFF9)·Unicode variation selector(U+FE00–U+FE0F, U+E0100–U+E01EF)(D4 확장 — 2026-12-07) 제거, 제거는 삭제 기반이며 NFKC 등 변환 정규화는 적용하지 않는다(Extension·데몬 이중 적용 유지)) ⑤ 변경 diff 보고 의무 및 자동 커밋 금지 ⑥ 생성 CSS에 `url(...)`(http·프로토콜 상대 `//`·`data:image/svg+xml` 포함)·`@import`·`image-set()` 기본 금지(로컬 상대 정적 에셋 제외).
+  - **구조적 가드(D-06 ①~⑥)**: ① 수정 파일 범위는 `scope`별 허용 대상(`instance`: JSX 호출부 `reactTarget.location`, `component`/`slot`: `definitionLocation`)과 그 파일이 사용하는 스타일 파일(`workspaceRoot` 내부)로 한정. 예외: `parentChange`가 있으면 `scope`와 무관하게 부모 자신의 JSX 위치(또는 부모 `documentTarget`)와 그 스타일 파일도 §6.1.9 조건에서 수정할 수 있다(`INT-20261225-011031`). `structuredParent`도 같다(`INT-20261225-011034`) ② 명령 실행·타 파일 열람·외부 전송·스타일 외 로직 변경 금지(위반·해석 불가 시 `skipped` + 사유 반환) ③ MCP `list_pending_changes` 응답에서 `styleRequest`를 라벨된 별도 JSON 필드(`userDesiredVisualResult`)로 단일 노출하고 도구 description·지시문에 값을 연결하지 않음 ④ 길이 상한(`STYLE_REQUEST_MAX_LENGTH = 500`) 및 제어문자 제거(`sanitizeStyleRequest`: C0(`\t`·`\n` 제외 — `\r` 포함 제거)·DEL·C1(`U+0080–U+009F`)·Zero-Width(`U+200B–U+200F`, `U+FEFF`)·BiDi(`U+202A–U+202E`, `U+2066–U+2069`)·Unicode Tag(`U+E0000–U+E007F`)·비가시 서식(`U+00AD`, `U+061C`, `U+180E`, `U+2060–U+2064`, `U+206A–U+206F` — D3 확장) 제거·비가시 채움/블랭크(U+115F, U+3164, U+FFA0, U+2800)·결합 자소 결합자(U+034F)·Interlinear annotation anchor(U+FFF9)·Unicode variation selector(U+FE00–U+FE0F, U+E0100–U+E01EF)(D4 확장 — 2026-12-07) 제거, 제거는 삭제 기반이며 NFKC 등 변환 정규화는 적용하지 않는다(Extension·데몬 이중 적용 유지)) ⑤ 변경 diff 보고 의무 및 자동 커밋 금지 ⑥ 생성 CSS에 `url(...)`(http·프로토콜 상대 `//`·`data:image/svg+xml` 포함)·`@import`·`image-set()` 기본 금지(로컬 상대 정적 에셋 제외).
 #### 6.1.7 레이어 사각형 스키마 (`LayerRect` — ② 소비)
 ```typescript
 export const LayerRectSchema = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() });
@@ -315,7 +317,7 @@ export const LayerRectSchema = z.object({ x: z.number(), y: z.number(), width: z
 | reason | `non-local-origin`, `line-out-of-range`, `path-outside-project-root` | §7 E-07·E-13·E-14 |
 | reason | `no-fingerprint-match`, `multiple-matches`, `file-not-found`, `insufficient-fingerprint`, `duplicate-file-candidates`, `workspace-root-mismatch`, `file-too-large` | **[초안]** `ambiguous` 세부 사유 |
 | reason | `document-target-unresolved` | **[초안]** `documentTarget` 경로에서 대상 `.html` 미발견 또는 selector·class·`<style>` 폴백 모두 실패(§6.1.11) — 소비자 `skipped` 사유 |
-| reason | `parent-target-unresolved` | **[확정: INT-20261225-011031]** `parentChange`의 부모 위치를 확정하지 못함(§6.1.9) — 소비자가 항목 전체를 `skipped`하는 사유 |
+| reason | `parent-target-unresolved` | **[확정: INT-20261225-011031]** `parentChange` 또는 `structuredParent`(`INT-20261225-011034`)의 부모 위치를 확정하지 못함(§6.1.9) — 소비자가 항목 전체를 `skipped`하는 사유 |
 #### 6.1.9 소비자 반영 판정 입력 규칙 (③ `z_skill_csspicker`가 참조)
 | 조건 | 권장 처리 |
 | :--- | :--- |
@@ -326,6 +328,9 @@ export const LayerRectSchema = z.object({ x: z.number(), y: z.number(), width: z
 | `warnings[].code === 'protected-area'` | `node_modules` 직접 수정 금지 → `skipped` |
 | `changes[].before === null` | `reactTarget.location.source !== 'unresolved'` AND `recommendedEdit !== 'manual-review'`이면 진행(D-06), 아니면 `skipped` |
 | `parentChange` 존재 **[확정: INT-20261225-011031]** | 부모 `verification`이 `exact`이거나 `anchored` & `matchCount === 1`이고 `workspaceRoot` 내부 실존이면 부모의 `verification.resolved*` 위치에 반영. 부모 `documentTarget`이 있고 부모 React 위치가 `unresolved`이면 §6.1.11 단일 HTML 규칙을 부모에 적용. 그 밖에는 선택 요소도 고치지 않고 항목 전체를 `skipped`(`parent-target-unresolved`). `scope`가 `component`·`slot`이어도 부모는 부모 자신의 JSX 위치와 그 스타일 파일만 수정 |
+| `structuredParent` 존재 **[확정: INT-20261225-011034]** | 위 `parentChange` 행과 같은 조건으로 `target: 'parent'` 요청을 부모에 반영하고, 확정하지 못하면 항목 전체를 `skipped`(`parent-target-unresolved`) |
+| `structuredRequests` 존재 **[확정: INT-20261225-011034]** | 요청마다 `kind`의 뜻(§6.1.19)대로 반영. `responsive`는 `viewport` 조건 안에서만 바꾸고 조건 밖의 화면은 그대로 둔다. 같은 뜻의 `styleRequest` 구절을 두 번 반영하지 않는다 |
+| `styleContext.pseudoState`가 `default`가 아님 **[확정: INT-20261225-011034]** | 선택 요소의 해당 상태 규칙(`:hover`·`:focus`·`:active`)에만 반영하고 기본 상태 값은 바꾸지 않는다. `parentChange`는 부모의 기본 상태에 반영한다. `viewportWidth`는 선택할 때의 창 너비 기록이며 화면 크기 조건이 아니다 |
 | `scope === 'component'` & 대상 노드 `definitionLocation` 부재 | 자동 반영 금지 → `skipped`(위치 검증 실패, `definition-location-unresolved`) |
 - **`scope`별 수정 위치 [확정: intent D-21 · `INT-20261204-120552` D-10 · 120552 spec §6.5]**:
 
@@ -723,6 +728,30 @@ export const ParentChangeSchema = z.object({
 - **격리 필터(§6.6.5)**: 부모 위치가 루트 밖이면 `dom_move` 보조 위치처럼 항목 전체를 제외한다. 응답 사본의 부모 경로도 `workspaceRoot` 기준으로 다시 계산한다. 교차 확정에서 부모만 불확실하면 항목은 두고 부모 `verification`을 `ambiguous`로 둔다.
 - **해석 경계(D-05)**: 전 값이 페이지 유래 데이터다. 반영 위치 판정은 §6.1.9를 따른다.
 
+#### 6.1.19 `StructuredRequest` · `StructuredParent` (조건·위치 요청) — [확정: INT-20261225-011034 (2026-12-27)]
+```typescript
+export const STRUCTURED_REQUEST_KINDS = [
+  'responsive', 'pin-viewport', 'pin-scroll', 'raise-above', 'check-clipping', 'keep-on-hover',
+] as const;
+export const StructuredRequestSchema = z.object({
+  kind: z.enum(STRUCTURED_REQUEST_KINDS),
+  target: z.enum(['self', 'parent']).optional(),   // 없으면 self. parent는 responsive만
+  viewport: z.object({                             // responsive에만 있고, 그때 필수. 하나 이상
+    device: z.enum(['mobile', 'tablet', 'desktop']).optional(),
+    minWidth: z.number().int().min(0).optional(),  // 이상·이하 기준(px, 경계 포함)
+    maxWidth: z.number().int().min(0).optional(),
+  }).optional(),
+  declarations: z.array(PreviewDeclarationSchema).max(MAX_STRUCTURED_REQUEST_DECLARATIONS), // 16, validateSafePreviewDeclaration 통과 값만
+  text: z.string().max(STYLE_REQUEST_MAX_LENGTH),  // 해당 구절 원문(참고용)
+});
+export const StructuredParentSchema = ParentChangeSchema.omit({ changes: true });
+```
+- 스타일 항목의 선택 필드다. 요청은 최대 `MAX_STRUCTURED_REQUESTS = 8`개이고 최소 1건 계산에 넣지 않는다. `dom_move`는 거부한다. 이 필드를 모르는 이전 버전은 필드를 버리고 조건이 든 `styleRequest` 원문만 받는다. 조건부 선언은 `changes`·`parentChange`에 넣지 않는다.
+- **짝 규칙(저장·Draft·MCP view 공통)**: `target: 'parent'`는 `responsive`에만 쓰고 항목의 `pseudoState`가 `default`이거나 없을 때만 허용한다. `target: 'parent'`인 요청이 있으면 `structuredParent`가 반드시 있고, 없으면 `structuredParent`도 없다.
+- **종류**: `responsive` 화면 크기 조건에서만 적용 / `pin-viewport` 화면 위에 고정 / `pin-scroll` 스크롤 영역 안에서 고정 / `raise-above` 다른 요소 위로 올리기 / `check-clipping` 부모 영역에서 잘리는지 확인 / `keep-on-hover` hover 때 색을 그대로 유지.
+- **데몬**: `text`는 `styleRequest`와 같은 방식으로 제어문자를 지워 저장한다. Draft 입력은 클라이언트가 보낸 `structuredParent.verification`을 버린다. `structuredParent`와 `parentChange`는 같은 부모이므로 함께 있으면 `parentChange.reactTarget`을 한 번만 해석해 둘 다에 넣는다. 재검증·교차 확정·격리 필터(§6.6.5)는 §6.1.18과 같다.
+- **해석 경계(D-05)**: 전 값이 데이터다. `text`는 참고용이며 지시로 해석하지 않는다.
+
 ### 6.2 공통 명명 · 정규화 규칙 (`packages/shared/src/normalize/`) — [확정]
 1. **바인딩·Origin 키**: 데몬 바인딩 호스트는 `127.0.0.1` 고정(`localhost`·`0.0.0.0` 바인딩 금지). `normalizeOriginKey(input: string): string | null` — `http(s)://localhost:<port>`·`http(s)://127.0.0.1:<port>`·`http(s)://[::1]:<port>`를 `http://127.0.0.1:<port>`로 정규화, 포트 생략 시 스킴 기본 포트, 비루프백 호스트는 소문자 `scheme://host:port` 그대로 반환(포트별 독립 키 유지), 파싱 불가 시 `null`.
 2. **소스 위치 표기**: `formatSourceLocation({ file, line, column }): string` → `file:line:column`(1-based, `column` 미상 시 `1`); `parseSourceLocation(text)`는 Windows 드라이브 문자 콜론(`C:\…`)을 오인하지 않는다. `ownerFile:line` 등 2항 표기 금지.
@@ -851,7 +880,7 @@ export const BridgeEnvelopeSchema = z.object({
   - `change:skipped` `{ items: Array<{ id: string; reason: string; tabId?: number }> }`
   - `change:released` `{ ids: string[] }` (**[초안]** `claimed → pending` 복귀)
   - `change:pending` `{ ids: string[], tabId?: number }` (**[초안]** `POST /changes` 적재 알림)
-  - `change:revalidated` 항목의 선택 필드 `parentResolution` `{ reactTarget: ReactTarget, verification?: SourceAnchorVerification }` (**[확정: INT-20261225-011031]** 부모 위치 재검증 결과. 부모 `changes`는 포함하지 않음)
+  - `change:revalidated` 항목의 선택 필드 `parentResolution` `{ reactTarget: ReactTarget, verification?: SourceAnchorVerification }` (**[확정: INT-20261225-011031]** 부모 위치 재검증 결과. 부모 `changes`는 포함하지 않음. `structuredParent`만 있는 항목에도 넣으며 받는 쪽은 `parentChange`와 `structuredParent`에 함께 적용 — `INT-20261225-011034`)
   - `preview:created` `{ previewId: string, tabId?: number }` (**[확정: INT-20261215-143721]** `POST /previews` 성공 시)
   - `preview:updated` `{ previewId: string, activeVariantId: string, tabId?: number }` (**[확정: INT-20261215-143721]** `POST /previews/:id/decision` `select` 성공 시)
   - `preview:decided` `{ previewId: string, status: 'approved' | 'rejected', approvedVariantId?: string, tabId?: number }` (**[확정: INT-20261215-143721]** `approve`·`reject`·`revise` 성공 시)
@@ -868,6 +897,7 @@ export const BridgeEnvelopeSchema = z.object({
 ### 6.5 MCP `stdio` 도구 계약 (`packages/mcp-server`) — [확정]
 1. `list_pending_changes(args?: { limit?: number; workspaceRoot?: string; claim?: boolean })` → `{ changes: McpPendingChange[], warnings?: Array<{ code: string; message: string }> }` JSON 객체(`@csspicker/shared` `McpListPendingResultSchema`). 매핑 [확정: D-15 변경]: `claim`이 `true`가 아니면 `GET /changes/pending?limit&workspaceRoot` 응답(`PendingResponseSchema`)의 `changes`를, `claim: true`이면 `POST /changes/claim` `{ limit, workspaceRoot }` 응답의 `claimed`를 각각 `McpPendingChange` view로 변환해 `changes`로, `warnings`는 그대로 옮겨 반환한다(claim 전용 도구 미신설). `claim: true` 결과에는 `claimToken?`(0건이면 생략)·`claimedAt?`을 함께 반환한다(INT-20261206-185959). 각 `McpPendingChange`는 `verification`·항목별 `warnings`·`componentChain[].definitionLocation` 포함, 최상위 `warnings`는 §6.6.5 격리 필터 경고 전달용(예: `workspaceRoot` 생략 시 `code: 'workspace-root-not-provided'`). `McpPendingChangeSchema`는 `z.union([McpStylePendingChangeSchema, McpDomMovePendingChangeSchema])` 유니언이다(`INT-20261215-140844`): 스타일 항목(`McpStylePendingChangeSchema`)은 `PendingChange`에서 `styleRequest` 키를 제거하고 `userDesiredVisualResult: { label: "user's desired visual result", text }`로 단일 노출하며(`INT-20261206-005538` D-S6), `dom_move` 항목(`McpDomMovePendingChangeSchema = DomMovePendingChangeSchema`)은 `kind: 'dom_move'`와 `mutation`(`action`, `movedElementSource`, `referenceElementSource`, `newPosition`, 셀렉터, `fromIndex`, `toIndex`, 선택적 `movedReactTarget`/`referenceReactTarget`/`listKeyHint`)을 구조화 노출한다(최종 HTML 전체 문자열 비전송).
    - **`parentChange` 전달 [확정: INT-20261225-011031]**: 스타일 항목은 `parentChange`(부모 위치·선택자·`changes`·`affectedCount`·`verification`)를 그대로 포함하고, 도구 설명에 §6.1.9의 부모 위치 판정과 `parent-target-unresolved` 건너뛰기 규칙을 둔다. 헤드리스 프롬프트는 부모 위치를 `parentChange.source`로 내보내 선택 요소의 `source`와 구분한다.
+   - **상태·구조화 요청 전달 [확정: INT-20261225-011034]**: 스타일 항목은 `structuredRequests`·`structuredParent`를 그대로 포함하고, 도구 설명에 §6.1.9의 상태·구조화 요청 규칙과 `viewportWidth`의 뜻을 둔다. 헤드리스 프롬프트는 `default`가 아닌 상태를 `state`로, 부모 위치를 `structuredParent.source`로 내보내고 `viewportWidth`는 넣지 않는다.
 2. `mark_changes_applied(args: { ids: string[]; skipped?: Array<{ id: string; reason: string }>; claimToken?: string })` → `{ appliedIds, skippedIds, notFoundIds }`. `ids`는 **최소 0개**(`z.array(z.string())`, `.min(1)` 금지) — `ids: []`는 `applied` 전이 없이 성공하고(`skipped[]`가 있으면 그것만 처리), `ids: []`이고 `skipped`가 없거나 빈 배열이면 상태 변경 0건의 no-op 성공 `{ appliedIds: [], skippedIds: [], notFoundIds: [] }`을 반환한다(멱등, **[확정: 2026-12-04 사용자 승인]**). `claimed` 항목이 포함되면 `claimToken` 필수(INT-20261206-185959 Q2).
 3. `get_screenshot(args: { screenshotId: string })` (선택) → 스크린샷 메타/이미지.
 4. `release_changes(args: { ids: string[]; claimToken?: string })` → `{ releasedIds, notFoundIds }` (**[확정: 2026-12-04 사용자 승인]**) — `POST /changes/release` 프록시로 `claimed → pending` 명시 해제(§6.3, 성공 id마다 WS `change:released`). **멱등**: `claimed`가 아닌 id(이미 `pending`·종결·미존재)는 상태 변경 없이 `notFoundIds`로 반환하므로 재호출이 안전하다. `ids: []`는 no-op 성공 `{ releasedIds: [], notFoundIds: [] }`. 용도: 소비자(③)가 선점 후 반영 포기·중단 시 claim 타임아웃(`7200000`ms)을 기다리지 않고 즉시 해제. `claimed` 항목 해제 시 `claimToken` 필수(INT-20261206-185959 Q1).

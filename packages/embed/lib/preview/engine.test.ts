@@ -1,5 +1,6 @@
 import { AGENT_PREVIEW_KEY_PREFIX, PREVIEW_STYLE_ID } from '@csspicker/shared';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildPreviewRule } from './rule';
 import { createPreviewEngine, type PreviewEngine } from './engine';
 
 const engines: PreviewEngine[] = [];
@@ -89,5 +90,26 @@ describe('PreviewEngine', () => {
     expect(engine.serialize()).toBe(
       ['user-rule-1', 'hover-rule', 'agent-rule-1', 'agent-rule-2'].join('\n'),
     );
+  });
+});
+
+describe('상태 규칙의 순서 (INT-20261225-011034)', () => {
+  it('넣은 순서와 상관없이 기본·hover·focus·active 순이고 같은 상태는 나중 것이 뒤다', () => {
+    const engine = createPreviewEngine({ doc: document });
+    const states = ['active', 'hover', 'focus', 'default', 'hover', 'active'] as const;
+    for (const [index, pseudoState] of states.entries()) {
+      // 확정 전 규칙도 같은 규칙을 따른다.
+      const changeId = index === 1 ? `__state__:${index}:hover` : `${index}`;
+      engine.set(
+        changeId,
+        buildPreviewRule({ changeId, pseudoState, changes: [{ property: 'color', after: 'red' }] }),
+      );
+    }
+    const order = Array.from(
+      engine.serialize().matchAll(/^\[[^"]*"(?:__state__:)?(\d)/gm),
+      (m) => m[1],
+    );
+    expect(order).toEqual(['3', '1', '4', '2', '0', '5']);
+    engine.destroy();
   });
 });
