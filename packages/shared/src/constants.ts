@@ -84,7 +84,3 @@ export const MAX_STYLE_PREVIEW_VALUE_LENGTH = 200 as const;
 // INT-20261225-011034 §6.1.19 — 항목 하나의 조건·위치 요청 상한.
 export const MAX_STRUCTURED_REQUESTS = 8 as const;
 export const MAX_STRUCTURED_REQUEST_DECLARATIONS = 16 as const;
-// INT-20261225-011036 §6.1 — 해석 못 한 요청 로컬 기록 파일·상한.
-export const UNPARSED_REQUESTS_FILE_NAME = 'unparsed-requests.json' as const;
-export const MAX_UNPARSED_REQUESTS = 200 as const;
-export const MAX_UNPARSED_REQUESTS_PER_POST = 20 as const;

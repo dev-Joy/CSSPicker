@@ -825,7 +825,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     await act(async () => {
       fireTextarea(rawCss, 'letter-spacing: 1px;');
       fireTextarea(note, '참고 메모 유지');
-      fireTextarea(textarea, '배경색 토마토, 예쁘게');
+      fireTextarea(textarea, 'background-color: tomato, 예쁘게');
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
@@ -882,7 +882,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     expect(
       (container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement)
         .value,
-    ).toBe('배경색 토마토, 예쁘게');
+    ).toBe('background-color: tomato, 예쁘게');
     expect(
       (container.querySelector('textarea[aria-label="메모"]') as HTMLTextAreaElement).value,
     ).toBe('참고 메모 유지');
@@ -893,7 +893,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     const prompt = container.querySelector(
       'textarea[aria-label="생성 프롬프트"]',
     ) as HTMLTextAreaElement;
-    expect(prompt.value).toContain('배경색 토마토, 예쁘게');
+    expect(prompt.value).toContain('background-color: tomato, 예쁘게');
   });
 
   it('sends CLEAR when cancelling an active preview and on Send without registering edits', async () => {
@@ -903,7 +903,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       'textarea[aria-label="스타일 변경 요청"]',
     ) as HTMLTextAreaElement;
     await act(async () => {
-      fireTextarea(textarea, '배경색 토마토');
+      fireTextarea(textarea, 'background-color: tomato');
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
@@ -959,7 +959,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       'textarea[aria-label="스타일 변경 요청"]',
     ) as HTMLTextAreaElement;
     await act(async () => {
-      fireTextarea(textarea, '배경색 토마토');
+      fireTextarea(textarea, 'background-color: tomato');
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
@@ -999,7 +999,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       'textarea[aria-label="스타일 변경 요청"]',
     ) as HTMLTextAreaElement;
     await act(async () => {
-      fireTextarea(textarea, '모서리 8px');
+      fireTextarea(textarea, 'border-radius: 8px');
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
@@ -1046,7 +1046,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       'textarea[aria-label="스타일 변경 요청"]',
     ) as HTMLTextAreaElement;
     await act(async () => {
-      fireTextarea(textarea, '모서리 8px');
+      fireTextarea(textarea, 'border-radius: 8px');
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
@@ -1084,7 +1084,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       'textarea[aria-label="스타일 변경 요청"]',
     ) as HTMLTextAreaElement;
     await act(async () => {
-      fireTextarea(textarea, '배경색 tomato');
+      fireTextarea(textarea, 'background-color: tomato');
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
@@ -1108,7 +1108,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     expect(
       (container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement)
         .value,
-    ).toBe('배경색 tomato');
+    ).toBe('background-color: tomato');
   });
 
   /** 대상 1개에 항상 적용되는 페이지 쪽 응답(컨텍스트 수집·인라인 미리보기). */
@@ -1205,7 +1205,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         return Promise.resolve({ kind: 'ok' as const, status: 200, data });
       }),
     };
-    const { sent, container } = await previewThen(client, '배경색 토마토, 보기 좋게 배치해줘');
+    const { sent, container } = await previewThen(client, 'background-color: tomato, 보기 좋게 배치해줘');
     expect(signals).toHaveLength(0);
     await act(async () => {
       (
@@ -1290,7 +1290,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
   });
 
   it('clears the preview before requesting another layer context (INT-20261224-123630 F-5)', async () => {
-    const { sent, container } = await previewThen(okClient(), '배경색 토마토');
+    const { sent, container } = await previewThen(okClient(), 'background-color: tomato');
     sent.length = 0;
     await act(async () => {
       Array.from(container.querySelectorAll('button'))
@@ -1313,7 +1313,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
   });
 
   it('clears the preview before requesting the context of a new pick (INT-20261224-123630 F-5)', async () => {
-    const { sent, runtime } = await previewThen(okClient(), '배경색 토마토');
+    const { sent, runtime } = await previewThen(okClient(), 'background-color: tomato');
     sent.length = 0;
     await emit(runtime, {
       type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
@@ -1334,7 +1334,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
   });
 
   it('sends self edits and the original sentence but no parent/children patches (INT-20261224-123630 AC-17)', async () => {
-    const REQUEST = '배경색 토마토, 보기 좋게 배치해줘';
+    const REQUEST = 'background-color: tomato, 보기 좋게 배치해줘';
     const requests: { path: unknown; body: unknown }[] = [];
     const client: EmbedDaemonClient = {
       ...okClient(),
@@ -1398,7 +1398,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     expect(notices.at(-1)).toContain('부모 위치를 찾지 못해 값은 저장하지 않고');
   });
 
-  it('고른 정도와 그라데이션을 말한 순서대로 저장하고 미리보기 규칙으로 남긴다 (INT-20261225-011032 AC-4)', async () => {
+  it('직접 입력한 선언과 그라데이션을 말한 순서대로 저장하고 미리보기 규칙으로 남긴다 (INT-20261225-011032 AC-4)', async () => {
     const { sent } = await setupPanel({ respond: respondPreview });
     const container = mounted?.container as HTMLElement;
     const textarea = container.querySelector(
@@ -1415,16 +1415,15 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     await act(async () => {
       fireTextarea(
         textarea,
-        '패딩 20px, 패딩 위쪽 5px, 위에서 아래로 파란색에서 흰색 그라데이션, 그림자 넣어줘',
+        'padding: 20px; padding-top: 5px; background-image: linear-gradient(to bottom, blue, white); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12)',
       );
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await press('미리보기 적용');
-    await press('약하게');
     await press('확정');
     expect(messagesOfType(sent, 'PREVIEW_SET').at(-1)?.['payload']).toMatchObject({
       cssRule: expect.stringMatching(
-        /padding: 20px !important; padding-top: 5px !important; background-image: linear-gradient\(to bottom, blue, white\) !important; box-shadow: 0 4px 12px/,
+        /padding: 20px !important; padding-top: 5px !important; background-image: linear-gradient\(to bottom, blue, white\) !important; box-shadow: 0 1px 2px rgba\(0, 0, 0, 0\.12\)/,
       ),
     });
     expect(container.querySelector('[data-style-request-choice]')).toBeNull();
@@ -1562,8 +1561,8 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         );
       }
     };
-    await confirmRequest('테두리 색을 파란색으로');
-    await confirmRequest('테두리 색을 초록색으로, 보기 좋게 배치해줘', 'ai');
+    await confirmRequest('border-color: blue');
+    await confirmRequest('border-color: green, 보기 좋게 배치해줘', 'ai');
     await settle(() => editPanelSend(container).click());
 
     const posted = requests.find(({ path }) => path === '/changes')?.body as {
@@ -1615,7 +1614,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
     await settle(() =>
       fireTextarea(
         container.querySelector('textarea[aria-label="스타일 변경 요청"]') as HTMLTextAreaElement,
-        '너비 100%, 안쪽 여백 5%',
+        'width: 100%; padding: 5%',
       ),
     );
     for (const action of ['apply', 'confirm']) {
@@ -1819,129 +1818,6 @@ describe('InspectorPanel — applied verification (INT-20261225-011035)', () => 
     expect(summaryOf(second.container)).toBe('1건 중 1건 반영됨');
     expect(second.container.querySelectorAll('[data-change-id]')).toHaveLength(0);
     expect(sessionStorage).toHaveLength(0);
-  });
-});
-
-describe('InspectorPanel — unparsed request log (INT-20261225-011036)', () => {
-  const PATH = '/style-previews/unparsed';
-  const FAILED = '예쁘게 해줘';
-
-  const setup = async (enabled: boolean) => {
-    let socket: { onopen: (() => void) | null } | undefined;
-    vi.stubGlobal(
-      'WebSocket',
-      class {
-        onopen = null;
-        onmessage = null;
-        onclose = null;
-        close = (): void => undefined;
-        constructor() {
-          socket = this;
-        }
-      },
-    );
-    const requests: Record<string, unknown>[] = [];
-    const client: EmbedDaemonClient = {
-      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
-        requests.push(message);
-        const data = message['path'] === PATH ? { enabled, entries: [] } : {};
-        return { kind: 'ok' as const, status: 200, data };
-      }),
-      requestJson: vi.fn(async () => ({
-        kind: 'ok' as const,
-        status: 200,
-        data: { changes: [], previews: [] },
-      })),
-      wsConnectInfo: vi.fn(async () => ({ url: 'ws://localhost:5173/ws', protocols: [] })),
-      refreshBootstrapToken: vi.fn(async () => true),
-    };
-    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
-    const settle = (action: () => void): Promise<void> =>
-      act(async () => {
-        action();
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    await settle(() => {
-      mounted = render(
-        <EditStoreProvider runtime={runtime}>
-          <InspectorPanel
-            config={CONFIG}
-            runtime={runtime}
-            client={client}
-            pageUrl="http://localhost:5173/"
-          />
-        </EditStoreProvider>,
-      );
-    });
-    await settle(() => socket?.onopen?.());
-    await emit(runtime, {
-      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
-      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
-    });
-    await emit(runtime, {
-      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
-      payload: {
-        pickId: 'pick-1',
-        viewportWidth: 1280,
-        colorScheme: 'light',
-        rootFontSizePx: 16,
-        cssVariables: [],
-        instanceCount: null,
-        instanceCountTruncated: false,
-        authored: [],
-        portalBoundaryIndexes: [],
-        targetKeySet: ['i-a'],
-      },
-    });
-    const { container } = mounted as unknown as RenderResult;
-    const textarea = container.querySelector(
-      'textarea[aria-label="스타일 변경 요청"]',
-    ) as HTMLTextAreaElement;
-    await settle(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
-        textarea,
-        FAILED,
-      );
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const recorded = () =>
-      requests
-        .filter(({ path, method }) => path === PATH && method === 'POST')
-        .map(({ body }) => body);
-    return { container, textarea, requests, recorded, settle };
-  };
-
-  const ENTRIES = { entries: [{ text: FAILED, reason: 'relative-or-ambiguous' }] };
-
-  it('records on apply, once, and on send before the draft is locked', async () => {
-    const { container, textarea, recorded, settle } = await setup(true);
-    expect(recorded()).toEqual([]);
-    await settle(() =>
-      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
-    );
-    expect(recorded()).toEqual([ENTRIES]);
-    await settle(() => editPanelSend(container).click());
-    expect(recorded()).toEqual([ENTRIES]);
-  });
-
-  it('records a sentence sent before the automatic preview runs', async () => {
-    const { container, recorded, settle } = await setup(true);
-    await settle(() => editPanelSend(container).click());
-    expect(recorded()).toEqual([ENTRIES]);
-  });
-
-  it('sends nothing while off', async () => {
-    const { container, requests, recorded, settle } = await setup(false);
-    await settle(() => editPanelSend(container).click());
-    expect(recorded()).toEqual([]);
-    expect(requests.filter(({ path }) => path === PATH)).toHaveLength(1);
-  });
-
-  it('puts the option at the bottom of the advanced section', async () => {
-    const { container } = await setup(false);
-    expect(
-      container.querySelector('#advanced-css-options > div')?.lastElementChild?.textContent,
-    ).toContain('실패한 문장 모으기(이 컴퓨터에만 저장)');
   });
 });
 

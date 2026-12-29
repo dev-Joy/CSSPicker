@@ -1,33 +1,22 @@
-import { Fragment, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { Fragment } from 'react';
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
 import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
 import type { LayoutAnswers } from '../lib/layout/layout-intent';
+import type { ChromeAiOnboardingState } from '../lib/style-request/chrome-ai';
 import type {
   StyleRequestFailure,
+  StyleRequestFailureReason,
   StyleRequestLlmFailureReason,
   StyleRequestLlmState,
   StyleRequestPreviewState,
 } from '../lib/style-request/parse-style-request';
-import {
-  STYLE_REQUEST_FAILURE_GUIDES,
-  STYLE_REQUEST_PLACEHOLDER,
-} from '../lib/style-request/style-request-guides';
-import {
-  styleChoiceKey,
-  type StyleChoicePick,
-  type StyleRequestChoice,
-} from '../lib/style-request/style-choice';
-import { replaceTextareaText } from '../lib/style-request/replace-textarea-text';
-import { acceptSuggestion, suggestionsFor } from '../lib/style-request/suggestions';
 import { UI_TERMS } from '../lib/ui-terms';
-import { StyleLevelChoices, StyleRequestChoices } from './StyleRequestChoices';
+import { ChromeAiStatusChip } from './ChromeAiStatusChip';
+import { StyleRequestChoices } from './StyleRequestChoices';
 import { Button, Textarea } from './ui';
 
-// INT-20261206-005538 FR — 자연어 스타일 변경 요청(styleRequest). 예: "배경색을 토마토색으로".
-// 메모(note)와 달리 단독 전송이 가능하며, 에이전트는 선택 요소의 스타일 변경으로만 해석한다(D-04·D-06).
-// INT-20261218-123839 — 선택적 미리보기 콜백·상태 props 를 하위 호환으로 추가한다(미지정 시 기존 동작).
-// INT-20261224-123630 FR-11·FR-18 — 입력 멈춤 자동 실행 예약(IME 조합 중 포함), AI 미리보기 상태 문구.
+// INT-20261229-215442 — 자연어/CSS 직입력 스타일 요청 UI + Chrome 내장 AI 상태 칩 + 외부 LLM 폴백 안내.
 
 export type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 
@@ -37,18 +26,24 @@ export type StyleRequestInputProps = {
   readonly onPreviewApply?: (value: string) => void;
   /** 입력이 바뀔 때마다 호출한다(자동 실행 예약). IME 조합 중에도 호출한다. */
   readonly onPreviewSchedule?: (value: string) => void;
-  /** AI 미리보기를 요청한다. 없으면 버튼을 그리지 않는다. */
+  /** 데몬 외부 LLM 미리보기를 요청한다. 없으면 버튼을 그리지 않는다. */
   readonly onPreviewAi?: (value: string) => void;
   readonly onPreviewCancel?: () => void;
   readonly onPreviewConfirm?: () => void;
   readonly onPreviewChoose?: (answer: LayoutAnswers) => void;
-  readonly onPreviewPick?: (choice: StyleRequestChoice, answer: StyleChoicePick) => void;
-  /** 입력란의 문장을 코드로 바꾸는 함수를 받는다. */
-  readonly replaceTextRef?: Ref<(text: string) => void>;
   readonly previewState?: StyleRequestPreviewState;
+  readonly chromeAi?: ChromeAiOnboardingState;
 };
 
-const SUGGESTIONS_ID = 'edit-style-request-suggestions';
+const STYLE_REQUEST_PLACEHOLDER =
+  '예: 배경색을 토마토색으로, 모서리 둥글게 (또는 color: #ff6347; padding: 12px)';
+
+const STYLE_REQUEST_FAILURE_GUIDES: Readonly<Record<StyleRequestFailureReason, string>> = {
+  'unsupported-property': '미리보기에서 지원하지 않는 CSS 속성입니다',
+  'unresolved-value': '로컬 직입력으로 적용할 수 없는 표현입니다',
+  'invalid-value': '유효하지 않은 CSS 값입니다',
+  'safety-rejected': '보안상 미리보기에서 차단된 구문입니다',
+};
 
 const PROVIDER_LABELS: Readonly<Record<LlmProviderId, string>> = {
   anthropic: 'Anthropic',
@@ -76,26 +71,14 @@ const LLM_FAILURE_LABELS: Readonly<Record<StyleRequestLlmFailureReason, string>>
   'pairing-required': AUTH_FAILED_MESSAGE,
   network:
     '데몬에 연결할 수 없어 AI 미리보기를 만들지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요',
+  unavailable: 'Chrome 내장 AI를 현재 사용할 수 없습니다',
+  error: 'Chrome 내장 AI로 미리보기를 만들지 못했습니다. 다시 시도하거나 문장을 바꿔 보세요',
 };
 
-const llmTextOf = (llm: StyleRequestLlmState): string => {
-  if (llm.phase === 'available') {
-    return `바로 미리보기하지 못한 표현이 있어요. AI로 미리보기를 누르면 요청 문장과 요소 정보를 ${llm.provider ? PROVIDER_LABELS[llm.provider] : 'AI 회사'}에 보내요(요금이 생길 수 있어요)`;
-  }
-  if (llm.phase === 'generating') {
-    const provider = llm.provider ? `${PROVIDER_LABELS[llm.provider]} AI` : 'AI';
-    return `${provider}로 미리보기를 만드는 중입니다…`;
-  }
-  if (llm.phase === 'not-configured') {
-    return `AI 미리보기를 쓰려면 CSSPicker 폴더에서 \`${UI_TERMS.daemonCommand} llm set\`을 실행해 API 키를 등록하세요. 등록한 뒤 미리보기 적용을 누르면 AI 버튼이 나타나요`;
-  }
-  if (llm.phase === 'failed') {
-    return llm.reason === undefined ? UPSTREAM_TEXT : LLM_FAILURE_LABELS[llm.reason];
-  }
-  const { counts } = llm;
-  if (counts === undefined) {
-    return '';
-  }
+const formatAppliedSummary = (
+  prefix: string,
+  counts: NonNullable<StyleRequestLlmState['counts']>,
+): string => {
   const applied = [
     ...(counts.self > 0 ? [`선택 요소 ${counts.self}개 속성`] : []),
     ...(counts.parent > 0 ? [`부모 ${counts.parent}개 속성`] : []),
@@ -106,7 +89,44 @@ const llmTextOf = (llm: StyleRequestLlmState): string => {
     ...(counts.truncatedChildren > 0 ? [`자식 ${counts.truncatedChildren}개`] : []),
     ...(counts.droppedCount > 0 ? [`허용되지 않는 값 ${counts.droppedCount}개`] : []),
   ].join(', ');
-  return `AI 미리보기 적용됨: ${applied}${excluded === '' ? '' : ` (제외: ${excluded})`}`;
+  return `${prefix}: ${applied}${excluded === '' ? '' : ` (제외: ${excluded})`}`;
+};
+
+const llmTextOf = (llm: StyleRequestLlmState): string => {
+  if (llm.source === 'chrome-ai') {
+    if (llm.phase === 'generating') {
+      return 'Chrome 내장 AI로 미리보기를 만드는 중입니다…';
+    }
+    if (llm.phase === 'failed') {
+      return llm.reason === undefined
+        ? LLM_FAILURE_LABELS.error
+        : LLM_FAILURE_LABELS[llm.reason];
+    }
+    if (llm.phase === 'applied' && llm.counts !== undefined) {
+      return formatAppliedSummary('Chrome AI 미리보기 적용됨', llm.counts);
+    }
+    return '';
+  }
+
+  if (llm.phase === 'available') {
+    const providerLabel = llm.provider ? PROVIDER_LABELS[llm.provider] : 'AI 회사';
+    const prefix =
+      llm.reason === undefined
+        ? '바로 미리보기하지 못한 표현이 있어요.'
+        : 'Chrome 내장 AI로 미리보기를 만들지 못했어요.';
+    return `${prefix} AI로 미리보기를 누르면 요청 문장과 요소 정보를 ${providerLabel}에 보내요(요금이 생길 수 있어요)`;
+  }
+  if (llm.phase === 'generating') {
+    const provider = llm.provider ? `${PROVIDER_LABELS[llm.provider]} AI` : 'AI';
+    return `${provider}로 미리보기를 만드는 중입니다…`;
+  }
+  if (llm.phase === 'not-configured') {
+    return `AI 미리보기를 쓰려면 아래 Chrome AI를 준비하거나 CSSPicker 폴더에서 \`${UI_TERMS.daemonCommand} llm set\`을 실행해 API 키를 등록하세요`;
+  }
+  if (llm.phase === 'failed') {
+    return llm.reason === undefined ? UPSTREAM_TEXT : LLM_FAILURE_LABELS[llm.reason];
+  }
+  return llm.counts === undefined ? '' : formatAppliedSummary('AI 미리보기 적용됨', llm.counts);
 };
 
 const statusTextOf = (previewState: StyleRequestPreviewState): string => {
@@ -121,24 +141,17 @@ const statusTextOf = (previewState: StyleRequestPreviewState): string => {
       return '대상 요소를 찾지 못해 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요';
     case 'ambiguous':
       return '대상 요소가 1개가 아니어서 미리보기를 적용하지 않았습니다. 요소를 다시 선택하세요';
-    case 'deferred':
-      return `미리보기 없이 전달할 요청 ${previewState.pendingRequests ?? 0}건: 확정하면 저장합니다`;
     default:
       return '';
   }
 };
 
-/** 확정이 저장하지 않고 새 문장을 보여 주기만 했을 때 다음에 할 일. */
 const unsavedTextOf = (previewState: StyleRequestPreviewState, canConfirm: boolean): string => {
-  const hasOpenChoice =
-    (previewState.layout?.choices.length ?? 0) > 0 ||
-    (previewState.choices ?? []).some(({ pick }) => Object.keys(pick).length === 0);
+  const hasOpenChoice = (previewState.layout?.choices.length ?? 0) > 0;
   if (!canConfirm) {
     return `새 문장은 아직 저장하지 않았어요${hasOpenChoice ? '. 아래에서 골라 주세요' : ''}`;
   }
-  const done =
-    previewState.status === 'deferred' ? '아직 저장하지 않았어요' : '새 문장을 미리봤어요';
-  return `${done}. ${hasOpenChoice ? '남은 것을 고르거나 ' : ''}확정을 한 번 더 눌러 주세요`;
+  return `새 문장을 미리봤어요. ${hasOpenChoice ? '남은 것을 고르거나 ' : ''}확정을 한 번 더 눌러 주세요`;
 };
 
 export function StyleRequestInput({
@@ -150,23 +163,9 @@ export function StyleRequestInput({
   onPreviewCancel,
   onPreviewConfirm,
   onPreviewChoose,
-  onPreviewPick,
-  replaceTextRef,
   previewState,
+  chromeAi,
 }: StyleRequestInputProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const pick = (choice: StyleRequestChoice, answer: StyleChoicePick): void => {
-    onPreviewPick?.(choice, answer);
-    // 문장을 바꾼 버튼은 사라지므로 이어 쓸 입력란으로 옮긴다.
-    if (
-      choice.kind === 'options' &&
-      ['replace-text', 'adjust'].includes(
-        choice.options[Number(answer.option)]?.effect.type ?? 'replace-text',
-      )
-    ) {
-      textareaRef.current?.focus();
-    }
-  };
   const hasPreviewUi =
     onPreviewApply !== undefined ||
     onPreviewCancel !== undefined ||
@@ -178,17 +177,11 @@ export function StyleRequestInput({
   const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
   const cancelDisabled = previewState?.active !== true && llm?.phase !== 'generating';
   const confirmDisabled =
-    previewState?.active !== true ||
-    (previewState.appliedCount <= 0 &&
-      relatedCount <= 0 &&
-      (previewState.pendingRequests ?? 0) <= 0);
-  // 선택 요소에 적용된 것이 없으면 AI 문구만 보여 준다("0개 속성"·"실패"와 겹치지 않게).
+    previewState?.active !== true || (previewState.appliedCount <= 0 && relatedCount <= 0);
   const showStatusText =
     previewState !== undefined &&
     (previewState.appliedCount > 0 || (llm?.phase !== 'generating' && llm?.phase !== 'applied')) &&
-    // 고를 것이나 안내가 있으면 실패가 아니다.
-    (previewState.status !== 'failed' ||
-      !(layout?.choices.length || layout?.notes.length || previewState.choices));
+    (previewState.status !== 'failed' || !(layout?.choices.length || layout?.notes.length));
   const guideOf = ({ hint, reason }: StyleRequestFailure): string =>
     hint ?? STYLE_REQUEST_FAILURE_GUIDES[reason];
   const targetText = !previewState?.active
@@ -199,84 +192,11 @@ export function StyleRequestInput({
         ? `이 요소 안쪽이 바뀝니다 · 안쪽 요소 ${layout.affectedCount}개`
         : undefined;
 
-  // INT-20261225-011041 — 자동완성. 문장 끝에서 친 값과 지금 값이 같을 때만 추천을 보인다.
-  const isComposingRef = useRef(false);
-  const isAcceptingRef = useRef(false);
-  const [typedValue, setTypedValue] = useState<string | null>(null);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const suggestions =
-    onPreviewApply !== undefined && typedValue === value ? suggestionsFor(value) : [];
-  const isOpen = suggestions.length > 0;
-  const activeSuggestion = suggestions[activeIndex];
-  const closeSuggestions = (): void => setTypedValue(null);
-  // 조합 중에는 입력기에 따라 커서가 조합 중인 글자 앞으로 보고될 수 있어 한 글자를 봐준다.
-  const isCaretAtEnd = ({ selectionStart, value: text }: HTMLTextAreaElement): boolean =>
-    selectionStart >= text.length - (isComposingRef.current ? 1 : 0);
-  const closeIfCaretMoved = (event: { readonly currentTarget: HTMLTextAreaElement }): void => {
-    if (!isCaretAtEnd(event.currentTarget)) {
-      closeSuggestions();
-    }
-  };
-  // 패널의 다른 버튼을 누르면 닫는다. 누르는 순간이 아니라 click 에 닫아 버튼이 밀려 빗나가지 않게 한다.
-  useEffect(() => {
-    const root = textareaRef.current?.getRootNode();
-    if (!isOpen || root === undefined) {
-      return undefined;
-    }
-    const closeOnClick = (event: Event): void => {
-      if (event.target !== textareaRef.current) {
-        setTypedValue(null);
-      }
-    };
-    root.addEventListener('click', closeOnClick);
-    return () => root.removeEventListener('click', closeOnClick);
-  }, [isOpen]);
-  // 넣는 동안 오는 input 이벤트는 값만 반영한다. 예약까지 하면 두 번 적용된다.
-  const replaceText = (textarea: HTMLTextAreaElement, next: string): boolean => {
-    isAcceptingRef.current = true;
-    const isReplaced = replaceTextareaText(textarea, next);
-    isAcceptingRef.current = false;
-    return isReplaced;
-  };
-  useImperativeHandle(replaceTextRef, () => (next) => {
-    const textarea = textareaRef.current;
-    const { activeElement } = (textarea?.getRootNode() ?? document) as Document | ShadowRoot;
-    // 패널 밖에 있는 포커스는 가져오지 않는다. 이때는 부른 쪽이 저장한 값이 그대로 보인다.
-    if (textarea === null || activeElement === null || activeElement === document.body) {
-      return;
-    }
-    replaceText(textarea, next);
-    if (activeElement !== textarea) {
-      (activeElement as HTMLElement).focus({ preventScroll: true });
-    }
-  });
-  const accept = (suggestion: string): void => {
-    const textarea = textareaRef.current;
-    if (textarea === null) {
-      return;
-    }
-    const next = acceptSuggestion(textarea.value, suggestion);
-    closeSuggestions();
-    if (!replaceText(textarea, next)) {
-      onChange(next);
-    }
-    onPreviewApply?.(next);
-  };
-  /** 추천 목록이 처리한 키면 true. 조합 중인 키는 부르기 전에 거른다. */
-  const handleSuggestionKey = (key: string): boolean => {
-    if (key === 'ArrowDown') {
-      setActiveIndex(Math.min(activeIndex + 1, suggestions.length - 1));
-    } else if (key === 'ArrowUp' && activeIndex >= 0) {
-      setActiveIndex(activeIndex - 1);
-    } else if (key === 'Enter' && activeSuggestion !== undefined) {
-      accept(activeSuggestion);
-    } else if (key === 'Escape') {
-      closeSuggestions();
-    } else {
-      return false;
-    }
-    return true;
-  };
+  const showDaemonAiButton =
+    onPreviewAi !== undefined &&
+    llm !== undefined &&
+    llm.source === 'daemon-llm' &&
+    llm.phase !== 'not-configured';
 
   return (
     <div className="space-y-1.5">
@@ -287,7 +207,6 @@ export function StyleRequestInput({
         스타일 변경 요청(자연어)
       </label>
       <Textarea
-        ref={textareaRef}
         id="edit-style-request"
         aria-label="스타일 변경 요청"
         value={value}
@@ -295,22 +214,8 @@ export function StyleRequestInput({
         maxLength={STYLE_REQUEST_MAX_LENGTH}
         onChange={(event) => {
           onChange(event.target.value);
-          if (isAcceptingRef.current) {
-            return;
-          }
-          setTypedValue(isCaretAtEnd(event.target) ? event.target.value : null);
-          setActiveIndex(-1);
           onPreviewSchedule?.(event.target.value);
         }}
-        onCompositionStart={() => {
-          isComposingRef.current = true;
-        }}
-        onCompositionEnd={() => {
-          isComposingRef.current = false;
-        }}
-        // React onSelect 는 document.activeElement 를 보므로 Shadow DOM 안에서는 오지 않는다.
-        onKeyUp={closeIfCaretMoved}
-        onClick={closeIfCaretMoved}
         onKeyDown={(event) => {
           if (
             onPreviewApply === undefined ||
@@ -319,64 +224,26 @@ export function StyleRequestInput({
             event.metaKey ||
             event.altKey ||
             event.nativeEvent.isComposing === true ||
-            event.keyCode === 229
+            event.keyCode === 229 ||
+            event.key !== 'Enter'
           ) {
             return;
           }
-          if (isOpen && handleSuggestionKey(event.key)) {
-            // Escape 를 막아야 패널이 함께 닫히지 않는다.
-            event.preventDefault();
-            return;
-          }
-          if (event.key !== 'Enter') {
-            return;
-          }
           event.preventDefault();
-          closeSuggestions();
           onPreviewApply(value);
         }}
         placeholder={STYLE_REQUEST_PLACEHOLDER}
         aria-describedby="edit-style-request-hint"
-        aria-autocomplete={onPreviewApply === undefined ? undefined : 'list'}
-        aria-controls={isOpen ? SUGGESTIONS_ID : undefined}
-        aria-activedescendant={
-          activeSuggestion === undefined ? undefined : `${SUGGESTIONS_ID}-${activeIndex}`
-        }
       />
-      {isOpen ? (
-        <div
-          id={SUGGESTIONS_ID}
-          role="listbox"
-          aria-label="스타일 요청 추천"
-          className="overflow-hidden rounded-md border border-slate-200 bg-white"
-        >
-          {suggestions.map((suggestion, index) => (
-            <div
-              key={suggestion}
-              id={`${SUGGESTIONS_ID}-${index}`}
-              role="option"
-              aria-selected={index === activeIndex}
-              className="flex min-h-7 cursor-pointer items-center px-2.5 text-xs text-slate-700 [overflow-wrap:anywhere] hover:bg-slate-100 aria-selected:bg-slate-200"
-              onClick={() => accept(suggestion)}
-            >
-              {suggestion}
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {onPreviewApply === undefined ? null : (
-        <p role="status" className="sr-only">
-          {isOpen ? `추천 ${suggestions.length}개. 위아래 화살표로 고르고 Enter로 넣으세요` : ''}
-        </p>
-      )}
       <div className="flex flex-wrap items-center justify-between">
         <p id="edit-style-request-hint" className="text-xs text-slate-500">
-          여러 개는 쉼표(,)로 나눠 적어주세요
+          자연어 또는 CSS(속성: 값;)로 적어 주세요
         </p>
         <span className="text-xs text-slate-500" data-style-request-count="true">
           {value.length}/{STYLE_REQUEST_MAX_LENGTH}
         </span>
       </div>
+      {chromeAi === undefined ? null : <ChromeAiStatusChip chromeAi={chromeAi} />}
       {hasPreviewUi ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {onPreviewApply === undefined ? null : (
@@ -414,12 +281,9 @@ export function StyleRequestInput({
               확정
             </Button>
           )}
-          {onPreviewAi === undefined ||
-          llm === undefined ||
-          llm.phase === 'not-configured' ? null : (
+          {showDaemonAiButton ? (
             <Button
               size="xs"
-              // disabled 는 포커스를 잃게 한다. 중복 클릭은 훅이 거른다.
               aria-disabled={llm.phase === 'generating' || llm.phase === 'applied'}
               className="aria-disabled:opacity-40"
               data-style-request-preview-action="ai"
@@ -427,7 +291,7 @@ export function StyleRequestInput({
             >
               AI로 미리보기
             </Button>
-          )}
+          ) : null}
         </div>
       ) : null}
       {hasPreviewUi ? (
@@ -446,17 +310,13 @@ export function StyleRequestInput({
             <p
               className="text-xs text-slate-600"
               data-style-preview-llm={llm.phase}
+              data-style-preview-source={llm.source}
               data-llm-reason={llm.reason}
             >
               {llmTextOf(llm)}
             </p>
           )}
-          {[
-            previewState?.followUp,
-            targetText,
-            ...(layout?.notes ?? []),
-            ...(previewState?.notes ?? []),
-          ].map((text) =>
+          {[targetText, ...(layout?.notes ?? []), ...(previewState?.notes ?? [])].map((text) =>
             text === undefined ? null : (
               <p key={text} className="text-xs text-slate-600">
                 {text}
@@ -506,15 +366,6 @@ export function StyleRequestInput({
           {onPreviewChoose === undefined || !layout?.choices.length ? null : (
             <StyleRequestChoices choices={layout.choices} onChoose={onPreviewChoose} />
           )}
-          {onPreviewPick === undefined
-            ? null
-            : previewState?.choices?.map((open) => (
-                <StyleLevelChoices
-                  key={styleChoiceKey(open.choice)}
-                  {...open}
-                  onPick={(answer) => pick(open.choice, answer)}
-                />
-              ))}
         </div>
       ) : null}
     </div>

@@ -29,9 +29,9 @@ import {
 } from '../../support/ui';
 
 const LAYOUT_REQUEST = '버튼 왼쪽으로 3*3 배열로 해줘';
-/** 배경색은 로컬 파서가, 배치는 LLM 이 처리한다. */
-const MIXED_REQUEST = '배경색을 토마토색으로, 보기 좋게 배치해줘';
-const LOCAL_REQUEST = '글자 하얗고 버튼 파랗고 모서리 각지게';
+/** 배경색은 CSS 직입력 최소 파서가, 배치는 LLM 이 처리한다. */
+const MIXED_REQUEST = 'background-color: tomato, 보기 좋게 배치해줘';
+const LOCAL_REQUEST = 'color: white; background-color: blue; border-radius: 0px';
 const TOMATO = 'rgb(255, 99, 71)';
 
 const INPUT = 'textarea[aria-label="스타일 변경 요청"]';
@@ -539,4 +539,176 @@ test('개발자 환경의 API 키는 데몬에 전달되지 않고, 외부 LLM �
     });
     await home.remove();
   }
+});
+
+test('Chrome 내장 AI 상태 칩 온보딩(no-api·복사·숨김)이 정상 동작한다 (INT-20261229-215442 AC-05)', async ({
+  stack,
+}) => {
+  const page = await stack.context.newPage();
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(globalThis, 'LanguageModel', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+    });
+
+    await page.goto(stack.url);
+    await waitForInspectorReady(page);
+    const button = page.getByRole('button', { name: '구독하기' });
+    await pickFromSidePanel({ ...stack, page }, page, button);
+
+    const chip = page.locator('[data-chrome-ai-chip="no-api"]');
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute('aria-expanded', 'false');
+
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-expanded', 'true');
+    const guide = page.locator('[data-chrome-ai-guide="no-api"]');
+    await expect(guide).toBeVisible();
+    await expect(guide).toContainText('chrome://flags/#prompt-api-for-gemini-nano');
+    await expect(guide).toContainText('chrome://flags/#optimization-guide-on-device-model');
+
+    await stack.context
+      .grantPermissions(['clipboard-read', 'clipboard-write'], {
+        origin: new URL(stack.url).origin,
+      })
+      .catch(() => undefined);
+    await page.locator('[data-chrome-ai-copy="prompt-flag"]').click();
+    await expect(guide).toContainText(/복사됨|클립보드 복사에 실패했습니다/);
+
+    await page.locator('[data-chrome-ai-hide="true"]').click();
+    await expect(chip).toHaveCount(0);
+    await expect(page.locator('[data-chrome-ai-unhide="true"]')).toBeVisible();
+
+    await page.locator('[data-chrome-ai-unhide="true"]').click();
+    await expect(chip).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Chrome 내장 AI available 모킹 시 데몬 외부 LLM 없이 자동 디바운스 미리보기가 적용된다 (INT-20261229-215442 AC-01·03·04)', async ({
+  stack,
+  llm,
+}) => {
+  const page = await stack.context.newPage();
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.addInitScript(() => {
+    const createSession = () => ({
+      prompt: async () =>
+        JSON.stringify({
+          patches: [
+            {
+              target: 'self',
+              declarations: [{ property: 'border-radius', value: '12px' }],
+            },
+          ],
+        }),
+      clone: async () => createSession(),
+      destroy: () => undefined,
+    });
+    (globalThis as Record<string, unknown>)['LanguageModel'] = {
+      availability: async () => 'available',
+      create: async () => createSession(),
+    };
+  });
+
+  await page.goto(stack.url);
+  await waitForInspectorReady(page);
+  const button = page.getByRole('button', { name: '구독하기' });
+  await pickFromSidePanel({ ...stack, page }, page, button);
+
+  await expect(page.locator('[data-chrome-ai-chip="available"]')).toBeVisible();
+  await setTextValue(page, INPUT, '모서리 둥글게');
+  await expect(page.locator('[data-style-preview-llm="applied"]')).toContainText(
+    'Chrome AI 미리보기 적용됨',
+  );
+  await expect
+    .poll(() => button.evaluate((node) => getComputedStyle(node).borderRadius))
+    .toBe('12px');
+  expect(llm.requests).toHaveLength(0);
+  expect(errors).toEqual([]);
+});
+
+test('Chrome 내장 AI downloadable 모킹 시 입력만으로 다운로드하지 않고 버튼 클릭으로 준비한다 (INT-20261229-215442 AC-03)', async ({
+  stack,
+}) => {
+  const page = await stack.context.newPage();
+  await page.addInitScript(() => {
+    let status = 'downloadable';
+    let createCount = 0;
+    const createSession = () => ({
+      prompt: async () =>
+        JSON.stringify({
+          patches: [
+            {
+              target: 'self',
+              declarations: [{ property: 'opacity', value: '0.5' }],
+            },
+          ],
+        }),
+      clone: async () => createSession(),
+      destroy: () => undefined,
+    });
+    (globalThis as Record<string, unknown>)['__chromeAiCreateCount'] = () => createCount;
+    (globalThis as Record<string, unknown>)['LanguageModel'] = {
+      availability: async () => status,
+      create: async (opts?: {
+        monitor?: (m: {
+          addEventListener: (t: string, cb: (e: { loaded: number }) => void) => void;
+        }) => void;
+      }) => {
+        createCount += 1;
+        opts?.monitor?.({
+          addEventListener: (_type, cb) => {
+            cb({ loaded: 0.5 });
+            cb({ loaded: 1 });
+          },
+        });
+        status = 'available';
+        return createSession();
+      },
+    };
+  });
+
+  await page.goto(stack.url);
+  await waitForInspectorReady(page);
+  const button = page.getByRole('button', { name: '구독하기' });
+  await pickFromSidePanel({ ...stack, page }, page, button);
+
+  const chip = page.locator('[data-chrome-ai-chip="downloadable"]');
+  await expect(chip).toBeVisible();
+  await setTextValue(page, INPUT, '반투명하게');
+  await page.waitForTimeout(900);
+  expect(
+    await page.evaluate(
+      () => ((globalThis as Record<string, unknown>)['__chromeAiCreateCount'] as () => number)(),
+    ),
+  ).toBe(0);
+
+  await chip.click();
+  await page.locator('[data-chrome-ai-prepare="true"]').click();
+  await expect(page.locator('[data-chrome-ai-chip="available"]')).toBeVisible();
+  await expect(page.locator('[data-style-preview-llm="applied"]')).toContainText(
+    'Chrome AI 미리보기 적용됨',
+  );
+  await expect.poll(() => button.evaluate((node) => getComputedStyle(node).opacity)).toBe('0.5');
 });

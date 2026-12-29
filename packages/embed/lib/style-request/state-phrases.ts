@@ -1,56 +1,8 @@
 import type { PseudoState } from '@csspicker/shared';
 
-// INT-20261225-011034 FR-5·FR-10 — 상태를 가리키는 말. 뒤에 오는 말의 해석은 기존 파서가 한다.
+// INT-20261229-215442 — 인라인 미리보기 상태 타입 및 transition 병합 최소 유틸.
 
 export type RequestState = Exclude<PseudoState, 'default'>;
-
-/** 문장에서 뒤의 말이 어디에 걸리는지 알려 주는 표시의 자리. */
-export type ScopeMarker<T> = { readonly at: number; readonly end: number; readonly scope: T };
-
-export const markersOf = <T>(
-  text: string,
-  pattern: RegExp,
-  scopeOf: (match: RegExpMatchArray) => T | null,
-): ScopeMarker<T>[] =>
-  Array.from(text.matchAll(pattern)).flatMap((match) => {
-    const scope = scopeOf(match);
-    return scope === null ? [] : [{ at: match.index, end: match.index + match[0].length, scope }];
-  });
-
-// `hover 시원하게`·`호버 시작` 의 `시` 는 표시가 아니다.
-const WHEN = String.raw`\s*(?:하면|되면|시(?![원작])|(?:할|했을|될|됐을)\s*때)`;
-const STATE_PATTERN = new RegExp(
-  String.raw`(?<!\S)(?:(마우스(?:를|가)?\s*(?:올리면|(?:올릴|올렸을)\s*때)|(?:호버|hover)${WHEN})|(클릭하면|누르면|누르는\s*동안|눌렀을\s*때)|((?:포커스|focus)(?:가)?${WHEN})|평소(?=에|엔)|평상시(?=에|엔))(?:에는|에만|에|엔|는|만)?\s*:?`,
-  'giu',
-);
-
-export const stateMarkersOf = (text: string): ScopeMarker<PseudoState>[] =>
-  markersOf(text, STATE_PATTERN, ([, hover, active, focus]) =>
-    hover !== undefined
-      ? 'hover'
-      : active !== undefined
-        ? 'active'
-        : focus !== undefined
-          ? 'focus'
-          : 'default',
-  );
-
-const POLITE_TAIL = String.raw`(?:\s*(?:해\s*)?(?:줘요?|주세요))?[.!~\s]*$`;
-const KEEP_PATTERN = new RegExp(
-  String.raw`^(?:마우스(?:를|가)?\s*올(?:려도|렸을\s*때도|리면)|(?:호버|hover)\s*(?:해도|시(?:에도|에)?|하면))\s*(?:배경|글자|테두리)?\s*색(?:상|깔)?(?:은|이|을|도)?\s*(?:안\s*(?:바뀌|변하)게|(?:바뀌|변하)지\s*(?:않|안|말)게|그대로(?:\s*유지)?|유지)${POLITE_TAIL}`,
-  'iu',
-);
-
-/** `마우스 올려도 색 안 바뀌게`. */
-export const isKeepOnHover = (text: string): boolean => KEEP_PATTERN.test(text);
-
-const TRANSITION_PATTERN = new RegExp(
-  String.raw`(?:^|\s)(?:부드럽게|서서히)\s*(?:(?:바뀌|변하|변경되|전환되)(?:게|도록)|전환)${POLITE_TAIL}`,
-  'u',
-);
-
-/** 끝에 붙은 `부드럽게 바뀌게` 의 자리. 없으면 -1 이다. */
-export const transitionAt = (text: string): number => text.search(TRANSITION_PATTERN);
 
 export const TRANSITION_SECONDS = 0.2;
 

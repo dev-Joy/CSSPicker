@@ -8,7 +8,6 @@ import {
   StylePreviewErrorSchema,
   TOKEN_HEADER,
   TooManyRequestsErrorSchema,
-  UnparsedRequestsStateSchema,
 } from '@csspicker/shared';
 import { nodeFsDeps } from '../fs-deps.js';
 import { createLogger } from '../logger.js';
@@ -270,87 +269,9 @@ describe('/style-previews routes', () => {
     expect((await generate()).status).toBe(200);
     expect(llmFetch.mock.calls[0]![0]).toBe('http://127.0.0.1:4010/v1/responses');
   });
-});
 
-describe('/style-previews/unparsed (INT-20261225-011036)', () => {
-  const PHRASE = '비밀구절 예쁘게';
-  const ENTRY = { text: PHRASE, reason: 'relative-or-ambiguous' };
-  const OTHER_ORIGIN = { Origin: 'http://localhost:4000' };
-
-  it('rejects MCP clients on every method without changing the state (AC-7)', async () => {
+  it('returns 404 for the removed /style-previews/unparsed route', async () => {
     const { daemon } = await start(okFetch);
-    for (const [method, body] of [
-      ['GET', undefined],
-      ['PUT', { enabled: true }],
-      ['POST', { entries: [ENTRY] }],
-      ['DELETE', undefined],
-    ] as const) {
-      expect((await daemon.json(method, UNPARSED, body)).status).toBe(403);
-    }
-    const state = await daemon.json('GET', UNPARSED, undefined, ORIGIN);
-    expect(state.json()).toEqual({ enabled: false, entries: [] });
-  });
-
-  it('records only while enabled and shares one list across origins (AC-1, AC-9, AC-13)', async () => {
-    const { daemon } = await start(okFetch);
-    const post = async (headers = ORIGIN) =>
-      (await daemon.json('POST', UNPARSED, { entries: [ENTRY] }, headers)).json();
-    expect(await post()).toEqual({ recorded: 0 });
-
-    const enabled = await daemon.json('PUT', UNPARSED, { enabled: true }, ORIGIN);
-    expect(enabled.status).toBe(200);
-    expect(enabled.json()).toEqual({ enabled: true, entries: [] });
-    expect(await post()).toEqual({ recorded: 1 });
-    expect(await post(OTHER_ORIGIN)).toEqual({ recorded: 1 });
-    const read = await daemon.json('GET', UNPARSED, undefined, ORIGIN);
-    expect(UnparsedRequestsStateSchema.parse(read.json())).toEqual({
-      enabled: true,
-      entries: [{ ...ENTRY, count: 2 }],
-    });
-
-    await daemon.json('PUT', UNPARSED, { enabled: false }, ORIGIN);
-    expect(await post()).toEqual({ recorded: 0 });
-    const cleared = await daemon.json('DELETE', UNPARSED, undefined, ORIGIN);
-    expect(cleared.status).toBe(200);
-    expect(cleared.json()).toEqual({ enabled: false, entries: [] });
-    expect(daemon.logs.join('\n')).not.toContain(PHRASE);
-  });
-
-  it('rejects unsafe reasons, unknown keys and oversized bodies with 400 (AC-6)', async () => {
-    const { daemon } = await start(okFetch);
-    await daemon.json('PUT', UNPARSED, { enabled: true }, ORIGIN);
-    for (const body of [
-      { entries: [{ ...ENTRY, reason: 'safety-rejected' }] },
-      { entries: [] },
-      { entries: [{ ...ENTRY, url: 'http://localhost:3000' }] },
-      { entries: [{ ...ENTRY, text: 'x'.repeat(33 * 1024) }] },
-    ]) {
-      const response = await daemon.json('POST', UNPARSED, body, ORIGIN);
-      expect(response.status).toBe(400);
-      expect(response.text).not.toContain(PHRASE);
-    }
-    expect((await daemon.json('PUT', UNPARSED, { enabled: 'yes' }, ORIGIN)).status).toBe(400);
-    const state = await daemon.json('GET', UNPARSED, undefined, ORIGIN);
-    expect(state.json()).toEqual({ enabled: true, entries: [] });
-  });
-
-  it('does not log the phrase when saving fails (AC-12)', async () => {
-    const daemon = await startTestDaemon({
-      deps: {
-        fs: {
-          ...nodeFsDeps,
-          writeFile: (path, data, options) =>
-            data.includes(PHRASE)
-              ? Promise.reject(new Error(`ENOSPC ${data}`))
-              : nodeFsDeps.writeFile(path, data, options),
-        },
-      },
-    });
-    daemons.push(daemon);
-    await daemon.json('PUT', UNPARSED, { enabled: true }, ORIGIN);
-    const failed = await daemon.json('POST', UNPARSED, { entries: [ENTRY] }, ORIGIN);
-    expect(failed.status).toBe(500);
-    expect([failed.text, ...daemon.logs].join('\n')).not.toContain(PHRASE);
-    expect(daemon.logs.join('\n')).toContain('unparsed-requests.json');
+    expect((await daemon.json('GET', UNPARSED, undefined, ORIGIN)).status).toBe(404);
   });
 });

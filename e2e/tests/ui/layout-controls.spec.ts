@@ -11,7 +11,7 @@ import {
   setTextValue,
 } from '../../support/ui';
 
-// INT-20261225-011031 — 배치 컨트롤과 배치 문장.
+// INT-20261225-011031 — 배치 컨트롤(LayoutControls) E2E.
 
 const INPUT = 'textarea[aria-label="스타일 변경 요청"]';
 const STATUS = '[data-style-request-preview-status="true"]';
@@ -71,39 +71,20 @@ const listOne = async (stack: Stack) => {
   return item;
 };
 
-test('문장으로 부모를 가로·세로로 바꾸고 대상과 개수를 알린다 (AC-1·4)', async ({ stack }) => {
+test('컨트롤로 부모를 가로·세로로 바꾸고 대상과 개수를 알린다 (AC-1·4)', async ({ stack }) => {
   const page = await openSidePanel(stack);
   const { parent, first } = await addBoxes(stack, 3);
   await pick(stack, first);
 
-  await setTextValue(page, INPUT, '간격 10px');
-  await expect(page.locator(STATUS)).toContainText(LAYOUT_FIRST);
-  expect(await styleOf(parent)).toBeNull();
-
-  await setTextValue(page, INPUT, '가로로 나란히 하고 간격 10px');
+  await press(page, '가로');
+  await controls(page).getByLabel('요소 사이 간격', { exact: true }).fill('10');
   await expect(page.locator(STATUS)).toContainText('부모가 바뀝니다 · 함께 있는 요소 3개');
   expect(await computed(parent, 'flex-direction')).toBe('row');
   expect(await computed(parent, 'column-gap')).toBe('10px');
 
-  await setTextValue(page, INPUT, '세로로 쌓아줘');
+  await press(page, '세로');
   await expect.poll(() => computed(parent, 'flex-direction')).toBe('column');
   expect(stack.consoleErrors).toEqual([]);
-});
-
-test('가운데로 보내줘는 방향을 고른 뒤에만 적용한다 (AC-7)', async ({ stack }) => {
-  const page = await openSidePanel(stack);
-  const { parent, first } = await addBoxes(stack, 2);
-  await parent.evaluate((element) => {
-    (element as HTMLElement).style.display = 'flex';
-  });
-  const before = await styleOf(parent);
-  await pick(stack, first);
-  await setTextValue(page, INPUT, '가운데로 보내줘');
-  await expect(choice(page, '둘 다')).toBeVisible();
-  expect(await styleOf(parent)).toBe(before);
-  await choice(page, '둘 다').click();
-  await expect.poll(() => computed(parent, 'justify-content')).toBe('center');
-  expect(await computed(parent, 'align-items')).toBe('center');
 });
 
 test('body 는 바꾸지 않고 이유를 알린다 (AC-10)', async ({ stack }) => {
@@ -264,10 +245,10 @@ test('넘치면 다음 줄로는 부모를 바꾸고 다시 누르면 꺼진다 
   const { page, parent } = await setupItems(stack, 'display: flex; width: 120px', 0);
   const last = page.locator('#box-2');
   const before = (await gapsOf(parent, last)).top;
-  await ask(page, '넘치면 다음 줄로');
+  const toggle = controls(page).getByRole('button', { name: '넘치면 다음 줄로', exact: true });
+  await toggle.click();
   await expect(page.locator(STATUS)).toContainText('부모가 바뀝니다 · 함께 있는 요소 3개');
   await expect.poll(async () => (await gapsOf(parent, last)).top).toBeGreaterThan(before);
-  const toggle = controls(page).getByRole('button', { name: '넘치면 다음 줄로', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await toggle.click();
   await expect.poll(() => computed(parent, 'flex-wrap')).toBe('nowrap');
@@ -275,28 +256,20 @@ test('넘치면 다음 줄로는 부모를 바꾸고 다시 누르면 꺼진다 
   expect(stack.consoleErrors).toEqual([]);
 });
 
-test('이것만 오른쪽 끝으로는 문장과 버튼이 같은 결과를 내고 취소하면 돌아온다 (011033 AC-3·13)', async ({
+test('이것만 오른쪽 버튼이 끝에 붙이고 취소하면 돌아온다 (011033 AC-3·13)', async ({
   stack,
 }) => {
   const { page, parent, target } = await setupItems(stack, 'display: flex; width: 400px', 2);
-  await ask(page, '요 버튼만 맨 오른쪽에 붙여줄래?');
+  await press(page, '이것만 오른쪽');
   await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
-  const spoken = await styleOf(target);
   await expect(page.locator(STATUS)).not.toContainText('바뀝니다');
   await domClickButton(page, '미리보기 취소');
   await expect.poll(() => styleOf(target)).toMatch(/^padding: 12px;?$/);
-  await press(page, '이것만 오른쪽');
-  await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
-  expect(await styleOf(target)).toBe(spoken);
 
-  // 앞에 다른 요소가 있으면 버튼은 막혀 있고 문장은 이유를 알린다.
+  // 앞에 다른 요소가 있으면 버튼은 막혀 있다.
   await expect(
     controls(page).getByRole('button', { name: '이것만 왼쪽', exact: true }),
   ).toHaveAttribute('aria-disabled', 'true');
-  await domClickButton(page, '미리보기 취소');
-  await ask(page, '이것만 왼쪽 끝으로');
-  await expect(page.locator(STATUS)).toContainText('순서 바꾸기');
-  expect(await styleOf(target)).toMatch(/^padding: 12px;?$/);
 });
 
 for (const [name, style, index, label, side] of [
@@ -340,18 +313,17 @@ test('남는 공간을 채우고, 배치가 없으면 막고 이유를 알린다
   await expect(controls(page).locator('[data-layout-reason]').first()).toContainText(LAYOUT_FIRST);
   await fill.focus();
   await page.keyboard.press('Enter');
-  await ask(page, '남는 공간 다 채워줘');
-  await expect(page.locator(STATUS)).toContainText(LAYOUT_FIRST);
   expect(await styleOf(target)).toMatch(/^padding: 12px;?$/);
 
-  await ask(page, '가로로 나란히 하고 나머지 꽉 채워');
+  await press(page, '가로');
+  await expect(fill).not.toHaveAttribute('aria-disabled', 'true');
+  await fill.click();
   await expect.poll(async () => (await rectOf(target)).width).toBeGreaterThan(250);
   await expect(page.locator('#box-2')).toBeVisible();
   expect((await gapsOf(parent, page.locator('#box-2'))).right).toBe(0);
-  await expect(fill).not.toHaveAttribute('aria-disabled', 'true');
 });
 
-test('grid 에서 칸을 합치고 최대 칸 수를 넘으면 적용하지 않는다 (011033 AC-7·8)', async ({
+test('grid 에서 칸 수 컨트롤로 칸을 합친다 (011033 AC-7·8)', async ({
   stack,
 }) => {
   const { page, target } = await setupItems(
@@ -360,21 +332,18 @@ test('grid 에서 칸을 합치고 최대 칸 수를 넘으면 적용하지 않�
     0,
   );
   const width = async () => Math.round((await rectOf(target)).width);
-  await ask(page, '두칸');
+  await controls(page).getByLabel(LAST_CONTROL, { exact: true }).fill('2');
   await expect.poll(width).toBe(200);
-  await ask(page, '한 칸으로 되돌려줘');
-  await expect.poll(width).toBe(100);
   await controls(page).getByLabel(LAST_CONTROL, { exact: true }).fill('3');
   await expect.poll(width).toBe(300);
   await domClickButton(page, '미리보기 취소');
-  await ask(page, '다섯 칸 차지하게');
-  await expect(page.locator(STATUS)).toContainText('최대 3칸');
   expect(await width()).toBe(100);
 });
 
 test('부모와 선택 요소를 함께 바꿔 항목 하나로 저장한다 (011033 AC-10)', async ({ stack }) => {
   const { page, parent, target } = await setupReact(stack);
-  await ask(page, '넘치면 다음 줄로 하고 이것만 오른쪽 끝으로');
+  await press(page, '넘치면 다음 줄로');
+  await press(page, '이것만 오른쪽');
   await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
   await domClickButton(page, '확정');
   await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
@@ -448,30 +417,33 @@ test('원래 오른쪽 자동 여백이 있어도 저장한 밀기를 지우고 
 });
 
 for (const [label, layout] of [
-  ['왼쪽', '세로로 쌓아줘'],
-  ['가운데', '세로로 쌓아줘'],
-  ['왼쪽', '한 줄에 2개씩'],
+  ['왼쪽', '세로'],
+  ['왼쪽', '2칸'],
 ] as const) {
   test(`오른쪽으로 민 뒤 '${layout}' 다음에 ${label}에 놓는다 (011033 §6.1)`, async ({ stack }) => {
     const { page, parent, target } = await setupReact(stack);
     const before = await styleOf(target);
     const isPlaced = async () => {
       const { left, right } = await gapsOf(parent, target);
-      return label === '왼쪽' ? left === 0 && right > 0 : left > 0 && Math.abs(left - right) <= 1;
+      return left === 0 && right > 0;
     };
     await press(page, '이것만 오른쪽');
     await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
     await domClickButton(page, '확정');
     await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
-    await ask(page, layout);
+    if (layout === '세로') {
+      await press(page, '세로');
+    } else {
+      await controls(page).getByLabel('한 줄 개수', { exact: true }).fill('2');
+    }
     await expect
       .poll(async () => [
         await computed(parent, 'display'),
         await computed(parent, 'flex-direction'),
       ])
-      .toEqual(layout === '세로로 쌓아줘' ? ['flex', 'column'] : ['grid', 'row']);
+      .toEqual(layout === '세로' ? ['flex', 'column'] : ['grid', 'row']);
     await domClickButton(page, '확정');
-    await ask(page, `이것만 ${label}${label === '왼쪽' ? '으로' : '로'}`);
+    await press(page, '이것만 왼쪽');
     await expect.poll(isPlaced).toBe(true);
     await domClickButton(page, '확정');
     // 확정하면 인라인 미리보기를 걷고 저장한 값을 다시 건다.
@@ -530,7 +502,7 @@ test('바깥 여백이 밀기를 덮으면 다시 밀어 끝에 놓고 하나만
   await press(page, '이것만 오른쪽');
   await expect.poll(async () => (await gapsOf(parent, target)).right).toBe(0);
   await domClickButton(page, '확정');
-  await ask(page, '바깥 여백 10px');
+  await ask(page, 'margin: 10px');
   await expect.poll(async () => (await gapsOf(parent, target)).left).toBe(10);
   await domClickButton(page, '확정');
   await expect.poll(async () => (await gapsOf(parent, target)).left).toBe(10);
@@ -556,7 +528,7 @@ test('body 는 바꾸지 않고, 새 컨트롤도 320px 에서 넘치지 않는�
   const { first } = await addBoxes(stack, 2, { bare: true });
   const before = await styleOf(page.locator('body'));
   await pick(stack, first);
-  await ask(page, '넘치면 다음 줄로');
+  await press(page, '가로');
   await expect(page.locator(STATUS)).toContainText('부모는 바꿀 수 없어요');
   expect(await styleOf(page.locator('body'))).toBe(before);
   await page.setViewportSize({ width: 320, height: 900 });

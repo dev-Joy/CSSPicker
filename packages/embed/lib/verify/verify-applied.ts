@@ -141,10 +141,12 @@ const isBusy = (element: Element): boolean =>
   element.matches(':hover, :focus-within') ||
   element.getAnimations().some(({ playState }) => playState === 'running');
 
-/** 보낸 뒤 테마가 바뀌었을 수 있어 변수의 색은 잴 때 다시 읽는다. 못 읽으면 보낼 때의 색을 쓴다. */
+/** 보낸 뒤 테마가 바뀌었거나 rawCss로 보낸 변수의 색은 잴 때 다시 읽는다. 못 읽으면 보낼 때의 색을 쓴다. */
 const withCurrentToken = (element: Element, entry: ExpectedDeclaration): ExpectedDeclaration => {
-  const name = entry.tokenValue === undefined ? null : tokenNameOf(entry.value);
-  const color = name === null ? undefined : readToken(element, name).color;
+  const value = entry.value.trim();
+  const name = tokenNameOf(value);
+  const token = name === null ? null : readToken(element, name);
+  const color = token?.value === value ? token.color : undefined;
   return color === undefined ? entry : { ...entry, tokenValue: color };
 };
 

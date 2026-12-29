@@ -4,6 +4,7 @@ import type { HoverPinMode, PseudoState } from '@csspicker/shared';
 import { tokenHintOf } from '../lib/diff/token-hint';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import type { EditItem, DraftPatch } from '../lib/edit-store/types';
+import type { ChromeAiOnboardingState } from '../lib/style-request/chrome-ai';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 import type { LayoutState } from '../lib/messages/types';
 import type { StyleRequestPreviewController } from '../lib/style-request/use-style-request-preview';
@@ -22,7 +23,6 @@ import { PlainControlsSection } from './PlainControlsSection';
 import { RawCssInput } from './RawCssInput';
 import { StyleReferencePicker } from './StyleReferencePicker';
 import { StyleRequestInput } from './StyleRequestInput';
-import { UnparsedLogSection, type UnparsedLogView } from './UnparsedLogSection';
 import { Badge, Button, Panel, Select } from './ui';
 
 // FR-03·FR-04·FR-05·FR-09·FR-11 — 선택 요약·pseudoState·토큰 힌트·선언 편집·Raw CSS·스타일 변경 요청·메모.
@@ -68,16 +68,11 @@ export type EditPanelProps = {
   readonly onStyleRequestPreviewCancel?: () => void;
   readonly onStyleRequestPreviewConfirm?: () => void;
   /** INT-20261225-011031 — 배치 컨트롤과 되묻기. */
-  readonly layout?: Pick<
-    StyleRequestPreviewController,
-    'applyLayout' | 'choose' | 'pick' | 'resetLayout'
-  > &
-    Partial<Pick<StyleRequestPreviewController, 'replaceTextRef'>>;
+  readonly layout?: Pick<StyleRequestPreviewController, 'applyLayout' | 'choose' | 'resetLayout'>;
   /** INT-20261225-011033 — 지금 배치에서 쓸 수 있는 컨트롤. */
   readonly layoutState?: LayoutState | null;
   readonly styleRequestPreview?: StyleRequestPreviewState;
-  /** INT-20261225-011036 — 실패한 문장 모으기. */
-  readonly unparsedLog?: UnparsedLogView;
+  readonly chromeAi?: ChromeAiOnboardingState;
   /** INT-20261225-011037 — 다른 요소 스타일 가져오기. */
   readonly styleReference?: StyleReferenceController;
 };
@@ -105,7 +100,7 @@ export function EditPanel({
   layout,
   layoutState = null,
   styleRequestPreview,
-  unparsedLog,
+  chromeAi,
   styleReference,
 }: EditPanelProps) {
   // 같은 항목 rerender 시 펼침 유지, 항목(changeId) 전환 시(재선택 포함) 렌더 중 기본 접힘으로 초기화한다.
@@ -249,11 +244,9 @@ export function EditPanel({
         {...(onStyleRequestPreviewConfirm === undefined
           ? {}
           : { onPreviewConfirm: onStyleRequestPreviewConfirm })}
-        {...(layout === undefined
-          ? {}
-          : { onPreviewChoose: layout.choose, onPreviewPick: layout.pick })}
-        {...(layout?.replaceTextRef === undefined ? {} : { replaceTextRef: layout.replaceTextRef })}
+        {...(layout === undefined ? {} : { onPreviewChoose: layout.choose })}
         {...(styleRequestPreview === undefined ? {} : { previewState: styleRequestPreview })}
+        {...(chromeAi === undefined ? {} : { chromeAi })}
       />
       <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />
 
@@ -307,8 +300,6 @@ export function EditPanel({
         )}
 
         <RawCssInput value={item.rawCss ?? ''} onChange={(rawCss) => onChange({ rawCss })} />
-
-        {unparsedLog === undefined ? null : <UnparsedLogSection log={unparsedLog} />}
       </AdvancedOptions>
 
       <InstanceImpactBadge

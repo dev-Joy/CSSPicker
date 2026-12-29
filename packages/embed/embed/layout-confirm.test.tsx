@@ -64,11 +64,7 @@ const OPERATIONS: readonly Operation[] = [
   number('한 줄 개수', '2'),
   number('요소 사이 간격', '12'),
   number('가로 간격', '12'),
-  text('가로로 나란히'),
-  text('간격 12px'),
-  text('한 줄에 2개씩'),
   press('넘치면 다음 줄로'),
-  text('넘치면 다음 줄로 하고 간격 12px'),
   ai({ 'grid-template-columns': '200px 200px' }),
   ai({ display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }),
   ai({ display: 'flex', 'flex-direction': 'row', 'justify-content': 'space-between' }),
@@ -451,16 +447,13 @@ describe('미리보기에 보이던 배치는 확정 뒤에도 그대로다 (INT
     }
   });
 
-  it('처음 값으로 되돌리면 적어 둔 문장을 다시 해석해 안내한다 (FR-7)', async () => {
+  it('처음 값으로 되돌리면 컨트롤로 적용한 부모 배치를 원복한다', async () => {
     const panel = await setup(BLOCK);
     await panel.pick('parent');
     await panel.run(press('세로'));
     await panel.click('확정');
-    await panel.run(text('간격 12px'));
-    expect(panel.status()).toContain('미리보기 적용됨');
+    expect(panel.raw('display')).toBe('flex');
     await panel.click('처음 값으로');
-    expect(panel.status()).toContain('먼저 가로 또는 세로를 고르세요');
-    await panel.click('확정');
     expect(panel.raw('gap')).not.toContain('12px');
   });
 
@@ -507,10 +500,8 @@ describe('미리보기에 보이던 배치는 확정 뒤에도 그대로다 (INT
       ['오른쪽', FLEX, press('이것만 오른쪽')],
       ['왼쪽', FLEX, press('이것만 왼쪽')],
       ['위', FLEX, press('이것만 위')],
-      ['가운데', FLEX, text('이것만 가운데로')],
-      ['채우기', FLEX, text('남는 공간 다 채워줘')],
+      ['채우기', FLEX, press('남는 공간 채우기')],
       ['칸', GRID, number('차지할 칸 수', '2')],
-      ['부모와 함께', BLOCK, text('가로로 나란히 하고 이것만 오른쪽 끝으로')],
     ])('%s: 미리보기에 보인 값이 확정 뒤에도 남는다', async (_name, values, operation) => {
       const panel = await setup(values);
       await panel.pick('parent');
@@ -603,21 +594,6 @@ describe('미리보기에 보이던 배치는 확정 뒤에도 그대로다 (INT
       expect(blocked()).toEqual(['차지할 칸 수']);
       await panel.run(number('한 줄 개수', '2'));
       expect(blocked()).toEqual(['넘치면 다음 줄로', '남는 공간 채우기']);
-    });
-
-    it('줄바꿈 안 되게는 고른 쪽만 바꾼다 (AC-2)', async () => {
-      const panel = await setup({ ...FLEX, 'flex-wrap': 'wrap' });
-      await panel.pick('parent');
-      await panel.run(text('줄바꿈 안 되게'));
-      expect(panel.raw('flex-wrap')).toBe('wrap');
-      await panel.click('요소 배치');
-      expect(panel.raw('flex-wrap')).toBe('nowrap');
-      await panel.click('글자');
-      expect(panel.raw('flex-wrap')).toBe('wrap');
-      expect(child().getPropertyValue('white-space')).toBe('nowrap');
-      await panel.click('요소 배치');
-      await panel.click('확정');
-      expect(panel.raw('flex-wrap')).toBe('nowrap');
     });
   });
 });

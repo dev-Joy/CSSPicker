@@ -2,6 +2,23 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.271] - 2026-12-30
+
+### Added
+
+- Chrome 내장 AI(Prompt API `window.LanguageModel`, 온디바이스 Gemini Nano) 기반 스타일 요청 해석 어댑터 및 5상태 정규화·단일 기본 세션/`clone()` 생명주기·`ko`→`en` 유연 폴백·안전 검증 구현 (`packages/embed/lib/style-request/chrome-ai.ts`, `chrome-ai-prompt.ts`)
+- 입력란 하단 소형 상태 칩 기반 Chrome AI 온보딩 UI (`ChromeAiStatusChip.tsx`: `chrome://flags` 원클릭 복사, 1클릭 모델 다운로드 및 진행률, 사양 체크리스트 및 `chrome://on-device-internals` 안내, 브라우저별 숨김 토글)
+
+### Changed
+
+- 스타일 요청 해석을 `CSS 직입력 최소 파서 → Chrome 내장 AI → 데몬 외부 LLM(선택 폴백) → 에이전트 원문 전달` 3단계 폴백 체인으로 전환 (`parse-style-request.ts`, `use-style-request-preview.ts`, `StyleRequestInput.tsx`)
+- `LayoutControls` 버튼 컨트롤 및 비-`style-request` 공용 최소 유틸(`dictionary`, `state-phrases`, `condition-phrases`, `token-names`, `structured-requests`, `verify-applied` `rawCss` 변수 색 비교) 보존·정비
+
+### Removed
+
+- 대규모 한국어·자연어 규칙 사전/부가 파서 모듈 14종(`rewrite-phrase`, `normalize-request`, `parse-common`, `parse-scoped-request`, `style-choice`, `follow-up`, `plan-follow-up`, `suggestions`, `parse-layout` 등) 및 폐기 테스트·E2E 제거
+- `unparsed-log` 전역 계약·API·스토어·UI 제거 (`INT-20261204-014556/spec.md` §6, `packages/shared`, `packages/daemon`, `packages/embed`, `packages/cli` 테스트, `e2e`)
+
 ## [0.1.269] - 2026-12-29
 
 ### Added

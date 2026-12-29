@@ -224,4 +224,38 @@ describe('색 변수로 보낸 값 (INT-20261225-011039)', () => {
     target.style.color = 'blue';
     expect(measureToken()).toEqual({ kind: 'match' });
   });
+
+  it('resolves rawCss color variables from the element when tokenValue is absent', () => {
+    const rawItem = createEditItem({
+      changes: [],
+      rawCss: 'background-color: var(--brand);',
+      previewTargets: { scope: 'instance', mountTokens: ['i-a'] },
+    });
+    const measureRaw = () =>
+      measureEntry(document, verifyEntryOf(document, rawItem) as VerifyEntry, probeRoot);
+
+    // 변수가 정의되지 않았으면 확인 불가로 둔다.
+    target.style.backgroundColor = 'rgb(255, 0, 0)';
+    expect(measureRaw()).toEqual({ kind: 'unknown', reason: 'not-comparable' });
+
+    // 색이 아닌 값이면 확인 불가로 둔다.
+    target.style.setProperty('--brand', '16px');
+    expect(measureRaw()).toEqual({ kind: 'unknown', reason: 'not-comparable' });
+
+    // hsl() 없이 숫자 채널만 담긴 변수는 var(--brand)와 형식이 달라 확인 불가로 둔다.
+    target.style.setProperty('--brand', '221 83% 53%');
+    expect(measureRaw()).toEqual({ kind: 'unknown', reason: 'not-comparable' });
+
+    // 요소에 색 변수가 정의돼 있으면 현재 변수 색과 비교한다.
+    target.style.setProperty('--brand', 'rgb(255, 0, 0)');
+    expect(measureRaw()).toEqual({ kind: 'match' });
+
+    target.style.backgroundColor = 'rgb(0, 0, 255)';
+    expect(measureRaw()).toEqual({
+      kind: 'mismatch',
+      diffs: [
+        { property: 'background-color', expected: 'var(--brand)', actual: 'rgb(0, 0, 255)' },
+      ],
+    });
+  });
 });

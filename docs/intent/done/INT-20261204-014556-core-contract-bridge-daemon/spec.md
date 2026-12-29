@@ -670,30 +670,7 @@ export const validateStylePreviewDeclaration: (property: string, value: string) 
 - **`validateStylePreviewDeclaration` 규칙(모두 충족 시 통과)**: ① 소문자·trim 속성명이 allowlist에 있다. ② trim한 값이 1~200자이고 원본 값에 `;`, `{`, `}`, `<`, `>`, 따옴표, 백슬래시, `/*`, 제어문자(탭·개행 포함), `!`가 없다. ③ 함수는 `calc`, `min`, `max`, `clamp`, `repeat`, `minmax`, `fit-content`, `rgb`, `rgba`, `hsl`, `hsla`만 허용한다. ④ `repeat()`의 첫 인자는 `1`~`24` 정수 또는 `auto-fit`·`auto-fill`이다. ⑤ 기존 `validateSafePreviewDeclaration`을 통과한다. 소비자는 원본이 아니라 반환된 `property`·`value`를 사용한다.
 - 모델 원시 출력은 이 스키마로 바로 검증하지 않는다. 데몬이 위반 선언만 버리고 정리한 결과가 `PostStylePreviewGenerateResponseSchema`를 만족해야 한다(버린 수는 `droppedCount`).
 - `~/.csspicker/llm-config.json`(`0600`)의 파일 스키마는 API 키를 담으므로 `packages/daemon` 내부에만 두고 `@csspicker/shared`에서 export하지 않는다.
-- **해석 못 한 요청 기록 — [확정: INT-20261225-011036 (2026-12-25)]**: 사용자가 켰을 때만 실패한 구절과 이유를 `~/.csspicker/unparsed-requests.json`(`0600`)에 저장한다. 파일 형식은 `UnparsedRequestsStateSchema`와 같고 `entries`는 뒤쪽이 최근이다. 파일이 없거나 읽을 수 없으면 꺼짐·빈 목록으로 본다.
-```typescript
-// constants.ts
-export const UNPARSED_REQUESTS_FILE_NAME = 'unparsed-requests.json';
-export const MAX_UNPARSED_REQUESTS = 200;
-export const MAX_UNPARSED_REQUESTS_PER_POST = 20;
-
-// schemas/style-preview.ts — safety-rejected 와 no-border(화면 상태로 판정)는 의도적으로 뺀다.
-export const UNPARSED_REQUEST_REASONS = [
-  'unsupported-property', 'unresolved-value', 'relative-or-ambiguous', 'invalid-value',
-] as const;
-export const UnparsedRequestInputSchema = z.object({
-  text: z.string().trim().min(1).max(STYLE_REQUEST_MAX_LENGTH),
-  reason: z.enum(UNPARSED_REQUEST_REASONS),
-}).strict();
-export const PostUnparsedRequestsSchema = z.object({
-  entries: z.array(UnparsedRequestInputSchema).min(1).max(MAX_UNPARSED_REQUESTS_PER_POST),
-}).strict();
-export const PutUnparsedRequestsSchema = z.object({ enabled: z.boolean() }).strict();
-export const UnparsedRequestsStateSchema = z.object({
-  enabled: z.boolean(),
-  entries: z.array(UnparsedRequestInputSchema.extend({ count: z.number().int().min(1) })).max(MAX_UNPARSED_REQUESTS),
-}).strict();
-```
+- **해석 못 한 요청 기록 — [폐기: INT-20261229-215442 (2026-12-29)]**: Chrome 내장 AI 전환 및 자연어 규칙 파서 제거로 `~/.csspicker/unparsed-requests.json` 상수·스키마·저장 계약은 폐기되었다.
 
 #### 6.1.17 `StyleReference` (스타일을 가져온 기준 요소) — [확정: INT-20261225-011037 (2026-12-25)]
 ```typescript
@@ -850,13 +827,9 @@ export const BridgeEnvelopeSchema = z.object({
 | `POST /runs/:runId/cancel` | — | `{ run }` / `403` / `404 run-not-found` / `409 run-not-active` | **[확정: INT-20261215-140846]** `'extension'` 전용. SIGTERM → 5초 후 SIGKILL, claim release |
 | `POST /style-previews/generate` | `PostStylePreviewGenerateRequest`(§6.1.16, 본문 32 KiB 이하) | `200 PostStylePreviewGenerateResponse` / `400 invalid-request` / `403` / `409 llm-not-configured` / `422 no-applicable-declarations\|model-refused` / `429 TooManyRequestsError` / `502 upstream-auth-failed\|upstream-rate-limited\|upstream-error\|invalid-model-output` / `504 upstream-timeout` | **[확정: INT-20261224-123630]** `'extension'` 전용(MCP → `403`). 활성 LLM 회사 1곳만 호출(상한 8초, 재시도 0회). 저장·WS 이벤트 없음. 상위 인증 실패를 `401`로 전달하지 않는다(`401`은 재페어링 신호). 응답 완료 전에 클라이언트 연결이 닫히면 상위 호출을 중단한다 |
 | `GET /style-previews/config` | — | `200 GetStylePreviewConfigResponse` / `403` | **[확정: INT-20261224-123630]** `'extension'` 전용(MCP → `403`). 키 값·키 일부·파일 경로는 포함하지 않는다. `GET /agents`에는 이 정보를 넣지 않는다 |
-| `GET /style-previews/unparsed` | — | `200 UnparsedRequestsState`(§6.1.16) / `403` | **[확정: INT-20261225-011036]** `'extension'` 전용(MCP → `403`). 켜기 상태와 모은 구절 목록. MCP 응답·LLM 요청에는 넣지 않는다 |
-| `PUT /style-previews/unparsed` | `{ enabled: boolean }` | `200 UnparsedRequestsState` / `400` / `403` | **[확정: INT-20261225-011036]** `'extension'` 전용(MCP → `403`). 기본 꺼짐. 꺼도 목록은 남는다 |
-| `POST /style-previews/unparsed` | `{ entries: UnparsedRequestInput[] }`(1~20건, 본문 32 KiB 이하) | `200 { recorded: number }` / `400` / `403` | **[확정: INT-20261225-011036]** `'extension'` 전용(MCP → `403`). 꺼짐이면 `recorded: 0`이고 파일을 바꾸지 않는다. 제어 문자를 지운 뒤 저장한다. 같은 구절은 횟수를 1 늘려 맨 뒤로 옮기고, 직전 구절이 새 구절의 앞부분이면 새 구절로 바꾼다. 200개를 넘으면 오래된 것부터 지운다. 구절은 로그에 남기지 않는다 |
-| `DELETE /style-previews/unparsed` | — | `200 UnparsedRequestsState` / `403` | **[확정: INT-20261225-011036]** `'extension'` 전용(MCP → `403`). 구절만 모두 지우고 켜기 상태는 유지한다 |
 | `WS /ws` | §6.4.5 | — | 장수명 |
 - 토큰 인증 라우트(`/changes*`·`/project-roots`·`/screenshot*`·`/previews*`·`/style-previews*`·`/agents*`·`/runs*`·`/health`)는 루프백 웹 Origin과 마스터 토큰 또는 Origin 일치 부트스트랩 토큰을 허용하며, 루프백 웹 Origin 요청에만 루프백 CORS 헤더(`Access-Control-Allow-Origin`·`Vary: Origin`)를 발행한다(Extension Origin 비발행). 위 `OPTIONS` preflight 계약은 모든 경로에 공통 적용된다.
-- **CLI 프록시 `Origin` 규칙 [확정: INT-20261225-003523 — INT-20261224-123630 갱신]**: `csspicker` CLI 프록시(`/__csspicker/api/*`·`/__csspicker/ws`)는 원 요청의 `Origin`을 제거하고, 루프백 `Host`·`Origin`·`Referer` 검증을 통과한 요청에 데몬으로 `Origin: http://127.0.0.1:<daemonPort>`를 설정해 `'extension'`으로 분류되게 한다. 따라서 MCP 전용 `POST /previews`·`POST /pair/code`는 `403`으로 차단되고, `POST /previews/:id/decision`·`POST /changes/release` 강제 해제 등 패널 권한은 일관되게 보장된다. `Host`는 `127.0.0.1`·`localhost`·`[::1]`(대소문자 무시, 선택적 포트 `1..65535`)만 허용하며, 누락·불일치면 토큰을 붙이기 전에 `403`으로 거부한다. 단, `/style-previews/` 하위 경로는 LLM 비용과 저장된 요청 문장 보호를 위해 원 요청이 브라우저의 루프백 페이지에서 왔다는 근거가 있을 때만 `Origin`을 설정한다. 근거는 `POST`·`PUT`·`DELETE`면 루프백 `Origin`, `GET`이면 루프백 `Origin`, 루프백 `Referer`, `Sec-Fetch-Site: same-origin`이면서 루프백 `Host` 중 하나다. 근거가 없으면 설정하지 않아 `403`이 된다. `POST /auth/bootstrap`은 프록시 경유로 쓰지 않으므로 항상 `Origin`을 설정하지 않아 `403`이 된다. 경로 판정은 데몬 라우터와 같은 방식(URL 정규화 뒤 빈 세그먼트 무시)으로 해석한 pathname으로 하고, 데몬이 앞부분을 호스트로 오인하는 `//`로 시작하는 하위 경로와 http(s) 외 스킴의 절대 형식·해석할 수 없는 요청 대상은 데몬에 보내지 않고 `400 { error: 'invalid-request' }`으로 거부한다. 이 규칙은 INT-20261224-123630 AC-15의 "다른 경로에서 프록시가 보내는 헤더는 이전과 같다" 조항을 대체한다.
+- **CLI 프록시 `Origin` 규칙 [확정: INT-20261225-003523 — INT-20261224-123630 갱신]**: `csspicker` CLI 프록시(`/__csspicker/api/*`·`/__csspicker/ws`)는 원 요청의 `Origin`을 제거하고, 루프백 `Host`·`Origin`·`Referer` 검증을 통과한 요청에 데몬으로 `Origin: http://127.0.0.1:<daemonPort>`를 설정해 `'extension'`으로 분류되게 한다. 따라서 MCP 전용 `POST /previews`·`POST /pair/code`는 `403`으로 차단되고, `POST /previews/:id/decision`·`POST /changes/release` 강제 해제 등 패널 권한은 일관되게 보장된다. `Host`는 `127.0.0.1`·`localhost`·`[::1]`(대소문자 무시, 선택적 포트 `1..65535`)만 허용하며, 누락·불일치면 토큰을 붙이기 전에 `403`으로 거부한다. 단, `/style-previews/` 하위 경로는 LLM 비용 보호를 위해 원 요청이 브라우저의 루프백 페이지에서 왔다는 근거가 있을 때만 `Origin`을 설정한다. 근거는 `POST`·`PUT`·`DELETE`면 루프백 `Origin`, `GET`이면 루프백 `Origin`, 루프백 `Referer`, `Sec-Fetch-Site: same-origin`이면서 루프백 `Host` 중 하나다. 근거가 없으면 설정하지 않아 `403`이 된다. `POST /auth/bootstrap`은 프록시 경유로 쓰지 않으므로 항상 `Origin`을 설정하지 않아 `403`이 된다. 경로 판정은 데몬 라우터와 같은 방식(URL 정규화 뒤 빈 세그먼트 무시)으로 해석한 pathname으로 하고, 데몬이 앞부분을 호스트로 오인하는 `//`로 시작하는 하위 경로와 http(s) 외 스킴의 절대 형식·해석할 수 없는 요청 대상은 데몬에 보내지 않고 `400 { error: 'invalid-request' }`으로 거부한다. 이 규칙은 INT-20261224-123630 AC-15의 "다른 경로에서 프록시가 보내는 헤더는 이전과 같다" 조항을 대체한다.
 - 모든 요청·응답 본문은 §6.1 스키마로 `zod` 검증하며 실패 시 `400 { error: 'invalid-request', issues }`.
 - **`claimToken` 소유 검증 [확정: INT-20261206-185959 Q3]**: `renew`·`applied`·`release`에서 `claimed` 항목의 `claimToken`이 불일치·누락이면 `409 { error: 'claim-token-mismatch', message }`. 다건 요청 중 1건이라도 불일치면 요청 전체를 원자적으로 거부한다(상태 변경 0건). 비교는 상수 시간(`tokensEqual`)이며 토큰 원문은 응답·로그·WS에 반향하지 않는다.
 - **과부하·큐 초과 응답 (`429 Too Many Requests`) [확정: INT-20261206-130548 — 2026-12-07]**:

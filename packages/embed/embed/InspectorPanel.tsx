@@ -37,14 +37,9 @@ import {
 } from '../lib/messages/schemas';
 import { useAgentPreviews } from '../lib/agent-preview/use-agent-previews';
 import { useStyleReference } from '../lib/style-copy/use-style-reference';
-import {
-  confirmedPatchOf,
-  savedLayoutOf,
-  savedLayoutStepsOf,
-} from '../lib/edit-store/confirmed-patch';
+import { confirmedPatchOf, savedLayoutOf } from '../lib/edit-store/confirmed-patch';
 import { useLayoutState } from '../lib/layout/use-layout-state';
 import { useStyleRequestPreview } from '../lib/style-request/use-style-request-preview';
-import { useUnparsedLog } from '../lib/style-request/use-unparsed-log';
 import { useAppliedVerification } from '../lib/verify/use-applied-verification';
 import type { SendDraftsResult } from '../lib/edit-store/batch';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
@@ -52,7 +47,6 @@ import { domMoveEditItemOf, domMoveShortcutOf, originOfUrl } from '../lib/edit-s
 import {
   selectMoveEditLocked,
   selectMoveHistory,
-  selectPseudoState,
   selectSendable,
 } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
@@ -233,15 +227,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     [store.state.items],
   );
   const savedLayout = selectedDraft === null ? undefined : savedLayoutOf(selectedDraft);
-  /** 이어받기가 바꿔 쓴 문장. 실패한 말은 바꾸기 전에 이미 기록했다. */
-  const rewrittenRequestRef = useRef<string | null>(null);
-  const cssVariables = selectedDraft?.styleContext.cssVariables;
   const styleRequestPreview = useStyleRequestPreview({
     pageRevision,
-    cssVariables,
-    ...(selectedDraft?.edits['transition'] === undefined
-      ? {}
-      : { savedTransition: selectedDraft.edits['transition'] }),
     changeId: selectedDraft?.changeId ?? null,
     ...(selectedDraft === null ? {} : { targets: selectedDraft.previewTargets }),
     ...(selectedDraft?.documentTarget === undefined
@@ -253,40 +240,16 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     subscribe: runtime.subscribe,
     daemon: previewDaemon,
     ...(savedLayout === undefined ? {} : { saved: savedLayout }),
-    ...(selectedDraft === null
-      ? {}
-      : { savedSteps: savedLayoutStepsOf(selectedDraft, store.state.items) }),
     itemState: selectedDraft?.styleContext.pseudoState ?? 'default',
-    onReplaceRequestText: (changeId, styleRequest, isFollowUp) => {
-      rewrittenRequestRef.current = isFollowUp === true ? styleRequest : null;
-      storeRef.current.updateDraft(changeId, { styleRequest });
-    },
-    savedStyleOf: (changeId, { property, state }) => {
-      const { items } = storeRef.current.state;
-      const target = items.find((item) => item.changeId === changeId);
-      if (target === undefined) {
-        return {};
-      }
-      const isOwn = state === undefined || state === selectPseudoState(target);
-      const saved = (isOwn ? target : derivedItemOf(items, changeId, state))?.edits;
-      const initial = isOwn ? target.baseline.get(property)?.beforeComputed : undefined;
-      return {
-        ...(initial === undefined ? {} : { initial }),
-        ...(saved === undefined ? {} : { saved }),
-      };
-    },
-    onConfirmDeclarations: (changeId, declarations, parent, structured) => {
+    onConfirmDeclarations: (changeId, declarations, parent) => {
       const { items } = storeRef.current.state;
       const target = items.find((item) => item.changeId === changeId);
       if (target === undefined) {
         return;
       }
       const { own, others } = planStates(target, declarations);
-      if (own.length > 0 || parent !== undefined || structured !== undefined) {
-        storeRef.current.updateDraft(changeId, {
-          ...confirmedPatchOf(own, parent),
-          ...(structured === undefined ? {} : { structured }),
-        });
+      if (own.length > 0 || parent !== undefined) {
+        storeRef.current.updateDraft(changeId, confirmedPatchOf(own, parent));
       }
       for (const { state, declarations: values } of others) {
         let id = derivedItemOf(items, changeId, state)?.changeId;
@@ -299,10 +262,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
         }
         storeRef.current.updateDraft(id, confirmedPatchOf(values));
       }
-      if (
-        target.parentTarget === undefined &&
-        (parent !== undefined || structured?.requests.some((entry) => entry.target === 'parent'))
-      ) {
+      if (target.parentTarget === undefined && parent !== undefined) {
         setNotice(errorNotice('부모 위치를 찾지 못해 값은 저장하지 않고 문장만 전달합니다'));
       }
     },
@@ -339,13 +299,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   });
 
   const connected = daemon.ws === 'open' && daemon.pairing !== 'required';
-  const unparsedLog = useUnparsedLog({
-    daemon: previewDaemon,
-    changeId: selectedDraft?.changeId ?? null,
-    connected,
-    open,
-    cssVariables,
-  });
 
   const verification = useAppliedVerification({
     items: store.state.items,
@@ -1007,10 +960,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   };
 
   const handleSend = async (): Promise<void> => {
-    const request = selectedDraft?.styleRequest ?? '';
-    if (request !== rewrittenRequestRef.current) {
-      unparsedLog.commit(request);
-    }
     styleRequestPreview.clearActive();
     const currentSelected = selectedId;
     actionFocusRef.current = activeInPanel();
@@ -1202,15 +1151,12 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   cdpAvailable={false}
                   onStyleRequestPreviewApply={(value) => {
                     styleRequestPreview.apply(value);
-                    unparsedLog.commit(value);
                   }}
                   onStyleRequestPreviewSchedule={(value) => {
                     styleRequestPreview.schedule(value);
-                    unparsedLog.schedule(value);
                   }}
                   onStyleRequestPreviewAi={(value) => {
                     styleRequestPreview.requestAi(value);
-                    unparsedLog.commit(value);
                   }}
                   onStyleRequestPreviewCancel={() => styleRequestPreview.cancel()}
                   onStyleRequestPreviewConfirm={() => styleRequestPreview.confirm()}
@@ -1219,7 +1165,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                   {...(styleRequestPreview.state === null
                     ? {}
                     : { styleRequestPreview: styleRequestPreview.state })}
-                  unparsedLog={unparsedLog}
+                  chromeAi={styleRequestPreview.chromeAi}
                   styleReference={styleReference}
                 />
               )}

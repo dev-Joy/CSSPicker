@@ -160,9 +160,6 @@ const isSafeDeclaration = (declaration: InlineStyleDeclarationInput): boolean =>
   if (property === 'transition') {
     return isTransitionValue(value);
   }
-  if (!INLINE_PREVIEW_PROPERTY_SET.has(property)) {
-    return false;
-  }
   if (value.trim().length === 0) {
     return false;
   }
@@ -172,7 +169,10 @@ const isSafeDeclaration = (declaration: InlineStyleDeclarationInput): boolean =>
   if (/!important/i.test(value)) {
     return false;
   }
-  return isAllowedLocalValue(property, value) && validateSafePreviewDeclaration(property, value).ok;
+  if (INLINE_PREVIEW_PROPERTY_SET.has(property)) {
+    return isAllowedLocalValue(property, value) && validateSafePreviewDeclaration(property, value).ok;
+  }
+  return validateStylePreviewDeclaration(property, value).ok;
 };
 
 export const styleOf = (element: Element): CSSStyleDeclaration | null => {

@@ -54,14 +54,11 @@ export const setup = async ({
   withParent = true,
   instanceCount = null,
   aiPatches = [{ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }],
-  collectsUnparsed = false,
   cssVariables = [],
 }: {
   readonly withParent?: boolean;
   readonly instanceCount?: number | null;
   readonly aiPatches?: readonly StylePreviewPatch[];
-  /** 데몬에 연결되고 실패한 문장 모으기를 켠 것으로 한다. */
-  readonly collectsUnparsed?: boolean;
   /** 선택한 요소에서 모은 변수. 값은 두 버튼에 직접 둔다. */
   readonly cssVariables?: readonly CssVariableEntry[];
 } = {}) => {
@@ -83,22 +80,6 @@ export const setup = async ({
   page.append(box);
   document.body.append(page);
   const requests: string[] = [];
-  const unparsed: string[][] = [];
-  let socket: { onopen: (() => void) | null } | undefined;
-  if (collectsUnparsed) {
-    vi.stubGlobal(
-      'WebSocket',
-      class {
-        onopen = null;
-        onmessage = null;
-        onclose = null;
-        close = (): void => undefined;
-        constructor() {
-          socket = this;
-        }
-      },
-    );
-  }
   const generated: unknown[] = [];
   let held: Promise<void> | undefined;
   const sent: PendingChangeDraftInput[] = [];
@@ -107,13 +88,6 @@ export const setup = async ({
       requests.push(String(message['path']));
       if (message['path'] === '/style-previews/generate') {
         generated.push(message['body']);
-      }
-      if (message['path'] === '/style-previews/unparsed') {
-        if (message['method'] === 'POST') {
-          const { entries } = message['body'] as { entries: { text: string }[] };
-          unparsed.push(entries.map(({ text }) => text));
-        }
-        return { kind: 'ok', status: 200, data: { enabled: collectsUnparsed, entries: [] } };
       }
       if (message['method'] === 'DELETE') {
         return { kind: 'ok', status: 200, data: { deleted: true } };
@@ -145,10 +119,7 @@ export const setup = async ({
       };
     },
     requestJson: () => new Promise(() => undefined),
-    wsConnectInfo: () =>
-      collectsUnparsed
-        ? Promise.resolve({ url: 'ws://localhost:5173/ws', protocols: [] })
-        : new Promise(() => undefined),
+    wsConnectInfo: () => new Promise(() => undefined),
     refreshBootstrapToken: async () => true,
   };
   session = createEmbedSession({ win: window, doc: document, client });
@@ -177,10 +148,6 @@ export const setup = async ({
     </EditStoreProvider>,
   );
   mounted = view;
-  if (collectsUnparsed) {
-    await settle(() => undefined);
-    await settle(() => socket?.onopen?.());
-  }
   const { container } = view;
   let picks = 0;
   const pick = async (name: string): Promise<void> => {
@@ -267,8 +234,6 @@ export const setup = async ({
     generated,
     sent,
     requests,
-    /** 실패한 문장 목록에 저장하라고 보낸 구절. */
-    unparsed,
     find,
     gapText: () =>
       container.querySelector<HTMLInputElement>('[aria-label="요소 사이 간격"]')?.value,

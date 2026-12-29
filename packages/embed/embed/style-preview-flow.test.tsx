@@ -20,8 +20,8 @@ import { createEmbedSession, type EmbedSession } from './session';
 // INT-20261224-123630 — 입력창 → 훅 → 같은 페이지 런타임 → DOM 까지 실제 모듈을 연결하고 데몬만 대체한다.
 
 const GRID_REQUEST = '버튼 왼쪽으로 3*3 배열로 해줘';
-const LOCAL_REQUEST = '글자 하얗고 버튼 파랗고 모서리 각지게';
-const PARTIAL_REQUEST = '배경색 토마토, 보기 좋게 배치해줘';
+const LOCAL_REQUEST = 'color: white; background-color: blue; border-radius: 0px';
+const PARTIAL_REQUEST = 'background-color: tomato, 보기 좋게 배치해줘';
 const GRID_PATCH: StylePreviewPatch = {
   target: 'parent',
   declarations: [
@@ -92,7 +92,6 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
       sendMessage: runtime.sendMessage,
       subscribe: runtime.subscribe,
       onConfirmDeclarations: onConfirm,
-      onReplaceRequestText: (_id, text) => setValue(text),
       daemon,
     });
     controller = preview;
@@ -105,8 +104,7 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
         onPreviewSchedule={preview.schedule}
         onPreviewCancel={preview.cancel}
         onPreviewConfirm={preview.confirm}
-        onPreviewPick={preview.pick}
-        replaceTextRef={preview.replaceTextRef}
+        chromeAi={preview.chromeAi}
         {...(preview.state === null ? {} : { previewState: preview.state })}
       />
     );
@@ -223,16 +221,16 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(flow.status()).toBe('');
   });
 
-  it('고치거나 지우거나 다른 요소를 고르면 이전 실패 안내가 사라진다 (INT-20261225-011029 AC-7)', async () => {
+  it('고치거나 지우거나 다른 요소를 고르면 이전 실패 안내가 사라진다', async () => {
     const flow = setup();
     const groups = () => view?.container.querySelectorAll('[data-failure-group]').length;
     const fail = async () => {
-      flow.type('투명도 150');
+      flow.type('flex-wrap: bogus');
       await flow.wait(700);
       expect(groups()).toBe(1);
     };
     await fail();
-    flow.type('투명도 0.5');
+    flow.type('opacity: 0.5');
     await flow.wait(700);
     expect(groups()).toBe(0);
     expect(flow.target.style.getPropertyValue('opacity')).toBe('0.5');
@@ -246,9 +244,9 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(groups()).toBe(0);
   });
 
-  it('이어 입력하는 동안 안내를 바꾸지 않고 멈춘 뒤 한 번 바꾼다 (INT-20261225-011029 AC-8)', async () => {
+  it('이어 입력하는 동안 안내를 바꾸지 않고 멈춘 뒤 한 번 바꾼다', async () => {
     const flow = setup();
-    flow.type('투명도 150');
+    flow.type('flex-wrap: bogus1');
     await flow.wait(700);
     const live = view?.container.querySelector('[aria-live="polite"]') as HTMLElement;
     const observer = new MutationObserver(() => undefined);
@@ -258,16 +256,16 @@ describe('style preview flow (INT-20261224-123630)', () => {
       characterData: true,
       attributes: true,
     });
-    for (const value of ['투명도 5', '투명도 ', '투명도 160']) {
+    for (const value of ['flex-wrap: b', 'flex-wrap: ', 'flex-wrap: bogus2']) {
       flow.type(value);
       expect(observer.takeRecords()).toHaveLength(0);
       act(() => vi.advanceTimersByTime(600));
       expect(observer.takeRecords()).toHaveLength(0);
     }
-    expect(live.textContent).toContain('투명도 150');
+    expect(live.textContent).toContain('flex-wrap: bogus1');
     act(() => vi.advanceTimersByTime(100));
     await flow.wait(0);
-    expect(live.textContent).toContain('투명도 160');
+    expect(live.textContent).toContain('flex-wrap: bogus2');
     observer.takeRecords();
     const settled = live.innerHTML;
     await flow.wait(5_000);
@@ -306,7 +304,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
   it('runs locally once while composing without rewriting the input or calling AI (AC-3)', async () => {
     const flow = setup();
     flow.compose('compositionstart');
-    flow.type('배경색 토마토, 3*3 배');
+    flow.type('background-color: tomato, 3*3 배');
     await flow.wait(600);
     flow.type(PARTIAL_REQUEST);
     await flow.wait(699);
@@ -510,7 +508,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
 
   it.each([
     ['non-deferred failures only', 'color: red !important'],
-    ['pseudo state only', '호버 시 버튼 파랗게'],
+    ['unsupported CSS property only', 'position: fixed'],
   ])('never calls the provider for %s (AC-4)', async (_name, request) => {
     const flow = setup();
     flow.type(request);
@@ -650,7 +648,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
 
   it('keeps local values over LLM values in the preview and in confirmed edits (AC-12·AC-17)', async () => {
     const flow = setup();
-    flow.type('안쪽 여백 10px, 보기 좋게 배치해줘');
+    flow.type('padding: 10px, 보기 좋게 배치해줘');
     await flow.wait(700);
     await flow.click('ai');
     await flow.reply(
@@ -714,7 +712,7 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(PostStylePreviewGenerateRequestSchema.safeParse(body).success).toBe(true);
     expect(JSON.stringify(body)).not.toContain(MARK);
     expect(body).toMatchObject({
-      request: PARTIAL_REQUEST,
+      request: '보기 좋게 배치해줘',
       appliedDeclarations: [{ property: 'background-color', value: 'tomato' }],
       context: { self: { tagName: 'button' }, parent: { tagName: 'section' }, childCount: 0 },
     });
@@ -766,391 +764,5 @@ describe('style preview flow (INT-20261224-123630)', () => {
     expect(flow.generates).toHaveLength(1);
     expect(flow.aiButton()).not.toBeNull();
     expect(flow.target.style.getPropertyValue('background-color')).toBe('tomato');
-  });
-});
-
-describe('테두리 요청 (INT-20261225-011027)', () => {
-  const BORDER = '1px solid rgb(8, 145, 178)';
-  const confirmButton = (): HTMLButtonElement =>
-    view?.container.querySelector(
-      'button[data-style-request-preview-action="confirm"]',
-    ) as HTMLButtonElement;
-
-  it('색만 바꾸고 고쳐 입력·취소·요소 전환 때 원래 값으로 돌아온다 (AC-1·AC-9)', async () => {
-    const flow = setup();
-    flow.target.style.border = BORDER;
-    const before = flow.target.style.cssText;
-    flow.type('테두리 빨간색');
-    await flow.wait(700);
-    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('red');
-    expect(flow.target.style.getPropertyValue('border-top-width')).toBe('1px');
-    expect(flow.target.style.getPropertyValue('border-top-style')).toBe('solid');
-
-    flow.type('테두리 파란색');
-    await flow.wait(700);
-    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('blue');
-    await flow.click('cancel');
-    expect(flow.target.style.cssText).toBe(before);
-
-    await flow.click('apply');
-    expect(flow.target.style.cssText).not.toBe(before);
-    flow.select('change-2');
-    expect(flow.target.style.cssText).toBe(before);
-  });
-
-  it('색과 모양을 나눠 말해도 두께가 남고 2개 속성으로 알린다 (AC-4·AC-8)', async () => {
-    const flow = setup();
-    flow.target.style.border = BORDER;
-    flow.type('테두리 빨간색, 테두리 점선으로');
-    await flow.wait(700);
-    expect(flow.target.style.getPropertyValue('border-top-style')).toBe('dotted');
-    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('red');
-    expect(flow.target.style.getPropertyValue('border-top-width')).toBe('1px');
-    expect(flow.status()).toContain('2개 속성');
-  });
-
-  it('테두리가 없으면 안내하고 확정을 막으며, 섞인 요청은 나머지만 저장한다 (AC-5)', async () => {
-    const flow = setup();
-    flow.type('테두리 빨간색');
-    await flow.wait(700);
-    expect(flow.target.hasAttribute('style')).toBe(false);
-    expect(flow.status()).toContain('테두리가 없는 부분이 있어요');
-    expect(confirmButton().disabled).toBe(true);
-    expect(flow.configCalls()).toBe(0);
-
-    flow.type('테두리 빨간색, 배경 흰색');
-    await flow.wait(700);
-    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('');
-    expect(flow.status()).toContain('테두리가 없는 부분이 있어요');
-    await flow.click('confirm');
-    expect(flow.onConfirm).toHaveBeenCalledWith('change-1', [
-      { property: 'background-color', value: 'white', source: '배경 흰색' },
-    ]);
-  });
-
-  it('로컬 선언을 전부 건너뛰어도 남은 표현은 AI 로 이어진다', async () => {
-    const flow = setup();
-    flow.type('테두리 빨간색, 보기 좋게 배치해줘');
-    await flow.wait(700);
-    await flow.click('ai');
-    expect(flow.phase()).toBe('generating');
-    expect(flow.generates).toHaveLength(1);
-    await flow.reply(0, okPatches(GRID_PATCH));
-    expect(flow.phase()).toBe('applied');
-    expect(flow.parent.style.getPropertyValue('display')).toBe('grid');
-    expect(flow.target.hasAttribute('style')).toBe(false);
-    expect(flow.status()).toContain('테두리가 없는 부분이 있어요');
-  });
-
-  it('AI 가 테두리를 만들면 건너뛴 로컬 색도 적용하고 저장한다', async () => {
-    const flow = setup();
-    flow.type('테두리 빨간색, 보기 좋게 배치해줘');
-    await flow.wait(700);
-    await flow.click('ai');
-    await flow.reply(
-      0,
-      okPatches({
-        target: 'self',
-        declarations: [{ property: 'border', value: '2px solid blue' }],
-      }),
-    );
-    expect(flow.target.style.getPropertyValue('border-top-color')).toBe('red');
-    expect(flow.target.style.getPropertyValue('border-top-width')).toBe('2px');
-    expect(flow.status()).not.toContain('테두리가 없는 부분이 있어요');
-    await flow.click('confirm');
-    expect(flow.onConfirm.mock.calls[0]?.[1].map(({ property }) => property)).toEqual([
-      'border',
-      'border-color',
-    ]);
-  });
-
-  it('전부 건너뛴 상태에서 다시 실행해도 키 미설정 안내를 지웠다 다시 알리지 않는다', async () => {
-    const flow = setup({
-      config: { kind: 'ok', status: 200, data: { configured: false, provider: null, model: null } },
-    });
-    flow.type('테두리 빨간색, 보기 좋게 배치해줘');
-    await flow.wait(700);
-    expect(flow.phase()).toBe('not-configured');
-    const notice = flow.notice();
-    await flow.click('apply');
-    expect(flow.notice()).toBe(notice);
-  });
-
-  it('추천을 넣으면 한 번만 적용하고 AI 를 부르지 않는다 (INT-20261225-011041 AC-2·AC-6)', async () => {
-    const flow = setup();
-    const options = () => view?.container.querySelectorAll<HTMLElement>('[role="option"]') ?? [];
-    const write = vi.spyOn(flow.target.style, 'setProperty');
-    flow.type('글자색 흰색, 배');
-    act(() => options()[0]?.click());
-    await flow.wait(0);
-    expect(flow.textarea.value).toBe('글자색 흰색, 배경색 초록색');
-    expect(flow.target.style.getPropertyValue('color')).toBe('white');
-    expect(flow.target.style.getPropertyValue('background-color')).toBe('green');
-    const count = write.mock.calls.length;
-    expect(count).toBeGreaterThan(0);
-    await flow.wait(2_000);
-    expect(write).toHaveBeenCalledTimes(count);
-    expect(flow.generates).toHaveLength(0);
-    expect(flow.configCalls()).toBe(0);
-    expect(options()).toHaveLength(0);
-  });
-});
-
-describe('앞 요청 이어받기 (INT-20261225-011040)', () => {
-  const start = (...requests: string[]) => {
-    const flow = setup();
-    const run = async (value: string) => {
-      flow.type(value);
-      await flow.enter();
-    };
-    const button = (name: string) =>
-      [...(view?.container.querySelectorAll('button') ?? [])].find(
-        ({ textContent }) => textContent === name,
-      );
-    const choose = async (name: string) => {
-      act(() => button(name)?.click());
-      await flow.wait(0);
-    };
-    const size = () => flow.target.style.getPropertyValue('font-size');
-    const background = () => flow.target.style.getPropertyValue('background-color');
-    const ready = (async () => {
-      for (const request of requests) {
-        await run(request);
-      }
-    })();
-    return { ...flow, run, button, choose, size, background, ready };
-  };
-
-  it('조금 더·너무 커·한 번 더를 이어서 적용하고 문장을 바꿔 쓴다 (AC-1·2·3)', async () => {
-    const flow = start('글자 크게');
-    await flow.ready;
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('1.375em');
-    expect(flow.textarea.value).toBe('font-size: 1.375em');
-    expect(flow.status()).toContain('이어서 적용했어요');
-    await flow.run('한 번 더');
-    await flow.run('조금만 더요');
-    await flow.run('쫌만 더');
-    expect(flow.size()).toBe('1.75em');
-    await flow.run('너무 커 조금만 줄여');
-    expect(flow.size()).toBe('1.625em');
-    for (const value of ['아 너무 큰데요', 'little more']) {
-      await flow.run(value);
-      expect(flow.size()).toBe('');
-    }
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('1.5em');
-    expect(flow.generates).toHaveLength(0);
-  });
-
-  it('자동 적용을 기다린 뒤 Enter 를 여러 번 눌러도 한 번만 바뀐다 (AC-13)', async () => {
-    const flow = start('글자 크게');
-    await flow.ready;
-    flow.type('조금 더');
-    await flow.wait(5_000);
-    expect(flow.size()).toBe('1.25em');
-    expect(flow.textarea.value).toBe('조금 더');
-    expect(flow.status()).toContain('Enter를 누르면 직전 변경에 이어서 적용해요');
-    await flow.enter();
-    await flow.enter();
-    await flow.wait(5_000);
-    expect(flow.size()).toBe('1.375em');
-    await flow.click('confirm');
-    expect(flow.onConfirm.mock.calls[0]?.[1]).toMatchObject([
-      { property: 'font-size', value: '1.375em' },
-    ]);
-  });
-
-  it('작게 뒤의 조금 더는 더 작게다', async () => {
-    const flow = start('글자 작게', '조금 더');
-    await flow.ready;
-    expect(flow.size()).toBe('0.75em');
-  });
-
-  it('수치와 배수를 더한다 (AC-4)', async () => {
-    const flow = start('패딩 10px', '5px만 더');
-    await flow.ready;
-    expect(flow.target.style.padding).toBe('15px');
-    await flow.run('두 배로');
-    expect(flow.target.style.padding).toBe('30px');
-    await flow.run('1em 더');
-    expect(flow.target.style.padding).toBe('30px');
-    expect(flow.status()).toContain('단위가 달라요');
-  });
-
-  it('줄인 뒤에도 수치를 말한 더는 더하고, 수치가 없으면 직전 방향을 따른다 (FR-5)', async () => {
-    const flow = start('패딩 20px', '10px 줄여줘', '5px만 더');
-    await flow.ready;
-    expect(flow.target.style.padding).toBe('15px');
-    await flow.run('조금 줄여');
-    await flow.run('조금 더');
-    await flow.run('한 번 더');
-    expect(flow.target.style.padding).toBe('3px');
-  });
-
-  it('둘 이상이면 고르게 하고 고르기 전에는 바꾸지 않는다 (AC-5)', async () => {
-    const flow = start('글자 크게, 배경 파란색', '조금 더');
-    await flow.ready;
-    expect(flow.size()).toBe('1.25em');
-    await flow.choose('배경색');
-    expect(flow.status()).toContain('원하는 색을 적어 주세요');
-    expect(flow.background()).toBe('blue');
-    await flow.enter();
-    await flow.choose('글자 크기');
-    expect(flow.size()).toBe('1.375em');
-    expect(flow.textarea.value).toBe('font-size: 1.375em, 배경 파란색');
-    expect(flow.button('글자 크기')).toBeUndefined();
-    await flow.run('글자 더 크게');
-    expect(flow.size()).toBe('1.5em');
-    await flow.run('조금 더');
-    await flow.choose('닫기');
-    expect(flow.button('글자 크기')).toBeUndefined();
-    expect(flow.size()).toBe('1.5em');
-  });
-
-  it('조절할 수 없으면 앞 미리보기를 유지하고 안내한다 (AC-6·AC-12)', async () => {
-    const flow = start('글자색 파란색', '조금 더');
-    await flow.ready;
-    expect(flow.target.style.color).toBe('blue');
-    expect(flow.status()).toContain('원하는 색을 적어 주세요');
-    await flow.run('패딩 0');
-    await flow.run('조금 더 줄여');
-    expect(flow.target.style.padding).toBe('0px');
-    expect(flow.status()).toContain('더 줄일 수 없어요');
-  });
-
-  it('한 단계씩 되돌리고 전체를 취소한다 (AC-7·AC-8)', async () => {
-    const flow = start('글자색 파란색', '글자색 빨간색', '아까 걸로');
-    await flow.ready;
-    expect(flow.target.style.color).toBe('blue');
-    expect(flow.textarea.value).toBe('글자색 파란색');
-    await flow.run('방금 거 취소');
-    expect(flow.target.style.color).toBe('');
-    expect(flow.textarea.value).toBe('');
-    await flow.run('조금 더');
-    expect(flow.status()).toContain('먼저 바꿀 것을 적어 주세요');
-    await flow.run('글자 크게');
-    await flow.run('배경 노란색');
-    await flow.run('다 취소');
-    expect(flow.target.getAttribute('style') ?? '').toBe('');
-    expect(flow.textarea.value).toBe('');
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('');
-  });
-
-  it('섞어 쓴 요청과 바꾸기 (AC-9)', async () => {
-    const flow = start('글자 크게', '조금 더, 글자색 흰색');
-    await flow.ready;
-    expect([flow.size(), flow.target.style.color]).toEqual(['1.375em', 'white']);
-    await flow.run('방금 거 말고 배경만 노란색');
-    expect([flow.size(), flow.target.style.color, flow.background()]).toEqual(['', '', 'yellow']);
-    await flow.run('글자 크게');
-    await flow.run('조금 더, 예쁘게');
-    expect(flow.size()).toBe('1.375em');
-    expect(flow.textarea.value).toBe('font-size: 1.375em, 예쁘게');
-    expect(flow.status()).toContain('예쁘게');
-  });
-
-  it('입력란을 비우거나 해석에 실패해도 이력은 남고, 취소하거나 요소를 바꾸면 지운다 (AC-10·AC-11)', async () => {
-    const flow = start('글자 크게');
-    await flow.ready;
-    flow.type('');
-    expect(flow.size()).toBe('');
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('1.375em');
-    await flow.run('예쁘게');
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('1.5em');
-    await flow.click('cancel');
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('');
-    await flow.run('글자 크게');
-    // 전송·층·범위 전환이 부른다.
-    act(() => controller?.clearActive());
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('');
-    await flow.run('글자 크게');
-    flow.select('change-2');
-    flow.select('change-1');
-    await flow.run('조금 더');
-    expect(flow.size()).toBe('');
-  });
-
-  it('이어 쓴 자동 적용은 한 단계다 (FR-2)', async () => {
-    const flow = start('글자색 빨간색');
-    await flow.ready;
-    for (const value of ['배경 파란색', '배경 파란색, 글자 크게']) {
-      flow.type(value);
-      await flow.wait(700);
-    }
-    await flow.run('아까 걸로');
-    expect(flow.background()).toBe('');
-    expect(flow.target.style.color).toBe('red');
-  });
-
-  it('상태가 붙은 값은 상태를 지킨 채 조절한다', async () => {
-    const flow = start(
-      '배경 파란색, 마우스 올리면 배경 빨간색 글자 크게, 부드럽게 바뀌게',
-      '글자 더 크게',
-    );
-    await flow.ready;
-    expect(flow.textarea.value).toBe(
-      '배경 파란색, 마우스 올리면 배경 빨간색, 마우스 올리면 font-size: 1.375em, 부드럽게 바뀌게',
-    );
-    await flow.run('조금 더, 글자색 흰색');
-    await flow.choose('마우스 올리면 글자 크기');
-    await flow.click('confirm');
-    expect(flow.onConfirm.mock.calls[0]?.[1].map(({ source: _source, ...entry }) => entry)).toEqual(
-      [
-        { property: 'background-color', value: 'blue' },
-        { property: 'color', value: 'white' },
-        { property: 'transition', value: 'background-color 0.2s, font-size 0.2s' },
-        { property: 'background-color', value: 'red', state: 'hover' },
-        { property: 'font-size', value: '1.5em', state: 'hover' },
-      ],
-    );
-  });
-
-  it('고른 답과 고르지 않은 버튼을 지킨다', async () => {
-    const flow = start('글자 크게, 그림자 넣어줘, 여백 넓게');
-    await flow.ready;
-    await flow.choose(
-      [...(view?.container.querySelectorAll('button') ?? [])].find((it) =>
-        it.textContent?.startsWith('보통 0'),
-      )?.textContent ?? '',
-    );
-    const shadow = flow.target.style.boxShadow;
-    expect(shadow).not.toBe('');
-    await flow.run('글자 더 크게');
-    expect(flow.size()).toBe('1.375em');
-    expect(flow.target.style.boxShadow).toBe(shadow);
-    expect(flow.button('안쪽 여백')).toBeDefined();
-  });
-
-  it('AI 결과가 있거나 만드는 중이면 그대로 두고 안내한다', async () => {
-    const flow = start('글자 크게, 예쁘게');
-    await flow.ready;
-    await flow.click('ai');
-    await flow.run('조금 더');
-    expect(flow.status()).toContain('AI 미리보기를 먼저 확정하거나 취소해 주세요');
-    expect(flow.generates[0]?.signal.aborted).toBe(false);
-    await flow.reply(
-      0,
-      okPatches({ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }),
-    );
-    await flow.run('조금 더');
-    expect([flow.size(), flow.target.style.opacity]).toEqual(['1.25em', '0.5']);
-    await flow.click('ai');
-    expect(flow.generates).toHaveLength(1);
-    await flow.click('confirm');
-    expect(flow.textarea.value).toBe('글자 크게, 예쁘게');
-  });
-
-  it('500자를 넘으면 적용하지 않는다', async () => {
-    const long = `글자 크게, ${'가'.repeat(485)}`;
-    const flow = start(long, '조금 더');
-    await flow.ready;
-    expect(flow.size()).toBe('1.25em');
-    expect(flow.status()).toContain('500자를 넘어요');
   });
 });
