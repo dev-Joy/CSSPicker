@@ -40,7 +40,7 @@
 - **FR-8 (AI 미리보기)**: `AI로 미리보기`를 누를 때 이미 적용한 선언의 `var()`는 계산한 색값으로 바꿔 보낸다.
 
 ## 5. 비기능 요구사항 (NFR-n)
-- **NFR-1 번들**: 예상 증가 약 3,000 bytes(추정, 시제품으로 재지 않음). 상한은 `packages/embed/scripts/build-embed.mjs:18` 583,680 bytes, 현재 565473 bytes, 여유 18,207 bytes이며 앞 intent들이 먼저 쓴다.
+- **NFR-1 번들**: 예상 증가 약 3,000 bytes(추정, 시제품으로 재지 않음). 상한은 `packages/embed/scripts/build-embed.mjs:19` 786,432 bytes(768 KiB)다. 상한은 737,280(720 KiB)에서 올렸다(사용자 지시, 2026-12-29). 011040까지 넣은 크기는 705,891 bytes, 여유는 80,541 bytes다.
 - **NFR-2 계약**: AGENTS.md §4.2 순서로 `docs/intent/done/INT-20261204-014556-core-contract-bridge-daemon/spec.md` §6.1.4를 먼저 고친 뒤 `packages/shared`에 반영한다. 선택 필드만 더한다.
 - **NFR-3 안전**: 변수 이름은 `--[A-Za-z0-9_-]+`만 허용하고 수집 목록에 있는 것만 쓴다. `var()`의 대체값과 중첩은 받지 않는다. AI의 `var()` 금지는 유지한다.
 - **NFR-4 개인정보**: 변수 목록 전체를 새로 보내지 않는다. 고른 변수 1개의 이름과 색값만 변경에 담는다.

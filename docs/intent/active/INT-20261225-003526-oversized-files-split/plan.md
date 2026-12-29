@@ -7,7 +7,7 @@
 - **Tier**: **Tier 3 (Strict)**
 - **근거**:
   1. 다중 패키지(`packages/cli`, `packages/daemon`, `packages/embed`)에 걸친 5개 핵심 대형 모듈(분리 전 합계 6,581줄: `1,515 + 1,096 + 1,629 + 1,080 + 1,261`)의 대규모 구조 분리 작업이다.
-  2. `packages/embed`는 번들 크기 상한(720KiB, `737,280B`) 제약과 React UI(`InspectorPanel.tsx`) 브라우저 회귀 리스크를 동반한다.
+  2. `packages/embed`는 번들 크기 상한(768KiB, `786,432B`) 제약과 React UI(`InspectorPanel.tsx`) 브라우저 회귀 리스크를 동반한다.
   3. Phase 2는 INT-20261225-011031·011032·011033·011034·011038·011039·011040·011041·011042 9건이 끝난 뒤에 해야 하므로 순서 조율이 필수다.
 
 ## 2. 실행 순서 (Steps)
@@ -39,7 +39,7 @@
    - **롤백**: 해당 없음(읽기 전용).
 4. **Step 4 (`packages/embed/lib/style-request/parse-style-request.ts`)**
    - **작업**: spec §6의 형제 모듈로 나눈다. `parseStyleRequest`는 진입점에 통째로 두고, 모듈 로드 때 계산하는 상수는 만드는 함수와 같은 파일에 둔다. public export 12개를 유지한다.
-   - **검증**: `pnpm --filter @csspicker/embed test && pnpm --filter @csspicker/embed build && pnpm typecheck`, 번들 `≤ 737,280B`.
+   - **검증**: `pnpm --filter @csspicker/embed test && pnpm --filter @csspicker/embed build && pnpm typecheck`, 번들 `≤ 786,432B`.
    - **롤백**: 이 Step의 커밋을 `git revert`한다.
 5. **Step 5 (`packages/embed/lib/messages/schemas.ts`)**
    - **작업**: 공통 헬퍼와 도메인별 파서로 나눈다. 도메인 파일끼리는 import하지 않는다. public export 41개(재집계 값)를 유지한다.
@@ -71,7 +71,7 @@
 - **구조·계약·제약 검증**:
   - 분리 대상 5개 파일 및 신규 하위 모듈 모두 1,000줄 이하 확인.
   - 기존 5개 진입점 Public export(총 73개, embed는 Phase 2 착수 때 재집계) 시그니처 보존 및 외부 사용처 import 경로 무변경 확인.
-  - `@csspicker/embed` 빌드 번들 크기 `≤ 737,280B` 실측 확인.
+  - `@csspicker/embed` 빌드 번들 크기 `≤ 786,432B` 실측 확인.
   - `AGENTS.md §4` 준수(`cli`·`daemon` `.js` 확장자, `embed` Node 내장 모듈 import 0건, `import type`, `enum`/`namespace` 0건, 새 순환 의존성 0건, UTF-8 No BOM·순수 LF).
   - 순환 검사: `./node_modules/.bin/oxlint --import-plugin -D import/no-cycle <대상 src>`. 분리 전부터 있던 cli 3건(`approval.ts`·`environment.ts`·`init.ts`) 외에 추가가 없어야 한다.
   - 이동 확인: 분리 전후의 선언·주석·export를 구문(AST)으로 비교한다. 훅을 추출하는 `InspectorPanel.tsx`는 이 방법만으로 증명되지 않아 테스트와 브라우저로 보완한다.
@@ -84,7 +84,7 @@
 | :--- | :--- | :--- |
 | 선행 embed intent와의 위치 밀림·병합 충돌 | 세 파일이 계속 커지고 바뀐다 | Phase 2는 INT-20261225-011031·011032·011033·011034·011038·011039·011040·011041·011042 완료 뒤 착수(Step 3) |
 | export 목록 변동 | 선행 intent가 `schemas.ts` export를 더 늘릴 수 있다 | Step 3에서 재집계하고 그 목록을 기준으로 비교 |
-| `@csspicker/embed` 번들 크기 상한 초과 | 상한 `737,280B`. 선행 intent가 여유를 먼저 쓴다 | Step 3에서 다시 재고, Step 4·5·6 직후마다 증감을 기록 |
+| `@csspicker/embed` 번들 크기 상한 초과 | 상한 `786,432B`. 선행 intent가 여유를 먼저 쓴다 | Step 3에서 다시 재고, Step 4·5·6 직후마다 증감을 기록 |
 | 하위 모듈 간 순환 의존성 발생 | ESM 초기화 시점 `undefined` 참조 오류 | 공통 타입·상수·유틸을 리프(leaf) 모듈로 먼저 분리해 단방향 DAG 유지 |
 | `InspectorPanel.tsx` 훅 추출 시 React effect/ref 타이밍 변질 | 데몬 연결·hover-pin·키보드 단축키 회귀 | 기존 effect 의존성·cleanup 순서 1:1 보존 + 단위 테스트 및 브라우저 검증 |
 | `cli`·`daemon` 상대 import `.js` 확장자 누락 | `NodeNext` 타입체크·런타임 로드 실패 | Step 1·2 완료 시 `pnpm typecheck` 및 패키지 테스트 즉시 실행 |
@@ -101,7 +101,7 @@ flowchart TD
   G2 -- "완료" --> P2A["Step 4: embed/parse-style-request.ts 분리"]
   P2A --> P2B["Step 5: embed/schemas.ts 분리"]
   P2B --> P2C["Step 6: embed/InspectorPanel.tsx 분리"]
-  P2C --> V2["Step 7: 전체 test + embed build(737,280B 이하) + typecheck + 브라우저 검증"]
+  P2C --> V2["Step 7: 전체 test + embed build(786,432B 이하) + typecheck + 브라우저 검증"]
   V2 --> REV["zAgent-conformance-reviewer 2-pass 정합성 검증"]
   REV --> DONE["구현 완료 보고 (done 전이는 사용자 확인 후)"]
 ```

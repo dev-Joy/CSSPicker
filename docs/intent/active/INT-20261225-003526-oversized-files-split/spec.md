@@ -61,7 +61,7 @@
 
 ## 5. 비기능 요구사항 (NFR-n)
 - **NFR-1 (동작 무변경)**: 모든 분리 전후로 외부 관찰 가능 동작, 반환값, 에러 메시지, React 렌더링 및 이벤트 흐름이 100% 동일해야 한다.
-- **NFR-2 (번들 크기 상한)**: `@csspicker/embed` 번들은 720KiB(`737,280B`) 이하를 유지한다. 착수 시점의 크기를 다시 재서 기준으로 삼는다(참고: Phase 1 검증 빌드 603,118B). 동적 import나 중복 헬퍼 복사로 크기를 늘리지 않는다.
+- **NFR-2 (번들 크기 상한)**: `@csspicker/embed` 번들은 768KiB(`786,432B`) 이하를 유지한다. 상한은 737,280(720 KiB)에서 올렸다(사용자 지시, 2026-12-29). 착수 시점의 크기를 다시 재서 기준으로 삼는다(참고: Phase 1 검증 빌드 603,118B). 동적 import나 중복 헬퍼 복사로 크기를 늘리지 않는다.
 - **NFR-3 (코드 컨벤션·TS 제약)**:
   - `packages/cli`, `packages/daemon`의 상대 경로 import에는 `.js` 확장자를 명시한다(`NodeNext`).
   - `packages/embed`는 Node 내장 모듈을 import하지 않는다.
@@ -90,7 +90,7 @@
 - **순환 의존성(Circular Dependency)**: `mcp-config.ts`(공유 타입 ↔ JSON/TOML 파서), `code-anchor-verifier.ts`(마스킹 ↔ JSX 추출 ↔ 매칭), `parse-style-request.ts`(토큰화 ↔ 값 파서 ↔ 폴백) 분리 시 상호 참조로 인한 런타임 `undefined` 초기화 오류가 발생할 수 있으므로, 공통 타입·상수·유틸을 최하위 리프(leaf) 모듈로 먼저 분리해 단방향 DAG를 유지한다.
 - **`InspectorPanel.tsx` React 훅 규칙 및 ref/effect 타이밍**: effect와 핸들러를 커스텀 훅으로 추출할 때 의존성 배열, `useRef` 공유 객체, cleanup 실행 순서가 변경되면 데몬 재연결·hover-pin·키보드 단축키 회귀가 발생할 수 있으므로 훅 호출 순서와 cleanup 시맨틱을 동일하게 보존한다.
 - **`schemas.ts` 미사용 export**: `MAX_COMPONENT_NAME_LENGTH`는 프로덕션 import가 없지만 이번에도 유지한다. 나머지 2종(`parsePreviewEmulationResult`, `parseTabNavigated`)은 INT-20261225-003524에서 이미 지웠다.
-- **`embed` 번들 크기 미세 증가**: 모듈 분리 후 롤업/Vite 트리셰이킹·청크 래퍼로 번들 크기가 증가해 `737,280B` 상한에 근접하거나 초과할 수 있으므로, Phase 2의 각 파일 분리 직후마다 `pnpm --filter @csspicker/embed build`로 실측 바이트를 확인한다.
+- **`embed` 번들 크기 미세 증가**: 모듈 분리 후 롤업/Vite 트리셰이킹·청크 래퍼로 번들 크기가 증가해 `786,432B` 상한에 근접하거나 초과할 수 있으므로, Phase 2의 각 파일 분리 직후마다 `pnpm --filter @csspicker/embed build`로 실측 바이트를 확인한다.
 - **NodeNext ESM 확장자 누락**: `cli`·`daemon`에서 내부 상대 import에 `.js`를 누락하면 `tsc`/런타임 ESM 로더가 실패하므로 모든 상대 import에 `.js` 확장자를 강제한다.
 
 ## 8. 수용 기준 (AC-n)
@@ -98,7 +98,7 @@
 - **AC-2**: 기존 5개 진입점의 public export(합계 73개: `11 + 7 + 12 + 41 + 2`, embed는 Phase 2 착수 때 재집계)와 타입 시그니처가 분리 전과 같고, 외부 사용처의 import 경로 변경이 0건이다.
 - **AC-3**: Phase 1 완료 후 `pnpm --filter csspicker test`, `pnpm --filter @csspicker/daemon test`, `pnpm typecheck`가 모두 종료 코드 0으로 통과한다.
 - **AC-4**: Phase 2는 FR-6의 선행 9건이 모두 `done`임을 확인한 뒤 착수하며, 완료 후 `pnpm --filter @csspicker/embed test`, `pnpm --filter @csspicker/embed build`, `pnpm typecheck`가 모두 종료 코드 0으로 통과한다.
-- **AC-5**: `@csspicker/embed` 번들 크기가 상한 `737,280B` 이하다. 파일별 증감을 기록한다.
+- **AC-5**: `@csspicker/embed` 번들 크기가 상한 `786,432B` 이하다. 파일별 증감을 기록한다.
 - **AC-6**: 컨벤션 위반 0건 — `cli`·`daemon` 상대 import `.js` 확장자 100% 준수, `embed` 내 Node 내장 모듈 import 0건, `import type` 준수, `enum`/`namespace` 0건, 새 순환 의존성 0건(기존 cli 3건 제외).
 - **AC-7**: 기존 테스트 파일의 기대값 수정 없이 모든 패키지 테스트가 통과하며(동작 무변경), `InspectorPanel.tsx` 분리 후 브라우저/UI 회귀가 0건이다.
 
@@ -126,7 +126,7 @@
 | ⑩ 미확정·가정 | `## 미해결 질문` + `- 인계 지시:` (Phase 1/2 실행 경계) | §9·§10 | §5 | 기록 |
 | ⑪ 다음 단계·인계 지시 | `- 인계 지시:` (Phase 1 cli·daemon 선행 → Phase 2 embed 3파일, `003524` 순서 확인) | §1·§4·§9 | §2·§3·§6 | 기록 |
 
-- **모의 독해 판정**: 통과. 새 세션이 `spec.md`와 `plan.md`만으로 책임 경계, export 73개 보존, Phase 순서와 선행 조건, 번들 상한(`737,280B`), 검증 명령을 알 수 있다. embed 3개 파일의 세부 배치는 Phase 2 착수 때 다시 확정한다.
+- **모의 독해 판정**: 통과. 새 세션이 `spec.md`와 `plan.md`만으로 책임 경계, export 73개 보존, Phase 순서와 선행 조건, 번들 상한(`786,432B`), 검증 명령을 알 수 있다. embed 3개 파일의 세부 배치는 Phase 2 착수 때 다시 확정한다.
 
 ## 10. 미해결 질문 (Open questions)
 - [x] `schemas.ts`의 프로덕션 미사용 export 3종(`MAX_COMPONENT_NAME_LENGTH`, `parsePreviewEmulationResult`, `parseTabNavigated`)과 관련해 `INT-20261225-003524`를 먼저 완료한 뒤 Phase 2(`schemas.ts` 분리)를 진행할지, 아니면 3개 export를 그대로 re-export 유지한 채 Phase 2를 먼저 진행할지 확정 필요. → 답변: INT-20261225-003524 완료 후 Phase 2 진행 (2026-12-25)
