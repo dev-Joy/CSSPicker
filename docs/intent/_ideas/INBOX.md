@@ -24,3 +24,4 @@
 - [IDEA-20261229-074802] [P3] 부하 때 시간 초과가 나는 느린 테스트 분할(`packages/embed/embed/layout-confirm.test.tsx`, `packages/embed/scripts/zod-stubs.test.mjs`) — INT-20261225-011034·INT-20261225-011040 검증 중 반복 발생, hold의 E2E flaky 3건(INT-20261208-125714~125716)과는 대상이 다름
 - [IDEA-20261229-074803] [P3] `pnpm format:check` 기존 위반 3개 파일 정리(packages/embed의 `embed/session.test.ts`, `lib/preview/inline-style.test.ts`, `lib/style-request/dictionary.ts`) — INT-20261225-011040 이식 중 확인, 이전 일괄 정리는 INT-20261216-231234
 - [IDEA-20261229-074804] [P3] `pnpm test:scripts`의 verify-docs 엔드포인트 기대값(28)이 실제와 다름(2026-12-29 추출 결과 36개, 003523 당시 32개) — scripts/verify-docs.test.mjs:67, INT-20261225-003523 result.md
+- [IDEA-20261229-115904] [P2] 층(Breadcrumb)을 바꾼 뒤 다시 층을 고르면 새 체인의 번호를 처음 fiber 기준으로 찾아 다른 층이 잡힐 수 있음 — packages/embed/lib/main-world/install.ts `pickBindings`, INT-20261225-011038 설계 중 발견(코드로 추론, 재현 안 함)
