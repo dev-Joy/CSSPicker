@@ -17,6 +17,83 @@ export const KEPT_STRING_FORMATS = ['uuid', 'datetime'];
 const FORMAT_METHOD =
   /^ {4}(\w+)\(params\) \{\s*return this\.check\(core\._\w+\(Zod\w+, params\)\);\s*\},\n/gm;
 
+// 클래스마다 있는 JSON Schema 생성 연결: `inst._zod.processJSONSchema = (ctx, json, params) => processors.xProcessor(inst, ctx, json, params);`
+// 읽는 곳은 위에서 스텁으로 바꾸는 JSON_SCHEMA_FILES뿐이다(다른 곳에서 쓰면 빌드가 실패한다).
+const JSON_SCHEMA_HOOK =
+  /^ {4}inst\._zod\.processJSONSchema = \(ctx, json, params\) => processors\.\w+\(inst, ctx, json, params\);\n/gm;
+const JSON_SCHEMA_HOOK_NAME = 'processJSONSchema';
+
+const SHARED_SCHEMA_DIR = '/packages/shared/src/schemas/';
+// 새 스키마 객체를 돌려주기만 하는 zod 호출. 전역 레지스트리에 기록하는 meta·describe·register는 넣지 않는다.
+const PURE_SCHEMA_CALLS = new Set(
+  (
+    'array boolean datetime default discriminatedUnion enum extend int json literal max min nonnegative ' +
+    'nullable number object omit optional partialRecord pick pipe positive record refine regex strict ' +
+    'string superRefine transform trim tuple union unknown uuid'
+  ).split(' '),
+);
+
+/** 식이 `z` 또는 다른 `*Schema`에서 시작하는 PURE_SCHEMA_CALLS 호출로만 이뤄졌는지. 나중에 실행되는 함수 본문은 보지 않는다. */
+const isPureSchemaExpression = (node) => {
+  if (Array.isArray(node)) {
+    return node.every(isPureSchemaExpression);
+  }
+  if (typeof node?.type !== 'string') {
+    return true;
+  }
+  if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+    return true;
+  }
+  if (
+    /^(New|Assignment|Update|Await|Yield|Import|TaggedTemplate|Class)Expression$/.test(node.type) ||
+    (node.type === 'UnaryExpression' && node.operator === 'delete')
+  ) {
+    return false;
+  }
+  if (node.type === 'CallExpression') {
+    const { callee } = node;
+    if (callee.type !== 'MemberExpression' || callee.computed) {
+      return false;
+    }
+    let root = callee.object;
+    while (root.type === 'CallExpression' || root.type === 'MemberExpression') {
+      root = root.type === 'CallExpression' ? root.callee : root.object;
+    }
+    if (
+      !PURE_SCHEMA_CALLS.has(callee.property.name) ||
+      root.type !== 'Identifier' ||
+      !(root.name === 'z' || root.name.endsWith('Schema'))
+    ) {
+      return false;
+    }
+  }
+  return Object.values(node).every(isPureSchemaExpression);
+};
+
+/**
+ * 최상위 스키마 선언의 초기값을 순수 IIFE로 감싼다. 지울지는 번들러가 참조를 따져 정하므로, 참조가 하나라도 있으면 남는다.
+ * 순수하다고 확인하지 못한 선언은 감싸지 않고 skipped로 알린다(번들에 그대로 남는다).
+ */
+export const markPureSchemas = (code, program) => {
+  const marked = [];
+  const skipped = [];
+  let output = code;
+  const declarations = program.body
+    .map((node) => (node.type === 'ExportNamedDeclaration' ? node.declaration : node))
+    .filter((node) => node?.type === 'VariableDeclaration' && node.kind === 'const')
+    .flatMap((node) => node.declarations)
+    .filter(({ init }) => init?.type === 'CallExpression');
+  for (const { id, init } of declarations.toReversed()) {
+    if (!isPureSchemaExpression(init)) {
+      skipped.push(id.name);
+      continue;
+    }
+    marked.push(id.name);
+    output = `${output.slice(0, init.start)}/* @__PURE__ */ (() => ${output.slice(init.start, init.end)})()${output.slice(init.end)}`;
+  }
+  return { code: output, marked, skipped };
+};
+
 const stubJsonSchema = async (id) => {
   // export 목록은 실제 모듈에서 읽어 zod 업그레이드 때 어긋나지 않게 한다.
   const exports = Object.entries(await import(pathToFileURL(id).href));
@@ -33,6 +110,7 @@ export const stubZod = () => {
   const matched = [];
   const removedFormats = [];
   const sources = [];
+  let pureSchemaCount = 0;
   return {
     name: 'csspicker:stub-zod',
     enforce: 'pre',
@@ -61,11 +139,23 @@ export const stubZod = () => {
         if (missing.length > 0) {
           this.error(`zod string formats not found: ${missing.join(', ')}`);
         }
+        const withoutHooks = stripped.replace(JSON_SCHEMA_HOOK, '');
+        if (withoutHooks === stripped || withoutHooks.includes(JSON_SCHEMA_HOOK_NAME)) {
+          this.error(`zod ${JSON_SCHEMA_HOOK_NAME} assignments do not match the expected form`);
+        }
         removedFormats.push(...found.filter((name) => !KEPT_STRING_FORMATS.includes(name)));
-        return { code: stripped, map: null };
+        return { code: withoutHooks, map: null };
+      }
+      if (code.includes(JSON_SCHEMA_HOOK_NAME)) {
+        this.error(`${id} uses ${JSON_SCHEMA_HOOK_NAME}, which is removed from the embed bundle`);
       }
       if (!normalizedId.includes('/node_modules/')) {
         sources.push({ id, code });
+      }
+      if (normalizedId.includes(SHARED_SCHEMA_DIR)) {
+        const result = markPureSchemas(code, this.parse(code, { lang: 'ts' }));
+        pureSchemaCount += result.marked.length;
+        return { code: result.code, map: null };
       }
       return null;
     },
@@ -75,6 +165,9 @@ export const stubZod = () => {
       }
       if (matched.toSorted().join() !== TARGET_FILES.toSorted().join()) {
         this.error(`zod stub targets must each match once: [${matched.join(', ')}]`);
+      }
+      if (pureSchemaCount === 0) {
+        this.error(`no shared schema found under ${SHARED_SCHEMA_DIR}`);
       }
       const removedCall = new RegExp(`\\.\\s*(${removedFormats.join('|')})\\s*\\(`);
       for (const { id, code } of sources) {
