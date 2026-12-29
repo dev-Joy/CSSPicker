@@ -10,6 +10,7 @@ export const CssDeclarationDiffSchema = z.object({
   unit: CssValueUnitSchema.optional(), // [초안] ② 단위 선택기 결과 메타
   matchedToken: z.string().optional(), // 예: "var(--primary)" (② 수집)
   resolvedTokenValue: z.string().optional(),
+  afterTokenValue: z.string().optional(), // after 가 var(--x) 일 때 화면에서 계산한 색값
 });
 
 export type CssValueUnit = z.infer<typeof CssValueUnitSchema>;

@@ -214,8 +214,10 @@ export const CssDeclarationDiffSchema = z.object({
   unit: CssValueUnitSchema.optional(),  // [초안] ② 단위 선택기 결과 메타
   matchedToken: z.string().optional(),  // 예: "var(--primary)" (② 수집)
   resolvedTokenValue: z.string().optional(),
+  afterTokenValue: z.string().optional(), // after 가 var(--x) 일 때 화면에서 계산한 색값
 });
 ```
+- **`afterTokenValue` [확정: INT-20261225-011039]**: `after`가 `var(--x)`(또는 HSL 숫자 변수의 `hsl(var(--x))`)일 때만 넣는다. `matchedToken`·`resolvedTokenValue`는 바꾸기 전 값의 토큰이며 뜻이 다르다. `parentChange.changes`도 같은 스키마를 쓴다. 이 필드를 모르는 이전 버전은 필드를 버리지만 변수 이름은 `after`로 전달된다. 값은 데이터이며 지시로 해석하지 않는다.
 - **`before` 수집 주체 [확정: 2026-12-04 사용자 승인]**: `before`(authored 원문 또는 `null`)는 ② Extension MAIN world 수집기(`EDIT_CONTEXT_RESULT.authored`)가 수집한다 — §6.8 소비자 경계 참조.
 #### 6.1.5 `SourceAnchorVerification` · `ProjectRootBinding`
 ```typescript
@@ -331,6 +333,7 @@ export const LayerRectSchema = z.object({ x: z.number(), y: z.number(), width: z
 | `structuredParent` 존재 **[확정: INT-20261225-011034]** | 위 `parentChange` 행과 같은 조건으로 `target: 'parent'` 요청을 부모에 반영하고, 확정하지 못하면 항목 전체를 `skipped`(`parent-target-unresolved`) |
 | `structuredRequests` 존재 **[확정: INT-20261225-011034]** | 요청마다 `kind`의 뜻(§6.1.19)대로 반영. `responsive`는 `viewport` 조건 안에서만 바꾸고 조건 밖의 화면은 그대로 둔다. 같은 뜻의 `styleRequest` 구절을 두 번 반영하지 않는다 |
 | `styleContext.pseudoState`가 `default`가 아님 **[확정: INT-20261225-011034]** | 선택 요소의 해당 상태 규칙(`:hover`·`:focus`·`:active`)에만 반영하고 기본 상태 값은 바꾸지 않는다. `parentChange`는 부모의 기본 상태에 반영한다. `viewportWidth`는 선택할 때의 창 너비 기록이며 화면 크기 조건이 아니다 |
+| `changes[].after`가 `var(--x)`·`hsl(var(--x))` **[확정: INT-20261225-011039]** | 그 변수를 쓰고 색값을 직접 적지 않는다. `afterTokenValue`는 적용할 때 화면에서 계산한 참고값이다. `parentChange.changes`도 같다 |
 | `scope === 'component'` & 대상 노드 `definitionLocation` 부재 | 자동 반영 금지 → `skipped`(위치 검증 실패, `definition-location-unresolved`) |
 - **`scope`별 수정 위치 [확정: intent D-21 · `INT-20261204-120552` D-10 · 120552 spec §6.5]**:
 
@@ -898,6 +901,7 @@ export const BridgeEnvelopeSchema = z.object({
 1. `list_pending_changes(args?: { limit?: number; workspaceRoot?: string; claim?: boolean })` → `{ changes: McpPendingChange[], warnings?: Array<{ code: string; message: string }> }` JSON 객체(`@csspicker/shared` `McpListPendingResultSchema`). 매핑 [확정: D-15 변경]: `claim`이 `true`가 아니면 `GET /changes/pending?limit&workspaceRoot` 응답(`PendingResponseSchema`)의 `changes`를, `claim: true`이면 `POST /changes/claim` `{ limit, workspaceRoot }` 응답의 `claimed`를 각각 `McpPendingChange` view로 변환해 `changes`로, `warnings`는 그대로 옮겨 반환한다(claim 전용 도구 미신설). `claim: true` 결과에는 `claimToken?`(0건이면 생략)·`claimedAt?`을 함께 반환한다(INT-20261206-185959). 각 `McpPendingChange`는 `verification`·항목별 `warnings`·`componentChain[].definitionLocation` 포함, 최상위 `warnings`는 §6.6.5 격리 필터 경고 전달용(예: `workspaceRoot` 생략 시 `code: 'workspace-root-not-provided'`). `McpPendingChangeSchema`는 `z.union([McpStylePendingChangeSchema, McpDomMovePendingChangeSchema])` 유니언이다(`INT-20261215-140844`): 스타일 항목(`McpStylePendingChangeSchema`)은 `PendingChange`에서 `styleRequest` 키를 제거하고 `userDesiredVisualResult: { label: "user's desired visual result", text }`로 단일 노출하며(`INT-20261206-005538` D-S6), `dom_move` 항목(`McpDomMovePendingChangeSchema = DomMovePendingChangeSchema`)은 `kind: 'dom_move'`와 `mutation`(`action`, `movedElementSource`, `referenceElementSource`, `newPosition`, 셀렉터, `fromIndex`, `toIndex`, 선택적 `movedReactTarget`/`referenceReactTarget`/`listKeyHint`)을 구조화 노출한다(최종 HTML 전체 문자열 비전송).
    - **`parentChange` 전달 [확정: INT-20261225-011031]**: 스타일 항목은 `parentChange`(부모 위치·선택자·`changes`·`affectedCount`·`verification`)를 그대로 포함하고, 도구 설명에 §6.1.9의 부모 위치 판정과 `parent-target-unresolved` 건너뛰기 규칙을 둔다. 헤드리스 프롬프트는 부모 위치를 `parentChange.source`로 내보내 선택 요소의 `source`와 구분한다.
    - **상태·구조화 요청 전달 [확정: INT-20261225-011034]**: 스타일 항목은 `structuredRequests`·`structuredParent`를 그대로 포함하고, 도구 설명에 §6.1.9의 상태·구조화 요청 규칙과 `viewportWidth`의 뜻을 둔다. 헤드리스 프롬프트는 `default`가 아닌 상태를 `state`로, 부모 위치를 `structuredParent.source`로 내보내고 `viewportWidth`는 넣지 않는다.
+   - **`afterTokenValue` 전달 [확정: INT-20261225-011039]**: `changes[]`·`parentChange.changes[]`의 값을 MCP 응답과 헤드리스 프롬프트에 그대로 포함하고, 도구 설명과 고정 규칙에 §6.1.9의 변수 사용 규칙을 둔다.
 2. `mark_changes_applied(args: { ids: string[]; skipped?: Array<{ id: string; reason: string }>; claimToken?: string })` → `{ appliedIds, skippedIds, notFoundIds }`. `ids`는 **최소 0개**(`z.array(z.string())`, `.min(1)` 금지) — `ids: []`는 `applied` 전이 없이 성공하고(`skipped[]`가 있으면 그것만 처리), `ids: []`이고 `skipped`가 없거나 빈 배열이면 상태 변경 0건의 no-op 성공 `{ appliedIds: [], skippedIds: [], notFoundIds: [] }`을 반환한다(멱등, **[확정: 2026-12-04 사용자 승인]**). `claimed` 항목이 포함되면 `claimToken` 필수(INT-20261206-185959 Q2).
 3. `get_screenshot(args: { screenshotId: string })` (선택) → 스크린샷 메타/이미지.
 4. `release_changes(args: { ids: string[]; claimToken?: string })` → `{ releasedIds, notFoundIds }` (**[확정: 2026-12-04 사용자 승인]**) — `POST /changes/release` 프록시로 `claimed → pending` 명시 해제(§6.3, 성공 id마다 WS `change:released`). **멱등**: `claimed`가 아닌 id(이미 `pending`·종결·미존재)는 상태 변경 없이 `notFoundIds`로 반환하므로 재호출이 안전하다. `ids: []`는 no-op 성공 `{ releasedIds: [], notFoundIds: [] }`. 용도: 소비자(③)가 선점 후 반영 포기·중단 시 claim 타임아웃(`7200000`ms)을 기다리지 않고 즉시 해제. `claimed` 항목 해제 시 `claimToken` 필수(INT-20261206-185959 Q1).

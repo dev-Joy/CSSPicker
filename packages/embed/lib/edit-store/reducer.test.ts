@@ -1,5 +1,6 @@
 import { ChangeStatusSchema, type WsServerEvent } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
+import { confirmedPatchOf } from './confirmed-patch';
 import { editReducer } from './reducer';
 import {
   INITIAL_EDIT_STATE,
@@ -1039,6 +1040,42 @@ describe('화면 크기·위치 요청 저장 (INT-20261225-011034)', () => {
     expect(next?.structuredParent).toMatchObject({
       reactTarget: { slotSelector: 'resolved' },
       affectedCount: 3,
+    });
+  });
+});
+
+describe('변수의 계산한 색 (INT-20261225-011039 FR-6)', () => {
+  const BRAND = 'var(--brand)';
+  const update = (item: EditItem, patch: DraftPatch): EditItem | undefined =>
+    editReducer(
+      { ...INITIAL_EDIT_STATE, items: [item] },
+      { type: 'draft/update', changeId: item.changeId, patch },
+    ).items[0];
+  const colorsOf = (item: EditItem | undefined) =>
+    Object.fromEntries(
+      (item?.changes ?? []).map(({ property, afterTokenValue }) => [property, afterTokenValue]),
+    );
+  const both = confirmedPatchOf([
+    { property: 'background-color', value: BRAND, tokenValue: 'rgb(1, 1, 1)' },
+    { property: 'color', value: BRAND, tokenValue: 'rgb(2, 2, 2)' },
+  ]);
+
+  it('같은 변수라도 속성마다 따로 둔다', () => {
+    const item = update(createEditItem(), both);
+    expect(colorsOf(item)).toEqual({ 'background-color': 'rgb(1, 1, 1)', color: 'rgb(2, 2, 2)' });
+    const next = update(item as EditItem, { edits: { color: 'red' } });
+    expect(colorsOf(next)).toEqual({ 'background-color': 'rgb(1, 1, 1)', color: undefined });
+  });
+
+  it('값으로만 저장한 이전 항목도 읽는다', () => {
+    const old = createEditItem({
+      edits: { 'background-color': BRAND },
+      tokenValues: { [BRAND]: 'rgb(9, 9, 9)' },
+    });
+    const patch = confirmedPatchOf([{ property: 'color', value: BRAND, tokenValue: 'red' }]);
+    expect(colorsOf(update(old, patch))).toEqual({
+      'background-color': 'rgb(9, 9, 9)',
+      color: 'red',
     });
   });
 });

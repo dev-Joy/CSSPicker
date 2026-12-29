@@ -10,7 +10,7 @@ import {
   type AdjustFailureReason,
   type FollowUpRequest,
 } from './follow-up';
-import type { ParsedStyleDeclaration, StyleRequestFailure } from './parse-style-request';
+import type { ParsedStyleDeclaration, StyleRequestFailure, Variables } from './parse-style-request';
 import { stateKeyOf } from './structured-requests';
 import {
   styleChoiceKey,
@@ -228,12 +228,22 @@ const isSameFacts = (left: Map<string, string>, right: Map<string, string>): boo
 
 /** 아직 값이 정해지지 않은 고르기. */
 const unansweredOf = ({ choices, declarations }: SpokenRequest): readonly OpenStyleChoice[] =>
-  choices.filter(({ choice }) => !declarations.some(({ source }) => source === choice.source));
+  choices.filter(({ choice }) => {
+    // 한 말에서 두 속성을 고를 수 있다(`배경이랑 글자 둘 다 메인 색`).
+    const property = choice.kind === 'options' ? choice.property : undefined;
+    return !declarations.some(
+      (entry) =>
+        entry.source === choice.source && (property === undefined || entry.property === property),
+    );
+  });
 
 const isStateSaid = ({ state }: { readonly state?: unknown }): boolean => state !== undefined;
 
 /** 한 단계를 문장 조각으로 쓴다. 표시 없는 말은 상태·조건 뒤에 오면 뜻이 달라져 앞에 둔다. */
-const writeStep = (spoken: SpokenRequest): readonly [head: string[], tail: string[]] => {
+const writeStep = (
+  spoken: SpokenRequest,
+  cssVariables: Variables,
+): readonly [head: string[], tail: string[]] => {
   const { state, keys = [], sources = [] } = spoken.overridden ?? {};
   const plain = spoken.declarations
     .filter((entry) => !isTransition(entry))
@@ -251,16 +261,20 @@ const writeStep = (spoken: SpokenRequest): readonly [head: string[], tail: strin
   return [
     [
       ...sources,
-      requestTextOf({
-        declarations: plain.filter((entry) => !isStateSaid(entry)),
-        keptSources: [...spoken.textIntents, ...asked.filter((choice) => !isStateSaid(choice))].map(
-          ({ source }) => source,
-        ),
-      }),
+      requestTextOf(
+        {
+          declarations: plain.filter((entry) => !isStateSaid(entry)),
+          keptSources: [
+            ...spoken.textIntents,
+            ...asked.filter((choice) => !isStateSaid(choice)),
+          ].map(({ source }) => source),
+        },
+        cssVariables,
+      ),
       ...texts(false),
     ],
     [
-      requestTextOf({ declarations: plain.filter(isStateSaid) }),
+      requestTextOf({ declarations: plain.filter(isStateSaid) }, cssVariables),
       ...asked.filter(isStateSaid).map(({ source }) => source),
       ...requests,
       ...texts(true),
@@ -278,6 +292,7 @@ export const planFollowUp = ({
   read,
   savedOf,
   isShown,
+  cssVariables,
 }: {
   readonly request: Extract<FollowUpRequest, { readonly kind: 'adjust' | 'repeat' }>;
   /** 버튼으로 고른 대상. */
@@ -287,6 +302,7 @@ export const planFollowUp = ({
   readonly savedOf: (entry: Pick<ParsedStyleDeclaration, 'property' | 'state'>) => SavedStyle;
   /** 마지막 단계가 지금 미리보기인지. */
   readonly isShown: boolean;
+  readonly cssVariables?: Variables;
 }): FollowUpPlan => {
   const notice = (text: string): FollowUpPlan => ({ kind: 'notice', notice: text });
   const step = history.at(-1);
@@ -425,7 +441,7 @@ export const planFollowUp = ({
         return { ...intent, value, source: `${axis}간격 ${value}` };
       }),
   };
-  const [head, tail] = writeStep(next);
+  const [head, tail] = writeStep(next, cssVariables);
   const rest = request.rest === '' ? undefined : read(request.rest, picks);
   const expected = new Map([...factsOf(next), ...(rest === undefined ? [] : factsOf(rest))]);
   const text = [

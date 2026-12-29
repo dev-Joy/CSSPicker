@@ -200,3 +200,34 @@ test('폭 320px에서 결과가 넘치지 않는다 (AC-14)', async ({ stack }) 
   );
   expect(overflow).toEqual([]);
 });
+
+// INT-20261225-011039 — 테마나 글자색을 따르는 변수도 반영된 코드를 다르다고 알리지 않는다.
+for (const [value, request, css] of [
+  ['currentColor', '배경 브랜드 색으로', 'background-color: var(--brand)'],
+  [
+    'currentColor',
+    '배경 브랜드 색으로, 글자 rgb(1, 2, 3)',
+    'background-color: var(--brand); color: rgb(1, 2, 3)',
+  ],
+  ['currentColor', '글자 브랜드 색으로', 'color: var(--brand)'],
+  ['light-dark(black, rgb(200, 0, 0))', '배경 브랜드 색으로', 'background-color: var(--brand)'],
+  ['#c81e281a', '배경 브랜드 색으로', 'background-color: var(--brand)'],
+] as const) {
+  test(`변수로 요청한 색의 반영을 알아본다: ${value}, ${request}`, async ({ stack }) => {
+    const page = await openSidePanel(stack);
+    await page.addStyleTag({ content: `:root { color-scheme: dark; --brand: ${value}; }` });
+    const target = buttonOf(page, '구독하기');
+    await pickFromSidePanel(stack, page, target);
+    await setTextValue(page, '#edit-style-request', request);
+    await domClickButton(page, '미리보기 적용');
+    await domClickButton(page, '확정');
+    await send(page, 1);
+    await restyle(target, css.replaceAll('var(--brand)', 'rgb(9, 99, 199)'));
+    await markApplied(stack);
+    await expect(summary(page)).toHaveText('1건 중 0건 반영됨', SETTLED);
+
+    await restyle(target, css);
+    await domClickButton(page, '다시 확인', '[aria-label="변경 대기열"]');
+    await expect(summary(page)).toHaveText('1건 중 1건 반영됨');
+  });
+}

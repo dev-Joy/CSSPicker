@@ -46,7 +46,7 @@ export function StyleRequestChoices({ choices, onChoose }: StyleRequestChoicesPr
   );
 }
 
-type PickOptions = readonly (readonly [value: string, label: string])[];
+type PickOptions = readonly (readonly [value: string, label: string, swatch?: string])[];
 
 const LEVEL_NAMES = ['약하게', '보통', '강하게'];
 const SPACE_OPTIONS: PickOptions = [
@@ -76,17 +76,27 @@ export type StyleLevelChoicesProps = OpenStyleChoice & {
 /** INT-20261225-011032 — 정도·여백 종류·이미지 맞춤·그라데이션에서 정해지지 않은 것을 고른다. */
 export function StyleLevelChoices({ choice, pick, onPick }: StyleLevelChoicesProps) {
   const options = (name: keyof StyleChoicePick, entries: PickOptions, selected = pick[name]) =>
-    entries.map(([value, label]) => (
+    entries.map(([value, label, swatch]) => (
       <ToggleButton
         key={value}
         size="xs"
         pressed={selected === value}
         onClick={() => onPick({ [name]: value })}
       >
+        {swatch === undefined ? null : (
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block size-3 rounded-sm border border-slate-300 align-middle"
+            style={{ backgroundColor: swatch }}
+          />
+        )}
         {label}
       </ToggleButton>
     ));
   const { kind } = choice;
+  if (kind === 'options' && pick.option === DISMISS_OPTION) {
+    return null;
+  }
   const asksSide =
     kind === 'space-side' ||
     (kind === 'level' && choice.target === 'space' && choice.property === undefined);
@@ -116,7 +126,9 @@ export function StyleLevelChoices({ choice, pick, onPick }: StyleLevelChoicesPro
       {kind === 'options'
         ? options(
             'option',
-            choice.options.map(({ label }, index) => [`${index}`, label]),
+            choice.options.map(({ label, swatch }, index) =>
+              swatch === undefined ? [`${index}`, label] : [`${index}`, label, swatch],
+            ),
           )
         : null}
       {kind === 'options' ? (

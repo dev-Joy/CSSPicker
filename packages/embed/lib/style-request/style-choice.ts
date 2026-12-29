@@ -15,6 +15,8 @@ export type ParsedStructuredRequest = Pick<
 
 export type ChoiceOption = {
   readonly label: string;
+  /** INT-20261225-011039 — 버튼에 보일 색. 선택한 요소에서 계산한 뒤에만 있다. */
+  readonly swatch?: string;
   readonly effect:
     | {
         readonly type: 'declare';
@@ -46,12 +48,14 @@ export type StyleRequestChoice = {
   | { readonly kind: 'object-fit' }
   /** INT-20261225-011033 — `줄바꿈 안 되게` 가 요소 배치인지 글자인지. */
   | { readonly kind: 'nowrap' }
-  /** `닫기` 를 누르면 입력란을 dismissText 로 바꾼다. */
+  /** `닫기` 를 누르면 입력란을 dismissText 로 바꾼다. 없으면 버튼만 숨긴다. */
   | {
       readonly kind: 'options';
       readonly label: string;
       readonly options: readonly ChoiceOption[];
-      readonly dismissText: string;
+      readonly dismissText?: string;
+      /** 한 말에 고르기가 둘일 때 구분하는 바꿀 속성. */
+      readonly property?: string;
     }
   /** 색은 항상 2개이고, 말하지 않았거나 모르는 색은 빈 문자열이다. */
   | { readonly kind: 'gradient'; readonly direction?: string; readonly colors: readonly string[] }

@@ -237,6 +237,28 @@ describe('MCP tools (AC-10)', () => {
     expect(JSON.stringify(tools)).not.toContain(text);
   });
 
+  it('list_pending_changes returns afterTokenValue with the variable name (INT-20261225-011039 AC-11)', async () => {
+    const d = await startDaemon();
+    const change = {
+      property: 'background-color',
+      before: null,
+      beforeComputed: 'rgb(0, 0, 0)',
+      after: 'var(--primary)',
+      afterTokenValue: 'rgb(8, 145, 178)',
+    };
+    expect(
+      (await d.json('POST', '/changes', { items: [draftInput({ changes: [change] })] })).status,
+    ).toBe(200);
+    const result = await mcp!.call('list_pending_changes', {});
+    const [first] = McpListPendingResultSchema.parse(result.structuredContent).changes;
+    expect(first).toMatchObject({ changes: [change] });
+    const { tools } = await mcp!.client.listTools();
+    const description =
+      tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+    expect(description).toContain('use that variable and do not write the color value itself');
+    expect(description).not.toContain('rgb(8, 145, 178)');
+  });
+
   it('list_pending_changes returns styleReference as data (INT-20261225-011037 AC-9)', async () => {
     const d = await startDaemon();
     const styleReference = {

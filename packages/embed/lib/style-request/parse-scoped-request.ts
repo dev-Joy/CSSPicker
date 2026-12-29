@@ -44,6 +44,18 @@ const TOO_MANY_HINT = `화면 크기·위치 요청은 한 번에 ${MAX_STRUCTUR
 const vagueHintOf = (viewport: RequestViewport): string =>
   `${viewportLabelOf(viewport)} 조건은 읽었어요. 원하는 크기를 적어 주세요. 예: 모바일에서는 글자 14px`;
 
+const tokenPlaceHintOf = (viewport: RequestViewport): string =>
+  `${viewportLabelOf(viewport)} 조건은 읽었어요. 배경·글자·테두리 중 어디인지 함께 적어 주세요. 예: 모바일에서는 배경 메인 색으로`;
+const MAX_NAMED_TOKENS = 3;
+/** 버튼 이름이 `배경색 --primary` 이므로 그대로 고쳐 적을 수 있게 알린다. */
+const tokenChoiceHintOf = (options: readonly ChoiceOption[]): string => {
+  const names = options.map(({ label }) => label.replace(/^\S+ /u, ''));
+  const rest = names.length - MAX_NAMED_TOKENS;
+  const listed = `${names.slice(0, MAX_NAMED_TOKENS).join(', ')}${rest > 0 ? ` 외 ${rest}개` : ''}`;
+  const example = options[0]?.label.replace(/ (.+)$/u, ' var($1)') ?? '';
+  return `맞는 변수가 여러 개예요(${listed}). 하나를 골라 "${example}"처럼 적어 주세요`;
+};
+
 type Scope =
   | { readonly kind: 'default'; readonly isMarked: boolean }
   | { readonly kind: 'state'; readonly state: RequestState }
@@ -413,12 +425,25 @@ export const parseScopedRequest = (
       }
       if (scope.kind === 'condition') {
         after = 'condition';
+        const isMissingToken = result.failures.some(({ reason }) => reason === 'token-not-found');
+        if (isMissingToken && result.declarations.length === 0) {
+          failures.push(...located);
+          continue;
+        }
         // 정도를 고르는 말은 값이 정해지지 않았으므로 기본값이 있을 때만 쓴다.
         if (
           result.declarations.length + (result.layoutIntents?.length ?? 0) === 0 ||
           (result.choices ?? []).some(({ kind }) => kind !== 'level')
         ) {
-          failures.push(failed(whole, 'condition-unclear', vagueHintOf(scope.viewport)));
+          const hint =
+            (result.choices ?? []).flatMap((choice) =>
+              choice.kind !== 'options' || choice.options[0]?.effect.type !== 'declare'
+                ? []
+                : choice.property === undefined
+                  ? tokenPlaceHintOf(scope.viewport)
+                  : tokenChoiceHintOf(choice.options),
+            )[0] ?? vagueHintOf(scope.viewport);
+          failures.push(failed(whole, 'condition-unclear', hint));
           continue;
         }
         if (result.layoutIntents?.some(isSelfIntent)) {
@@ -480,9 +505,19 @@ export const parseScopedRequest = (
         isPlainResult(before.result)
       ) {
         const colored = parsePlain(`${inherited} ${body.text}`);
-        if (isPlainResult(colored) && colored.declarations.length === 1) {
+        const { declarations: [color] = [], choices: [choice] = [] } = colored;
+        if (
+          colored.failures.length === 0 &&
+          colored.layoutIntents === undefined &&
+          (choice === undefined || choice.kind === 'options') &&
+          colored.declarations.length + (colored.choices?.length ?? 0) === 1
+        ) {
           add(
-            { ...colored, declarations: [{ ...colored.declarations[0]!, source: body.text }] },
+            {
+              ...colored,
+              declarations: color === undefined ? [] : [{ ...color, source: body.text }],
+              choices: choice === undefined ? [] : [{ ...choice, source: body.text }],
+            },
             marker,
             state,
           );

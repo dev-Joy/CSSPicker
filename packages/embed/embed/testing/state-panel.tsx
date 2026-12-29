@@ -1,5 +1,6 @@
 import { act } from 'react';
 import type {
+  CssVariableEntry,
   PendingChangeDraftInput,
   PseudoState,
   ReactTarget,
@@ -54,12 +55,15 @@ export const setup = async ({
   instanceCount = null,
   aiPatches = [{ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }],
   collectsUnparsed = false,
+  cssVariables = [],
 }: {
   readonly withParent?: boolean;
   readonly instanceCount?: number | null;
   readonly aiPatches?: readonly StylePreviewPatch[];
   /** 데몬에 연결되고 실패한 문장 모으기를 켠 것으로 한다. */
   readonly collectsUnparsed?: boolean;
+  /** 선택한 요소에서 모은 변수. 값은 두 버튼에 직접 둔다. */
+  readonly cssVariables?: readonly CssVariableEntry[];
 } = {}) => {
   const page = document.createElement('main');
   const box = document.createElement('section');
@@ -71,6 +75,9 @@ export const setup = async ({
     const button = document.createElement('button');
     button.setAttribute('data-cp-mount', name);
     button.textContent = label;
+    for (const { name: variable, value } of cssVariables) {
+      button.style.setProperty(variable, value);
+    }
     box.append(button);
   }
   page.append(box);
@@ -199,7 +206,7 @@ export const setup = async ({
           viewportWidth: 1280,
           colorScheme: 'light',
           rootFontSizePx: 16,
-          cssVariables: [],
+          cssVariables,
           instanceCount,
           instanceCountTruncated: false,
           authored: [{ property: 'background-color', before: 'white', beforeComputed: 'white' }],

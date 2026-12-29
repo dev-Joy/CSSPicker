@@ -108,7 +108,7 @@ export const DIRECTION_PATTERN = pattern(
   '^(?:(?:[왼오른위아래]+쪽?|[상하]단|좌우)\\s+)+(?:테두리|M)',
 );
 
-const REVERSED_COLOR_PATTERN = pattern('^(\\S+) (T|배경|버튼|테두리)색?(?:으?로|[은는을를])?$');
+const REVERSED_COLOR_PATTERN = pattern('^(.+) (T|배경|버튼|테두리)색?(?:으?로|[은는을를])?$');
 
 /** 군말과 부탁하는 말끝을 뗀다. */
 export const stripPolite = (source: string): string => {

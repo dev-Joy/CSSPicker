@@ -46,9 +46,19 @@ import {
   mergeTransition,
   type RequestState,
 } from '../style-request/state-phrases';
+import { tokenNameOf } from '../style-request/token-names';
 import { PREVIEW_STYLE_SELECTOR } from './engine';
 import { PREVIEW_ATTR, STATE_PREVIEW_PREFIX, parentPreviewKey } from './rule';
 import { resolveTargetElements } from './targets';
+import {
+  colorAt,
+  dependsOnElement,
+  isTokenDeclaration,
+  readToken,
+  rgbOf,
+  TOKEN_PROPERTIES,
+  type TokenColor,
+} from './token-color';
 
 // INT-20261218-123839 — 선택 요소 1개 인라인 스타일 즉시 미리보기·스냅샷 복원(D-04·FR-04~FR-06).
 // INT-20261224-123630 FR-15~FR-17 — LLM 패치(self·직계 parent·children)를 함께 적용하고 모두 원복한다.
@@ -89,6 +99,8 @@ export type InlineStyleApplyInput = {
   /** 이미지 맞춤을 고르게 하려 한다. 이미지가 아니면 건너뛴 것으로 알린다. */
   readonly asksFit?: boolean;
   readonly saved?: SavedLayout;
+  /** 선언에 없어도 색인지 확인할 변수. */
+  readonly tokenNames?: readonly string[];
 };
 
 export type InlineStyleApplyResult = {
@@ -107,6 +119,7 @@ export type InlineStyleApplyResult = {
   readonly conditional?: readonly InlineStyleLayoutResult[];
   /** 지금 쓰는 전환과 합쳐 실제로 보인 값. */
   readonly transition?: string;
+  readonly tokens?: readonly TokenColor[];
   readonly layoutElements?: { readonly parent: Element; readonly self: Element };
 };
 
@@ -1155,6 +1168,59 @@ const transitionOf = (element: Element): string => {
     .join(', ');
 };
 
+/**
+ * 전달하고 견본으로 보일 변수의 색. 테마나 글자색을 따르는 색은 실제로 쓸 자리마다 계산하고,
+ * 자리마다 다른 색만 따로 적는다.
+ */
+const tokenColorsOf = (
+  element: Element,
+  tokens: ReadonlyMap<string, TokenColor>,
+  self: ReadonlyMap<string, string>,
+  rules: ReadonlyMap<PseudoState, ReadonlyMap<string, string>>,
+): readonly TokenColor[] =>
+  [...tokens.values()].flatMap((token): readonly TokenColor[] => {
+    const { name, value, color: raw } = token;
+    if (raw === undefined || value === null) {
+      return [token];
+    }
+    const { ownerDocument: doc } = element;
+    const color = rgbOf(doc, raw);
+    const placed = (property: string, state?: PseudoState): readonly TokenColor[] => {
+      const shown = new Map([...self, ...(state === undefined ? [] : (rules.get(state) ?? []))]);
+      const values = new Map(
+        Array.from(shown.set(property, value), ([key, text]) => [
+          key,
+          tokens.get(tokenNameOf(text) ?? '')?.color ?? text,
+        ]),
+      );
+      const computed = readSettled([element, element.parentElement], () =>
+        colorAt(element, property, values),
+      );
+      const own = computed ? rgbOf(doc, computed) : color;
+      return own === color
+        ? []
+        : [
+            {
+              name,
+              value,
+              color: own,
+              property: state === undefined ? property : `${state}:${property}`,
+            },
+          ];
+    };
+    return [
+      { ...token, color },
+      ...(dependsOnElement(raw)
+        ? [...TOKEN_PROPERTIES].flatMap((property) => [
+            ...placed(property),
+            ...[...rules].flatMap(([state, values]) =>
+              values.get(property) === value ? placed(property, state) : [],
+            ),
+          ])
+        : []),
+    ];
+  });
+
 /** 이전 미리보기를 걷은 상태에서 부른다. 적용할 것이 있으면 적용하는 함수를 반환한다. */
 function planPreview(
   doc: Document,
@@ -1174,21 +1240,22 @@ function planPreview(
     intents.length === 0 &&
     stateDeclarations.length === 0 &&
     input.conditional === undefined &&
+    input.tokenNames === undefined &&
     !asksFit
   ) {
     return { applied: false, appliedCount: 0 };
   }
+  const isSafeTyped = (entry: InlineStyleDeclarationInput): boolean =>
+    isSafeDeclaration(entry) && (!entry.value.includes('var(') || isTokenDeclaration(entry));
   const local = new Map<string, string>();
   for (const declaration of input.declarations) {
-    if (!isSafeDeclaration(declaration)) {
+    if (!isSafeTyped(declaration)) {
       return { applied: false, appliedCount: 0, reason: 'safety-rejected' };
     }
     local.delete(declaration.property);
     local.set(declaration.property, declaration.value);
   }
-  if (
-    !stateDeclarations.every((entry) => entry.declarations.every((one) => isSafeDeclaration(one)))
-  ) {
+  if (!stateDeclarations.every((entry) => entry.declarations.every((one) => isSafeTyped(one)))) {
     return { applied: false, appliedCount: 0, reason: 'safety-rejected' };
   }
   const element = resolveSingleTarget(doc, input);
@@ -1198,6 +1265,30 @@ function planPreview(
   if (styleOf(element) === null) {
     return { applied: false, appliedCount: 0, reason: 'unsupported-target' };
   }
+
+  const tokens = new Map(
+    [
+      ...(input.tokenNames ?? []),
+      ...[input, ...stateDeclarations].flatMap(({ declarations }) =>
+        declarations.flatMap(({ value }) => tokenNameOf(value) ?? []),
+      ),
+    ].map((name) => [name, readToken(element, name)]),
+  );
+  /** 변수를 색으로 쓸 수 있는 값으로 바꾸고, 색이 아니어서 뺀 속성을 돌려준다. */
+  const resolveTokens = (values: Map<string, string>): string[] => {
+    const dropped: string[] = [];
+    for (const [property, value] of values) {
+      const token = tokens.get(tokenNameOf(value) ?? '');
+      if (token?.value === null) {
+        values.delete(property);
+        dropped.push(property);
+      } else if (token !== undefined) {
+        values.set(property, token.value);
+      }
+    }
+    return dropped;
+  };
+  const droppedTokens = resolveTokens(local);
 
   const related = resolveRelatedTargets(element);
   const asked = sanitizeLlmDeclarations(
@@ -1300,6 +1391,7 @@ function planPreview(
   }
   const isMedia = /^(?:img|video)$/.test(element.localName);
   const skippedProperties = [
+    ...droppedTokens,
     ...findSkippedBorderProperties(element, self, local),
     ...((asksFit || local.has('object-fit')) && !isMedia ? ['object-fit'] : []),
   ];
@@ -1310,6 +1402,7 @@ function planPreview(
   for (const { state, declarations } of stateDeclarations) {
     const values = new Map(declarations.map(({ property, value }) => [property, value]));
     const skipped = [
+      ...resolveTokens(values),
       ...findSkippedBorderProperties(element, new Map([...self, ...values]), values),
       ...(values.has('object-fit') && !isMedia ? ['object-fit'] : []),
     ];
@@ -1319,6 +1412,7 @@ function planPreview(
     }
     rules.set(state, values);
   }
+  const shownTokens = tokenColorsOf(element, tokens, self, rules);
   if (self.has('transition')) {
     const changed = [...rules.values()].flatMap((values) => [...values.keys()]);
     const merged = mergeTransition(input.savedTransition || transitionOf(element), changed);
@@ -1372,6 +1466,7 @@ function planPreview(
     ...(input.llmPatches === undefined ? {} : { llm }),
     ...(skippedProperties.length === 0 ? {} : { skippedProperties }),
     ...(transition === undefined ? {} : { transition }),
+    ...(shownTokens.length === 0 ? {} : { tokens: shownTokens }),
     ...(layout === undefined ? {} : { layout }),
     ...(input.conditional === undefined ? {} : { conditional: elsewhere }),
   };

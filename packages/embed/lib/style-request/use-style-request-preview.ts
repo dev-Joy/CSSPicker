@@ -32,6 +32,7 @@ import {
   type SavedLayoutStep,
   type StylePreviewContextResultPayload,
 } from '../messages/types';
+import type { TokenColor } from '../preview/token-color';
 import { coversViewport } from './condition-phrases';
 import { readFollowUp, type FollowUpRequest } from './follow-up';
 import {
@@ -49,6 +50,7 @@ import {
   type StyleRequestParseResult,
   type StyleRequestPreviewState,
   type StyleRequestPreviewStatus,
+  type Variables,
 } from './parse-style-request';
 import {
   FOLLOW_UP_NOTICES,
@@ -65,6 +67,7 @@ import {
   requestOfPick,
   resolveChoice,
   styleChoiceKey,
+  type ChoiceOption,
   type OpenStyleChoice,
   type StyleChoicePick,
   type ParsedStructuredRequest,
@@ -77,6 +80,7 @@ import {
   withTransition,
   type ConfirmedStructured,
 } from './structured-requests';
+import { missingTokenHintOf, tokenNameOf } from './token-names';
 
 // INT-20261218-123839 — EditPanel 자연어 스타일 요청 인라인 미리보기 상태·메시지 컨트롤러(FR-03~FR-07).
 // 확장 SidePanel·스크립트 embed 모두 같은 embed 내부 메시지 경로를 사용한다.
@@ -135,6 +139,8 @@ export type UseStyleRequestPreviewOptions = {
   readonly savedTransition?: string;
   /** 확정한 편집의 미리보기가 바뀔 때마다 달라지는 값. 배치는 화면을 읽어 정하므로 다시 계산한다. */
   readonly pageRevision?: string;
+  /** INT-20261225-011039 — 선택한 요소에서 모은 CSS 변수. 색 이름을 여기서 찾는다. */
+  readonly cssVariables?: Variables;
   /** 미지정이면 로컬 파서 결과만 미리보기한다. */
   readonly daemon?: Pick<DaemonAdapter, 'getStylePreviewConfig' | 'generateStylePreview'>;
   readonly timers?: TimerApi;
@@ -268,6 +274,9 @@ const EMPTY_LAYOUT: InlineStyleLayoutResult = {
   choices: [],
 };
 
+/** 고르지 않고 버튼만 닫은 고르기. */
+const isDismissed = ({ pick }: OpenStyleChoice): boolean => pick.option === DISMISS_OPTION;
+
 const isFollowUpChoice = ({ choice }: OpenStyleChoice): boolean =>
   choice.kind === 'options' && choice.options[0]?.effect.type === 'adjust';
 
@@ -310,6 +319,16 @@ const overriddenBy = (
 
 const structuredOf = ({ structured, conditional = [] }: ActivePreview) =>
   buildStructuredRequests(structured, conditional);
+
+/** 고르기만 있고 화면에 적용할 것은 없는지. 이때는 견본 색처럼 물어볼 것만 있다. */
+const isOnlyAsking = ({
+  declarations,
+  intents,
+  structured,
+  llm,
+}: Pick<ActivePreview, 'declarations' | 'intents' | 'structured'> & {
+  readonly llm?: ActivePreview['llm'];
+}): boolean => declarations.length + intents.length + structured.length === 0 && llm === undefined;
 
 /** 이 항목에 저장할 값. 나머지는 다른 상태의 항목에 저장한다. */
 const isOwnValue = ({ state }: ParsedStyleDeclaration): boolean => state === undefined;
@@ -381,14 +400,102 @@ const withoutChoices = (
   return rest;
 };
 
+/** 화면에 맞는 색이 없던 변수의 실패. */
+const tokenFailureOf = (input: string, { name, isMissing }: TokenColor): StyleRequestFailure => ({
+  input,
+  deferredToAgent: false,
+  ...(isMissing === true
+    ? { reason: 'token-not-found', hint: missingTokenHintOf(`var(${name})`) }
+    : { reason: 'not-color' }),
+});
+
+/** 고르면 쓸 변수 선언. */
+const varsOf = ({ effect }: ChoiceOption): readonly StyleDeclarationLike[] =>
+  effect.type === 'declare'
+    ? effect.declarations.filter(({ value }) => tokenNameOf(value) !== null)
+    : [];
+
+/** 아직 열려 있는 고르기의 변수 선언. 견본 색을 물어볼 때 쓴다. */
+const askedVarsOf = (choices: readonly OpenStyleChoice[]): readonly StyleDeclarationLike[] =>
+  choices.flatMap((open) =>
+    open.choice.kind === 'options' && !isDismissed(open) ? open.choice.options.flatMap(varsOf) : [],
+  );
+
+/** 변수를 화면에서 확인한 값과 색으로 바꾼다. 색이 아닌 화면 크기별 요청은 빼고 알린다. */
+const withTokens = (active: ActivePreview, tokens: readonly TokenColor[]): ActivePreview => {
+  const tokenOf = (
+    entry: ParsedStyleDeclaration | StyleDeclarationLike,
+  ): TokenColor | undefined => {
+    const name = tokenNameOf(entry.value);
+    const own = tokens.filter((token) => token.name === name);
+    return (
+      own.find(({ property }) => property === stateKeyOf(entry)) ??
+      own.find(({ property }) => property === undefined)
+    );
+  };
+  const failures: StyleRequestFailure[] = [];
+  const structured = active.structured.flatMap((request): ParsedStructuredRequest[] => {
+    const bad = request.declarations.flatMap((entry) => {
+      const token = tokenOf(entry);
+      return token?.value === null ? [token] : [];
+    });
+    if (bad[0] !== undefined) {
+      failures.push(tokenFailureOf(request.text, bad[0]));
+    }
+    const declarations = request.declarations.flatMap((entry) => {
+      const token = tokenOf(entry);
+      return token === undefined
+        ? [entry]
+        : token.value === null
+          ? []
+          : [{ ...entry, value: token.value }];
+    });
+    return bad.length > 0 && declarations.length === 0 && request.intents === undefined
+      ? []
+      : [{ ...request, declarations }];
+  });
+  return {
+    ...active,
+    structured,
+    choices: active.choices.map(({ choice, pick }) => ({
+      choice:
+        choice.kind === 'options'
+          ? {
+              ...choice,
+              options: choice.options.map((option) => {
+                const swatch = varsOf(option).map(tokenOf)[0]?.color;
+                return swatch === undefined ? option : { ...option, swatch };
+              }),
+            }
+          : choice,
+      pick,
+    })),
+    failures: [...active.failures, ...failures],
+    declarations: active.declarations.map((entry) => {
+      const { value, color } = tokenOf(entry) ?? {};
+      return typeof value !== 'string'
+        ? entry
+        : { ...entry, value, ...(color === undefined ? {} : { tokenValue: color }) };
+    }),
+  };
+};
+
 /** INT-20261225-011027 FR-5 — 적용하지 않은 테두리·이미지 맞춤을 확정 대상에서 빼고 구절마다 실패 1건으로 알린다. */
 const withoutSkipped = (
   active: ActivePreview,
   skippedProperties: readonly string[],
+  tokens: readonly TokenColor[],
 ): ActivePreview => {
   const isSkipped = (entry: ParsedStyleDeclaration): boolean =>
     skippedProperties.includes(stateKeyOf(entry));
   const isFit = ({ choice }: OpenStyleChoice): boolean => choice.kind === FIT;
+  const badTokens = new Map(
+    active.declarations.filter(isSkipped).flatMap(({ source, value }) => {
+      const name = tokenNameOf(value);
+      const token = tokens.find((entry) => entry.name === name);
+      return token?.value === null ? [[source, token] as const] : [];
+    }),
+  );
   const skipped = new Map(
     [
       ...active.declarations.filter(isSkipped),
@@ -407,15 +514,21 @@ const withoutSkipped = (
     ),
     failures: [
       ...active.failures,
-      ...Array.from(skipped, ([input, property]): StyleRequestFailure => ({
-        input,
-        deferredToAgent: false,
-        ...(property === 'transition'
-          ? { reason: 'transition-alone', hint: TRANSITION_HINT }
-          : property === FIT
-            ? { reason: 'unsupported-property', hint: NOT_IMAGE_HINT }
-            : { reason: 'no-border' }),
-      })),
+      ...Array.from(skipped, ([input, property]): StyleRequestFailure => {
+        const token = badTokens.get(input);
+        if (token !== undefined) {
+          return tokenFailureOf(input, token);
+        }
+        return {
+          input,
+          deferredToAgent: false,
+          ...(property === 'transition'
+            ? { reason: 'transition-alone', hint: TRANSITION_HINT }
+            : property === FIT
+              ? { reason: 'unsupported-property', hint: NOT_IMAGE_HINT }
+              : { reason: 'no-border' }),
+        };
+      }),
     ],
   };
 };
@@ -569,7 +682,7 @@ export const useStyleRequestPreview = (
       picks: StylePicks = picksRef.current,
       itemState: PseudoState = optionsRef.current.itemState ?? 'default',
     ) => {
-      const parsed = parseStyleRequest(value);
+      const parsed = parseStyleRequest(value, { cssVariables: optionsRef.current.cssVariables });
       const spoken = itemState === 'default' ? parsed : withoutDefaultOnly(parsed);
       const choices = (spoken.choices ?? []).map((choice) => ({
         choice,
@@ -746,7 +859,13 @@ export const useStyleRequestPreview = (
             .map(({ property, value }) => ({ property, value })),
         }))
         .filter(({ declarations }) => declarations.length > 0);
+      const tokenNames = [
+        active.declarations,
+        ...active.structured.map(({ declarations }) => declarations),
+        askedVarsOf(active.choices),
+      ].flatMap((entries) => entries.flatMap(({ value }) => tokenNameOf(value) ?? []));
       dispatchForTarget(FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET, {
+        ...(tokenNames.length === 0 ? {} : { tokenNames: [...new Set(tokenNames)] }),
         changeId: active.changeId,
         requestSeq: active.requestSeq,
         declarations: active.declarations
@@ -842,13 +961,27 @@ export const useStyleRequestPreview = (
       }
 
       setLlm({ phase: 'generating', provider });
+      const shown = activeRef.current?.declarations ?? [];
+      /** AI 는 이 화면의 변수를 모르므로 색으로 바꿔 보낸다. 색을 모르면 뺀다. */
+      const appliedOf = (entry: ParsedStyleDeclaration): readonly StyleDeclarationLike[] => {
+        if (!entry.value.includes('var(')) {
+          return [entry];
+        }
+        const color = shown.find((one) => stateKeyOf(one) === stateKeyOf(entry))?.tokenValue;
+        return color === undefined
+          ? []
+          : sanitizeLlmDeclarations([{ property: entry.property, value: color }]).declarations;
+      };
       const outcome = await daemon.generateStylePreview(
         {
           // 상태·조건이 붙은 말은 보내지 않는다.
           request: parsed.aiText ?? value.trim(),
           appliedDeclarations: [
-            ...parsed.declarations.filter(isOwnValue),
-            ...(activeRef.current?.layout?.declarations ?? []),
+            ...parsed.declarations.filter(isOwnValue).flatMap(appliedOf),
+            // 저장해 둔 배치값에도 변수가 있을 수 있다.
+            ...(activeRef.current?.layout?.declarations ?? []).filter(
+              ({ value: text }) => !text.includes('var('),
+            ),
           ]
             .slice(0, MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH)
             .map((declaration) => ({ property: declaration.property, value: declaration.value })),
@@ -972,7 +1105,8 @@ export const useStyleRequestPreview = (
             );
       const { failures } = parsed;
       const openChoices = choices.length === 0 ? {} : { choices };
-      const asksFit = choices.some(({ choice }) => choice.kind === FIT);
+      const asksPage =
+        choices.some(({ choice }) => choice.kind === FIT) || askedVarsOf(choices).length > 0;
       const requestSeq = requestSeqRef.current;
       const needsLlm =
         llm === undefined &&
@@ -989,14 +1123,9 @@ export const useStyleRequestPreview = (
             : next,
         );
 
-      if (
-        declarations.length === 0 &&
-        intents.length === 0 &&
-        structured.length === 0 &&
-        llm === undefined &&
-        !asksFit
-      ) {
-        if (failures.length === 0 && choices.length === 0) {
+      const asksOnly = isOnlyAsking({ declarations, intents, structured, llm });
+      if (asksOnly && !asksPage) {
+        if (failures.length === 0 && choices.every(isDismissed)) {
           // 바꿀 것이 없는 문장이다. 앞 문장의 결과가 남아 확정되지 않게 한다.
           releaseActive();
           setState(null);
@@ -1049,7 +1178,7 @@ export const useStyleRequestPreview = (
           structured,
           ...(llm === undefined ? {} : { llm }),
         });
-        if (activeRef.current === null) {
+        if (activeRef.current === null && !asksOnly) {
           // 대상을 찾지 못했다는 회신을 이미 받았다.
           return null;
         }
@@ -1089,7 +1218,7 @@ export const useStyleRequestPreview = (
   );
 
   const requestAi = (value: string): void => {
-    if (readFollowUp(value) !== null) {
+    if (readFollowUp(value, optionsRef.current.cssVariables) !== null) {
       holdFollowUp(value);
       return;
     }
@@ -1135,7 +1264,8 @@ export const useStyleRequestPreview = (
   const clearActive = useCallback((): void => {
     const shown = shownAiText() ?? historyRef.current.at(-1)?.text;
     const phrase = followUpRef.current;
-    const kind = phrase === null ? undefined : readFollowUp(phrase)?.kind;
+    const kind =
+      phrase === null ? undefined : readFollowUp(phrase, optionsRef.current.cssVariables)?.kind;
     if (kind === 'back' || kind === 'cancel-all') {
       // 되돌리라는 말은 미리보기에만 쓰는 말이라 전달하지 않는다.
       replaceText(shown ?? '', true);
@@ -1153,10 +1283,11 @@ export const useStyleRequestPreview = (
 
   const pick = (choice: StyleRequestChoice, answer: StyleChoicePick): void => {
     if (choice.kind === 'options') {
-      const isDismissed = answer.option === DISMISS_OPTION;
+      const { dismissText } = choice;
+      const isClosed = answer.option === DISMISS_OPTION && dismissText !== undefined;
       const effect = choice.options[Number(answer.option)]?.effect;
       if (isFollowUpChoice({ choice, pick: {} })) {
-        const request = readFollowUp(followUpRef.current ?? '');
+        const request = readFollowUp(followUpRef.current ?? '', optionsRef.current.cssVariables);
         if (effect?.type === 'adjust' && request !== null) {
           runFollowUp(request, effect.key);
         } else {
@@ -1164,12 +1295,12 @@ export const useStyleRequestPreview = (
         }
         return;
       }
-      if (isDismissed || effect?.type === 'replace-text') {
-        const text = effect?.type === 'replace-text' ? effect.text : choice.dismissText;
+      if (isClosed || effect?.type === 'replace-text') {
+        const text = effect?.type === 'replace-text' ? effect.text : (dismissText ?? '');
         clearPreview();
         replaceText(text);
         // 색을 이어 쓰는 동안에는 덜 쓴 문장을 해석하지 않는다.
-        if (isDismissed) {
+        if (isClosed) {
           apply(text);
         } else {
           rememberValue(text);
@@ -1206,7 +1337,7 @@ export const useStyleRequestPreview = (
 
   const schedule = useCallback(
     (value: string): void => {
-      if (readFollowUp(value) !== null) {
+      if (readFollowUp(value, optionsRef.current.cssVariables) !== null) {
         holdFollowUp(value);
         return;
       }
@@ -1373,7 +1504,10 @@ export const useStyleRequestPreview = (
         return;
       }
     }
-    setState((previous) => withFollowUp(previous, done));
+    // 적용한 것이 없으면 고르기나 실패 이유를 그대로 보인다.
+    setState((previous) =>
+      previous !== null && !previous.active ? previous : withFollowUp(previous, done),
+    );
   };
 
   /** 이어받는 말을 한 번 실행한다. */
@@ -1404,7 +1538,7 @@ export const useStyleRequestPreview = (
         rewrite(previous?.text ?? '', previous?.picks ?? new Map(), undone);
       }
     } else {
-      const { changeId, savedStyleOf } = optionsRef.current;
+      const { changeId, savedStyleOf, cssVariables } = optionsRef.current;
       const plan = planFollowUp({
         request,
         targetKey,
@@ -1412,6 +1546,7 @@ export const useStyleRequestPreview = (
         read: spokenOf,
         savedOf: (entry) => (changeId === null ? {} : (savedStyleOf?.(changeId, entry) ?? {})),
         isShown: isLastShown(),
+        cssVariables,
       });
       if (plan.kind === 'notice') {
         notify(plan.notice);
@@ -1432,9 +1567,15 @@ export const useStyleRequestPreview = (
   };
 
   const applyNow = (value: string): void => {
-    const request = readFollowUp(value);
+    const request = readFollowUp(value, optionsRef.current.cssVariables);
     if (request === null) {
       followUpRef.current = null;
+      // 닫은 고르기는 다시 실행하면 또 묻는다.
+      if (Array.from(picksRef.current.values()).some(({ option }) => option === DISMISS_OPTION)) {
+        picksRef.current = new Map(
+          [...picksRef.current].filter(([, { option }]) => option !== DISMISS_OPTION),
+        );
+      }
       apply(value);
       return;
     }
@@ -1543,9 +1684,13 @@ export const useStyleRequestPreview = (
       ) {
         return;
       }
-      const { skippedProperties = [], parentChildCount, conditional } = result;
+      const { skippedProperties = [], parentChildCount, conditional, tokens = [] } = result;
+      const kept =
+        skippedProperties.length === 0
+          ? current
+          : withoutSkipped(current, skippedProperties, tokens);
       const active: ActivePreview = {
-        ...(skippedProperties.length === 0 ? current : withoutSkipped(current, skippedProperties)),
+        ...(tokens.length === 0 ? kept : withTokens(kept, tokens)),
         ...(result.layout === undefined ? {} : { layout: result.layout }),
         ...(parentChildCount === undefined ? {} : { parentChildCount }),
         ...(conditional === undefined ? {} : { conditional }),
@@ -1635,9 +1780,10 @@ export const useStyleRequestPreview = (
         result.reason === 'nothing-applied' &&
         (skippedProperties.length > 0 ||
           layout !== undefined ||
-          active.structured.length > 0 ||
+          current.structured.length > 0 ||
           active.choices.length > 0);
-      if (!onlySkipped) {
+      // 고르기 전에는 확정하거나 이어받을 미리보기가 없다.
+      if (!onlySkipped || isOnlyAsking(current)) {
         activeRef.current = null;
       }
       const status: StyleRequestPreviewStatus =

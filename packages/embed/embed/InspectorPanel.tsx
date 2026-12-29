@@ -235,8 +235,10 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const savedLayout = selectedDraft === null ? undefined : savedLayoutOf(selectedDraft);
   /** 이어받기가 바꿔 쓴 문장. 실패한 말은 바꾸기 전에 이미 기록했다. */
   const rewrittenRequestRef = useRef<string | null>(null);
+  const cssVariables = selectedDraft?.styleContext.cssVariables;
   const styleRequestPreview = useStyleRequestPreview({
     pageRevision,
+    cssVariables,
     ...(selectedDraft?.edits['transition'] === undefined
       ? {}
       : { savedTransition: selectedDraft.edits['transition'] }),
@@ -342,6 +344,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     changeId: selectedDraft?.changeId ?? null,
     connected,
     open,
+    cssVariables,
   });
 
   const verification = useAppliedVerification({

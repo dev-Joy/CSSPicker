@@ -1,7 +1,11 @@
 import { validateSafePreviewDeclaration } from '@csspicker/shared';
 import { PROPERTY_KEYWORDS, type InlinePreviewProperty } from './dictionary';
 import { CONNECTIVE_PATTERN, normalizeInput, SCOPE_PATTERN } from './normalize-request';
-import { parseStyleRequest, type ParsedStyleDeclaration } from './parse-style-request';
+import {
+  parseStyleRequest,
+  type ParsedStyleDeclaration,
+  type Variables,
+} from './parse-style-request';
 import { stripPolite } from './rewrite-phrase';
 import type { RequestState } from './state-phrases';
 
@@ -132,11 +136,11 @@ const readAdjust = (phrase: string): Omit<FollowUpRequest & { kind: 'adjust' }, 
 };
 
 /** 뒤 요청에 해석하지 못한 부정·조건이 있으면 앞말에도 걸릴 수 있다(`조금 더, 하지 마`). */
-const isScopedRest = (rest: string): boolean =>
-  SCOPE_PATTERN.test(rest) && parseStyleRequest(rest).failures.length > 0;
+const isScopedRest = (rest: string, cssVariables: Variables): boolean =>
+  SCOPE_PATTERN.test(rest) && parseStyleRequest(rest, { cssVariables }).failures.length > 0;
 
 /** 첫 조각 전체가 이어받는 말일 때만 판정하고, 아니면 null 이다. */
-export const readFollowUp = (input: string): FollowUpRequest | null => {
+export const readFollowUp = (input: string, cssVariables?: Variables): FollowUpRequest | null => {
   // 길이가 바뀌지 않아 위치로 원문을 자를 수 있다.
   const text = normalizeInput(input);
   const start = /^[\s,]*/u.exec(text)?.[0].length ?? 0;
@@ -149,7 +153,7 @@ export const readFollowUp = (input: string): FollowUpRequest | null => {
   const replace = REPLACE.exec(body);
   if (replace !== null) {
     const rest = input.slice(start + replace[0].length).trim();
-    return rest === '' || isScopedRest(rest) ? null : { kind: 'replace', rest };
+    return rest === '' || isScopedRest(rest, cssVariables) ? null : { kind: 'replace', rest };
   }
 
   // `너무 커, 조금만 줄여` 의 쉼표는 조각을 나누지 않는다.
@@ -179,7 +183,9 @@ export const readFollowUp = (input: string): FollowUpRequest | null => {
   const request: { kind: 'repeat' } | ReturnType<typeof readAdjust> = REPEAT.test(phrase)
     ? { kind: 'repeat' }
     : readAdjust(phrase);
-  return request === null || (rest !== '' && isScopedRest(rest)) ? null : { ...request, rest };
+  return request === null || (rest !== '' && isScopedRest(rest, cssVariables))
+    ? null
+    : { ...request, rest };
 };
 
 type AdjustRule = {
@@ -355,8 +361,12 @@ const notationOf = ({ property, value, state }: ParsedStyleDeclaration): string 
 };
 
 /** 문장을 다시 읽으면 같은 선언만 나오는지. */
-const readsAs = (text: string, declarations: readonly ParsedStyleDeclaration[]): boolean => {
-  const parsed = parseStyleRequest(text);
+const readsAs = (
+  text: string,
+  declarations: readonly ParsedStyleDeclaration[],
+  cssVariables: Variables,
+): boolean => {
+  const parsed = parseStyleRequest(text, { cssVariables });
   return (
     parsed.failures.length === 0 &&
     parsed.declarations.length === declarations.length &&
@@ -372,7 +382,12 @@ const readsAs = (text: string, declarations: readonly ParsedStyleDeclaration[]):
  * 입력란에 쓸 문장. 다시 읽어 같은 선언이 나오는 구절은 말한 그대로, 바뀐 구절은 CSS 표기로 쓴다.
  * 파서가 CSS 표기로도 못 읽는 값(고른 그림자)은 말한 그대로 둔다.
  */
-export const requestTextOf = ({ declarations, keptSources = [] }: RequestStep): string => {
+export const requestTextOf = (
+  { declarations, keptSources = [] }: RequestStep,
+  cssVariables?: Variables,
+): string => {
+  const reads = (text: string, group: readonly ParsedStyleDeclaration[]): boolean =>
+    readsAs(text, group, cssVariables);
   const groups = new Map<string, ParsedStyleDeclaration[]>();
   for (const entry of declarations) {
     groups.set(entry.source, [...(groups.get(entry.source) ?? []), entry]);
@@ -383,9 +398,9 @@ export const requestTextOf = ({ declarations, keptSources = [] }: RequestStep): 
       .join(', ');
   const cssOf = (source: string, group: ParsedStyleDeclaration[]): string => {
     const css = group.map(notationOf).join(', ');
-    return readsAs(css, group) ? css : source;
+    return reads(css, group) ? css : source;
   };
-  const text = join((source, group) => (readsAs(source, group) ? source : cssOf(source, group)));
+  const text = join((source, group) => (reads(source, group) ? source : cssOf(source, group)));
   // 따로 읽을 때와 이어 읽을 때 뜻이 달라지면 모두 CSS 표기로 쓴다.
-  return readsAs(text, declarations) ? text : join(cssOf);
+  return reads(text, declarations) ? text : join(cssOf);
 };

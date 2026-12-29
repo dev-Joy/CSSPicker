@@ -9,6 +9,7 @@ import {
 } from '../layout/resolve-layout';
 import { applyUnit } from '../diff/units';
 import { definitionLocationTextOf } from './batch';
+import { tokenKeyOf } from './confirmed-patch';
 import { hasDomMoveHistory, idOf, isPreviewGone, matches, placeOf, type Placed } from './selectors';
 import {
   INITIAL_PROJECT_ROOTS_STATE,
@@ -204,7 +205,24 @@ const applyDraftPatch = (
       ),
       ...patch.placed,
     };
-    next = { ...next, edits, units, changes, layoutEdits, placed };
+    const tokenValues = { ...item.tokenValues, ...patch.tokenValues };
+    next = {
+      ...next,
+      edits,
+      units,
+      // 컨트롤로 색을 바꾸면 값이 달라져 계산한 색도 함께 빠진다.
+      changes: changes.map((change) => {
+        // 값만 적은 것은 이전 형식의 항목이다.
+        const key = [tokenKeyOf(change.property, change.after), change.after].find((name) =>
+          Object.hasOwn(tokenValues, name),
+        );
+        const afterTokenValue = key === undefined ? undefined : tokenValues[key];
+        return afterTokenValue === undefined ? change : { ...change, afterTokenValue };
+      }),
+      layoutEdits,
+      placed,
+      ...(Object.keys(tokenValues).length === 0 ? {} : { tokenValues }),
+    };
     if (item.styleReference !== undefined && patch.replaceEdits !== true) {
       const direct = Object.keys(patch.edits ?? {});
       const kept = item.styleReference.direct?.filter((property) => !direct.includes(property));

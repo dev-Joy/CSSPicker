@@ -72,6 +72,7 @@ import {
   type SetHoverPinResult,
   type SetPreviewEmulationPayload,
 } from './types';
+import type { TokenColor } from '../preview/token-color';
 import type { ComputedDeclaration } from '../diff/baseline';
 import type { LayoutAnswers, LayoutIntent } from '../layout/layout-intent';
 import { MAX_LAYER_SELECTION_INDEX } from '../pick/layer-selection';
@@ -550,7 +551,8 @@ export const parseInlineStylePreviewSet = (
   const fields = parseInlineTargetFields(value);
   const llmPatches = StylePreviewPatchSchema.array().optional().safeParse(value['llmPatches']);
   // 배치 의도는 같은 창의 패널이 만들고, 적용할 값은 적용 직전에 다시 검증한다.
-  const { intents, answers, asksFit, stateDeclarations, conditional, savedTransition } = value;
+  const { intents, answers, asksFit, stateDeclarations, conditional, savedTransition, tokenNames } =
+    value;
   if (
     !isListOf(
       stateDeclarations,
@@ -562,6 +564,8 @@ export const parseInlineStylePreviewSet = (
         ),
     ) ||
     (savedTransition !== undefined && typeof savedTransition !== 'string') ||
+    (tokenNames !== undefined &&
+      !(Array.isArray(tokenNames) && tokenNames.every(isNonEmptyString))) ||
     !isListOf(
       conditional,
       ({ intents: asked, under, saved, savedUnder }) =>
@@ -585,6 +589,7 @@ export const parseInlineStylePreviewSet = (
     ...(answers === undefined ? {} : { answers: answers as LayoutAnswers }),
     ...(asksFit === true ? { asksFit } : {}),
     ...(savedTransition === undefined ? {} : { savedTransition }),
+    ...(tokenNames === undefined ? {} : { tokenNames }),
     ...(stateDeclarations === undefined
       ? {}
       : {
@@ -696,6 +701,11 @@ const LAYOUT_RESULT_LISTS = ['declarations', 'parentDeclarations', 'notes', 'fai
 const isLayoutResult = (value: Record<string, unknown>): boolean =>
   LAYOUT_RESULT_LISTS.every((key) => Array.isArray(value[key]));
 
+const isTokenColor = ({ name, value, color, property }: Record<string, unknown>): boolean =>
+  isNonEmptyString(name) &&
+  (value === null || typeof value === 'string') &&
+  [color, property].every((text) => text === undefined || typeof text === 'string');
+
 export const parseInlineStylePreviewResult = (
   value: unknown,
 ): ParseResult<InlineStylePreviewResultPayload> => {
@@ -718,13 +728,14 @@ export const parseInlineStylePreviewResult = (
   }
   const requestSeq = value['requestSeq'];
   const llm = value['llm'];
-  const { layout, parentChildCount, overflows, conditional, transition } = value;
+  const { layout, parentChildCount, overflows, conditional, transition, tokens } = value;
   if (
     !isOptionalInteger(requestSeq) ||
     !isOptionalInteger(parentChildCount) ||
     (llm !== undefined && !isInlineStyleLlmResult(llm)) ||
     (layout !== undefined && !(isRecord(layout) && isLayoutResult(layout))) ||
-    !isListOf(conditional, isLayoutResult)
+    !isListOf(conditional, isLayoutResult) ||
+    !isListOf(tokens, isTokenColor)
   ) {
     return fail();
   }
@@ -748,6 +759,7 @@ export const parseInlineStylePreviewResult = (
     ...(parentChildCount === undefined ? {} : { parentChildCount }),
     ...(typeof overflows === 'boolean' ? { overflows } : {}),
     ...(typeof transition === 'string' ? { transition } : {}),
+    ...(tokens === undefined ? {} : { tokens: tokens as readonly TokenColor[] }),
     ...(conditional === undefined
       ? {}
       : { conditional: conditional as readonly InlineStyleLayoutResult[] }),

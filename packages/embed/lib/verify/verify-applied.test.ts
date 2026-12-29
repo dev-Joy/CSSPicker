@@ -191,3 +191,37 @@ describe('measureEntry', () => {
     expect(measure({ parentExpected })).toEqual({ kind: 'match' });
   });
 });
+
+describe('색 변수로 보낸 값 (INT-20261225-011039)', () => {
+  const tokenItem = createEditItem({
+    changes: [
+      {
+        property: 'color',
+        before: null,
+        beforeComputed: 'black',
+        after: 'var(--primary)',
+        afterTokenValue: 'blue',
+      },
+    ],
+    previewTargets: { scope: 'instance', mountTokens: ['i-a'] },
+  });
+  const measureToken = () =>
+    measureEntry(document, verifyEntryOf(document, tokenItem) as VerifyEntry, probeRoot);
+
+  it('keeps the computed color to compare with', () => {
+    expect(verifyEntryOf(document, tokenItem)?.expected).toEqual([
+      { property: 'color', value: 'var(--primary)', tokenValue: 'blue' },
+    ]);
+  });
+
+  it('reads the variable again so that a theme change is not a mismatch', () => {
+    target.style.setProperty('--primary', 'red');
+    target.style.color = 'red';
+    expect(measureToken()).toEqual({ kind: 'match' });
+  });
+
+  it('falls back to the sent color', () => {
+    target.style.color = 'blue';
+    expect(measureToken()).toEqual({ kind: 'match' });
+  });
+});

@@ -58,10 +58,13 @@ describe('inline-style preview (INT-20261218-123839 AC-05~AC-07)', () => {
     previewStyle.textContent = '.existing { color: blue; }';
     document.head.append(previewStyle);
 
-    const result = apply(['i-1'], [
-      { property: 'background-color', value: 'tomato' },
-      { property: 'border-radius', value: '8px' },
-    ]);
+    const result = apply(
+      ['i-1'],
+      [
+        { property: 'background-color', value: 'tomato' },
+        { property: 'border-radius', value: '8px' },
+      ],
+    );
 
     expect(result).toEqual({ applied: true, appliedCount: 2 });
     expect(target.style.getPropertyValue('background-color')).toBe('tomato');
@@ -139,10 +142,13 @@ describe('inline-style preview (INT-20261218-123839 AC-05~AC-07)', () => {
     element.style.setProperty('color', 'red', 'important');
     element.style.setProperty('padding', '2px');
 
-    const result = apply(['i-1'], [
-      { property: 'color', value: 'blue' },
-      { property: 'border-radius', value: '8px' },
-    ]);
+    const result = apply(
+      ['i-1'],
+      [
+        { property: 'color', value: 'blue' },
+        { property: 'border-radius', value: '8px' },
+      ],
+    );
     expect(result.applied).toBe(true);
     expect(element.style.getPropertyValue('color')).toBe('blue');
     element.style.setProperty('margin', '9px');
@@ -194,10 +200,13 @@ describe('inline-style preview (INT-20261218-123839 AC-05~AC-07)', () => {
 
   it('treats duplicate properties as last-wins and empty declarations as no-op', () => {
     const element = createMountElement('i-1');
-    const result = apply(['i-1'], [
-      { property: 'color', value: 'red' },
-      { property: 'color', value: 'blue' },
-    ]);
+    const result = apply(
+      ['i-1'],
+      [
+        { property: 'color', value: 'red' },
+        { property: 'color', value: 'blue' },
+      ],
+    );
     expect(result).toEqual({ applied: true, appliedCount: 1 });
     expect(element.style.getPropertyValue('color')).toBe('blue');
 
@@ -1119,5 +1128,75 @@ describe('상태별 값과 다른 화면 크기의 배치 (INT-20261225-011034)'
     expect(targetOf(['column'], ['row'], 'column')).toEqual(['justify-content']);
     expect(targetOf(['column; color: red'], ['url(x)'])).toEqual(['justify-content']);
     expect(document.body.innerHTML).toBe(before);
+  });
+});
+
+describe('색 변수 미리보기 (INT-20261225-011039)', () => {
+  const setup = (variables: Readonly<Record<string, string>>): HTMLElement => {
+    const element = createMountElement('i-1');
+    for (const [name, value] of Object.entries(variables)) {
+      element.style.setProperty(name, value);
+    }
+    return element;
+  };
+  const background = (value: string) => [{ property: 'background-color', value }];
+
+  it.each([
+    ['var(--a)', 'red', 'var(--a)', 'red'],
+    ['var(--a)', '221 83% 53%', 'hsl(var(--a))', 'hsl(221 83% 53%)'],
+    ['hsl(var(--a))', '221 83% 53%', 'hsl(var(--a))', 'hsl(221 83% 53%)'],
+    ['var(--a)', '222 47% 11% / 0.5', 'hsl(var(--a))', 'hsl(222 47% 11% / 0.5)'],
+    ['hsl(var(--a))', 'red', 'var(--a)', 'red'],
+  ])('%s 의 값이 %s 이면 %s 로 적용한다', (value, raw, shown, color) => {
+    const element = setup({ '--a': raw });
+    expect(apply(['i-1'], background(value))).toMatchObject({
+      applied: true,
+      appliedCount: 1,
+      tokens: [{ name: '--a', value: shown, color }],
+    });
+    expect(element.style.getPropertyValue('background-color')).toBe(shown);
+  });
+
+  it('색이 아니거나 정의가 없으면 적용하지 않고 까닭을 구분한다', () => {
+    const element = setup({ '--size': '8px' });
+    vi.stubGlobal('CSS', { supports: () => false });
+    expect(apply(['i-1'], background('var(--size)'))).toEqual({
+      applied: false,
+      appliedCount: 0,
+      reason: 'nothing-applied',
+      skippedProperties: ['background-color'],
+      tokens: [{ name: '--size', value: null }],
+    });
+    vi.unstubAllGlobals();
+    expect(apply(['i-1'], background('var(--none)'))).toMatchObject({
+      applied: false,
+      tokens: [{ name: '--none', value: null, isMissing: true }],
+    });
+    expect(element.style.getPropertyValue('background-color')).toBe('');
+  });
+
+  it('상태에 쓴 변수도 확인하고, 선언에 없는 이름도 알려 준다', () => {
+    setup({ '--a': 'red' });
+    const result = apply(['i-1'], [], {
+      tokenNames: ['--b'],
+      stateDeclarations: [
+        {
+          state: 'hover',
+          declarations: [...background('var(--none)'), { property: 'color', value: 'var(--a)' }],
+        },
+      ],
+    });
+    expect(result.skippedProperties).toEqual(['hover:background-color']);
+    expect(result.tokens?.map(({ name }) => name).toSorted()).toEqual(['--a', '--b', '--none']);
+    expect(result.stateRules?.declarations.get('hover')).toEqual(new Map([['color', 'var(--a)']]));
+  });
+
+  it.each([
+    ['background-color', 'var(--a, red)'],
+    ['background-color', 'hsl(var(--a) / 0.5)'],
+    ['padding', 'var(--a)'],
+  ])('직접 적은 %s: %s 는 거부한다', (property, value) => {
+    setup({ '--a': 'red' });
+    expect(apply(['i-1'], [{ property, value }])).toMatchObject({ reason: 'safety-rejected' });
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanupDom } from '../testing/render';
-import { compareDeclarations, type ExpectedDeclaration } from './compare-values';
+import { compareDeclarations, rgbaOf, type ExpectedDeclaration } from './compare-values';
 
 // INT-20261225-011035 AC-3·AC-4 — happy-dom 은 배치를 계산하지 않는다. `%`·flex 판정은 e2e 가 확인한다.
 
@@ -66,6 +66,20 @@ describe('compareDeclarations', () => {
       kind: 'mismatch',
       diffs: [{ property: 'color', expected: 'blue', actual: 'rgb(0, 0, 200)' }],
     });
+  });
+
+  it.each([
+    ['rgb(200 30 40 / 10%)', 'rgb(200 30 40)', 26],
+    ['rgb(200 30 40/0.1)', 'rgb(200 30 40)', 26],
+    ['rgba(200, 30, 40, 0.1)', 'rgb(200, 30, 40)', 26],
+    ['rgba(200, 30, 40, 10%)', 'rgb(200, 30, 40)', 26],
+    ['hsl(222, 47%, 11%, 0.5)', 'hsl(222, 47%, 11%)', 128],
+    ['hsl(222 47% 11% / 0.5)', 'hsl(222 47% 11%)', 128],
+    ['rgb(200, 30, 40)', 'rgb(200, 30, 40)', 255],
+    ['rgb(200 30 40 / 150%)', 'rgb(200 30 40)', 255],
+  ])('paints %s without its alpha', (color, opaque, alpha) => {
+    stubCanvas({ [opaque]: [1, 2, 3, 255] });
+    expect(rgbaOf(document, color)).toEqual([1, 2, 3, alpha]);
   });
 
   it('resolves em against the element font size within 0.5px', () => {

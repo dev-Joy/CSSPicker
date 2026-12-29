@@ -25,15 +25,22 @@ export const confirmedDeclarationsOf = <T extends StyleDeclarationLike>(
   return [...withoutLocallyCovered(llm, local), ...local];
 };
 
+/** 같은 변수라도 자리마다 색이 다를 수 있어 속성까지 함께 적는다. */
+export const tokenKeyOf = (property: string, value: string): string => `${property}: ${value}`;
+
 /** 자연어 미리보기를 확정한 선언을 편집 항목에 합칠 patch 로 바꾼다. */
 export const confirmedPatchOf = (
-  declarations: readonly (StyleDeclarationLike & { readonly axis?: LayoutAxis })[],
+  declarations: readonly (StyleDeclarationLike & {
+    readonly axis?: LayoutAxis;
+    readonly tokenValue?: string;
+  })[],
   parent?: NonNullable<DraftPatch['parent']>,
 ): DraftPatch => {
   const edits: Record<string, string> = {};
   const placed: Record<string, LayoutAxis> = {};
+  const tokenValues: Record<string, string> = {};
   let units: DraftPatch['units'] = {};
-  for (const { property, value, axis } of declarations) {
+  for (const { property, value, axis, tokenValue } of declarations) {
     // 나중에 확정한 속성이 뒤에 와야 shorthand 와 겹칠 때 이긴다.
     delete edits[property];
     delete placed[property];
@@ -41,10 +48,20 @@ export const confirmedPatchOf = (
     if (axis !== undefined) {
       placed[property] = axis;
     }
+    if (tokenValue !== undefined) {
+      tokenValues[tokenKeyOf(property, value)] = tokenValue;
+    }
     // 컨트롤이 남긴 px 단위가 확정값(100% 등)을 다시 변환하지 않게 한다.
     units = { ...units, ...clearedUnitsOf(property) };
   }
-  return { edits, units, placed, appendEdits: true, ...(parent === undefined ? {} : { parent }) };
+  return {
+    edits,
+    units,
+    placed,
+    appendEdits: true,
+    ...(Object.keys(tokenValues).length === 0 ? {} : { tokenValues }),
+    ...(parent === undefined ? {} : { parent }),
+  };
 };
 
 /** 다음 배치를 계산할 때 함께 볼 저장값(INT-20261225-011033). */

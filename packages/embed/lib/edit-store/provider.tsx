@@ -45,6 +45,7 @@ const resendOf = (item: EditItem): EditItem => ({
   edits: item.edits,
   ...(item.layoutEdits === undefined ? {} : { layoutEdits: item.layoutEdits }),
   ...(item.placed === undefined ? {} : { placed: item.placed }),
+  ...(item.tokenValues === undefined ? {} : { tokenValues: item.tokenValues }),
   units: item.units,
   changes: item.changes,
   ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),

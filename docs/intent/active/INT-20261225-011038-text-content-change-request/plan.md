@@ -11,7 +11,7 @@
 
 ### Step 1. 착수 확인
 - 작업: 011028의 따옴표 처리, 011034의 상태·구조화 요청, 011036의 저장 후보 전달, 011040의 이어받기, 011039의 토큰 이름 결과를 읽는다. 문장 처리 순서를 `글자 구절 → 안전 검사 → 스타일`로 맞춘다. `경로:라인`과 시작 크기를 확인한다.
-- **착수 조건**: 최신 코드를 빌드해 남은 여유(786,432 − 현재 크기)를 잰다. 이 건의 추정 증가량 약 10,000 bytes보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
+- **착수 조건**: 최신 코드를 빌드해 남은 여유(786,432 − 현재 크기)를 잰다. 이 건의 증가량(처음 추정 약 10,000 bytes, 실측 약 15,640)보다 작으면 착수하지 않고 보고한다. 상한은 임의로 올리지 않는다.
 - 검증: `pnpm test`, `pnpm --filter @csspicker/embed build`. 롤백: 변경 없음.
 
 ### Step 2. 공유 계약
@@ -32,7 +32,7 @@
 ### Step 5. 문장 해석
 - 파일: `packages/embed/embed/connection.ts`·`lib/daemon-client/connection.ts`(재동기화), `lib/text-request/parse-text-request.ts`(신규), `lib/style-request/loggable-text.ts`, 테스트.
 - 작업: 재동기화 두 경로에 `acceptKinds=text_change`를 먼저 넣는다 → 저장 요청 0건 테스트(FR-22) → FR-1~FR-7·FR-10~FR-12. `parse-style-request.ts`의 안전 규칙은 고치지 않는다.
-- 검증: `pnpm --filter @csspicker/embed test`. 롤백: 새 파일과 호출 제거. 충족: AC-1~AC-3·AC-5~AC-7·AC-10·AC-11·AC-20·AC-22·AC-23(화면 연결은 Step 7에서 확인).
+- 검증: `pnpm --filter @csspicker/embed test`. 롤백: 새 파일과 호출 제거. 충족: AC-1~AC-3·AC-5~AC-7·AC-10·AC-11·AC-20·AC-22·AC-23·AC-36(화면 연결은 Step 7에서 확인).
 
 ### Step 6. 글자 미리보기
 - 파일: `packages/embed/lib/preview/text-preview.ts`(신규), `lib/main-world/install.ts`(고른 요소 기록), `lib/messages/install-content.ts`(되돌리기), 테스트. 새 런타임 메시지는 만들지 않는다.
@@ -42,7 +42,7 @@
 ### Step 7. 저장·전송·화면
 - 파일(`packages/embed/` 기준): `lib/edit-store/types.ts`·`reducer.ts`·`state-items.ts`·`confirmed-patch.ts`·`selectors.ts`·`provider.tsx`, `lib/text-request/use-text-request.ts`(신규), `lib/style-request/use-style-request-preview.ts`, `embed/InspectorPanel.tsx`, `components/StyleRequestInput.tsx`, `components/QueueItemRow.tsx`, `components/EditPanel.tsx`, `embed/testing/state-panel.tsx`, 테스트. `effects.ts`는 고치지 않는다.
 - 작업: 저장소 → 훅 → 화면 순서로 한다. 확정 때만 항목 생성, 구절 제거, 보이는 글자 한 곳에서 정하기, 항목별 전송 차단, 구조화 요청 유지, 출처 표시. 시작 상태 × 동작 × 시점을 조합한 패널 표 테스트로 화면·저장·전송 값이 같은지 확인한다. 훅까지 끝나면 번들 크기를 잰다. 화면은 NFR-5의 자리를 지키고 버튼 순서가 그대로인지 단언한다.
-- 검증: embed 테스트, `pnpm typecheck`. 롤백: 이 단계만 되돌리면 글자 항목이 만들어지지 않는다. 충족: AC-4·AC-15·AC-16·AC-19·AC-24~AC-33.
+- 검증: embed 테스트, `pnpm typecheck`. 롤백: 이 단계만 되돌리면 글자 항목이 만들어지지 않는다. 충족: AC-4·AC-15·AC-16·AC-19·AC-24~AC-35.
 
 ### Step 8. 브라우저 검증과 크기
 - 파일: `e2e/tests/ui/text-change.spec.ts`(신규).
@@ -73,13 +73,13 @@
 | 10 | AC-7 | 22 | AC-14 |
 | 11 | AC-7 | 23 | AC-13 |
 | 12 | AC-10 | 24 | AC-19 |
-- 시나리오 밖 추가 확인: AC-18(이전 버전 호환), AC-20(실패 문장 목록), AC-21~AC-33(고른 요소, 보이는 글자, 확정·전송, 다른 요청 보존, 재연결).
+- 시나리오 밖 추가 확인: AC-18(이전 버전 호환), AC-20(실패 문장 목록), AC-21~AC-36(고른 요소, 보이는 글자, 확정·전송, 다른 요청 보존, 재연결).
 - 완료 조건: 전체 테스트·타입 검사·빌드·E2E 통과, 콘솔 오류 0건, 번들 상한 이하. 이전 MCP 서버 상황은 `acceptKinds` 없는 요청으로 대신 확인한다.
 - 게이트: 필수(하드) / 근거: ① Tier 3, ② 공개 계약 변경 / 방식: 2-pass
 
 ## 5. 리스크 · 파급
 - 새 종류를 빠뜨린 곳은 스타일로 처리될 수 있다. `isDomMovePendingChange`를 쓰는 곳을 모두 찾아 세 갈래로 확인한다.
-- 번들 예상 증가는 약 10,000 bytes(추정, 범위 7,500~14,000)다. 상한 786,432에서 011039 뒤 약 74,000이 남는 것으로 추정하며, 뒤에 011042도 있으므로 Step 1·6·7·8에서 잰다.
+- 번들 증가는 약 15,640 bytes로 처음 추정 범위(7,500~14,000)를 넘었다. 730,501이며 상한 786,432까지 약 55,900이 남는다. 011039 수정을 합친 뒤 Step 8에서 다시 잰다.
 - 글자 항목의 `kind === 'dom_move'` 문자열 비교는 타입 검사가 빠진 곳을 알려 주지 않는다. 직접 찾아 확인한다.
 - 011035의 반영 확인은 스타일 항목만 센다. 글자 항목이 건수에 섞이지 않는지 테스트한다.
 - D-03·D-04: 요소를 더하거나 지우지 않고, 스타일 안전 규칙을 약하게 하지 않는다.

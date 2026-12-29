@@ -496,6 +496,15 @@ describe('배치 의도 (INT-20261225-011031)', () => {
     expect(latest?.state?.active).toBe(false);
   });
 
+  it('고르기만 열려 있으면 확정해도 버튼을 남기고 저장하지 않는다', () => {
+    const { onConfirm } = setupLayout({}, '<section id="box"><img data-cp-mount="i-1"></section>');
+    act(() => latest?.apply('사진 비율 유지'));
+    expect(latest?.state?.choices).toHaveLength(1);
+    act(() => latest?.confirm());
+    expect(latest?.state?.choices).toHaveLength(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('lets the last operation win between text and controls', () => {
     const { box } = setupLayout();
     act(() => latest?.apply('가로로 나란히, 간격 10px'));

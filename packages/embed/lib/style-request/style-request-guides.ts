@@ -23,4 +23,7 @@ export const STYLE_REQUEST_FAILURE_GUIDES: Readonly<Record<StyleRequestFailureRe
     '어느 화면에서 어떻게 바꿀지 정하기 어려워요. "모바일에서는 글자 14px"처럼 적어보세요',
   'transition-alone':
     '어떤 변화에 쓸지 함께 적어 주세요. "마우스 올리면 배경 파란색, 부드럽게 바뀌게"처럼 적어보세요',
+  'token-not-found':
+    '맞는 색 변수를 찾지 못했어요. "배경색 초록색"처럼 색 이름이나 색값을 적어보세요',
+  'not-color': '색이 아닌 변수예요. "배경색 초록색"처럼 적어보세요',
 };

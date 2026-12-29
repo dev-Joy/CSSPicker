@@ -11,6 +11,8 @@ import {
   type InlineStyleApplyInput,
 } from '../preview/inline-style';
 import { PREVIEW_ATTR } from '../preview/rule';
+import { readToken } from '../preview/token-color';
+import { tokenNameOf } from '../style-request/token-names';
 import {
   compareDeclarations,
   type CompareResult,
@@ -58,7 +60,11 @@ export type VerifyResult =
 /** 전송 직전 화면에서 기대값과 찾기 정보를 만든다. 비교할 값이 없으면 null. */
 export const verifyEntryOf = (doc: Document, item: EditItem): VerifyEntry | null => {
   const expected = [
-    ...item.changes.map(({ property, after }) => ({ property, value: after })),
+    ...item.changes.map(({ property, after, afterTokenValue }) => ({
+      property,
+      value: after,
+      ...(afterTokenValue === undefined ? {} : { tokenValue: afterTokenValue }),
+    })),
     ...parseRawDeclarations(item.rawCss ?? '').map(({ property, value }) => ({ property, value })),
   ];
   const parentExpected = item.parentChange?.changes.map(({ property, after }) => ({
@@ -135,6 +141,13 @@ const isBusy = (element: Element): boolean =>
   element.matches(':hover, :focus-within') ||
   element.getAnimations().some(({ playState }) => playState === 'running');
 
+/** 보낸 뒤 테마가 바뀌었을 수 있어 변수의 색은 잴 때 다시 읽는다. 못 읽으면 보낼 때의 색을 쓴다. */
+const withCurrentToken = (element: Element, entry: ExpectedDeclaration): ExpectedDeclaration => {
+  const name = entry.tokenValue === undefined ? null : tokenNameOf(entry.value);
+  const color = name === null ? undefined : readToken(element, name).color;
+  return color === undefined ? entry : { ...entry, tokenValue: color };
+};
+
 /** 페이지를 바꾸지 않고 한 번만 잰다. */
 export const measureEntry = (
   doc: Document,
@@ -160,7 +173,12 @@ export const measureEntry = (
   }
   const overridden = Object.values(entry.overridden ?? {}).flat();
   const results = [
-    compareDeclarations(element, entry.expected, probeRoot, overridden),
+    compareDeclarations(
+      element,
+      entry.expected.map((one) => withCurrentToken(element, one)),
+      probeRoot,
+      overridden,
+    ),
     ...(parent === null
       ? []
       : [

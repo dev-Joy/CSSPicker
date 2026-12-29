@@ -336,6 +336,21 @@ describe('EditStoreProvider', () => {
     expect(store?.state.items.find((item) => item.changeId !== 'old')).toMatchObject(pushed);
   });
 
+  it('keeps the computed token colors on resend (INT-20261225-011039)', () => {
+    setup(createBatch());
+    const saved = {
+      edits: { color: 'var(--primary)' },
+      tokenValues: { 'var(--primary)': 'rgb(1, 2, 3)' },
+    };
+    act(() => store?.resendUnknown(createEditItem({ changeId: 'old', ...saved })));
+    const resent = store?.state.items.find((item) => item.changeId !== 'old');
+    expect(resent).toMatchObject(saved);
+    act(() => store?.updateDraft(resent?.changeId ?? '', { edits: { width: '10px' } }));
+    expect(store?.state.items.find((item) => item.changeId !== 'old')?.changes).toContainEqual(
+      expect.objectContaining({ after: 'var(--primary)', afterTokenValue: 'rgb(1, 2, 3)' }),
+    );
+  });
+
   it('keeps the confirmed screen size requests on resend (INT-20261225-011034)', () => {
     setup(createBatch());
     const { reactTarget } = createEditItem();

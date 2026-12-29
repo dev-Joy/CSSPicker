@@ -5,7 +5,7 @@
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 0 | 4 | 3 | 115 | 7 | **129** |
+| 건수 | 0 | 3 | 3 | 116 | 7 | **129** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -16,7 +16,6 @@
 | :--- | :--- | :--- | :--- | :--- |
 | [INT-20261225-003526](active/INT-20261225-003526-oversized-files-split/intent.md) | 1,000줄 초과 파일 5개 책임별 모듈 분리 | P2 | 1/6 | 2026-12-27 |
 | [INT-20261225-011038](active/INT-20261225-011038-text-content-change-request/intent.md) | 글자 내용 변경 요청 | P2 | 0/5 | 2026-12-29 |
-| [INT-20261225-011039](active/INT-20261225-011039-design-token-name-in-request/intent.md) | 프로젝트 색·토큰 이름 해석 | P2 | 0/3 | 2026-12-29 |
 | [INT-20261225-011042](active/INT-20261225-011042-contrast-warning/intent.md) | 낮은 대비 경고 | P2 | 0/4 | 2026-12-29 |
 
 ## Hold (보류)
@@ -137,6 +136,7 @@
 | [INT-20261225-011035](done/INT-20261225-011035-applied-result-verification/intent.md) | 반영 결과 자동 확인 | 2026-12-26 | 반영 완료 뒤 화면 계산값을 요청값과 비교해 `N건 중 M건 반영됨`과 다른 값을 표시, 증명할 수 없으면 `확인 불가`, 새로고침 뒤에도 탭 안에서 이어 확인, 자동 재전송 없음, 번들 상한 640KiB, `applied-verification` E2E 7/7(별도 작업 트리), 게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; 잔여: 부모 값 연결은 011031, 토큰 값은 011039, 실제 갱신 시간 미측정 |
 | [INT-20261225-011036](done/INT-20261225-011036-unparsed-request-local-log/intent.md) | 해석 실패 문장 로컬 수집 | 2026-12-26 | 켰을 때만 실패 구절·이유·횟수를 `~/.csspicker/unparsed-requests.json`(0600)에 최대 200개 저장, 보기·전체 삭제, `/style-previews/unparsed` 경로 4개(MCP `403`), 안전 거부·따옴표 문장 제외, E2E 2건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 직접 적은 개인정보는 못 거름, 다른 루프백 페이지의 조회는 못 막음, 전체 E2E 미실행 |
 | [INT-20261225-011037](done/INT-20261225-011037-copy-style-from-element/intent.md) | 다른 요소 스타일 복사 | 2026-12-27 | 기준 요소에서 다른 값만 `색`·`글자`·`여백`·`테두리·모서리·그림자` 묶음으로 가져와 미리보기, 묶음별 끄기·취소, 선택 필드 `styleReference`로 소스 위치·클래스·토큰 전달(프로젝트 밖은 `null`), E2E `style-copy` 6건(011028 포함 별도 트리), 게이트 `필수(하드)` 2-pass·재판정 PASS_WITH_NOTES; 잔여: 에이전트의 클래스 재사용은 보장 못 함, 데몬 지연 변경 전후 비교 미수행 |
+| [INT-20261225-011039](done/INT-20261225-011039-design-token-name-in-request/intent.md) | 프로젝트 색·토큰 이름 해석 | 2026-12-29 | `배경 메인 색으로` 같은 이름을 CSS 변수로 로컬 해석해 미리보기, 후보가 여럿이면 견본 버튼으로 고르기, `var(--이름)`과 색값 `afterTokenValue`를 함께 전달(공유 계약 선택 필드), E2E 198건, 게이트 `필수(하드)` 2-pass PASS_WITH_NOTES; 잔여: 화면 크기 요청은 변수 이름만 전달, 조상에만 정의된 변수·RGB 숫자 변수 미지원, 번들 +11,689(추정 3,000) |
 | [INT-20261225-011040](done/INT-20261225-011040-contextual-follow-up-requests/intent.md) | 앞 요청 이어받기 | 2026-12-29 | `조금 더`·`5px만 더`·`두 배로`·`아까 걸로`·`방금 거 말고 X`를 직전 변경에 이어 로컬 해석, 속성이 둘 이상이면 버튼으로 고르기, 결과를 뜻이 분명한 문장으로 바꿔 전달, E2E 170건, 게이트 `조건부-실행` 1-pass·재판정 PASS_WITH_NOTES; 잔여: 거절된 이어받기 말이 전달 문장에 섞일 수 있음, AI가 정한 값은 조절 불가, 번들 +17,564(목표 5,500) |
 | [INT-20261225-011041](done/INT-20261225-011041-style-request-autocomplete/intent.md) | 스타일 요청 입력 자동완성 | 2026-12-27 | 입력 중 해석되는 표현을 최대 5개 추천, 키보드·클릭으로 마지막 구절에 넣고 로컬 미리보기 1회, Ctrl+Z로 되돌리기, 게이트 `조건부-실행` 1-pass·재판정 PASS_WITH_NOTES; 잔여: 실제 한글 입력기·스크린리더 낭독·Chromium 외 브라우저 미확인, 번들 +3,730(추정 2,900) |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |

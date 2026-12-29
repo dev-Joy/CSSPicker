@@ -3,7 +3,7 @@
 - 생성일시: 2026-12-24 16:58:40
 - 감지된 환경: JavaScript
 - 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/embed/components`, `packages/embed/components/ui`, `packages/embed/lib`, `packages/embed/lib/agent-preview`, `packages/embed/lib/agent-run`, `packages/embed/lib/background`, `packages/embed/lib/bridge`, `packages/embed/lib/chrome`, `packages/embed/lib/daemon-client`, `packages/embed/lib/debugger`, `packages/embed/lib/diff`, `packages/embed/lib/document-target`, `packages/embed/lib/edit-store`, `packages/embed/lib/fiber`, `packages/embed/lib/fingerprint`, `packages/embed/lib/hover-pin`, `packages/embed/lib/ids`, `packages/embed/lib/main-world`, `packages/embed/lib/messages`, `packages/embed/lib/overlay`, `packages/embed/lib/pairing`, `packages/embed/lib/pick`, `packages/embed/lib/plain-controls`, `packages/embed/lib/playground`, `packages/embed/lib/preview`, `packages/embed/lib/selector`, `packages/embed/lib/style`, `packages/embed/lib/style-request`, `packages/embed/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 911 건
+- 총 인덱싱 자산: 915 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -337,6 +337,10 @@
 | `replaceTextareaText` | [`packages/embed/lib/style-request/replace-textarea-text.ts`](../../packages/embed/lib/style-request/replace-textarea-text.ts) | replaceTextareaText(textarea, next) - 실행 취소 기록을 지키며 입력란의 글자를 바꾼다. false면 부른 쪽이 값을 바꾼다 |
 | `parseScopedRequest` | [`packages/embed/lib/style-request/parse-scoped-request.ts`](../../packages/embed/lib/style-request/parse-scoped-request.ts) | parseScopedRequest(...) - 상태·화면 크기·위치를 말한 문장을 표시별로 나눠 해석한다 |
 | `buildStructuredRequests` | [`packages/embed/lib/style-request/structured-requests.ts`](../../packages/embed/lib/style-request/structured-requests.ts) | buildStructuredRequests(structured, layouts) - 미리보지 않고 저장할 화면 크기·위치 요청을 만든다 |
+| `resolveTokenName` | [`packages/embed/lib/style-request/token-names.ts`](../../packages/embed/lib/style-request/token-names.ts) | resolveTokenName(value, variables) - 말한 색 이름과 이름이 같은 CSS 변수를 찾는다 |
+| `tokenNameOf` | [`packages/embed/lib/style-request/token-names.ts`](../../packages/embed/lib/style-request/token-names.ts) | tokenNameOf(value) - `var(--x)`·`hsl(var(--x))`의 변수 이름을 돌려준다 |
+| `readToken` | [`packages/embed/lib/preview/token-color.ts`](../../packages/embed/lib/preview/token-color.ts) | readToken(element, name) - 요소에서 변수를 읽어 색으로 쓸 수 있는 값인지 확인한다 |
+| `colorAt` | [`packages/embed/lib/preview/token-color.ts`](../../packages/embed/lib/preview/token-color.ts) | colorAt(element, property, values) - 페이지 요소를 바꾸지 않고 그 자리에 쓰면 계산될 색을 구한다 |
 | `planStates` | [`packages/embed/lib/edit-store/state-items.ts`](../../packages/embed/lib/edit-store/state-items.ts) | planStates(item, declarations) - 확정한 값을 현재 항목과 상태별 항목으로 나눈다 |
 | `buildAgentPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildAgentPreviewRule(...) - FR-08 — 에이전트 프리뷰 규칙 직렬화. `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며, |
 | `buildPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |
@@ -356,7 +360,7 @@
 | `sanitizeLlmDeclarations` | [`packages/embed/lib/style-request/llm-declarations.ts`](../../packages/embed/lib/style-request/llm-declarations.ts) | sanitizeLlmDeclarations(...) - 안전 규칙을 어기거나 브라우저가 모르는 선언만 버린다. 같은 속성은 마지막 값을 쓴다. |
 | `withoutLocallyCovered` | [`packages/embed/lib/style-request/llm-declarations.ts`](../../packages/embed/lib/style-request/llm-declarations.ts) | withoutLocallyCovered(...) - 로컬 선언이 덮는 LLM 선언을 제거한다. 확정한 `edits`와 전송되는 변경에 로컬 값에 가려질 선언을 남기지 않는다(AC-12). |
 | `hasStateModifier` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | hasStateModifier(...) - 호버·포커스 등 의사 상태 표현이 든 구절인지 판정한다(LLM 미리보기 대상에서 제외, FR-12). |
-| `parseStyleRequest` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | parseStyleRequest(input: string) - 공통 함수/유틸리티 |
+| `parseStyleRequest` | [`packages/embed/lib/style-request/parse-style-request.ts`](../../packages/embed/lib/style-request/parse-style-request.ts) | parseStyleRequest(input, { cssVariables }?) - 공통 함수/유틸리티 |
 | `collectCssLayers` | [`packages/embed/lib/style/detect-style-system.ts`](../../packages/embed/lib/style/detect-style-system.ts) | collectCssLayers(...) - 유틸리티 함수 |
 | `detectStyleContext` | [`packages/embed/lib/style/detect-style-system.ts`](../../packages/embed/lib/style/detect-style-system.ts) | detectStyleContext(...) - 유틸리티 함수 |
 | `isOwnInjectedSheet` | [`packages/embed/lib/style/detect-style-system.ts`](../../packages/embed/lib/style/detect-style-system.ts) | isOwnInjectedSheet(...) - 자기 주입 프리뷰 스타일·Shadow DOM(Overlay) 내부 시트는 제외한다. |

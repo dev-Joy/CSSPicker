@@ -216,7 +216,7 @@ describe('고르기 (FR-11·FR-15~FR-17)', () => {
   });
 
   it('닫으면 그 구절만 뺀다', () => {
-    const texts = (input: string) => optionsOf(input).dismissText;
+    const texts = (input: string) => optionsOf(input).dismissText ?? '없음';
     expect(texts('위에 고정해줘')).toBe('');
     expect(texts('배경 파란색, 위에 고정해줘, 글자 흰색')).toBe('배경 파란색, 글자 흰색');
     const rest = texts('배경 파란색으로 하고 위에 고정해줘');

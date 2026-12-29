@@ -93,7 +93,7 @@ const longhandsOf = (doc: Document, property: string, value: string): CSSStyleDe
 const comparableValue = ({ value, tokenValue }: ExpectedDeclaration): string | null =>
   !value.includes('var(')
     ? value
-    : tokenValue !== undefined && /^var\(.*\)$/.test(value.trim())
+    : tokenValue !== undefined && /^(?:hsl\()?var\(.*\)$/.test(value.trim())
       ? tokenValue
       : null;
 
@@ -101,10 +101,12 @@ const comparableValue = ({ value, tokenValue }: ExpectedDeclaration): string | n
  * 색을 1x1 canvas 에 칠해 rgba 로 바꾼다. 해석하지 못하면 null.
  * 투명한 색은 canvas 에서 값이 뭉개지므로 투명도를 떼고 칠한다.
  */
-const rgbaOf = (doc: Document, color: string): readonly number[] | null => {
-  const [, comma, commaAlpha] = /^rgba\((.*), ([\d.]+)\)$/.exec(color) ?? [];
-  const [, slash, slashAlpha] = /^(.*) \/ ([\d.e-]+)\)$/.exec(color) ?? [];
-  const opaque = comma !== undefined ? `rgb(${comma})` : slash !== undefined ? `${slash})` : color;
+export const rgbaOf = (doc: Document, color: string): readonly number[] | null => {
+  const [, name, comma, commaAlpha] =
+    /^(rgb|hsl)a?\(((?:[^,]+,){2}[^,]+),\s*([\d.e-]+%?)\s*\)$/i.exec(color) ?? [];
+  const [, slash, slashAlpha] = /^(.*?)\s*\/\s*([\d.e-]+%?)\s*\)$/.exec(color) ?? [];
+  const opaque =
+    comma !== undefined ? `${name}(${comma})` : slash !== undefined ? `${slash})` : color;
   const canvas = doc.createElement('canvas');
   canvas.width = canvas.height = 1;
   const context = canvas.getContext('2d');
@@ -123,7 +125,11 @@ const rgbaOf = (doc: Document, color: string): readonly number[] | null => {
   context.fillRect(0, 0, 1, 1);
   const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
   const given = commaAlpha ?? slashAlpha;
-  return [red, green, blue, given === undefined ? alpha : Math.round(Number(given) * 255)];
+  if (given === undefined) {
+    return [red, green, blue, alpha];
+  }
+  const ratio = Number.parseFloat(given) / (given.endsWith('%') ? 100 : 1);
+  return [red, green, blue, Math.round(Math.min(ratio, 1) * 255)];
 };
 
 const sameColor = (
@@ -373,7 +379,9 @@ export const compareDeclarations = (
       if (want === have) {
         return true;
       }
-      const roundedColor = ROUNDED_COLOR.test(comparableValue(declaration) ?? '');
+      const roundedColor = ROUNDED_COLOR.test(
+        `${declaration.value} ${comparableValue(declaration) ?? ''}`,
+      );
       if (COLOR_PROPERTY.test(name)) {
         return sameColor(doc, want, have, roundedColor);
       }

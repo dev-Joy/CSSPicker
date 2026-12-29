@@ -15,6 +15,7 @@ import type {
 } from '@csspicker/shared';
 import type { HoverPinFallbackReason } from '../hover-pin/chrome-debugger';
 import type { ComputedDeclaration } from '../diff/baseline';
+import type { TokenColor } from '../preview/token-color';
 import type { RequestViewport } from '../style-request/condition-phrases';
 import type { RequestState } from '../style-request/state-phrases';
 import type { LayoutAnswers, LayoutChoice, LayoutIntent } from '../layout/layout-intent';
@@ -274,6 +275,8 @@ export type InlineStylePreviewSetPayload = {
   }[];
   readonly savedTransition?: string;
   readonly conditional?: readonly ConditionalLayout[];
+  /** INT-20261225-011039 — 색인지 확인할 변수. 화면 크기별 요청에만 쓴 것도 담는다. */
+  readonly tokenNames?: readonly string[];
 };
 
 export type LayoutLayer = {
@@ -381,6 +384,7 @@ export type InlineStylePreviewResultPayload = {
   readonly conditional?: readonly InlineStyleLayoutResult[];
   /** 지금 쓰는 전환과 합쳐 실제로 보인 값. 확정하면 이 값을 저장한다. */
   readonly transition?: string;
+  readonly tokens?: readonly TokenColor[];
 };
 
 /** INT-20261215-143721 — SidePanel→content 에이전트 프리뷰 패치(change 타깃용 resolvedTargets 선택 첨부). */

@@ -8,7 +8,11 @@ import type { DaemonAdapter } from '../edit-store/daemon-adapter';
 import { defaultTimers, type TimerApi } from '../messages/runtime';
 import { readFollowUp } from './follow-up';
 import { loggableTextOf } from './loggable-text';
-import { parseStyleRequest, type StyleRequestFailureReason } from './parse-style-request';
+import {
+  parseStyleRequest,
+  type StyleRequestFailureReason,
+  type Variables,
+} from './parse-style-request';
 import { STYLE_REQUEST_DEBOUNCE_MS } from './use-style-request-preview';
 
 // INT-20261225-011036 — 바로 미리보기하지 못한 구절과 이유를, 사용자가 켰을 때만 데몬 파일에 모은다.
@@ -17,26 +21,32 @@ import { STYLE_REQUEST_DEBOUNCE_MS } from './use-style-request-preview';
 /** 자동 해석 뒤 이 시간 동안 입력이 없으면 저장한다. */
 const IDLE_MS = 5_000;
 
+/** 문장은 읽었지만 화면에 맞는 것이 없던 이유. */
+type UnloggedReason = 'no-border' | 'token-not-found' | 'not-color';
+
+const isUnlogged = (reason: StyleRequestFailureReason): reason is UnloggedReason =>
+  reason === 'no-border' || reason === 'token-not-found' || reason === 'not-color';
+
 /** 상태·조건을 정하지 못한 말은 데몬 기록에서 애매한 표현으로 센다. */
 const loggedReasonOf = (
-  reason: Exclude<StyleRequestFailureReason, 'safety-rejected' | 'no-border'>,
+  reason: Exclude<StyleRequestFailureReason, 'safety-rejected' | UnloggedReason>,
 ): UnparsedRequestInput['reason'] =>
   reason === 'state-unclear' || reason === 'condition-unclear' || reason === 'transition-alone'
     ? 'relative-or-ambiguous'
     : reason;
 
-const entriesOf = (value: string): readonly UnparsedRequestInput[] => {
-  const text = loggableTextOf(value);
+const entriesOf = (value: string, cssVariables: Variables): readonly UnparsedRequestInput[] => {
+  const text = loggableTextOf(value, cssVariables);
   if (text === null) {
     return [];
   }
   const entries: UnparsedRequestInput[] = [];
-  for (const { input, reason } of parseStyleRequest(text).failures) {
+  for (const { input, reason } of parseStyleRequest(text, { cssVariables }).failures) {
     if (reason === 'safety-rejected') {
       return [];
     }
     // 실행하지 않고 앞 문장 뒤에 남겨 둔 `조금 더` 도 모으지 않는다.
-    if (reason !== 'no-border' && readFollowUp(input) === null) {
+    if (!isUnlogged(reason) && readFollowUp(input, cssVariables) === null) {
       entries.push({ text: input, reason: loggedReasonOf(reason) });
     }
   }
@@ -53,6 +63,8 @@ export type UseUnparsedLogOptions = {
   /** 패널이 열려 있는지. */
   readonly open: boolean;
   readonly timers?: TimerApi;
+  /** 색 이름으로 읽은 말을 실패로 모으지 않게 한다. */
+  readonly cssVariables?: Variables;
 };
 
 export type UnparsedLogController = UnparsedRequestsState & {
@@ -73,6 +85,7 @@ export const useUnparsedLog = ({
   connected,
   open,
   timers = defaultTimers,
+  cssVariables,
 }: UseUnparsedLogOptions): UnparsedLogController => {
   const [log, setLog] = useState<UnparsedRequestsState>({ enabled: false, entries: [] });
   const [error, setError] = useState(false);
@@ -135,7 +148,7 @@ export const useUnparsedLog = ({
       return;
     }
     lastValueRef.current = text;
-    const entries = entriesOf(text);
+    const entries = entriesOf(text, cssVariables);
     if (entries.length > 0) {
       queueRef.current = queueRef.current.then(() =>
         pausedRef.current === 0 ? daemon.postUnparsed(entries) : undefined,

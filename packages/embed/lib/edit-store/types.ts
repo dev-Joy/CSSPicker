@@ -65,6 +65,8 @@ export type EditItem = {
   readonly edits: Readonly<Record<string, string>>;
   /** 미리보기 확정으로 들어온 배치 속성. 처음 값인지 화면 값과 비교한다. */
   readonly layoutEdits?: readonly string[];
+  /** INT-20261225-011039 — 변수를 쓴 선언(`color: var(--x)`)과 확정할 때 화면에서 계산한 색. */
+  readonly tokenValues?: Readonly<Record<string, string>>;
   /** `edits` 중 선택 요소를 한쪽으로 밀어 넣은 속성과 그 방향. 직접 고치면 빠진다. */
   readonly placed?: Readonly<Record<string, LayoutAxis>>;
   /** 속성별 단위 선택(단위 없는 비수치 속성은 미기록). */
@@ -179,6 +181,7 @@ export type DraftPatch = {
   /** 미리보기 확정이면 true. edits 를 기존 속성 뒤로 옮긴다(나중에 확정한 속성이 shorthand 와 겹칠 때 이긴다). */
   readonly appendEdits?: boolean;
   readonly placed?: Readonly<Record<string, LayoutAxis>>;
+  readonly tokenValues?: Readonly<Record<string, string>>;
   readonly units?: Readonly<Record<string, CssValueUnit>>;
   readonly rawCss?: string;
   readonly note?: string;
