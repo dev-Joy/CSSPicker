@@ -22,7 +22,9 @@ export type ChoiceOption = {
       }
     | { readonly type: 'request'; readonly request: ParsedStructuredRequest }
     /** 입력란 전체를 이 문장으로 바꾼다. */
-    | { readonly type: 'replace-text'; readonly text: string };
+    | { readonly type: 'replace-text'; readonly text: string }
+    /** INT-20261225-011040 — 이어받을 대상. */
+    | { readonly type: 'adjust'; readonly key: string };
 };
 
 export type StyleRequestChoice = {

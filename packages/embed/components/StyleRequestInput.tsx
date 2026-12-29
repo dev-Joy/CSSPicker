@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
 import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
@@ -43,6 +43,8 @@ export type StyleRequestInputProps = {
   readonly onPreviewConfirm?: () => void;
   readonly onPreviewChoose?: (answer: LayoutAnswers) => void;
   readonly onPreviewPick?: (choice: StyleRequestChoice, answer: StyleChoicePick) => void;
+  /** 입력란의 문장을 코드로 바꾸는 함수를 받는다. */
+  readonly replaceTextRef?: Ref<(text: string) => void>;
   readonly previewState?: StyleRequestPreviewState;
 };
 
@@ -149,6 +151,7 @@ export function StyleRequestInput({
   onPreviewConfirm,
   onPreviewChoose,
   onPreviewPick,
+  replaceTextRef,
   previewState,
 }: StyleRequestInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -157,7 +160,9 @@ export function StyleRequestInput({
     // 문장을 바꾼 버튼은 사라지므로 이어 쓸 입력란으로 옮긴다.
     if (
       choice.kind === 'options' &&
-      (choice.options[Number(answer.option)]?.effect.type ?? 'replace-text') === 'replace-text'
+      ['replace-text', 'adjust'].includes(
+        choice.options[Number(answer.option)]?.effect.type ?? 'replace-text',
+      )
     ) {
       textareaRef.current?.focus();
     }
@@ -226,6 +231,25 @@ export function StyleRequestInput({
     root.addEventListener('click', closeOnClick);
     return () => root.removeEventListener('click', closeOnClick);
   }, [isOpen]);
+  // 넣는 동안 오는 input 이벤트는 값만 반영한다. 예약까지 하면 두 번 적용된다.
+  const replaceText = (textarea: HTMLTextAreaElement, next: string): boolean => {
+    isAcceptingRef.current = true;
+    const isReplaced = replaceTextareaText(textarea, next);
+    isAcceptingRef.current = false;
+    return isReplaced;
+  };
+  useImperativeHandle(replaceTextRef, () => (next) => {
+    const textarea = textareaRef.current;
+    const { activeElement } = (textarea?.getRootNode() ?? document) as Document | ShadowRoot;
+    // 패널 밖에 있는 포커스는 가져오지 않는다. 이때는 부른 쪽이 저장한 값이 그대로 보인다.
+    if (textarea === null || activeElement === null || activeElement === document.body) {
+      return;
+    }
+    replaceText(textarea, next);
+    if (activeElement !== textarea) {
+      (activeElement as HTMLElement).focus({ preventScroll: true });
+    }
+  });
   const accept = (suggestion: string): void => {
     const textarea = textareaRef.current;
     if (textarea === null) {
@@ -233,11 +257,7 @@ export function StyleRequestInput({
     }
     const next = acceptSuggestion(textarea.value, suggestion);
     closeSuggestions();
-    // 넣는 동안 오는 input 이벤트는 값만 반영한다. 예약까지 하면 두 번 적용된다.
-    isAcceptingRef.current = true;
-    const isReplaced = replaceTextareaText(textarea, next);
-    isAcceptingRef.current = false;
-    if (!isReplaced) {
+    if (!replaceText(textarea, next)) {
       onChange(next);
     }
     onPreviewApply?.(next);
@@ -431,7 +451,12 @@ export function StyleRequestInput({
               {llmTextOf(llm)}
             </p>
           )}
-          {[targetText, ...(layout?.notes ?? []), ...(previewState?.notes ?? [])].map((text) =>
+          {[
+            previewState?.followUp,
+            targetText,
+            ...(layout?.notes ?? []),
+            ...(previewState?.notes ?? []),
+          ].map((text) =>
             text === undefined ? null : (
               <p key={text} className="text-xs text-slate-600">
                 {text}

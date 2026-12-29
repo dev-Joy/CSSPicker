@@ -71,7 +71,8 @@ export type EditPanelProps = {
   readonly layout?: Pick<
     StyleRequestPreviewController,
     'applyLayout' | 'choose' | 'pick' | 'resetLayout'
-  >;
+  > &
+    Partial<Pick<StyleRequestPreviewController, 'replaceTextRef'>>;
   /** INT-20261225-011033 — 지금 배치에서 쓸 수 있는 컨트롤. */
   readonly layoutState?: LayoutState | null;
   readonly styleRequestPreview?: StyleRequestPreviewState;
@@ -251,6 +252,7 @@ export function EditPanel({
         {...(layout === undefined
           ? {}
           : { onPreviewChoose: layout.choose, onPreviewPick: layout.pick })}
+        {...(layout?.replaceTextRef === undefined ? {} : { replaceTextRef: layout.replaceTextRef })}
         {...(styleRequestPreview === undefined ? {} : { previewState: styleRequestPreview })}
       />
       <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />

@@ -6,6 +6,7 @@ import {
 } from '@csspicker/shared';
 import type { DaemonAdapter } from '../edit-store/daemon-adapter';
 import { defaultTimers, type TimerApi } from '../messages/runtime';
+import { readFollowUp } from './follow-up';
 import { loggableTextOf } from './loggable-text';
 import { parseStyleRequest, type StyleRequestFailureReason } from './parse-style-request';
 import { STYLE_REQUEST_DEBOUNCE_MS } from './use-style-request-preview';
@@ -34,7 +35,8 @@ const entriesOf = (value: string): readonly UnparsedRequestInput[] => {
     if (reason === 'safety-rejected') {
       return [];
     }
-    if (reason !== 'no-border') {
+    // 실행하지 않고 앞 문장 뒤에 남겨 둔 `조금 더` 도 모으지 않는다.
+    if (reason !== 'no-border' && readFollowUp(input) === null) {
       entries.push({ text: input, reason: loggedReasonOf(reason) });
     }
   }

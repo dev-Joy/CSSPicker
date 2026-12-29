@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH } from '@csspicker/shared';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH,
+  STYLE_REQUEST_MAX_LENGTH,
+} from '@csspicker/shared';
 import type {
   DocumentTarget,
   LlmProviderId,
   PseudoState,
   StylePreviewPatch,
 } from '@csspicker/shared';
+import { covers } from '../diff/baseline';
 import type { DaemonAdapter, GenerateStylePreviewOutcome } from '../edit-store/daemon-adapter';
 import { isRecord } from '../is-record';
-import { mergeLayoutIntents, type LayoutAnswers, type LayoutIntent } from '../layout/layout-intent';
+import {
+  layoutIntentKey,
+  mergeLayoutIntents,
+  type LayoutAnswers,
+  type LayoutIntent,
+} from '../layout/layout-intent';
 import { confirmedDeclarationsOf } from '../edit-store/confirmed-patch';
 import { confirmedLayoutOf } from '../layout/resolve-self-layout';
 import { LAYOUT_BLOCKED_HINT, type LayoutFailure } from '../layout/resolve-layout';
@@ -24,6 +33,7 @@ import {
   type StylePreviewContextResultPayload,
 } from '../messages/types';
 import { coversViewport } from './condition-phrases';
+import { readFollowUp, type FollowUpRequest } from './follow-up';
 import {
   sanitizeLlmDeclarations,
   withoutLocallyCovered,
@@ -40,6 +50,15 @@ import {
   type StyleRequestPreviewState,
   type StyleRequestPreviewStatus,
 } from './parse-style-request';
+import {
+  FOLLOW_UP_NOTICES,
+  planFollowUp,
+  rebaseSaved,
+  type HistoryStep,
+  type LastAdjust,
+  type SavedStyle,
+  type StylePicks,
+} from './plan-follow-up';
 import {
   DISMISS_OPTION,
   intentOfPick,
@@ -103,8 +122,13 @@ export type UseStyleRequestPreviewOptions = {
   readonly saved?: SavedLayout;
   /** 같은 요소와 부모에 저장한 모든 배치. 조건이 붙은 배치를 계산할 때만 쓴다. */
   readonly savedSteps?: readonly SavedLayoutStep[];
-  /** 고르기가 입력란의 문장을 바꾼다. */
-  readonly onReplaceRequestText?: (changeId: string, text: string) => void;
+  /** 고르기나 이어받기가 입력란의 문장을 바꾼다. */
+  readonly onReplaceRequestText?: (changeId: string, text: string, isFollowUp?: true) => void;
+  /** 이어받을 값을 컨트롤로 바꿨는지 비교할 값. */
+  readonly savedStyleOf?: (
+    changeId: string,
+    entry: Pick<ParsedStyleDeclaration, 'property' | 'state'>,
+  ) => SavedStyle;
   /** 편집 중인 항목의 상태. 기본 상태가 아니면 배치를 바꿀 수 없다. */
   readonly itemState?: PseudoState;
   /** 이 항목에 저장해 둔 전환. */
@@ -118,6 +142,8 @@ export type UseStyleRequestPreviewOptions = {
 
 export type StyleRequestPreviewController = {
   readonly state: StyleRequestPreviewState | null;
+  /** 입력란이 넣는 문장 바꾸기. 실행 취소 기록을 지킨다. */
+  readonly replaceTextRef: RefObject<((text: string) => void) | null>;
   /** 디바운스 없이 로컬 해석을 즉시 실행한다(Enter·버튼). */
   apply(value: string): void;
   /** 입력이 멈춘 뒤 실행하도록 예약한다. */
@@ -136,12 +162,31 @@ export type StyleRequestPreviewController = {
   resetLayout(): void;
   cancel(): void;
   confirm(): void;
+  /** 미리보기와 이어받을 이력을 함께 지운다. */
   clearActive(): void;
 };
+
+/** 적용에 성공하면 이력에 남길 단계. */
+type PendingStep = HistoryStep & {
+  readonly isAuto: boolean;
+  /** 컨트롤의 값만 적용했고 문장에서는 읽은 것이 없다. */
+  readonly isUnread: boolean;
+};
+
+/** 단계를 만든 방법. */
+type StepOrigin = {
+  readonly isAuto?: boolean;
+  readonly lastAdjust?: LastAdjust;
+  /** 방금 고른 답이 정한 값. */
+  readonly picked?: readonly ParsedStyleDeclaration[];
+};
+
+const MAX_HISTORY = 10;
 
 type ActivePreview = {
   /** 이 미리보기를 만든 문장. 앞뒤 공백은 뺀다. */
   readonly text: string;
+  readonly step?: PendingStep;
   readonly changeId: string;
   readonly requestSeq: number;
   readonly declarations: readonly ParsedStyleDeclaration[];
@@ -222,6 +267,46 @@ const EMPTY_LAYOUT: InlineStyleLayoutResult = {
   failures: [],
   choices: [],
 };
+
+const isFollowUpChoice = ({ choice }: OpenStyleChoice): boolean =>
+  choice.kind === 'options' && choice.options[0]?.effect.type === 'adjust';
+
+/** 앞 미리보기를 그대로 두고 이어받기 안내를 바꾼다. 해석하지 못한 앞 문장의 안내는 남기지 않는다. */
+const withFollowUp = (
+  state: StyleRequestPreviewState | null,
+  followUp: string | undefined,
+  asked: readonly OpenStyleChoice[] = [],
+): StyleRequestPreviewState => {
+  const {
+    followUp: _previous,
+    choices = [],
+    ...rest
+  } = state !== null && (state.active || state.llm?.phase === 'generating') ? state : EMPTY_STATE;
+  const open = [...choices.filter((entry) => !isFollowUpChoice(entry)), ...asked];
+  return {
+    ...rest,
+    ...(open.length === 0 ? {} : { choices: open }),
+    ...(followUp === undefined ? {} : { followUp }),
+  };
+};
+
+/** 컨트롤이 대신하는, 문장에서 말한 배치. 양쪽을 말한 값은 한쪽만 바꿔도 대신한 것이다. */
+const overriddenBy = (
+  controls: readonly LayoutIntent[],
+  said: readonly LayoutIntent[],
+): readonly string[] =>
+  said
+    .filter((intent) =>
+      controls.some(
+        (control) =>
+          layoutIntentKey(control) === layoutIntentKey(intent) ||
+          (control.kind === intent.kind &&
+            'axis' in control &&
+            'axis' in intent &&
+            [control.axis, intent.axis].includes('both')),
+      ),
+    )
+    .map(layoutIntentKey);
 
 const structuredOf = ({ structured, conditional = [] }: ActivePreview) =>
   buildStructuredRequests(structured, conditional);
@@ -385,15 +470,76 @@ export const useStyleRequestPreview = (
   /** 마지막으로 받은 문장. 컨트롤을 눌렀을 때 함께 적용한다. */
   const valueRef = useRef('');
   const controlsRef = useRef<readonly LayoutIntent[]>([]);
-  /** 컨트롤을 마지막으로 눌렀을 때 문장에 있던 의도. 그 뒤에 적은 것만 컨트롤을 이긴다. */
+  /** 문장에 있지만 그 뒤에 누른 컨트롤에 진 의도. 다시 적어도 같은 말이면 컨트롤이 이긴다. */
   const seenIntentsRef = useRef<readonly string[]>([]);
   const answersRef = useRef<LayoutAnswers>({});
   /** 지금 문장에서 고른 답. 나중에 고른 것이 뒤에 온다. */
   const picksRef = useRef<ReadonlyMap<string, StyleChoicePick>>(new Map());
 
+  const historyRef = useRef<readonly HistoryStep[]>([]);
+  /** 입력란에 있지만 아직 실행하지 않은 이어받는 말. */
+  const followUpRef = useRef<string | null>(null);
+  const replaceTextRef = useRef<((text: string) => void) | null>(null);
+
   useEffect(() => {
     optionsRef.current = options;
   });
+
+  /** 입력란의 문장을 코드로 바꾸는 곳은 여기뿐이다. 적던 이어받는 말도 사라진다. */
+  const replaceText = useCallback((text: string, isFollowUp?: true): void => {
+    followUpRef.current = null;
+    const changeId = lastChangeIdRef.current;
+    const { changeId: shownId, onReplaceRequestText } = optionsRef.current;
+    if (changeId === null) {
+      return;
+    }
+    onReplaceRequestText?.(changeId, text, ...(isFollowUp ? [isFollowUp] : []));
+    // 다른 요소로 바뀐 뒤에는 입력란이 이미 그 요소의 것이다.
+    if (changeId === shownId) {
+      replaceTextRef.current?.(text);
+    }
+  }, []);
+
+  /** 적용에 성공한 문장을 이력에 남긴다. 같은 문장이면 고른 답만 고친다. */
+  const rememberStep = useCallback(({ step }: ActivePreview, skipped: readonly string[]): void => {
+    if (step === undefined || step.text === '' || step.isUnread) {
+      return;
+    }
+    const { isAuto, isUnread: _isUnread, ...next } = step;
+    const history = historyRef.current;
+    const last = history.at(-1);
+    if (last?.text === next.text) {
+      const isSamePicks = last.picks === next.picks || last.picks.size + next.picks.size === 0;
+      historyRef.current = [
+        ...history.slice(0, -1),
+        { ...last, ...next, skipped, confirmed: last.confirmed === true && isSamePicks },
+      ];
+      return;
+    }
+    const isExtended =
+      isAuto && last !== undefined && last.confirmed !== true && next.text.startsWith(last.text);
+    historyRef.current = [
+      ...(isExtended ? history.slice(0, -1) : history),
+      { ...next, skipped },
+    ].slice(-MAX_HISTORY);
+  }, []);
+
+  /** 선언이 속한 상태마다 지금 저장된 편집값을 읽는다. */
+  const savedEditsOf = useCallback(
+    (
+      changeId: string | null,
+      declarations: readonly ParsedStyleDeclaration[],
+    ): NonNullable<HistoryStep['saved']> =>
+      new Map(
+        declarations.map((entry) => [
+          entry.state,
+          (changeId === null
+            ? undefined
+            : optionsRef.current.savedStyleOf?.(changeId, entry).saved) ?? {},
+        ]),
+      ),
+    [],
+  );
 
   const dispatchMessage = useCallback((type: string, payload: Record<string, unknown>): void => {
     const { tabId, frameId, sendMessage } = optionsRef.current;
@@ -420,7 +566,7 @@ export const useStyleRequestPreview = (
   const spokenOf = useCallback(
     (
       value: string,
-      picks: ReadonlyMap<string, StyleChoicePick> = picksRef.current,
+      picks: StylePicks = picksRef.current,
       itemState: PseudoState = optionsRef.current.itemState ?? 'default',
     ) => {
       const parsed = parseStyleRequest(value);
@@ -457,23 +603,31 @@ export const useStyleRequestPreview = (
         const kept = byProperty.get(stateKeyOf(entry));
         return kept !== undefined && kept.isMarked !== isMarked && kept.entry.value !== entry.value;
       });
+      const sources = [...new Set(dropped.map(({ entry }) => entry.source))];
+      const declarations = withTransition(Array.from(byProperty.values(), ({ entry }) => entry));
+      const failures = [
+        ...spoken.failures,
+        ...sources.map((input): StyleRequestFailure => ({
+          input,
+          reason: 'state-unclear',
+          deferredToAgent: false,
+          isScoped: true,
+          hint: SAME_STATE_HINT,
+        })),
+      ];
       return {
-        spoken: {
-          ...spoken,
-          declarations: withTransition(Array.from(byProperty.values(), ({ entry }) => entry)),
-          failures: [
-            ...spoken.failures,
-            ...[...new Set(dropped.map(({ entry }) => entry.source))].map(
-              (input): StyleRequestFailure => ({
-                input,
-                reason: 'state-unclear',
-                deferredToAgent: false,
-                isScoped: true,
-                hint: SAME_STATE_HINT,
-              }),
-            ),
-          ],
-        },
+        spoken: { ...spoken, declarations, failures },
+        declarations,
+        failures,
+        ...(itemState === 'default' || sources.length === 0
+          ? {}
+          : {
+              overridden: {
+                state: itemState,
+                keys: dropped.map(({ entry }) => stateKeyOf(entry)),
+                sources,
+              },
+            }),
         choices,
         structured: [
           ...(spoken.structured ?? []),
@@ -488,20 +642,46 @@ export const useStyleRequestPreview = (
     [],
   );
 
-  /** 예약·진행 중 요청을 중단하고 순번을 올린다. 적용된 미리보기는 건드리지 않는다. */
-  const invalidate = useCallback((): void => {
-    requestSeqRef.current += 1;
-    aiValueRef.current = null;
+  /** AI 결과를 보여 주는 문장. 로컬로 읽은 것이 없으면 이력에 없다. */
+  const shownAiText = useCallback(
+    (): string | null => (activeRef.current?.llm === undefined ? null : aiValueRef.current),
+    [],
+  );
+
+  /** 마지막 단계가 지금 미리보기인지. 컨트롤만 쓰는 중이면 아니다. */
+  const isLastShown = (): boolean => historyRef.current.at(-1)?.text === valueRef.current.trim();
+
+  /** 컨트롤을 쓰거나 `처음 값으로` 를 누르거나 배치를 고르면 마지막 단계의 배치 출처를 바꾼다. */
+  const updateReplaced = (
+    replacedOf: (said: readonly LayoutIntent[], replaced: readonly string[]) => readonly string[],
+  ): void => {
+    const history = historyRef.current;
+    const last = history.at(-1);
+    if (last !== undefined) {
+      const { textIntents } = spokenOf(last.text, last.picks);
+      const replacedIntents = replacedOf(textIntents, last.replacedIntents ?? []);
+      historyRef.current = [...history.slice(0, -1), { ...last, replacedIntents }];
+    }
+  };
+
+  const cancelTimer = useCallback((): void => {
     if (timerRef.current !== null) {
       timerRef.current.timers.clearTimeout(timerRef.current.handle);
       timerRef.current = null;
     }
+  }, []);
+
+  /** 예약·진행 중 요청을 중단하고 순번을 올린다. 적용된 미리보기는 건드리지 않는다. */
+  const invalidate = useCallback((): void => {
+    requestSeqRef.current += 1;
+    aiValueRef.current = null;
+    cancelTimer();
     abortRef.current?.abort();
     abortRef.current = null;
     pendingContextRef.current?.resolve(null);
     pendingContextRef.current = null;
     setState(withoutGenerating);
-  }, []);
+  }, [cancelTimer]);
 
   /** 문장이 바뀌면 고른 답은 더 쓰지 않는다. */
   const rememberValue = useCallback((value: string): void => {
@@ -705,8 +885,10 @@ export const useStyleRequestPreview = (
         setLlm({ phase: 'failed', reason: 'no-applicable-declarations', provider });
         return;
       }
+      const step = activeRef.current?.step;
       sendSet({
         text: value.trim(),
+        ...(step === undefined ? {} : { step }),
         changeId,
         requestSeq,
         declarations: parsed.declarations,
@@ -738,17 +920,22 @@ export const useStyleRequestPreview = (
 
   /** 로컬 해석만 적용한다. AI 로 이어 갈 표현이 남았을 때만 실행 정보를 돌려준다. */
   const runLocal = useCallback(
-    (value: string, isLayoutOnly = false): LlmRun | null => {
+    (
+      value: string,
+      isLayoutOnly = false,
+      { isAuto = false, lastAdjust, picked = [] }: StepOrigin = {},
+    ): LlmRun | null => {
       const text = value.trim();
       rememberValue(value);
       // 생성 중이거나 이미 적용한 AI 결과를 같은 문장으로 지우지 않는다.
       const isSameAi = text === aiValueRef.current;
       if (isSameAi && !isLayoutOnly) {
+        setState((previous) => (previous?.followUp ? withFollowUp(previous, undefined) : previous));
         return null;
       }
       const { changeId, targets, daemon, itemState = 'default' } = optionsRef.current;
       const layoutBlocked = itemState !== 'default';
-      const { spoken, choices, structured, textIntents } = spokenOf(value);
+      const { spoken, declarations, choices, structured, textIntents } = spokenOf(value);
       const isRejected = layoutBlocked && spoken.saysDefault === true;
       const previousLlm = isSameAi && !isRejected ? activeRef.current?.llm : undefined;
       const llm =
@@ -783,7 +970,7 @@ export const useStyleRequestPreview = (
                 (intent) => !seenIntentsRef.current.includes(JSON.stringify(intent)),
               ),
             );
-      const { declarations, failures } = parsed;
+      const { failures } = parsed;
       const openChoices = choices.length === 0 ? {} : { choices };
       const asksFit = choices.some(({ choice }) => choice.kind === FIT);
       const requestSeq = requestSeqRef.current;
@@ -830,8 +1017,29 @@ export const useStyleRequestPreview = (
           failures,
           ...openChoices,
         });
+        // 컨트롤 조작으로 같은 문장을 다시 적용할 때는 속성마다 정해 둔 출처를 지킨다.
+        const last = historyRef.current.at(-1);
+        const kept = isLayoutOnly && last?.text === text ? last : undefined;
         sendSet({
           text,
+          step: {
+            text,
+            picks: picksRef.current,
+            isAuto,
+            isUnread: declarations.length + textIntents.length + structured.length === 0,
+            saved: rebaseSaved(
+              kept?.saved ?? new Map(),
+              savedEditsOf(changeId, declarations),
+              picked,
+            ),
+            replacedIntents:
+              kept?.replacedIntents ??
+              overriddenBy(
+                controlsRef.current,
+                textIntents.filter((it) => seenIntentsRef.current.includes(JSON.stringify(it))),
+              ),
+            ...(lastAdjust === undefined ? {} : { lastAdjust }),
+          },
           changeId,
           requestSeq,
           declarations,
@@ -850,12 +1058,12 @@ export const useStyleRequestPreview = (
         ? { value, parsed, intents, choices, structured, changeId, requestSeq }
         : null;
     },
-    [invalidate, releaseActive, rememberValue, sendClear, sendSet, spokenOf],
+    [invalidate, releaseActive, rememberValue, savedEditsOf, sendClear, sendSet, spokenOf],
   );
 
   const apply = useCallback(
-    (value: string, isLayoutOnly = false): void => {
-      const run = runLocal(value, isLayoutOnly);
+    (value: string, isLayoutOnly = false, origin?: StepOrigin): void => {
+      const run = runLocal(value, isLayoutOnly, origin);
       if (run !== null) {
         void startLlm(run, false);
       }
@@ -863,7 +1071,28 @@ export const useStyleRequestPreview = (
     [runLocal, startLlm],
   );
 
+  /** 이어받는 말을 적는 동안 앞 미리보기를 유지하고, 컨트롤도 그 문장을 기준으로 움직이게 한다. */
+  const holdFollowUp = useCallback(
+    (value: string): void => {
+      cancelTimer();
+      followUpRef.current = value.trim();
+      const step = activeRef.current?.step;
+      valueRef.current = step?.text ?? aiValueRef.current ?? '';
+      picksRef.current = step?.picks ?? new Map();
+      setIsUnsaved(false);
+      const { pending, empty } = FOLLOW_UP_NOTICES;
+      setState((previous) =>
+        withFollowUp(previous, historyRef.current.length === 0 ? empty : pending),
+      );
+    },
+    [cancelTimer],
+  );
+
   const requestAi = (value: string): void => {
+    if (readFollowUp(value) !== null) {
+      holdFollowUp(value);
+      return;
+    }
     const run = runLocal(value);
     if (run === null) {
       return;
@@ -877,9 +1106,15 @@ export const useStyleRequestPreview = (
 
   const applyLayout = (...intents: readonly LayoutIntent[]): void => {
     controlsRef.current = mergeLayoutIntents(controlsRef.current, intents);
-    seenIntentsRef.current = spokenOf(valueRef.current).textIntents.map((entry) =>
-      JSON.stringify(entry),
-    );
+    updateReplaced((said, replaced) => [...replaced, ...overriddenBy(intents, said)]);
+    // 이번에 누른 컨트롤과 겹치는 말만 진다. 앞서 누른 컨트롤보다 나중에 적은 말은 계속 이긴다.
+    seenIntentsRef.current = spokenOf(valueRef.current)
+      .textIntents.filter(
+        (said) =>
+          seenIntentsRef.current.includes(JSON.stringify(said)) ||
+          overriddenBy(intents, [said]).length > 0,
+      )
+      .map((said) => JSON.stringify(said));
     apply(valueRef.current, true);
   };
 
@@ -888,7 +1123,8 @@ export const useStyleRequestPreview = (
     apply(valueRef.current, true);
   };
 
-  const clearActive = useCallback((): void => {
+  /** 미리보기만 지운다. 문장을 지우고 `조금 더` 를 쓸 수 있도록 이력은 남긴다. */
+  const clearPreview = useCallback((): void => {
     invalidate();
     forgetInput();
     releaseActive();
@@ -896,17 +1132,42 @@ export const useStyleRequestPreview = (
     setIsUnsaved(false);
   }, [forgetInput, invalidate, releaseActive]);
 
+  const clearActive = useCallback((): void => {
+    const shown = shownAiText() ?? historyRef.current.at(-1)?.text;
+    const phrase = followUpRef.current;
+    const kind = phrase === null ? undefined : readFollowUp(phrase)?.kind;
+    if (kind === 'back' || kind === 'cancel-all') {
+      // 되돌리라는 말은 미리보기에만 쓰는 말이라 전달하지 않는다.
+      replaceText(shown ?? '', true);
+    } else if (phrase !== null && shown !== undefined) {
+      // 실행하지 않은 `조금 더` 만 전달하면 뜻이 없으므로 이어받을 문장을 앞에 붙여 둔다.
+      const text = `${shown}, ${phrase}`;
+      if (text.length <= STYLE_REQUEST_MAX_LENGTH) {
+        replaceText(text, true);
+      }
+    }
+    followUpRef.current = null;
+    historyRef.current = [];
+    clearPreview();
+  }, [clearPreview, replaceText, shownAiText]);
+
   const pick = (choice: StyleRequestChoice, answer: StyleChoicePick): void => {
     if (choice.kind === 'options') {
       const isDismissed = answer.option === DISMISS_OPTION;
       const effect = choice.options[Number(answer.option)]?.effect;
+      if (isFollowUpChoice({ choice, pick: {} })) {
+        const request = readFollowUp(followUpRef.current ?? '');
+        if (effect?.type === 'adjust' && request !== null) {
+          runFollowUp(request, effect.key);
+        } else {
+          setState((previous) => withFollowUp(previous, undefined));
+        }
+        return;
+      }
       if (isDismissed || effect?.type === 'replace-text') {
         const text = effect?.type === 'replace-text' ? effect.text : choice.dismissText;
-        const { changeId, onReplaceRequestText } = optionsRef.current;
-        clearActive();
-        if (changeId !== null) {
-          onReplaceRequestText?.(changeId, text);
-        }
+        clearPreview();
+        replaceText(text);
         // 색을 이어 쓰는 동안에는 덜 쓴 문장을 해석하지 않는다.
         if (isDismissed) {
           apply(text);
@@ -922,16 +1183,22 @@ export const useStyleRequestPreview = (
     const picked = { ...picksRef.current.get(key), ...answer };
     picksRef.current = picks.set(key, picked);
     // 컨트롤을 누른 뒤에 고른 답이 이긴다.
-    const again = intentOfPick(choice, picked).map((entry) => JSON.stringify(entry));
+    const pickedIntents = intentOfPick(choice, picked);
+    const again = pickedIntents.map((entry) => JSON.stringify(entry));
+    const pickedKeys = pickedIntents.map(layoutIntentKey);
+    updateReplaced((_said, replaced) => replaced.filter((it) => !pickedKeys.includes(it)));
     seenIntentsRef.current = seenIntentsRef.current.filter((entry) => !again.includes(entry));
-    apply(valueRef.current, true);
+    apply(valueRef.current, true, { picked: resolveChoice(choice, picked) });
   };
 
   const resetLayout = (): void => {
     const hadControls = controlsRef.current.length > 0;
     controlsRef.current = [];
+    // 미리보는 문장은 다시 해석하므로 문장이, 그 밖에는 되돌린 것이 마지막 출처다.
+    const isShown = isLastShown();
+    updateReplaced((said) => (isShown ? [] : said.map(layoutIntentKey)));
     if (valueRef.current.trim().length === 0) {
-      clearActive();
+      clearPreview();
     } else if (hadControls) {
       apply(valueRef.current, true);
     }
@@ -939,9 +1206,14 @@ export const useStyleRequestPreview = (
 
   const schedule = useCallback(
     (value: string): void => {
+      if (readFollowUp(value) !== null) {
+        holdFollowUp(value);
+        return;
+      }
+      followUpRef.current = null;
       if (value.trim().length === 0) {
         if (controlsRef.current.length === 0) {
-          clearActive();
+          clearPreview();
         } else {
           setIsUnsaved(false);
           apply(value, true);
@@ -960,14 +1232,15 @@ export const useStyleRequestPreview = (
       const timers = optionsRef.current.timers ?? defaultTimers;
       const handle = timers.setTimeout(() => {
         timerRef.current = null;
-        apply(value);
+        apply(value, false, { isAuto: true });
       }, STYLE_REQUEST_DEBOUNCE_MS);
       timerRef.current = { timers, handle };
     },
-    [apply, clearActive, invalidate, rememberValue],
+    [apply, clearPreview, holdFollowUp, invalidate, rememberValue],
   );
 
   const cancel = useCallback((): void => {
+    historyRef.current = [];
     invalidate();
     forgetInput();
     const current = optionsRef.current;
@@ -991,7 +1264,11 @@ export const useStyleRequestPreview = (
       return;
     }
     // 자식 선언은 저장하지 않는다. styleRequest 원문으로 에이전트에 전달된다.
-    const { llm, parentChildCount } = active;
+    const { llm, parentChildCount, text } = active;
+    // 실행하지 않은 이어받는 말 대신 저장하는 문장을 입력란에 남긴다.
+    if (followUpRef.current !== null) {
+      replaceText(valueRef.current, true);
+    }
     // 미리보기 뒤에 상태를 바꿨으면 배치와 부모 값은 저장하지 않고 이유를 알린다(§6.1).
     const layoutBlocked = (optionsRef.current.itemState ?? 'default') !== 'default';
     const layout = layoutBlocked ? undefined : active.layout;
@@ -1006,10 +1283,36 @@ export const useStyleRequestPreview = (
         : entry,
     );
     // 상태에만 쓰는 값은 기본 상태의 AI 값을 덮지 않는다.
-    const declarations = [
+    const declarations: readonly ParsedStyleDeclaration[] = [
       ...confirmedDeclarationsOf(typed.filter(isOwnValue), layout?.declarations, llm?.self),
       ...typed.filter((entry) => !isOwnValue(entry)),
     ];
+    // AI 로만 만든 결과도 확정하면 직전 변경이다.
+    if (text === shownAiText() && historyRef.current.at(-1)?.text !== text) {
+      historyRef.current = [...historyRef.current, { text, picks: picksRef.current }].slice(
+        -MAX_HISTORY,
+      );
+    }
+    const last = historyRef.current.at(-1);
+    if (last !== undefined) {
+      const saved = new Map(savedEditsOf(active.changeId, declarations));
+      const placed = Object.keys(optionsRef.current.saved?.placed ?? {});
+      for (const { state, property, value } of declarations) {
+        // 저장할 때처럼 이 단축 속성이 덮는 앞선 밀기는 지운다.
+        const isCovered = (key: string): boolean =>
+          state === undefined && placed.includes(key) && covers(property, key);
+        const kept = Object.entries(saved.get(state) ?? {}).filter(([key]) => !isCovered(key));
+        saved.set(state, { ...Object.fromEntries(kept), [property]: value });
+      }
+      historyRef.current = [
+        ...historyRef.current.slice(0, -1),
+        {
+          ...last,
+          // 컨트롤만 확정했으면 문장의 값은 그대로다.
+          ...(last.text === text ? { saved, confirmed: true } : {}),
+        },
+      ];
+    }
     const { requests, parentCount } = structuredOf(active);
     const structured =
       requests.length === 0 || layoutBlocked
@@ -1050,15 +1353,102 @@ export const useStyleRequestPreview = (
     } else if (declarations.length > 0) {
       optionsRef.current.onConfirmDeclarations(active.changeId, declarations);
     }
-  }, [apply, forgetInput, invalidate, sendClear]);
+  }, [apply, forgetInput, invalidate, replaceText, savedEditsOf, sendClear, shownAiText]);
+
+  /** 문장을 앞뒤 단계의 것으로 바꾸고 그 문장으로 미리본다. 다시 Enter 를 눌러도 결과가 같다. */
+  const rewrite = (
+    text: string,
+    picks: StylePicks,
+    done: string,
+    lastAdjust?: LastAdjust,
+  ): void => {
+    replaceText(text, true);
+    if (text === '' && controlsRef.current.length === 0) {
+      clearPreview();
+    } else {
+      valueRef.current = text;
+      picksRef.current = picks;
+      apply(text, false, lastAdjust === undefined ? {} : { lastAdjust });
+      if (activeRef.current === null) {
+        return;
+      }
+    }
+    setState((previous) => withFollowUp(previous, done));
+  };
+
+  /** 이어받는 말을 한 번 실행한다. */
+  const runFollowUp = (request: FollowUpRequest, targetKey?: string): void => {
+    const { ai, empty, confirmed, done, undone } = FOLLOW_UP_NOTICES;
+    const notify = (text: string): void => setState((previous) => withFollowUp(previous, text));
+    if (request.kind === 'cancel-all') {
+      cancel();
+      replaceText('', true);
+      return;
+    }
+    const history = historyRef.current;
+    const last = history.at(-1);
+    if (aiValueRef.current !== null) {
+      notify(ai);
+    } else if (last === undefined) {
+      notify(empty);
+    } else if (request.kind === 'back' || request.kind === 'replace') {
+      if (last.confirmed === true) {
+        notify(confirmed);
+        return;
+      }
+      historyRef.current = history.slice(0, -1);
+      if (request.kind === 'replace') {
+        rewrite(request.rest, new Map(), done);
+      } else {
+        const previous = historyRef.current.at(-1);
+        rewrite(previous?.text ?? '', previous?.picks ?? new Map(), undone);
+      }
+    } else {
+      const { changeId, savedStyleOf } = optionsRef.current;
+      const plan = planFollowUp({
+        request,
+        targetKey,
+        history,
+        read: spokenOf,
+        savedOf: (entry) => (changeId === null ? {} : (savedStyleOf?.(changeId, entry) ?? {})),
+        isShown: isLastShown(),
+      });
+      if (plan.kind === 'notice') {
+        notify(plan.notice);
+      } else if (plan.kind === 'rewrite') {
+        rewrite(plan.text, last.picks, done, plan.lastAdjust);
+      } else {
+        const source = followUpRef.current ?? '';
+        const choice: StyleRequestChoice = {
+          kind: 'options',
+          source,
+          label: '무엇을 바꿀까요?',
+          options: plan.options,
+          dismissText: source,
+        };
+        setState((previous) => withFollowUp(previous, undefined, [{ choice, pick: {} }]));
+      }
+    }
+  };
+
+  const applyNow = (value: string): void => {
+    const request = readFollowUp(value);
+    if (request === null) {
+      followUpRef.current = null;
+      apply(value);
+      return;
+    }
+    holdFollowUp(value);
+    runFollowUp(request);
+  };
 
   useEffect(() => {
     if (lastChangeIdRef.current === options.changeId) {
       return;
     }
-    lastChangeIdRef.current = options.changeId;
     answersRef.current = {};
     clearActive();
+    lastChangeIdRef.current = options.changeId;
   }, [options.changeId, clearActive]);
 
   const lastRevisionRef = useRef(options.pageRevision);
@@ -1102,8 +1492,12 @@ export const useStyleRequestPreview = (
     // 해석이 그대로면 진행 중인 AI 생성을 이어 간다.
     if (JSON.stringify(before) !== JSON.stringify(after) || isUnblocked) {
       apply(value, true);
+      // 이어받는 말을 적는 중이면 그 안내를 되살린다. 미리보기가 사라졌으면 그 이유를 남긴다.
+      if (followUpRef.current !== null && activeRef.current !== null) {
+        holdFollowUp(followUpRef.current);
+      }
     }
-  }, [apply, itemState, spokenOf]);
+  }, [apply, holdFollowUp, itemState, spokenOf]);
 
   useEffect(
     () => () => {
@@ -1159,6 +1553,9 @@ export const useStyleRequestPreview = (
       };
       activeRef.current = active;
       const { requests, failures: requestFailures } = structuredOf(active);
+      if (result.applied || requests.length > 0) {
+        rememberStep(active, skippedProperties);
+      }
       const pending = requests.length === 0 ? {} : { pendingRequests: requests.length };
       // 조건이 붙은 배치도 같은 버튼으로 묻는다.
       const elsewhere = conditional ?? [];
@@ -1268,7 +1665,7 @@ export const useStyleRequestPreview = (
       );
     });
     return unsubscribe;
-  }, [subscribe]);
+  }, [rememberStep, subscribe]);
 
   const getAnswers = useCallback((): LayoutAnswers => answersRef.current, []);
 
@@ -1280,8 +1677,9 @@ export const useStyleRequestPreview = (
 
   return {
     state: shownState,
+    replaceTextRef,
     getAnswers,
-    apply,
+    apply: applyNow,
     schedule,
     requestAi,
     applyLayout,

@@ -38,6 +38,8 @@ export const cleanupPanel = (): void => {
   document.head.replaceChildren();
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 };
 
 export const settle = (action: () => void): Promise<void> =>
@@ -51,10 +53,13 @@ export const setup = async ({
   withParent = true,
   instanceCount = null,
   aiPatches = [{ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }],
+  collectsUnparsed = false,
 }: {
   readonly withParent?: boolean;
   readonly instanceCount?: number | null;
   readonly aiPatches?: readonly StylePreviewPatch[];
+  /** 데몬에 연결되고 실패한 문장 모으기를 켠 것으로 한다. */
+  readonly collectsUnparsed?: boolean;
 } = {}) => {
   const page = document.createElement('main');
   const box = document.createElement('section');
@@ -71,6 +76,22 @@ export const setup = async ({
   page.append(box);
   document.body.append(page);
   const requests: string[] = [];
+  const unparsed: string[][] = [];
+  let socket: { onopen: (() => void) | null } | undefined;
+  if (collectsUnparsed) {
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        onopen = null;
+        onmessage = null;
+        onclose = null;
+        close = (): void => undefined;
+        constructor() {
+          socket = this;
+        }
+      },
+    );
+  }
   const generated: unknown[] = [];
   let held: Promise<void> | undefined;
   const sent: PendingChangeDraftInput[] = [];
@@ -79,6 +100,13 @@ export const setup = async ({
       requests.push(String(message['path']));
       if (message['path'] === '/style-previews/generate') {
         generated.push(message['body']);
+      }
+      if (message['path'] === '/style-previews/unparsed') {
+        if (message['method'] === 'POST') {
+          const { entries } = message['body'] as { entries: { text: string }[] };
+          unparsed.push(entries.map(({ text }) => text));
+        }
+        return { kind: 'ok', status: 200, data: { enabled: collectsUnparsed, entries: [] } };
       }
       if (message['method'] === 'DELETE') {
         return { kind: 'ok', status: 200, data: { deleted: true } };
@@ -110,7 +138,10 @@ export const setup = async ({
       };
     },
     requestJson: () => new Promise(() => undefined),
-    wsConnectInfo: () => new Promise(() => undefined),
+    wsConnectInfo: () =>
+      collectsUnparsed
+        ? Promise.resolve({ url: 'ws://localhost:5173/ws', protocols: [] })
+        : new Promise(() => undefined),
     refreshBootstrapToken: async () => true,
   };
   session = createEmbedSession({ win: window, doc: document, client });
@@ -139,6 +170,10 @@ export const setup = async ({
     </EditStoreProvider>,
   );
   mounted = view;
+  if (collectsUnparsed) {
+    await settle(() => undefined);
+    await settle(() => socket?.onopen?.());
+  }
   const { container } = view;
   let picks = 0;
   const pick = async (name: string): Promise<void> => {
@@ -225,7 +260,25 @@ export const setup = async ({
     generated,
     sent,
     requests,
+    /** 실패한 문장 목록에 저장하라고 보낸 구절. */
+    unparsed,
     find,
+    gapText: () =>
+      container.querySelector<HTMLInputElement>('[aria-label="요소 사이 간격"]')?.value,
+    setGap: async (value: string): Promise<void> => {
+      const input = container.querySelector('[aria-label="요소 사이 간격"]') as HTMLInputElement;
+      await settle(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    },
+    chooseScope: (scope: string): Promise<void> =>
+      settle(() =>
+        container.querySelector<HTMLInputElement>(`[data-scope-option="${scope}"] input`)?.click(),
+      ),
     preview: async (value: string): Promise<void> => {
       await type(value);
       await click('미리보기 적용');

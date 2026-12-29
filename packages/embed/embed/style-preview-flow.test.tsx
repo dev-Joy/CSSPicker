@@ -92,6 +92,7 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
       sendMessage: runtime.sendMessage,
       subscribe: runtime.subscribe,
       onConfirmDeclarations: onConfirm,
+      onReplaceRequestText: (_id, text) => setValue(text),
       daemon,
     });
     controller = preview;
@@ -104,6 +105,8 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
         onPreviewSchedule={preview.schedule}
         onPreviewCancel={preview.cancel}
         onPreviewConfirm={preview.confirm}
+        onPreviewPick={preview.pick}
+        replaceTextRef={preview.replaceTextRef}
         {...(preview.state === null ? {} : { previewState: preview.state })}
       />
     );
@@ -172,9 +175,8 @@ const setup = (options: { readonly config?: DaemonEnvelope; readonly token?: str
     },
     status: () => container.querySelector('[aria-live="polite"]')?.textContent ?? '',
     phase: () =>
-      container
-        .querySelector('[data-style-preview-llm]')
-        ?.getAttribute('data-style-preview-llm') ?? null,
+      container.querySelector('[data-style-preview-llm]')?.getAttribute('data-style-preview-llm') ??
+      null,
     notice: () => container.querySelector('[data-style-preview-llm]'),
     select: (changeId: string) => rendered.rerender(<Panel changeId={changeId} />),
   };
@@ -891,5 +893,264 @@ describe('테두리 요청 (INT-20261225-011027)', () => {
     expect(flow.generates).toHaveLength(0);
     expect(flow.configCalls()).toBe(0);
     expect(options()).toHaveLength(0);
+  });
+});
+
+describe('앞 요청 이어받기 (INT-20261225-011040)', () => {
+  const start = (...requests: string[]) => {
+    const flow = setup();
+    const run = async (value: string) => {
+      flow.type(value);
+      await flow.enter();
+    };
+    const button = (name: string) =>
+      [...(view?.container.querySelectorAll('button') ?? [])].find(
+        ({ textContent }) => textContent === name,
+      );
+    const choose = async (name: string) => {
+      act(() => button(name)?.click());
+      await flow.wait(0);
+    };
+    const size = () => flow.target.style.getPropertyValue('font-size');
+    const background = () => flow.target.style.getPropertyValue('background-color');
+    const ready = (async () => {
+      for (const request of requests) {
+        await run(request);
+      }
+    })();
+    return { ...flow, run, button, choose, size, background, ready };
+  };
+
+  it('조금 더·너무 커·한 번 더를 이어서 적용하고 문장을 바꿔 쓴다 (AC-1·2·3)', async () => {
+    const flow = start('글자 크게');
+    await flow.ready;
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('1.375em');
+    expect(flow.textarea.value).toBe('font-size: 1.375em');
+    expect(flow.status()).toContain('이어서 적용했어요');
+    await flow.run('한 번 더');
+    await flow.run('조금만 더요');
+    await flow.run('쫌만 더');
+    expect(flow.size()).toBe('1.75em');
+    await flow.run('너무 커 조금만 줄여');
+    expect(flow.size()).toBe('1.625em');
+    for (const value of ['아 너무 큰데요', 'little more']) {
+      await flow.run(value);
+      expect(flow.size()).toBe('');
+    }
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('1.5em');
+    expect(flow.generates).toHaveLength(0);
+  });
+
+  it('자동 적용을 기다린 뒤 Enter 를 여러 번 눌러도 한 번만 바뀐다 (AC-13)', async () => {
+    const flow = start('글자 크게');
+    await flow.ready;
+    flow.type('조금 더');
+    await flow.wait(5_000);
+    expect(flow.size()).toBe('1.25em');
+    expect(flow.textarea.value).toBe('조금 더');
+    expect(flow.status()).toContain('Enter를 누르면 직전 변경에 이어서 적용해요');
+    await flow.enter();
+    await flow.enter();
+    await flow.wait(5_000);
+    expect(flow.size()).toBe('1.375em');
+    await flow.click('confirm');
+    expect(flow.onConfirm.mock.calls[0]?.[1]).toMatchObject([
+      { property: 'font-size', value: '1.375em' },
+    ]);
+  });
+
+  it('작게 뒤의 조금 더는 더 작게다', async () => {
+    const flow = start('글자 작게', '조금 더');
+    await flow.ready;
+    expect(flow.size()).toBe('0.75em');
+  });
+
+  it('수치와 배수를 더한다 (AC-4)', async () => {
+    const flow = start('패딩 10px', '5px만 더');
+    await flow.ready;
+    expect(flow.target.style.padding).toBe('15px');
+    await flow.run('두 배로');
+    expect(flow.target.style.padding).toBe('30px');
+    await flow.run('1em 더');
+    expect(flow.target.style.padding).toBe('30px');
+    expect(flow.status()).toContain('단위가 달라요');
+  });
+
+  it('줄인 뒤에도 수치를 말한 더는 더하고, 수치가 없으면 직전 방향을 따른다 (FR-5)', async () => {
+    const flow = start('패딩 20px', '10px 줄여줘', '5px만 더');
+    await flow.ready;
+    expect(flow.target.style.padding).toBe('15px');
+    await flow.run('조금 줄여');
+    await flow.run('조금 더');
+    await flow.run('한 번 더');
+    expect(flow.target.style.padding).toBe('3px');
+  });
+
+  it('둘 이상이면 고르게 하고 고르기 전에는 바꾸지 않는다 (AC-5)', async () => {
+    const flow = start('글자 크게, 배경 파란색', '조금 더');
+    await flow.ready;
+    expect(flow.size()).toBe('1.25em');
+    await flow.choose('배경색');
+    expect(flow.status()).toContain('원하는 색을 적어 주세요');
+    expect(flow.background()).toBe('blue');
+    await flow.enter();
+    await flow.choose('글자 크기');
+    expect(flow.size()).toBe('1.375em');
+    expect(flow.textarea.value).toBe('font-size: 1.375em, 배경 파란색');
+    expect(flow.button('글자 크기')).toBeUndefined();
+    await flow.run('글자 더 크게');
+    expect(flow.size()).toBe('1.5em');
+    await flow.run('조금 더');
+    await flow.choose('닫기');
+    expect(flow.button('글자 크기')).toBeUndefined();
+    expect(flow.size()).toBe('1.5em');
+  });
+
+  it('조절할 수 없으면 앞 미리보기를 유지하고 안내한다 (AC-6·AC-12)', async () => {
+    const flow = start('글자색 파란색', '조금 더');
+    await flow.ready;
+    expect(flow.target.style.color).toBe('blue');
+    expect(flow.status()).toContain('원하는 색을 적어 주세요');
+    await flow.run('패딩 0');
+    await flow.run('조금 더 줄여');
+    expect(flow.target.style.padding).toBe('0px');
+    expect(flow.status()).toContain('더 줄일 수 없어요');
+  });
+
+  it('한 단계씩 되돌리고 전체를 취소한다 (AC-7·AC-8)', async () => {
+    const flow = start('글자색 파란색', '글자색 빨간색', '아까 걸로');
+    await flow.ready;
+    expect(flow.target.style.color).toBe('blue');
+    expect(flow.textarea.value).toBe('글자색 파란색');
+    await flow.run('방금 거 취소');
+    expect(flow.target.style.color).toBe('');
+    expect(flow.textarea.value).toBe('');
+    await flow.run('조금 더');
+    expect(flow.status()).toContain('먼저 바꿀 것을 적어 주세요');
+    await flow.run('글자 크게');
+    await flow.run('배경 노란색');
+    await flow.run('다 취소');
+    expect(flow.target.getAttribute('style') ?? '').toBe('');
+    expect(flow.textarea.value).toBe('');
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('');
+  });
+
+  it('섞어 쓴 요청과 바꾸기 (AC-9)', async () => {
+    const flow = start('글자 크게', '조금 더, 글자색 흰색');
+    await flow.ready;
+    expect([flow.size(), flow.target.style.color]).toEqual(['1.375em', 'white']);
+    await flow.run('방금 거 말고 배경만 노란색');
+    expect([flow.size(), flow.target.style.color, flow.background()]).toEqual(['', '', 'yellow']);
+    await flow.run('글자 크게');
+    await flow.run('조금 더, 예쁘게');
+    expect(flow.size()).toBe('1.375em');
+    expect(flow.textarea.value).toBe('font-size: 1.375em, 예쁘게');
+    expect(flow.status()).toContain('예쁘게');
+  });
+
+  it('입력란을 비우거나 해석에 실패해도 이력은 남고, 취소하거나 요소를 바꾸면 지운다 (AC-10·AC-11)', async () => {
+    const flow = start('글자 크게');
+    await flow.ready;
+    flow.type('');
+    expect(flow.size()).toBe('');
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('1.375em');
+    await flow.run('예쁘게');
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('1.5em');
+    await flow.click('cancel');
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('');
+    await flow.run('글자 크게');
+    // 전송·층·범위 전환이 부른다.
+    act(() => controller?.clearActive());
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('');
+    await flow.run('글자 크게');
+    flow.select('change-2');
+    flow.select('change-1');
+    await flow.run('조금 더');
+    expect(flow.size()).toBe('');
+  });
+
+  it('이어 쓴 자동 적용은 한 단계다 (FR-2)', async () => {
+    const flow = start('글자색 빨간색');
+    await flow.ready;
+    for (const value of ['배경 파란색', '배경 파란색, 글자 크게']) {
+      flow.type(value);
+      await flow.wait(700);
+    }
+    await flow.run('아까 걸로');
+    expect(flow.background()).toBe('');
+    expect(flow.target.style.color).toBe('red');
+  });
+
+  it('상태가 붙은 값은 상태를 지킨 채 조절한다', async () => {
+    const flow = start(
+      '배경 파란색, 마우스 올리면 배경 빨간색 글자 크게, 부드럽게 바뀌게',
+      '글자 더 크게',
+    );
+    await flow.ready;
+    expect(flow.textarea.value).toBe(
+      '배경 파란색, 마우스 올리면 배경 빨간색, 마우스 올리면 font-size: 1.375em, 부드럽게 바뀌게',
+    );
+    await flow.run('조금 더, 글자색 흰색');
+    await flow.choose('마우스 올리면 글자 크기');
+    await flow.click('confirm');
+    expect(flow.onConfirm.mock.calls[0]?.[1].map(({ source: _source, ...entry }) => entry)).toEqual(
+      [
+        { property: 'background-color', value: 'blue' },
+        { property: 'color', value: 'white' },
+        { property: 'transition', value: 'background-color 0.2s, font-size 0.2s' },
+        { property: 'background-color', value: 'red', state: 'hover' },
+        { property: 'font-size', value: '1.5em', state: 'hover' },
+      ],
+    );
+  });
+
+  it('고른 답과 고르지 않은 버튼을 지킨다', async () => {
+    const flow = start('글자 크게, 그림자 넣어줘, 여백 넓게');
+    await flow.ready;
+    await flow.choose(
+      [...(view?.container.querySelectorAll('button') ?? [])].find((it) =>
+        it.textContent?.startsWith('보통 0'),
+      )?.textContent ?? '',
+    );
+    const shadow = flow.target.style.boxShadow;
+    expect(shadow).not.toBe('');
+    await flow.run('글자 더 크게');
+    expect(flow.size()).toBe('1.375em');
+    expect(flow.target.style.boxShadow).toBe(shadow);
+    expect(flow.button('안쪽 여백')).toBeDefined();
+  });
+
+  it('AI 결과가 있거나 만드는 중이면 그대로 두고 안내한다', async () => {
+    const flow = start('글자 크게, 예쁘게');
+    await flow.ready;
+    await flow.click('ai');
+    await flow.run('조금 더');
+    expect(flow.status()).toContain('AI 미리보기를 먼저 확정하거나 취소해 주세요');
+    expect(flow.generates[0]?.signal.aborted).toBe(false);
+    await flow.reply(
+      0,
+      okPatches({ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }),
+    );
+    await flow.run('조금 더');
+    expect([flow.size(), flow.target.style.opacity]).toEqual(['1.25em', '0.5']);
+    await flow.click('ai');
+    expect(flow.generates).toHaveLength(1);
+    await flow.click('confirm');
+    expect(flow.textarea.value).toBe('글자 크게, 예쁘게');
+  });
+
+  it('500자를 넘으면 적용하지 않는다', async () => {
+    const long = `글자 크게, ${'가'.repeat(485)}`;
+    const flow = start(long, '조금 더');
+    await flow.ready;
+    expect(flow.size()).toBe('1.25em');
+    expect(flow.status()).toContain('500자를 넘어요');
   });
 });

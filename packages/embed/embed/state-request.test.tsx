@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { PendingChangeDraftInputSchema } from '@csspicker/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { domMoveEditItemOf } from '../lib/edit-store/dom-move';
 import { draftInputOf, type EditItem } from '../lib/edit-store/types';
 import { FEATURE_MESSAGE_TYPES } from '../lib/messages/types';
@@ -967,5 +967,878 @@ describe('화면 크기·위치 요청 (INT-20261225-011034)', () => {
     await panel.click('화면 위에 고정');
     expect(panel.status()).toContain('한 번에 8개까지');
     expect(panel.find('확정')?.disabled).toBe(true);
+  });
+});
+
+type Prop = 'fs' | 'pad' | 'dir' | 'gap';
+type Said = { value: string; at: number };
+type ModelStep = {
+  text: string;
+  said: Partial<Record<Prop, Said>>;
+  hasChoice: boolean;
+  confirmed: boolean;
+};
+
+const PROPS: readonly Prop[] = ['fs', 'pad', 'dir', 'gap'];
+const isLayoutProp = (prop: Prop): prop is 'dir' | 'gap' => prop === 'dir' || prop === 'gap';
+
+/**
+ * 속성마다 값을 정한 때(`at`)만 적는 모델. 확정할 때마다 가장 나중에 정한 값과 저장된 값을 비교한다.
+ * 화면의 기존 규칙을 따른다: 문장을 보이는 채로 확정하면 그 문장이 마지막 출처가 되고,
+ * 컨트롤에 진 배치를 같은 말로 다시 적으면 컨트롤이 이기며, 방향이 없으면 간격을 적용하지 않는다.
+ */
+const runSourceModel = async (
+  ui: Awaited<ReturnType<typeof setup>>,
+  seed: number,
+): Promise<void> => {
+  let random = (seed + 1) * 2_654_435_761;
+  const below = (count: number): number => {
+    random = (Math.imul(random ^ (random >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
+    return (random >>> 8) % count;
+  };
+  const choose = <T,>(values: readonly T[]): T => values[below(values.length)] as T;
+  let now = 1;
+  let history: ModelStep[] = [];
+  let shown: ModelStep | undefined;
+  /** 문장이 아닌 출처: 컨트롤, 처음 값으로, 확정한 값. */
+  let others: Partial<Record<Prop, { value: string | undefined; at: number }>> = {};
+  let controls = new Set<Prop>();
+  let lost = new Set<string>();
+  const log: string[] = [];
+
+  const isSaidLast = (step: ModelStep | undefined, prop: Prop): boolean =>
+    (step?.said[prop]?.at ?? -1) > (others[prop]?.at ?? 0);
+  const valueOf = (prop: Prop): string | undefined =>
+    isSaidLast(shown, prop) ? shown?.said[prop]?.value : others[prop]?.value;
+  const show = (
+    text: string,
+    values: Partial<Record<Prop, string>>,
+    hasChoice: boolean,
+    confirmed = false,
+  ): void => {
+    const said: ModelStep['said'] = {};
+    for (const prop of PROPS) {
+      const value = values[prop];
+      if (value !== undefined) {
+        said[prop] = { value, at: controls.has(prop) && lost.has(`${prop}${value}`) ? 0 : now };
+      }
+    }
+    shown = { text, said, hasChoice, confirmed };
+    history = [...(history.at(-1)?.text === text ? history.slice(0, -1) : history), shown];
+  };
+  const valuesOf = (step: ModelStep): Partial<Record<Prop, string>> =>
+    Object.fromEntries(
+      PROPS.flatMap((prop) => {
+        const said = step.said[prop];
+        return said === undefined ? [] : [[prop, said.value]];
+      }),
+    );
+
+  const actions: Record<string, () => Promise<void>> = {
+    문장: async () => {
+      const values: Partial<Record<Prop, string>> = {};
+      const parts: string[] = [];
+      const kind = below(6);
+      if (kind === 2 || kind === 3) {
+        values.dir = choose(['row', 'column']);
+        values.gap = choose(['10px', '12px']);
+        parts.push(values.dir === 'row' ? '가로로 나란히' : '세로로 나란히', `간격 ${values.gap}`);
+      }
+      if (kind !== 2 && kind !== 5) {
+        values.fs = choose(['20px', '24px']);
+        parts.push(`글자 ${values.fs}`);
+      }
+      if (kind === 1 || kind === 5) {
+        values.pad = choose(['10px', '12px']);
+        parts.push(`패딩 ${values.pad}`);
+      }
+      const hasChoice = kind === 4;
+      if (hasChoice) {
+        parts.push('여백 넓게');
+      }
+      const text = parts.join(', ');
+      const same = history.at(-1);
+      await ui.preview(text);
+      // 이미 고른 답은 같은 문장을 다시 적용할 때만 남는다.
+      const kept = same?.text === text && shown?.text === text ? same.said.pad?.value : undefined;
+      show(
+        text,
+        hasChoice && kept !== undefined ? { ...values, pad: kept } : values,
+        hasChoice,
+        same?.text === text && same.confirmed,
+      );
+    },
+    실패: async () => {
+      await ui.preview('예쁘게');
+      shown = undefined;
+    },
+    지움: async () => {
+      await ui.type('');
+      shown = undefined;
+      if (controls.size === 0) {
+        lost = new Set();
+      }
+    },
+    편집: async () => {
+      const prop = choose(['fs', 'pad'] as const);
+      const value = choose(['30px', '40px']);
+      await settle(() =>
+        ui.store().updateDraft(ui.items()[0]?.changeId ?? '', {
+          edits: { [prop === 'fs' ? 'font-size' : 'padding']: value },
+        }),
+      );
+      // 같은 값으로 바꾼 것은 바뀐 것이 아니다.
+      if (others[prop]?.value !== value) {
+        others[prop] = { value, at: now };
+      }
+    },
+    배치: async () => {
+      const prop = valueOf('dir') === undefined ? 'dir' : choose(['dir', 'gap'] as const);
+      const value = prop === 'dir' ? choose(['row', 'column']) : choose(['30px', '40px']);
+      // 간격 입력란은 취소한 뒤에도 적은 숫자가 남아, 같은 숫자를 넣으면 바뀐 것이 없다.
+      if (prop === 'gap' && ui.gapText() === value.replace('px', '')) {
+        return;
+      }
+      await (prop === 'dir'
+        ? ui.click(value === 'row' ? '가로' : '세로')
+        : ui.setGap(value.replace('px', '')));
+      const values = shown === undefined ? {} : valuesOf(shown);
+      lost = new Set(
+        (['dir', 'gap'] as const).flatMap((it) => {
+          const said = values[it];
+          return said !== undefined && (it === prop || lost.has(`${it}${said}`))
+            ? [`${it}${said}`]
+            : [];
+        }),
+      );
+      controls.add(prop);
+      others[prop] = { value, at: now };
+    },
+    고르기: async () => {
+      if (shown?.hasChoice !== true) {
+        return;
+      }
+      const value = choose(['16px', '24px']);
+      await ui.click('안쪽 여백');
+      await ui.click(value === '16px' ? '보통 16px' : '강하게 24px');
+      shown.said.pad = { value, at: now };
+      shown.confirmed = false;
+    },
+    되돌림: async () => {
+      if (ui.find('처음 값으로') === undefined) {
+        return;
+      }
+      await ui.click('처음 값으로');
+      controls = new Set();
+      others = {
+        ...others,
+        dir: { value: undefined, at: now },
+        gap: { value: undefined, at: now },
+      };
+      for (const prop of ['dir', 'gap'] as const) {
+        const said = shown?.said[prop];
+        if (said !== undefined) {
+          said.at = now + 0.5;
+        }
+      }
+    },
+    취소: async () => {
+      // 미리보기가 없으면 누를 수 없고 이력도 남는다.
+      if (ui.find('미리보기 취소')?.disabled !== false) {
+        return;
+      }
+      await ui.click('미리보기 취소');
+      if (controls.size > 0) {
+        // 확정하지 않은 컨트롤 값은 앞서 저장한 값으로 돌아간다.
+        for (const prop of ['dir', 'gap'] as const) {
+          others[prop] = { value: saved[prop], at: now };
+        }
+      }
+      history = [];
+      shown = undefined;
+      controls = new Set();
+      lost = new Set();
+    },
+    확정: async () => {
+      const button = ui.find('확정');
+      if (button === undefined || button.disabled) {
+        return;
+      }
+      await ui.click('확정');
+      for (const prop of PROPS) {
+        const said = shown?.said[prop];
+        if (shown !== undefined && said !== undefined) {
+          if (!isLayoutProp(prop)) {
+            said.at = now;
+          }
+          if (isSaidLast(shown, prop) || said.at === now) {
+            others[prop] = { value: said.value, at: said.at - 0.25 };
+          }
+        }
+      }
+      // 방향이 없는 부모에는 간격을 적용하지 않는다(`먼저 가로 또는 세로를 고르세요`).
+      if (others.dir?.value === undefined && others.gap?.value !== undefined) {
+        others.gap = { value: undefined, at: now };
+      }
+      if (shown !== undefined) {
+        shown.confirmed = true;
+      }
+      shown = undefined;
+      controls = new Set();
+      lost = new Set();
+      const item = ui.items()[0];
+      const own = changesOf(item);
+      const parent = Object.fromEntries(
+        (item?.parentChange?.changes ?? []).map(({ property, after }) => [property, after]),
+      );
+      saved = { dir: parent['flex-direction'], gap: parent['gap'] };
+      expect(
+        { fs: own['font-size'], pad: own['padding'], ...saved },
+        `${seed}: ${log.join(' > ')}`,
+      ).toEqual(Object.fromEntries(PROPS.map((prop) => [prop, others[prop]?.value])));
+    },
+    '글자 더 크게': () => adjust('fs', 2),
+    '간격 더 늘려': () => adjust('gap', 4),
+    '아까 걸로': async () => {
+      await ui.preview('아까 걸로');
+      if (history.length === 0 || history.at(-1)?.confirmed === true) {
+        return;
+      }
+      history = history.slice(0, -1);
+      const previous = history.at(-1);
+      if (previous === undefined) {
+        shown = undefined;
+        if (controls.size === 0) {
+          lost = new Set();
+        }
+        return;
+      }
+      show(previous.text, valuesOf(previous), previous.hasChoice, previous.confirmed);
+    },
+  };
+  let saved: Partial<Record<'dir' | 'gap', string | undefined>> = {};
+  const adjust = async (prop: 'fs' | 'gap', by: number): Promise<void> => {
+    const phrase = prop === 'fs' ? '글자 더 크게' : '간격 더 늘려';
+    const basis = history.at(-1);
+    await ui.preview(phrase);
+    const said = basis?.said[prop];
+    if (basis === undefined || said === undefined || !isSaidLast(basis, prop)) {
+      expect(ui.textarea().value, `${seed}: ${log.join(' > ')}`).toBe(phrase);
+      return;
+    }
+    expect(ui.textarea().value, `${seed}: ${log.join(' > ')}`).not.toBe(phrase);
+    // 미리보는 문장의 배치는 컨트롤에 졌어도 문장에 남는다.
+    const keepsLost = shown === basis && !basis.confirmed;
+    const values = Object.fromEntries(
+      Object.entries(valuesOf(basis)).filter(
+        ([key]) => isSaidLast(basis, key as Prop) || (keepsLost && isLayoutProp(key as Prop)),
+      ),
+    );
+    show(
+      ui.textarea().value,
+      { ...values, [prop]: `${Number.parseInt(said.value, 10) + by}px` },
+      basis.hasChoice && basis.said.pad === undefined,
+    );
+  };
+
+  const run = async (name: string): Promise<void> => {
+    now += 1;
+    log.push(name);
+    await actions[name]?.();
+    log.push(`[${ui.textarea().value}]`);
+  };
+  const names = Object.keys(actions);
+  await run('문장');
+  for (let at = 0; at < 9; at += 1) {
+    await run(choose([...names, '편집', '배치', '문장']));
+  }
+  await run('글자 더 크게');
+  await run('확정');
+};
+
+describe('앞 요청 이어받기 (INT-20261225-011040)', () => {
+  it('화면 크기 요청을 잃지 않고, 어느 값인지 먼저 묻는다', async () => {
+    const ui = await setup();
+    await ui.preview('글자 크게, 모바일에서는 글자 14px');
+    await ui.preview('조금 더');
+    expect(ui.one.style.fontSize).toBe('1.25em');
+    await ui.click('글자 크기');
+    expect(ui.textarea().value).toBe('font-size: 1.375em, 모바일에서는 글자 14px');
+    await ui.click('확정');
+    expect(ui.items()[0]?.structuredRequests).toMatchObject([
+      { kind: 'responsive', declarations: [{ property: 'font-size', value: '14px' }] },
+    ]);
+    expect(changesOf(ui.items()[0])).toEqual({ 'font-size': '1.375em' });
+    await ui.preview('모바일에서는 글자 14px');
+    await ui.preview('조금 더');
+    expect(ui.status()).toContain('얼마로 바꿀지 적어 주세요');
+    expect(ui.textarea().value).toBe('조금 더');
+    await ui.click('확정');
+    expect(ui.textarea().value).toBe('모바일에서는 글자 14px');
+    expect(ui.items()[0]?.structuredRequests).toHaveLength(1);
+  });
+
+  it('고른 위치 요청도 문장과 함께 남는다', async () => {
+    const ui = await setup();
+    await ui.preview('글자 크게, 위에 고정해줘');
+    await ui.click('화면 위에 고정');
+    await ui.preview('글자 더 크게');
+    await ui.click('확정');
+    expect(changesOf(ui.items()[0])).toEqual({ 'font-size': '1.375em' });
+    expect(ui.items()[0]?.structuredRequests).toMatchObject([
+      { kind: 'pin-viewport', text: '위에 고정해줘' },
+    ]);
+  });
+
+  it('간격은 바꾸고 다른 배치는 남긴다', async () => {
+    const ui = await setup();
+    await ui.preview('가로로 나란히, 간격 8px');
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('가로로 나란히, 간격 12px');
+  });
+
+  it('확정한 값을 상태별로 이어받고, 컨트롤로 바꾼 값은 안내한다 (AC-11)', async () => {
+    const ui = await setup();
+    await ui.preview('마우스 올리면 글자 크게');
+    await ui.click('확정');
+    await ui.preview('아까 걸로');
+    expect(ui.status()).toContain('변경 목록에서 지워 주세요');
+    await ui.preview('조금 더');
+    await ui.click('확정');
+    const [own, hover] = ui.items();
+    expect(own?.styleRequest).toBe('마우스 올리면 font-size: 1.375em');
+    expect(changesOf(hover)).toEqual({ 'font-size': '1.375em' });
+    await settle(() =>
+      ui.store().updateDraft(hover?.changeId ?? '', { edits: { 'font-size': '30px' } }),
+    );
+    await ui.preview('조금 더');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+  });
+
+  it.each([
+    ['확정 전', ['gap'], '가로로 나란히, '],
+    ['확정하고 컨트롤 미리보기 중', ['확정', 'gap'], ''],
+    ['컨트롤 값까지 따로 확정한 뒤', ['확정', 'gap', '확정'], ''],
+    ['컨트롤 값과 함께 확정한 뒤', ['gap', '확정'], ''],
+  ] as const)(
+    '간격을 컨트롤로 바꾸면 이어받지 않는다: %s (§7·AC-11)',
+    async (_name, actions, layout) => {
+      const ui = await setup();
+      await ui.preview('가로로 나란히, 간격 10px');
+      for (const action of actions) {
+        await (action === 'gap' ? ui.setGap('30') : ui.click(action));
+      }
+      await ui.preview('조금 더');
+      expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+      expect(ui.textarea().value).toBe('조금 더');
+      // 문장으로 다시 정하면 그 값에서 이어 간다.
+      await ui.preview(`${layout}간격 12px`);
+      await ui.preview('조금 더');
+      expect(ui.textarea().value).toBe(`${layout}간격 16px`);
+    },
+  );
+
+  it('확정하기 전에 컨트롤로 바꾼 값도 안내하고, 바꾸지 않은 값은 이어 간다', async () => {
+    const ui = await setup();
+    await ui.preview('글자 20px, 패딩 10px');
+    const control = (edits: Record<string, string>): Promise<void> =>
+      settle(() => ui.store().updateDraft(ui.items()[0]?.changeId ?? '', { edits }));
+    await control({ padding: '30px' });
+    await ui.preview('글자 조금 더');
+    await ui.preview('글자 더 크게');
+    // 옛 `패딩 10px` 을 다시 쓰면 컨트롤로 바꾼 30px 을 덮는다.
+    expect(ui.textarea().value).toBe('font-size: 22px');
+    await control({ 'font-size': '40px' });
+    await ui.preview('글자 더 크게');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+    await ui.preview('font-size: 22px, 패딩 10px');
+    await ui.preview('글자 더 크게');
+    expect(ui.textarea().value).toBe('font-size: 24px, 패딩 10px');
+  });
+
+  it.each([[[]], [['확정']]])(
+    '컨트롤로 바꾼 값은 다른 속성을 이어받아 확정해도 남는다 (먼저 %j)',
+    async (actions: readonly string[]) => {
+      const ui = await setup();
+      await ui.preview('글자 20px, 패딩 10px');
+      for (const action of actions) {
+        await ui.click(action);
+      }
+      const id = ui.items()[0]?.changeId ?? '';
+      await settle(() => ui.store().updateDraft(id, { edits: { padding: '30px' } }));
+      await ui.preview('글자 더 크게');
+      expect(ui.textarea().value).toBe('font-size: 22px');
+      await ui.click('확정');
+      expect(changesOf(ui.items()[0])).toEqual({ 'font-size': '22px', padding: '30px' });
+    },
+  );
+
+  it.each([
+    ['확정 전', ['gap']],
+    ['확정하고 컨트롤 미리보기 중', ['확정', 'gap']],
+    ['컨트롤 값까지 따로 확정한 뒤', ['확정', 'gap', '확정']],
+    ['컨트롤 값과 함께 확정한 뒤', ['gap', '확정']],
+    ['문장을 지우고 컨트롤을 쓴 뒤', ['지움', '가로', 'gap']],
+  ] as const)(
+    '컨트롤로 바꾼 간격은 다른 속성을 이어받아 확정해도 남는다: %s',
+    async (_name, actions) => {
+      const ui = await setup();
+      await ui.preview('가로로 나란히, 간격 10px, 글자 20px');
+      for (const action of actions) {
+        await (action === 'gap'
+          ? ui.setGap('30')
+          : action === '지움'
+            ? ui.type('')
+            : ui.click(action));
+      }
+      await ui.preview('글자 더 크게');
+      expect(ui.textarea().value).toContain('font-size: 22px');
+      await ui.click('확정');
+      expect(ui.items()[0]?.parentChange?.changes).toContainEqual(
+        expect.objectContaining({ property: 'gap', after: '30px' }),
+      );
+    },
+  );
+
+  it('확정한 뒤 컨트롤로 바꾼 방향도 다른 속성을 이어받을 때 남는다', async () => {
+    const ui = await setup();
+    await ui.preview('가로로 나란히, 글자 20px');
+    await ui.click('확정');
+    await ui.click('세로');
+    await ui.preview('글자 더 크게');
+    await ui.click('확정');
+    expect(ui.items()[0]?.parentChange?.changes).toContainEqual(
+      expect.objectContaining({ property: 'flex-direction', after: 'column' }),
+    );
+    expect(changesOf(ui.items()[0])).toEqual({ 'font-size': '22px' });
+  });
+
+  it('컨트롤 뒤에 고른 정도를 이어받는다', async () => {
+    const ui = await setup();
+    const setPadding = (padding: string): Promise<void> =>
+      settle(() => ui.store().updateDraft(ui.items()[0]?.changeId ?? '', { edits: { padding } }));
+    await ui.preview('글자 20px, 여백 넓게');
+    await setPadding('30px');
+    await ui.click('안쪽 여백');
+    await ui.click('보통 16px');
+    await ui.preview('글자 더 크게');
+    await ui.click('확정');
+    expect(changesOf(ui.items()[0])).toEqual({ 'font-size': '22px', padding: '16px' });
+
+    await ui.preview('여백 넓게');
+    await ui.click('안쪽 여백');
+    await ui.click('보통 16px');
+    await setPadding('30px');
+    await ui.click('강하게 24px');
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('padding: 28px');
+  });
+
+  it('`처음 값으로` 되돌린 배치는 이어받지 않는다', async () => {
+    const ui = await setup();
+    await ui.preview('가로로 나란히, 간격 10px, 글자 20px');
+    await ui.click('확정');
+    await ui.click('처음 값으로');
+    await ui.preview('간격 조금 더');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+    await ui.preview('글자 더 크게');
+    await ui.click('확정');
+    expect(ui.items()[0]?.parentChange).toBeUndefined();
+    expect(changesOf(ui.items()[0])).toEqual({ 'font-size': '22px' });
+  });
+
+  it('컨트롤의 배치만 남은 실패한 문장은 이력에 넣지 않는다', async () => {
+    const ui = await setup();
+    await ui.preview('글자 20px');
+    await ui.click('세로');
+    await ui.preview('예쁘게');
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('font-size: 22px');
+  });
+
+  it.each(Array.from({ length: Number(process.env['MODEL_SEEDS'] ?? 40) }, (_, seed) => seed))(
+    '섞어 써도 확정한 값은 속성마다 마지막 출처의 값이다 (순서 %i)',
+    async (seed) => {
+      const ui = await setup();
+      await runSourceModel(ui, seed);
+    },
+  );
+
+  it('한쪽만 컨트롤로 바꿨으면 나머지 쪽을 잃지 않도록 적용하지 않고 안내한다', async () => {
+    const ui = await setup();
+    await ui.preview('글자 20px, 패딩 10px');
+    const id = ui.items()[0]?.changeId ?? '';
+    await settle(() => ui.store().updateDraft(id, { edits: { 'padding-top': '30px' } }));
+    await ui.preview('글자 더 크게');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+    expect(ui.textarea().value).toBe('글자 더 크게');
+  });
+
+  it.each([
+    ['패딩 10px', { 'padding-top': '30' }, false],
+    ['패딩 10px', { 'padding-top': '30' }, true],
+    ['모서리 10px', { 'border-top-left-radius': '30' }, false],
+  ])('%s 의 한쪽만 컨트롤로 바꿔도 이어받지 않는다', async (sentence, edits, isConfirmed) => {
+    const ui = await setup();
+    await ui.preview(sentence);
+    if (isConfirmed) {
+      await ui.click('확정');
+    }
+    await settle(() => ui.store().updateDraft(ui.items()[0]?.changeId ?? '', { edits }));
+    await ui.preview('조금 더');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+  });
+
+  it.each(['아까 걸로', '다 취소'])(
+    '실행하지 않은 `%s` 는 전달하는 문장에서 뺀다',
+    async (phrase) => {
+      const ui = await setup();
+      await ui.preview('글자 크게');
+      await ui.type(phrase);
+      expect(ui.status()).toContain('Enter를 누르면');
+      await settle(() => ui.find('초안 모두 전송')?.click());
+      expect(ui.items()[0]?.styleRequest).toBe('글자 크게');
+    },
+  );
+
+  it('이어받을 것이 없는 `다 취소` 도 전달하지 않는다', async () => {
+    const ui = await setup();
+    await ui.type('다 취소');
+    await ui.pick('two');
+    expect(ui.items()[0]?.styleRequest ?? '').toBe('');
+  });
+
+  it('실행하지 않은 말은 이어받을 문장과 함께 전달한다', async () => {
+    const ui = await setup();
+    await ui.preview('글자 크게');
+    await ui.type('조금 더');
+    await settle(() => ui.find('초안 모두 전송')?.click());
+    expect(ui.items()[0]?.styleRequest).toBe('글자 크게, 조금 더');
+    expect(ui.one.style.fontSize).toBe('');
+  });
+
+  it('범위를 바꾸면 이력을 지운다 (AC-10)', async () => {
+    const ui = await setup();
+    await ui.preview('글자 크게');
+    await ui.chooseScope('component');
+    await ui.preview('조금 더');
+    expect(ui.status()).toContain('먼저 바꿀 것을 적어 주세요');
+    expect(ui.generated).toHaveLength(0);
+  });
+
+  it('고른 상태의 항목에서 그 상태를 말한 값을 이어받는다', async () => {
+    const ui = await setup();
+    await ui.setState('hover');
+    await ui.confirm('마우스 올리면 글자 20px');
+    expect(ui.byState()).toEqual({ hover: { 'font-size': '20px' } });
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('font-size: 22px');
+    expect(ui.one.style.fontSize).toBe('22px');
+    expect(ui.stateRules()).toEqual([]);
+    await ui.click('확정');
+    expect(ui.byState()).toEqual({ hover: { 'font-size': '22px' } });
+    await settle(() =>
+      ui.store().updateDraft(ui.items()[0]?.changeId ?? '', { edits: { 'font-size': '30px' } }),
+    );
+    await ui.preview('조금 더');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+  });
+
+  it('같은 상태의 말에 밀린 값의 안내는 이어받은 뒤에도 남는다', async () => {
+    const notice = '같은 속성은 하나만 쓸 수 있어';
+    const ui = await setup();
+    await ui.setState('hover');
+    await ui.preview('글자 16px, 마우스 올리면 글자 20px');
+    expect(ui.status()).toContain(notice);
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('글자 16px, 마우스 올리면 font-size: 22px');
+    expect(ui.status()).toContain(notice);
+    expect(ui.status()).toContain('이어서 적용했어요');
+    await ui.click('확정');
+    expect(ui.byState()).toEqual({ hover: { 'font-size': '22px' } });
+  });
+
+  it('밀어낸 값을 컨트롤로 바꾸면 밀린 값을 되살리지 않고 안내한다', async () => {
+    const ui = await setup();
+    await ui.setState('hover');
+    await ui.preview('패딩 5px, 글자 20px, 마우스 올리면 패딩 10px');
+    await settle(() =>
+      ui.store().updateDraft(ui.items()[0]?.changeId ?? '', { edits: { padding: '30px' } }),
+    );
+    await ui.preview('글자 더 크게');
+    expect(ui.status()).toContain('컨트롤로 값이 바뀌었어요');
+    expect(ui.textarea().value).toBe('글자 더 크게');
+  });
+
+  it.each([
+    ['글자 20px, 보기 좋게 꾸며줘', false],
+    ['글자 20px, 보기 좋게 꾸며줘, 마우스 올리면 배경 빨간색', true],
+  ])('이력이 있는 채 AI 생성 중에 상태를 바꾼다: %s', async (sentence, isAborted) => {
+    const ui = await setup();
+    await ui.preview('글자 10px');
+    await ui.preview(sentence);
+    const release = ui.holdAi();
+    await ui.click('AI로 미리보기');
+    expect(ui.generated).toHaveLength(1);
+    await ui.preview('조금 더');
+    expect(ui.status()).toContain('AI 미리보기를 먼저 확정하거나 취소해 주세요');
+    await ui.setState('hover');
+    await release();
+    expect(ui.one.style.opacity).toBe(isAborted ? '' : '0.5');
+    await ui.preview('조금 더');
+    if (isAborted) {
+      expect(ui.textarea().value).toBe('조금 더');
+      await ui.click('글자 크기');
+      expect(ui.one.style.fontSize).toBe('22px');
+      await ui.preview('아까 걸로');
+      expect(ui.textarea().value).toBe(sentence);
+    } else {
+      expect(ui.status()).toContain('AI 미리보기를 먼저 확정하거나 취소해 주세요');
+      await ui.click('확정');
+      expect(ui.byState()).toEqual({
+        hover: { 'font-size': '20px', opacity: '0.5' },
+      });
+    }
+  });
+
+  it('이어받는 말을 적는 중에 상태를 바꿔도 안내와 이력이 남는다', async () => {
+    const ui = await setup();
+    await ui.preview('마우스 올리면 글자 20px');
+    await ui.type('조금 더');
+    await ui.setState('hover');
+    expect(ui.status()).toContain('Enter를 누르면');
+    expect(ui.one.style.fontSize).toBe('20px');
+    await ui.click('미리보기 적용');
+    expect(ui.one.style.fontSize).toBe('22px');
+  });
+
+  it.each([[[]], [['확정']]])(
+    '조건부 배치를 남긴 채 이어받는다 (먼저 %j)',
+    async (actions: readonly string[]) => {
+      const ui = await setup();
+      await ui.preview('가로로 나란히, 간격 8px, 모바일에서는 세로로 나란히');
+      for (const action of actions) {
+        await ui.click(action);
+      }
+      await ui.preview('간격 조금 더');
+      expect(ui.textarea().value).toBe('가로로 나란히, 간격 12px, 모바일에서는 세로로 나란히');
+      await ui.click('확정');
+      const [item] = ui.items();
+      expect(item?.parentChange?.changes).toContainEqual(
+        expect.objectContaining({ property: 'gap', after: '12px' }),
+      );
+      expect(item?.structuredRequests).toMatchObject([
+        {
+          kind: 'responsive',
+          target: 'parent',
+          declarations: expect.arrayContaining([{ property: 'flex-direction', value: 'column' }]),
+        },
+      ]);
+    },
+  );
+
+  it('확정한 여백이 앞서 민 값을 덮어도 컨트롤로 바꾼 것으로 보지 않는다', async () => {
+    const ui = await setup();
+    (ui.one.parentElement as HTMLElement).style.display = 'flex';
+    await ui.preview('이것만 오른쪽 끝으로');
+    await ui.click('확정');
+    expect(Object.keys(ui.items()[0]?.placed ?? {})).toContain('margin-left');
+    await ui.preview('마진 10px');
+    await ui.click('확정');
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('margin: 14px');
+  });
+
+  it.each([
+    '글자 좀 굵고 크게 해주세요',
+    '글자 굵고 크게',
+    '마우스 올리면 글자 굵고 크게',
+    '글자 좀 굵고 크게 해주세요, 말줄임',
+  ])('따로 말한 속성이 둘이면 한 구절이어도 고르게 한다: %s (FR-6)', async (sentence) => {
+    const state = sentence.startsWith('마우스') ? '마우스 올리면 ' : '';
+    const ui = await setup();
+    await ui.preview(sentence);
+    await ui.preview('조금 더');
+    expect(ui.textarea().value).toBe('조금 더');
+    expect(ui.find(`${state}글자 굵기`)).toBeDefined();
+    await ui.click(`${state}글자 크기`);
+    await ui.click('확정');
+    expect(ui.byState()[state === '' ? 'default' : 'hover']).toMatchObject({
+      'font-size': '1.375em',
+      'font-weight': 'bold',
+    });
+  });
+
+  it('한 낱말이 펼쳐진 속성들은 한 대상으로 본다 (FR-6)', async () => {
+    const ui = await setup();
+    await ui.preview('말줄임');
+    await ui.preview('조금 더');
+    expect(ui.find('말줄임')).toBeUndefined();
+    expect(ui.status()).toContain('얼마로 바꿀지 적어 주세요');
+    await ui.preview('글자 크게, 말줄임');
+    await ui.preview('조금 더');
+    expect(ui.find('글자 크기')).toBeDefined();
+    expect(ui.find('말줄임')).toBeDefined();
+  });
+
+  type Ui = Awaited<ReturnType<typeof setup>>;
+  const BIG = '글자 크게';
+  const PIN = `${BIG}, 위에 고정해줘`;
+  const DARK = '마우스 올리면 더 진하게';
+  const previewAi = async (ui: Ui): Promise<void> => {
+    await ui.preview(BIG);
+    await ui.preview('예쁘게');
+    await ui.click('AI로 미리보기');
+    expect(ui.one.style.opacity).toBe('0.5');
+  };
+  const press = (ui: Ui, key: string): Promise<void> =>
+    settle(() => ui.textarea().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+  const CONFIRMED = '변경 목록에서 지워 주세요';
+  const EMPTY = '먼저 바꿀 것을 적어 주세요';
+
+  // [경로, 준비, 이어받는 말을 적은 뒤 할 일, 입력란, 다른 요소를 고른 뒤 남는 문장, `방금 거 취소` 안내]
+  it.each<[string, (ui: Ui) => Promise<void>, (ui: Ui) => Promise<void>, string, string, string]>([
+    ['닫기', (ui) => ui.preview(PIN), (ui) => ui.click('닫기'), BIG, BIG, '앞 변경으로 되돌렸어요'],
+    [
+      '배경색 정하기',
+      (ui) => ui.preview(`${BIG}, ${DARK}`),
+      (ui) => ui.click('배경색 정하기'),
+      `${BIG}, 마우스 올리면 배경색 `,
+      `${BIG}, 마우스 올리면 배경색 `,
+      '앞 변경으로 되돌렸어요',
+    ],
+    [
+      '문장을 바꾸지 않는 고르기',
+      (ui) => ui.preview(PIN),
+      (ui) => ui.click('화면 위에 고정'),
+      '조금 더',
+      `${PIN}, 조금 더`,
+      '앞 변경으로 되돌렸어요',
+    ],
+    ['확정', (ui) => ui.preview(BIG), (ui) => ui.click('확정'), BIG, BIG, CONFIRMED],
+    [
+      '미리보기 취소',
+      (ui) => ui.preview(BIG),
+      (ui) => ui.click('미리보기 취소'),
+      '조금 더',
+      '조금 더',
+      EMPTY,
+    ],
+    [
+      '추천 문장',
+      (ui) => ui.preview('배경 파란색'),
+      async (ui) => {
+        await ui.type('글자 크');
+        await press(ui, 'ArrowDown');
+        await press(ui, 'Enter');
+      },
+      BIG,
+      BIG,
+      '앞 변경으로 되돌렸어요',
+    ],
+    [
+      '스타일 가져오기',
+      (ui) => ui.preview(BIG),
+      (ui) => ui.copyStyle({ 'background-color': 'rgb(1, 2, 3)' }),
+      `${BIG}, 조금 더`,
+      `${BIG}, 조금 더`,
+      EMPTY,
+    ],
+    [
+      'AI 미리보기',
+      previewAi,
+      async () => undefined,
+      '조금 더',
+      '예쁘게, 조금 더',
+      'AI 미리보기를 먼저 확정하거나 취소해 주세요',
+    ],
+    ['AI 확정', previewAi, (ui) => ui.click('확정'), '예쁘게', '예쁘게', CONFIRMED],
+  ])(
+    '이어받는 말을 적은 뒤 입력란이 바뀌면 이력도 맞는다: %s',
+    async (_name, prepare, act, input, left, notice) => {
+      for (const isLeaving of [true, false]) {
+        const ui = await setup();
+        await prepare(ui);
+        await ui.type('조금 더');
+        await act(ui);
+        expect(ui.textarea().value).toBe(input);
+        if (isLeaving) {
+          await ui.pick('two');
+          expect(ui.items()[0]?.styleRequest).toBe(left);
+        } else {
+          await ui.preview('방금 거 취소');
+          expect(ui.status()).toContain(notice);
+        }
+        cleanupPanel();
+      }
+    },
+  );
+
+  it.each([
+    ['AI 만 쓴 문장', '예쁘게'],
+    ['섞어 쓴 문장', '배경 파란색, 예쁘게'],
+  ])('확정한 AI 결과는 되돌리지 않고 안내한다: %s (§7)', async (_name, sentence) => {
+    const ui = await setup();
+    await ui.preview(BIG);
+    await ui.preview(sentence);
+    await ui.click('AI로 미리보기');
+    await ui.click('확정');
+    const saved = ui.byState();
+    for (const phrase of ['방금 거 취소', '방금 거 말고 글자 빨간색']) {
+      await ui.preview(phrase);
+      expect(ui.status()).toContain(CONFIRMED);
+      expect(ui.textarea().value).toBe(phrase);
+    }
+    await ui.preview('조금 더');
+    // 확정한 적 없는 앞 문장을 되살리지 않는다.
+    expect(ui.status()).toContain('적어 주세요');
+    expect(ui.textarea().value).toBe('조금 더');
+    expect(ui.one.style.fontSize).toBe('');
+    expect(ui.byState()).toEqual(saved);
+  });
+
+  describe('실패한 문장 모으기를 켠 패널 (AC-15)', () => {
+    const start = async () => {
+      const ui = await setup({ collectsUnparsed: true });
+      vi.useFakeTimers();
+      /** 자동 해석 0.7초와 입력 없음 5초가 지난다. */
+      const idle = (): Promise<void> =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(5_700);
+        });
+      return { ui, idle };
+    };
+
+    it('이어받는 말은 5초를 기다리거나 적용해도 기록하지 않는다', async () => {
+      const { ui, idle } = await start();
+      await ui.type('조금 더');
+      await idle();
+      await ui.click('미리보기 적용');
+      expect(ui.status()).toContain('먼저 바꿀 것을 적어 주세요');
+      await ui.type('글자 크게');
+      await idle();
+      await ui.type('조금 더');
+      await idle();
+      expect(ui.one.style.fontSize).toBe('1.25em');
+      await ui.click('미리보기 적용');
+      expect(ui.textarea().value).toBe('font-size: 1.375em');
+      await idle();
+      expect(ui.unparsed).toEqual([]);
+      await ui.type('조금 더, 예쁘게');
+      await idle();
+      expect(ui.unparsed).toEqual([['예쁘게']]);
+    });
+
+    it('범위를 바꿔 앞 문장에 붙은 이어받는 말도 기록하지 않는다', async () => {
+      const { ui, idle } = await start();
+      await ui.preview('글자 크게');
+      await ui.type('조금 더');
+      await ui.chooseScope('component');
+      expect(ui.textarea().value).toBe('글자 크게, 조금 더');
+      await ui.click('미리보기 적용');
+      await ui.type('글자 크게, 조금 더, 예쁘게');
+      await idle();
+      expect(ui.unparsed).toEqual([['예쁘게']]);
+    });
   });
 });

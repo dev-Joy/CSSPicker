@@ -177,6 +177,8 @@ export type StyleRequestPreviewState = {
   readonly pendingRequests?: number;
   /** 확정을 눌렀지만 고친 문장을 먼저 보여 주느라 아직 저장하지 않았다. */
   readonly isUnsaved?: boolean;
+  /** INT-20261225-011040 — 앞 요청 이어받기의 안내나 결과. */
+  readonly followUp?: string;
 };
 
 type ParseOutcome<T> =

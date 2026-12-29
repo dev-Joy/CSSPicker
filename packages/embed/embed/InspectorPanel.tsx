@@ -52,6 +52,7 @@ import { domMoveEditItemOf, domMoveShortcutOf, originOfUrl } from '../lib/edit-s
 import {
   selectMoveEditLocked,
   selectMoveHistory,
+  selectPseudoState,
   selectSendable,
 } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
@@ -232,6 +233,8 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     [store.state.items],
   );
   const savedLayout = selectedDraft === null ? undefined : savedLayoutOf(selectedDraft);
+  /** 이어받기가 바꿔 쓴 문장. 실패한 말은 바꾸기 전에 이미 기록했다. */
+  const rewrittenRequestRef = useRef<string | null>(null);
   const styleRequestPreview = useStyleRequestPreview({
     pageRevision,
     ...(selectedDraft?.edits['transition'] === undefined
@@ -252,8 +255,24 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
       ? {}
       : { savedSteps: savedLayoutStepsOf(selectedDraft, store.state.items) }),
     itemState: selectedDraft?.styleContext.pseudoState ?? 'default',
-    onReplaceRequestText: (changeId, styleRequest) =>
-      storeRef.current.updateDraft(changeId, { styleRequest }),
+    onReplaceRequestText: (changeId, styleRequest, isFollowUp) => {
+      rewrittenRequestRef.current = isFollowUp === true ? styleRequest : null;
+      storeRef.current.updateDraft(changeId, { styleRequest });
+    },
+    savedStyleOf: (changeId, { property, state }) => {
+      const { items } = storeRef.current.state;
+      const target = items.find((item) => item.changeId === changeId);
+      if (target === undefined) {
+        return {};
+      }
+      const isOwn = state === undefined || state === selectPseudoState(target);
+      const saved = (isOwn ? target : derivedItemOf(items, changeId, state))?.edits;
+      const initial = isOwn ? target.baseline.get(property)?.beforeComputed : undefined;
+      return {
+        ...(initial === undefined ? {} : { initial }),
+        ...(saved === undefined ? {} : { saved }),
+      };
+    },
     onConfirmDeclarations: (changeId, declarations, parent, structured) => {
       const { items } = storeRef.current.state;
       const target = items.find((item) => item.changeId === changeId);
@@ -985,7 +1004,10 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   };
 
   const handleSend = async (): Promise<void> => {
-    unparsedLog.commit(selectedDraft?.styleRequest ?? '');
+    const request = selectedDraft?.styleRequest ?? '';
+    if (request !== rewrittenRequestRef.current) {
+      unparsedLog.commit(request);
+    }
     styleRequestPreview.clearActive();
     const currentSelected = selectedId;
     actionFocusRef.current = activeInPanel();
