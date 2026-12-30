@@ -6,6 +6,7 @@ import {
   canTransition,
   isDomMovePendingChange,
   isTerminal,
+  isTextChangePendingChange,
   type AppliedResponse,
   type ChangeStatus,
   type ChangeWarning,
@@ -326,6 +327,12 @@ export const createChangeStore = (options: ChangeStoreOptions): ChangeStore => {
           reactTarget,
           ...(verification === undefined ? {} : { verification }),
           ...(mutation === undefined ? {} : { mutation }),
+        });
+      } else if (isTextChangePendingChange(current)) {
+        entry.change = withWarnings({
+          ...current,
+          reactTarget,
+          ...(verification === undefined ? {} : { verification }),
         });
       } else {
         entry.change = withWarnings({

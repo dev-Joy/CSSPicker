@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   isDomMovePendingChange,
+  isTextChangePendingChange,
   USER_DESIRED_VISUAL_RESULT_LABEL,
   type AppliedResponse,
   type McpListPendingResult,
@@ -459,7 +460,7 @@ test('FR-7·FR-10(005538): 최신 styleRequest 단독이 이전 property 항목�
   const styleItem = (await stack.postDraft(buildDriverDraft({ ...base, styleRequest }))).changes[0];
   assert.ok(propertyItem !== undefined);
   assert.ok(styleItem !== undefined);
-  assert.ok(!isDomMovePendingChange(styleItem));
+  assert.ok(!isDomMovePendingChange(styleItem) && !isTextChangePendingChange(styleItem));
   expect(styleItem.changes).toEqual([]);
   // #6 그룹핑이 실제로 같은 resolved 위치에서 일어나야 대체 판정을 검증할 수 있다.
   expect(resolvedKey(styleItem)).toBe(resolvedKey(propertyItem));
@@ -467,7 +468,7 @@ test('FR-7·FR-10(005538): 최신 styleRequest 단독이 이전 property 항목�
   const { all, verdicts: classified } = await listAndClassify(stack);
   const returned = all.changes.find((change) => change.id === styleItem.id);
   assert.ok(returned !== undefined);
-  assert.ok(!isDomMovePendingChange(returned));
+  assert.ok(!isDomMovePendingChange(returned) && !isTextChangePendingChange(returned));
   expect(verdictFor(classified, styleItem.id).action).toBe('apply');
   const propertyVerdict = verdictFor(classified, propertyItem.id);
   expect(propertyVerdict.action).toBe('skip');
@@ -506,8 +507,8 @@ test('#6: 동일 위치 styleRequest 단독 2건은 최신만 apply', async ({ s
   const latest = (await stack.postDraft(buildDriverDraft({ ...base, styleRequest: 'B' }))).changes[0];
   assert.ok(older !== undefined);
   assert.ok(latest !== undefined);
-  assert.ok(!isDomMovePendingChange(older));
-  assert.ok(!isDomMovePendingChange(latest));
+  assert.ok(!isDomMovePendingChange(older) && !isTextChangePendingChange(older));
+  assert.ok(!isDomMovePendingChange(latest) && !isTextChangePendingChange(latest));
   expect(resolvedKey(older)).toBe(resolvedKey(latest));
 
   const { verdicts } = await listAndClassify(stack);
@@ -525,8 +526,8 @@ test('#6: 동일 위치·동일 property 2건은 최신 apply·이전 중복', a
     .changes[0];
   assert.ok(older !== undefined);
   assert.ok(latest !== undefined);
-  assert.ok(!isDomMovePendingChange(older));
-  assert.ok(!isDomMovePendingChange(latest));
+  assert.ok(!isDomMovePendingChange(older) && !isTextChangePendingChange(older));
+  assert.ok(!isDomMovePendingChange(latest) && !isTextChangePendingChange(latest));
   expect(resolvedKey(older)).toBe(resolvedKey(latest));
   expect(latest.changes[0]?.property).toBe(older.changes[0]?.property);
 
@@ -565,8 +566,8 @@ test('#6: 전 속성 대체 — 이전 [color] + 최신 [color, background-color
   ).changes[0];
   assert.ok(older !== undefined);
   assert.ok(latest !== undefined);
-  assert.ok(!isDomMovePendingChange(older));
-  assert.ok(!isDomMovePendingChange(latest));
+  assert.ok(!isDomMovePendingChange(older) && !isTextChangePendingChange(older));
+  assert.ok(!isDomMovePendingChange(latest) && !isTextChangePendingChange(latest));
   expect(resolvedKey(older)).toBe(resolvedKey(latest));
 
   const { verdicts } = await listAndClassify(stack);
@@ -604,8 +605,8 @@ test('#6: 부분 중복 — 이전 [color, background-color] + 최신 [color]', 
   ).changes[0];
   assert.ok(older !== undefined);
   assert.ok(latest !== undefined);
-  assert.ok(!isDomMovePendingChange(older));
-  assert.ok(!isDomMovePendingChange(latest));
+  assert.ok(!isDomMovePendingChange(older) && !isTextChangePendingChange(older));
+  assert.ok(!isDomMovePendingChange(latest) && !isTextChangePendingChange(latest));
   expect(resolvedKey(older)).toBe(resolvedKey(latest));
 
   const { verdicts } = await listAndClassify(stack);
@@ -621,8 +622,8 @@ test('#6: rawCss 단독 2건 동일 위치는 중복 규칙 미적용', async ({
   const latest = (await stack.postDraft(synthetic({ changes: [], rawCss: 'padding: 8px;' }))).changes[0];
   assert.ok(older !== undefined);
   assert.ok(latest !== undefined);
-  assert.ok(!isDomMovePendingChange(older));
-  assert.ok(!isDomMovePendingChange(latest));
+  assert.ok(!isDomMovePendingChange(older) && !isTextChangePendingChange(older));
+  assert.ok(!isDomMovePendingChange(latest) && !isTextChangePendingChange(latest));
   expect(resolvedKey(older)).toBe(resolvedKey(latest));
   expect((older.warnings ?? []).map((warning) => warning.code)).toEqual([]);
   expect((latest.warnings ?? []).map((warning) => warning.code)).toEqual([]);
@@ -649,8 +650,8 @@ test('#6: 위치가 다르면 property가 같아도 둘 다 apply', async ({ sta
   const secondItem = (await stack.postDraft(second)).changes[0];
   assert.ok(firstItem !== undefined);
   assert.ok(secondItem !== undefined);
-  assert.ok(!isDomMovePendingChange(firstItem));
-  assert.ok(!isDomMovePendingChange(secondItem));
+  assert.ok(!isDomMovePendingChange(firstItem) && !isTextChangePendingChange(firstItem));
+  assert.ok(!isDomMovePendingChange(secondItem) && !isTextChangePendingChange(secondItem));
   expect(firstItem.changes[0]?.property).toBe('color');
   expect(secondItem.changes[0]?.property).toBe('color');
   expect(resolvedKey(firstItem)).not.toBe(resolvedKey(secondItem));
@@ -678,14 +679,14 @@ test('FR-10(005538): 혼합 드래프트(changes + styleRequest)가 두 필드�
   });
   const posted = (await stack.postDraft(draft)).changes[0];
   assert.ok(posted !== undefined);
-  assert.ok(!isDomMovePendingChange(posted));
+  assert.ok(!isDomMovePendingChange(posted) && !isTextChangePendingChange(posted));
   expect(posted.changes).toHaveLength(1);
   expect(posted.styleRequest).toBe(styleRequest);
 
   const { all, verdicts } = await listAndClassify(stack);
   const returned = all.changes.find((change) => change.id === posted.id);
   assert.ok(returned !== undefined);
-  assert.ok(!isDomMovePendingChange(returned));
+  assert.ok(!isDomMovePendingChange(returned) && !isTextChangePendingChange(returned));
   expect(returned.userDesiredVisualResult?.text).toBe(styleRequest);
   expect(verdictFor(verdicts, posted.id).action).toBe('apply');
 });

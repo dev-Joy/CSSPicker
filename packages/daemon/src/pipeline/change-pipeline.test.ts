@@ -7,6 +7,7 @@ import {
   PendingChangeSchema,
   PostChangesResponseSchema,
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type ComponentNode,
   type PendingChange,
   type PendingChangeDraftInput,
@@ -34,6 +35,7 @@ import {
   domMovePendingChange,
   draftInput,
   pendingChange,
+  textChangeDraftInput,
 } from '../testing/fixtures.js';
 import { PACKAGE_DIR, createProjectTree, type ProjectTree } from '../testing/project-tree.js';
 import {
@@ -96,7 +98,8 @@ describe('createChangePipeline without resolution deps (Step 3 behavior)', () =>
     const styleProps = { componentName: 'Paper', variant: 'outlined', sx: { p: 2 } };
     const change = await pipeline.process({ ...draftInput(), styleProps });
     expect(isDomMovePendingChange(change)).toBe(false);
-    if (!isDomMovePendingChange(change)) {
+    expect(isTextChangePendingChange(change)).toBe(false);
+    if (!isDomMovePendingChange(change) && !isTextChangePendingChange(change)) {
       expect(change.styleProps).toEqual(styleProps);
     }
     expect('styleProps' in (await pipeline.process(draftInput()))).toBe(false);
@@ -107,7 +110,8 @@ describe('createChangePipeline without resolution deps (Step 3 behavior)', () =>
     const change = await pipeline.process(draftInput({ origin: 'not a url' }));
     expect(change.origin).toBe('not a url');
     expect(isDomMovePendingChange(change)).toBe(false);
-    if (!isDomMovePendingChange(change)) {
+    expect(isTextChangePendingChange(change)).toBe(false);
+    if (!isDomMovePendingChange(change) && !isTextChangePendingChange(change)) {
       expect(change.changes[0]?.before).toBeNull();
     }
   });
@@ -1972,7 +1976,9 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
     source: 'unresolved',
   };
   const locationOf = (change: PendingChange): SourceLocation | null | undefined =>
-    isDomMovePendingChange(change) ? undefined : change.styleReference?.location;
+    isDomMovePendingChange(change) || isTextChangePendingChange(change)
+      ? undefined
+      : change.styleReference?.location;
 
   it('maps the reference bundle location to its source and keeps the other fields', async () => {
     const change = await pipelineOf().process(inputWith(bundle));
@@ -2027,7 +2033,9 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
       };
     };
     const parentOf = (change: PendingChange) =>
-      isDomMovePendingChange(change) ? undefined : change.parentChange;
+      isDomMovePendingChange(change) || isTextChangePendingChange(change)
+        ? undefined
+        : change.parentChange;
 
     it('maps and verifies the parent like the selected element without touching the item', async () => {
       const { parentChange: _parent, ...plainInput } = withParent(bundle);
@@ -2088,7 +2096,9 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
         };
       };
       const structuredOf = (change: PendingChange) =>
-        isDomMovePendingChange(change) ? undefined : change.structuredParent;
+        isDomMovePendingChange(change) || isTextChangePendingChange(change)
+          ? undefined
+          : change.structuredParent;
 
       it('maps and verifies a parent that has no unconditional change', async () => {
         const change = await pipelineOf().process(structured(bundle));
@@ -2143,6 +2153,36 @@ describe('createChangePipeline styleReference (spec §6.1.17, INT-20261225-01103
           affectedCount: 3,
         });
         expect(result).not.toHaveProperty('parentChange');
+      });
+    });
+
+    describe('text_change (spec §6.1.20, INT-20261225-011038)', () => {
+      it('processes and revalidates text_change without leaking style fields', async () => {
+        projectRoot = undefined;
+        const pipeline = pipelineOf();
+        const input = textChangeDraftInput({
+          reactTarget: {
+            ...textChangeDraftInput().reactTarget,
+            location: bundle,
+          },
+        });
+        const processed = await pipeline.process(input);
+        expect(isTextChangePendingChange(processed)).toBe(true);
+        expect(PendingChangeSchema.safeParse(processed).success).toBe(true);
+        expect(processed).not.toHaveProperty('changes');
+        expect(processed).not.toHaveProperty('styleContext');
+        expect(processed).not.toHaveProperty('parentChange');
+        expect(processed).not.toHaveProperty('structuredParent');
+
+        projectRoot = root;
+        const revalidated = await pipeline.revalidate(processed);
+        expect(revalidated).toMatchObject({
+          reactTarget: { location: { file: 'src/Ref.tsx' } },
+          verification: { projectRoot: root },
+        });
+        expect(revalidated).not.toHaveProperty('mutation');
+        expect(revalidated).not.toHaveProperty('parentChange');
+        expect(revalidated).not.toHaveProperty('structuredParent');
       });
     });
   });

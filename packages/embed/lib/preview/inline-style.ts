@@ -377,7 +377,7 @@ const seek = (animation: Animation, time: CSSNumberish | null | undefined): void
  * 전환 중에는 이전 값이 읽히므로 전환을 잠시 끝으로 옮기고 최종 값을 읽는다.
  * 같은 작업 안에서 제자리로 돌리므로 인라인 스타일도 화면도 바뀌지 않는다.
  */
-const readSettled = <T>(elements: readonly (Element | null)[], read: () => T): T => {
+export const readSettled = <T>(elements: readonly (Element | null)[], read: () => T): T => {
   const moving = elements
     .flatMap((element) => (element === null ? [] : transitionsOf(element)))
     .map((animation) => ({ animation, at: animation.currentTime }));

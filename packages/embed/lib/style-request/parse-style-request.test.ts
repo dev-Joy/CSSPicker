@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStyleRequest } from './parse-style-request';
+import { QUOTE_NO_AI_HINT, parseStyleRequest } from './parse-style-request';
 
 describe('parseStyleRequest (CSS direct-input minimal parser)', () => {
   it('returns empty declarations and failures for empty or whitespace input', () => {
@@ -121,6 +121,50 @@ describe('parseStyleRequest (CSS direct-input minimal parser)', () => {
         input: 'color: red !important',
         reason: 'safety-rejected',
         deferredToAgent: false,
+      },
+    ]);
+  });
+
+  it('never builds aiText when straight or curly quotes are present while keeping direct CSS and safety checks (FR-29 · AC-33)', () => {
+    const straight = parseStyleRequest('"가, 나, 다" 느낌으로');
+    expect(straight.declarations).toEqual([]);
+    expect(straight.aiText).toBeUndefined();
+    expect(straight.failures).toEqual([
+      { input: '"가', reason: 'safety-rejected', deferredToAgent: false },
+      {
+        input: '나',
+        reason: 'unresolved-value',
+        deferredToAgent: true,
+        hint: QUOTE_NO_AI_HINT,
+      },
+      { input: '다" 느낌으로', reason: 'safety-rejected', deferredToAgent: false },
+    ]);
+
+    const curly = parseStyleRequest('“가, 나, 다” 느낌으로');
+    expect(curly.declarations).toEqual([]);
+    expect(curly.aiText).toBeUndefined();
+    expect(curly.failures).toEqual([
+      { input: '“가', reason: 'unresolved-value', deferredToAgent: true, hint: QUOTE_NO_AI_HINT },
+      { input: '나', reason: 'unresolved-value', deferredToAgent: true, hint: QUOTE_NO_AI_HINT },
+      {
+        input: '다” 느낌으로',
+        reason: 'unresolved-value',
+        deferredToAgent: true,
+        hint: QUOTE_NO_AI_HINT,
+      },
+    ]);
+
+    const mixedWithDirectCss = parseStyleRequest('color: red; ‘안내’ 느낌으로');
+    expect(mixedWithDirectCss.declarations).toEqual([
+      { property: 'color', value: 'red', source: 'color: red' },
+    ]);
+    expect(mixedWithDirectCss.aiText).toBeUndefined();
+    expect(mixedWithDirectCss.failures).toEqual([
+      {
+        input: '‘안내’ 느낌으로',
+        reason: 'unresolved-value',
+        deferredToAgent: true,
+        hint: QUOTE_NO_AI_HINT,
       },
     ]);
   });

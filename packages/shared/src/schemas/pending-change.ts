@@ -24,6 +24,7 @@ import {
   StructuredRequestSchema,
   refineStructuredRequests,
 } from './structured-request.js';
+import { TextChangeSchema } from './text-change.js';
 import { SourceAnchorVerificationSchema } from './verification.js';
 
 // spec §6.1.6
@@ -180,11 +181,54 @@ export const DomMovePendingChangeDraftInputSchema = DomMovePendingChangeBaseSche
     refineDomMoveOrder(value, ctx);
   });
 
-export const PendingChangeSchema = z.union([StylePendingChangeSchema, DomMovePendingChangeSchema]);
+// spec §6.1.20 — INT-20261225-011038 text_change 별도 브랜치(BaseSchema 파생 후 refine 부착)
+export const TextChangePendingChangeBaseSchema = PendingChangeBaseSchema.pick({
+  id: true,
+  clientChangeId: true,
+  createdAt: true,
+  origin: true,
+  pageUrl: true,
+  sourcePathHints: true,
+  tabId: true,
+  status: true,
+  skipReason: true,
+  reactTarget: true,
+  documentTarget: true,
+  note: true,
+  instanceCount: true,
+  verification: true,
+  warnings: true,
+})
+  .extend({
+    kind: z.literal('text_change'),
+    textChange: TextChangeSchema,
+  })
+  .strict();
+
+export const TextChangePendingChangeSchema = TextChangePendingChangeBaseSchema.superRefine(
+  (value, ctx) => {
+    refineSkipReason(value, ctx);
+  },
+);
+
+export const TextChangePendingChangeDraftInputSchema = TextChangePendingChangeBaseSchema.omit({
+  id: true,
+  createdAt: true,
+  status: true,
+  skipReason: true,
+  verification: true,
+}).strict();
+
+export const PendingChangeSchema = z.union([
+  StylePendingChangeSchema,
+  DomMovePendingChangeSchema,
+  TextChangePendingChangeSchema,
+]);
 
 export const PendingChangeDraftInputSchema = z.union([
   StylePendingChangeDraftInputSchema,
   DomMovePendingChangeDraftInputSchema,
+  TextChangePendingChangeDraftInputSchema,
 ]);
 
 export type ChangeWarning = z.infer<typeof ChangeWarningSchema>;
@@ -192,13 +236,29 @@ export type StylePendingChange = z.infer<typeof StylePendingChangeSchema>;
 export type StylePendingChangeDraftInput = z.infer<typeof StylePendingChangeDraftInputSchema>;
 export type DomMovePendingChange = z.infer<typeof DomMovePendingChangeSchema>;
 export type DomMovePendingChangeDraftInput = z.infer<typeof DomMovePendingChangeDraftInputSchema>;
+export type TextChangePendingChange = z.infer<typeof TextChangePendingChangeSchema>;
+export type TextChangePendingChangeDraftInput = z.infer<
+  typeof TextChangePendingChangeDraftInputSchema
+>;
 export type PendingChange = z.infer<typeof PendingChangeSchema>;
 export type PendingChangeDraftInput = z.infer<typeof PendingChangeDraftInputSchema>;
 
-export const isDomMovePendingChange = <T extends { readonly kind?: 'style' | 'dom_move' }>(
+export const isDomMovePendingChange = <
+  T extends { readonly kind?: 'style' | 'dom_move' | 'text_change' },
+>(
   change: T,
 ): change is Extract<T, { readonly kind: 'dom_move' }> => change.kind === 'dom_move';
 
 export const isDomMovePendingChangeDraftInput = (
   draft: PendingChangeDraftInput,
 ): draft is DomMovePendingChangeDraftInput => draft.kind === 'dom_move';
+
+export const isTextChangePendingChange = <
+  T extends { readonly kind?: 'style' | 'dom_move' | 'text_change' },
+>(
+  change: T,
+): change is Extract<T, { readonly kind: 'text_change' }> => change.kind === 'text_change';
+
+export const isTextChangePendingChangeDraftInput = (
+  draft: PendingChangeDraftInput,
+): draft is TextChangePendingChangeDraftInput => draft.kind === 'text_change';

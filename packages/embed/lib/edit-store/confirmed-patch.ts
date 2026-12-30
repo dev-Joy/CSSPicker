@@ -120,6 +120,7 @@ export const savedLayoutStepsOf = (
       (other) =>
         other.tabId === item.tabId &&
         other.kind !== 'dom_move' &&
+        other.kind !== 'text_change' &&
         other.hiddenByUndo !== true &&
         !isPreviewGone(other),
     )

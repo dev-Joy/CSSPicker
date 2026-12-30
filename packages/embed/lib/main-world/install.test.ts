@@ -13,6 +13,7 @@ import type { StyleSheetLike } from '../style/detect-style-system';
 import { createLayerChainScenario } from '../testing/layer-chain-scenario';
 import { OVERLAY_HOST_ID } from '../overlay/host';
 import { createLruMap } from '../pick/lru-map';
+import { pickedElementOf } from '../pick/picked-element';
 import { installMainWorldCollector, type PickBinding } from './install';
 
 const NONCE = 'n'.repeat(32);
@@ -651,6 +652,40 @@ describe('installMainWorldCollector — Breadcrumb layer re-selection (FR-03)', 
     expect(result?.styleProps).toBeUndefined();
     expect(result?.rootFontSizePx).toBeGreaterThan(0);
     expect(result?.reactTarget).toBeUndefined();
+
+    uninstall();
+  });
+
+  it('records the picked element for initial pick and layer re-selection (INT-20261225-011042 §6.3)', () => {
+    const win = createBridgeWindow();
+    const scenario = createLayerChainScenario(document);
+    const uninstall = installMainWorldCollector({
+      win,
+      doc: document,
+      nonce: () => NONCE,
+      elementAt: () => scenario.target,
+    });
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-record', point: { x: 4, y: 6 } },
+    });
+    const initial = pickedElementOf(document, 'pick-record');
+    expect(initial?.element).toBe(scenario.target);
+    expect(initial?.location).toBeUndefined();
+
+    win.emit({
+      ns: BRIDGE_NS,
+      nonce: NONCE,
+      type: 'EDIT_CONTEXT_REQUEST',
+      payload: { pickId: 'pick-record', point: { x: 4, y: 6 }, layerIndex: 1 },
+    });
+    const layered = pickedElementOf(document, 'pick-record');
+    const layeredResult = results(win).at(-1);
+    expect(layered?.element).toBe(scenario.target.parentElement);
+    expect(layered?.location).toEqual(layeredResult?.reactTarget?.location);
 
     uninstall();
   });

@@ -84,3 +84,6 @@ export const MAX_STYLE_PREVIEW_VALUE_LENGTH = 200 as const;
 // INT-20261225-011034 §6.1.19 — 항목 하나의 조건·위치 요청 상한.
 export const MAX_STRUCTURED_REQUESTS = 8 as const;
 export const MAX_STRUCTURED_REQUEST_DECLARATIONS = 16 as const;
+// INT-20261225-011038 §6.1.20 — 글자 내용 변경 요청 이전·이후 문자열 상한.
+export const MAX_TEXT_CHANGE_BEFORE_LENGTH = 500 as const;
+export const MAX_TEXT_CHANGE_AFTER_LENGTH = 200 as const;

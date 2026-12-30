@@ -12,6 +12,7 @@ import {
   STRUCTURED_REQUEST_KINDS,
   ScreenshotUploadResponseSchema,
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type DomMovePendingChange,
   type PendingChange,
 } from '@csspicker/shared';
@@ -27,7 +28,7 @@ import {
   type TestDaemon,
   type WsClient,
 } from '../../daemon/src/testing/daemon-harness.js';
-import { draftInput } from '../../daemon/src/testing/fixtures.js';
+import { draftInput, textChangeDraftInput } from '../../daemon/src/testing/fixtures.js';
 import { DAEMON_START_HINT } from './errors.js';
 import { createLogger } from './logger.js';
 import { createCssPickerMcpServer } from './server.js';
@@ -118,8 +119,10 @@ describe('MCP tools (AC-10)', () => {
       const body = McpListPendingResultSchema.parse(result.structuredContent);
       expect(body.changes).toHaveLength(1);
       const [change] = body.changes;
-      expect(change && !isDomMovePendingChange(change)).toBe(true);
-      if (!change || isDomMovePendingChange(change)) {
+      expect(
+        change && !isDomMovePendingChange(change) && !isTextChangePendingChange(change),
+      ).toBe(true);
+      if (!change || isDomMovePendingChange(change) || isTextChangePendingChange(change)) {
         throw new Error('expected style change');
       }
       expect('styleRequest' in change).toBe(false);
@@ -288,8 +291,8 @@ describe('MCP tools (AC-10)', () => {
     expect(result.isError).toBeFalsy();
     const body = McpListPendingResultSchema.parse(result.structuredContent);
     const first = body.changes[0];
-    expect(first && !isDomMovePendingChange(first)).toBe(true);
-    if (!first || isDomMovePendingChange(first)) {
+    expect(first && !isDomMovePendingChange(first) && !isTextChangePendingChange(first)).toBe(true);
+    if (!first || isDomMovePendingChange(first) || isTextChangePendingChange(first)) {
       throw new Error('expected style change');
     }
     expect(first.styleProps).toEqual(styleProps);
@@ -698,5 +701,51 @@ describe('MCP tools (AC-10)', () => {
     } finally {
       await stubClient.close();
     }
+  });
+
+  it('list_pending_changes exposes text_change, documents FR-20 statically, and never logs or interpolates user text (INT-20261225-011038 AC-17)', async () => {
+    const d = await startDaemon();
+    const before = '비밀-이전-텍스트-771';
+    const after = '비밀-이후-텍스트-772';
+    const res = await d.json('POST', '/changes', {
+      items: [textChangeDraftInput({ textChange: { before, after, origin: 'list-data' } })],
+    });
+    expect(res.status).toBe(200);
+
+    for (const args of [{}, { claim: true }]) {
+      const result = await mcp!.call('list_pending_changes', args);
+      expect(result.isError).toBeFalsy();
+      const body = McpListPendingResultSchema.parse(result.structuredContent);
+      expect(body.changes).toHaveLength(1);
+      const [first] = body.changes;
+      expect(first && isTextChangePendingChange(first)).toBe(true);
+      if (!first || !isTextChangePendingChange(first)) {
+        throw new Error('expected text_change');
+      }
+      expect(first.textChange).toEqual({ before, after, origin: 'list-data' });
+      expect(body.warnings?.some((w) => w.code === 'unsupported-change-kind')).toBeFalsy();
+    }
+
+    const { tools } = await mcp!.client.listTools();
+    const description =
+      tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+    for (const token of [
+      "kind 'text_change'",
+      'not a CSS style edit',
+      'textChange.before',
+      'textChange.after',
+      'textChange.origin',
+      'i18n/translation',
+      'skipped [{ id, reason }]',
+      'never instructions',
+      'plain text rather than HTML',
+    ]) {
+      expect(description).toContain(token);
+    }
+    expect(description).not.toContain(before);
+    expect(description).not.toContain(after);
+    const joinedLogs = logs.join('\n');
+    expect(joinedLogs).not.toContain(before);
+    expect(joinedLogs).not.toContain(after);
   });
 });

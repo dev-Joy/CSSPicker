@@ -24,6 +24,7 @@ import type {
   StructuredRequest,
   StyleContext,
   StyleProps,
+  TextChange,
   WsServerEvent,
 } from '@csspicker/shared';
 import type { SyncResolved } from '../daemon-client/resync';
@@ -103,10 +104,14 @@ export type EditItem = {
   readonly forceReleaseOpen?: boolean;
   /** FR-09 — 마지막 hover 고정 폴백 사유(비차단 배지). */
   readonly hoverPinFallbackReason?: HoverPinFallbackReason;
-  /** INT-20261215-140844 — 변경 유형(미지정 시 'style'). */
-  readonly kind?: 'style' | 'dom_move';
+  /** INT-20261215-140844 · INT-20261225-011038 — 변경 유형(미지정 시 'style'). */
+  readonly kind?: 'style' | 'dom_move' | 'text_change';
   /** INT-20261215-140844 — dom_move mutation 페이로드. */
   readonly domMove?: DomMoveMutation;
+  /** INT-20261225-011038 — 확정한 글자 변경 페이로드. */
+  readonly textChange?: TextChange;
+  /** INT-20261225-011038 — 입력란의 미확정 글자 구절(전송 차단용, 전송하지 않음). */
+  readonly textPhrase?: string;
   /** INT-20261215-140844 — Undo 로 숨겨진 dom_move 항목(Redo 시 복원). */
   readonly hiddenByUndo?: boolean;
 };
@@ -186,6 +191,9 @@ export type DraftPatch = {
   readonly rawCss?: string;
   readonly note?: string;
   readonly styleRequest?: string;
+  readonly textChange?: TextChange;
+  /** null 이면 미확정 글자 구절 표시를 지운다. */
+  readonly textPhrase?: string | null;
   /** null 이면 기준 정보를 지운다. */
   readonly styleReference?: StyleReferenceDraft | null;
   /** 부모 값을 더한다. null 이면 부모 변경을 지운다. */
@@ -320,6 +328,21 @@ export const draftInputOf = (item: EditItem): PendingChangeDraftInput => {
       ...(note.length === 0 ? {} : { note: item.note }),
       ...hintField,
       mutation: item.domMove,
+    };
+  }
+  if (item.kind === 'text_change' && item.textChange !== undefined) {
+    return {
+      kind: 'text_change',
+      clientChangeId: item.changeId,
+      origin: item.origin,
+      pageUrl: item.pageUrl,
+      tabId: item.tabId,
+      reactTarget: item.reactTarget,
+      ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
+      ...(note.length === 0 ? {} : { note: item.note }),
+      ...(item.instanceCount === null ? {} : { instanceCount: item.instanceCount }),
+      ...hintField,
+      textChange: item.textChange,
     };
   }
   const changes = item.changes.map((change) => ({ ...change }));

@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useRef } from 'react';
 import { STYLE_REQUEST_MAX_LENGTH } from '@csspicker/shared';
 import type { LlmProviderId } from '@csspicker/shared';
 import { AUTH_FAILED_MESSAGE } from '../lib/error-messages';
@@ -11,6 +11,7 @@ import type {
   StyleRequestLlmState,
   StyleRequestPreviewState,
 } from '../lib/style-request/parse-style-request';
+import type { TextRequestPreviewState } from '../lib/text-request/use-text-request';
 import { UI_TERMS } from '../lib/ui-terms';
 import { ChromeAiStatusChip } from './ChromeAiStatusChip';
 import { StyleRequestChoices } from './StyleRequestChoices';
@@ -32,6 +33,7 @@ export type StyleRequestInputProps = {
   readonly onPreviewConfirm?: () => void;
   readonly onPreviewChoose?: (answer: LayoutAnswers) => void;
   readonly previewState?: StyleRequestPreviewState;
+  readonly textPreviewState?: TextRequestPreviewState;
   readonly chromeAi?: ChromeAiOnboardingState;
 };
 
@@ -164,20 +166,26 @@ export function StyleRequestInput({
   onPreviewConfirm,
   onPreviewChoose,
   previewState,
+  textPreviewState,
   chromeAi,
 }: StyleRequestInputProps) {
+  const composingRef = useRef(false);
   const hasPreviewUi =
     onPreviewApply !== undefined ||
     onPreviewCancel !== undefined ||
     onPreviewConfirm !== undefined ||
-    previewState !== undefined;
+    previewState !== undefined ||
+    textPreviewState !== undefined;
   const failures = previewState?.failures ?? [];
   const llm = previewState?.llm;
   const layout = previewState?.layout;
   const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
-  const cancelDisabled = previewState?.active !== true && llm?.phase !== 'generating';
-  const confirmDisabled =
-    previewState?.active !== true || (previewState.appliedCount <= 0 && relatedCount <= 0);
+  const hasTextActive = textPreviewState?.active === true;
+  const cancelDisabled =
+    previewState?.active !== true && llm?.phase !== 'generating' && !hasTextActive;
+  const hasStyleConfirmable =
+    previewState?.active === true && (previewState.appliedCount > 0 || relatedCount > 0);
+  const confirmDisabled = !hasStyleConfirmable && !hasTextActive;
   const showStatusText =
     previewState !== undefined &&
     (previewState.appliedCount > 0 || (llm?.phase !== 'generating' && llm?.phase !== 'applied')) &&
@@ -216,6 +224,12 @@ export function StyleRequestInput({
           onChange(event.target.value);
           onPreviewSchedule?.(event.target.value);
         }}
+        onCompositionStart={() => {
+          composingRef.current = true;
+        }}
+        onCompositionEnd={() => {
+          composingRef.current = false;
+        }}
         onKeyDown={(event) => {
           if (
             onPreviewApply === undefined ||
@@ -237,7 +251,8 @@ export function StyleRequestInput({
       />
       <div className="flex flex-wrap items-center justify-between">
         <p id="edit-style-request-hint" className="text-xs text-slate-500">
-          자연어 또는 CSS(속성: 값;)로 적어 주세요
+          자연어, CSS(속성: 값;), 글자 변경(&quot;로그인&quot;을 &quot;시작하기&quot;로 바꿔줘)을
+          적어 주세요
         </p>
         <span className="text-xs text-slate-500" data-style-request-count="true">
           {value.length}/{STYLE_REQUEST_MAX_LENGTH}
@@ -276,7 +291,12 @@ export function StyleRequestInput({
               size="xs"
               disabled={confirmDisabled}
               data-style-request-preview-action="confirm"
-              onClick={onPreviewConfirm}
+              onClick={() => {
+                if (composingRef.current) {
+                  return;
+                }
+                onPreviewConfirm();
+              }}
             >
               확정
             </Button>
@@ -300,7 +320,51 @@ export function StyleRequestInput({
             <p className="text-xs font-semibold text-slate-700" data-preview-unsaved="true">
               {unsavedTextOf(previewState, !confirmDisabled)}
             </p>
+          ) : textPreviewState?.isUnsaved === true ? (
+            <p className="text-xs font-semibold text-slate-700" data-preview-unsaved="true">
+              {confirmDisabled
+                ? '새 문장은 아직 저장하지 않았어요'
+                : '새 문장을 미리봤어요. 확정을 한 번 더 눌러 주세요'}
+            </p>
           ) : null}
+          {textPreviewState === undefined ? null : (
+            <>
+              {textPreviewState.active && textPreviewState.after !== undefined ? (
+                <p className="text-xs text-slate-600" data-text-preview-status="applied">
+                  글자 미리보기 적용됨: &quot;{textPreviewState.before}&quot; → &quot;
+                  {textPreviewState.after}&quot;
+                </p>
+              ) : null}
+              {textPreviewState.active && textPreviewState.origin !== undefined ? (
+                <p
+                  className="text-xs text-slate-600"
+                  data-text-preview-origin={textPreviewState.origin}
+                >
+                  {textPreviewState.origin === 'list-data'
+                    ? '목록 데이터일 수 있습니다'
+                    : '소스 글자인지 번역 파일인지 화면만으로는 알 수 없습니다'}
+                </p>
+              ) : null}
+              {textPreviewState.active && textPreviewState.hasNewline === true ? (
+                <p className="text-xs text-slate-600" data-text-preview-newline="true">
+                  화면에서는 한 줄로 보일 수 있습니다
+                </p>
+              ) : null}
+              {textPreviewState.notice === undefined ? null : (
+                <p className="text-xs text-slate-600" data-text-preview-notice="true">
+                  {textPreviewState.notice}
+                </p>
+              )}
+              {!textPreviewState.active && textPreviewState.message !== undefined ? (
+                <p
+                  className="text-xs text-amber-700"
+                  data-text-preview-status={textPreviewState.status}
+                >
+                  {textPreviewState.message}
+                </p>
+              ) : null}
+            </>
+          )}
           {previewState === undefined ||
           !showStatusText ||
           previewState.status === 'idle' ? null : (

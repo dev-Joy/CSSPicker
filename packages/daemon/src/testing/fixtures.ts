@@ -5,6 +5,9 @@ import type {
   DomMovePendingChangeDraftInput,
   StylePendingChange,
   StylePendingChangeDraftInput,
+  TextChange,
+  TextChangePendingChange,
+  TextChangePendingChangeDraftInput,
 } from '@csspicker/shared';
 
 // 테스트 전용 fixture — 타입은 @csspicker/shared 에서 import(재정의 금지)
@@ -105,6 +108,59 @@ export const domMovePendingChange = (
   return {
     ...domMoveDraftInput({
       ...(mutationOverrides === undefined ? {} : { mutation: mutationOverrides }),
+    }),
+    id: randomUUID(),
+    createdAt: new Date(0).toISOString(),
+    status: 'pending',
+    ...rest,
+  };
+};
+
+export const textChangeDraftInput = (
+  overrides: Partial<Omit<TextChangePendingChangeDraftInput, 'textChange'>> & {
+    readonly textChange?: Partial<TextChange>;
+  } = {},
+): TextChangePendingChangeDraftInput => {
+  const { textChange: textChangeOverrides, ...rest } = overrides;
+  return {
+    kind: 'text_change',
+    clientChangeId: randomUUID(),
+    origin: 'http://localhost:5173',
+    pageUrl: 'http://localhost:5173/dashboard?tab=1',
+    tabId: 101,
+    reactTarget: {
+      reactVersion: '19.0.0',
+      fiberKey: '__reactFiber$',
+      location: { file: 'src/components/Button.tsx', line: 42, column: 5, source: 'debugSource' },
+      componentChain: [{ name: 'Button', isUserCode: true }],
+      slotSelector: 'button',
+      scope: 'instance',
+      fingerprint: {
+        ownerComponentName: 'Button',
+        jsxTagHint: 'button',
+        staticClassTokens: ['btn'],
+        textSnippet: '로그인',
+      },
+    },
+    textChange: {
+      before: '로그인',
+      after: '시작하기',
+      origin: 'unknown',
+      ...textChangeOverrides,
+    },
+    ...rest,
+  };
+};
+
+export const textChangePendingChange = (
+  overrides: Partial<Omit<TextChangePendingChange, 'textChange'>> & {
+    readonly textChange?: Partial<TextChange>;
+  } = {},
+): TextChangePendingChange => {
+  const { textChange: textChangeOverrides, ...rest } = overrides;
+  return {
+    ...textChangeDraftInput({
+      ...(textChangeOverrides === undefined ? {} : { textChange: textChangeOverrides }),
     }),
     id: randomUUID(),
     createdAt: new Date(0).toISOString(),

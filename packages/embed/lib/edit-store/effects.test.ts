@@ -619,8 +619,14 @@ describe('createEditEffects', () => {
     const drafts = vi.mocked(harness.batch.postChanges).mock.calls[0]?.[0] ?? [];
     expect(drafts).toHaveLength(1);
     const firstDraft = drafts[0];
-    expect(firstDraft !== undefined && firstDraft.kind !== 'dom_move').toBe(true);
-    if (firstDraft !== undefined && firstDraft.kind !== 'dom_move') {
+    expect(
+      firstDraft !== undefined && firstDraft.kind !== 'dom_move' && firstDraft.kind !== 'text_change',
+    ).toBe(true);
+    if (
+      firstDraft !== undefined &&
+      firstDraft.kind !== 'dom_move' &&
+      firstDraft.kind !== 'text_change'
+    ) {
       expect(firstDraft.changes).toHaveLength(1);
       expect(firstDraft.changes[0]?.after).toBe('22px');
     }

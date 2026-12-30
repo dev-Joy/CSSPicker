@@ -5,7 +5,7 @@ import {
   startTestDaemon,
   type TestDaemon,
 } from '../../daemon/src/testing/daemon-harness.js';
-import { draftInput } from '../../daemon/src/testing/fixtures.js';
+import { draftInput, textChangeDraftInput } from '../../daemon/src/testing/fixtures.js';
 import { DaemonRequestError, createDaemonClient, type DaemonResult } from './daemon-client.js';
 import { DAEMON_START_HINT } from './errors.js';
 import { createLogger } from './logger.js';
@@ -111,14 +111,42 @@ describe('createDaemonClient', () => {
         url: 'http://127.0.0.1:45678/changes/claim',
         method: 'POST',
         headers: { 'x-csspicker-token': FAKE_TOKEN, 'content-type': 'application/json' },
-        body: JSON.stringify({ limit: 5, workspaceRoot: '/work/app' }),
+        body: JSON.stringify({
+          limit: 5,
+          workspaceRoot: '/work/app',
+          acceptKinds: ['text_change'],
+        }),
       },
       {
-        url: 'http://127.0.0.1:45678/changes/pending?limit=5&workspaceRoot=%2Fwork%2Fapp',
+        url: 'http://127.0.0.1:45678/changes/pending?limit=5&workspaceRoot=%2Fwork%2Fapp&acceptKinds=text_change',
         method: 'GET',
         headers: { 'x-csspicker-token': FAKE_TOKEN },
       },
     ]);
+  });
+
+  it('sends acceptKinds so text_change items are returned and claimed (INT-20261225-011038)', async () => {
+    const daemon = await start();
+    const textItem = textChangeDraftInput({
+      textChange: { before: '로그인', after: '시작하기', origin: 'unknown' },
+    });
+    const res = await daemon.json('POST', '/changes', { items: [textItem] });
+    const [stored] = PostChangesResponseSchema.parse(res.json()).changes;
+    const client = createDaemonClient({ homeDir: home, logger });
+
+    const listed = await client.listPending({});
+    expect(listed.ok && listed.value.changes.map((c) => c.id)).toEqual([stored!.id]);
+    expect(
+      listed.ok && listed.value.warnings?.some((w) => w.code === 'unsupported-change-kind'),
+    ).toBeFalsy();
+
+    const claimed = await client.listPending({ claim: true });
+    expect(claimed.ok && claimed.value.changes.map((c) => [c.id, c.status])).toEqual([
+      [stored!.id, 'claimed'],
+    ]);
+    expect(
+      claimed.ok && claimed.value.warnings?.some((w) => w.code === 'unsupported-change-kind'),
+    ).toBeFalsy();
   });
 
   it('renew → POST /changes/renew and claimToken is forwarded only when given (INT-20261206-185959)', async () => {

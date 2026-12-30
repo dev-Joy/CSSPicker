@@ -6,12 +6,12 @@ import { swallow, type RuntimeSend } from '../messages/runtime';
 import { createDaemonAdapter, type ProjectRootDeps } from './daemon-adapter';
 import { createEditEffects, type EditEffects } from './effects';
 import { editReducer } from './reducer';
+import { resendOf } from './resend-item';
 import { selectVisibleItems } from './selectors';
 import { EditStoreContext, type EditStore, type ProjectRootActionOutcome } from './store-context';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem } from './types';
 import type { BatchDeps } from './batch';
 import { AUTH_FAILED_MESSAGE, CHECK_CONNECTION, RELOAD_LOSES_DRAFTS } from '../error-messages';
-import { newChangeId } from '../ids/uuid';
 import { UI_TERMS } from '../ui-terms';
 
 // spec §6.2 — 편집 스토어 Provider. useReducer(editReducer) + dispatchWithEffects 로
@@ -27,50 +27,6 @@ type ProviderTabs = Pick<ChromeTabsApi, 'onActivated' | 'onRemoved'>;
  * 미주입 시에는 안전하게 no-op 으로 동작한다.
  */
 const NOOP_RUNTIME: RuntimeSend = { sendMessage: () => Promise.resolve(undefined) };
-
-const resendOf = (item: EditItem): EditItem => ({
-  changeId: newChangeId(),
-  tabId: item.tabId,
-  frameId: item.frameId,
-  origin: item.origin,
-  pageUrl: item.pageUrl,
-  status: 'draft',
-  reactTarget: item.reactTarget,
-  ...(item.pickedPlace === undefined ? {} : { pickedPlace: item.pickedPlace }),
-  ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
-  ...(item.styleProps === undefined ? {} : { styleProps: item.styleProps }),
-  styleContext: item.styleContext,
-  baseline: item.baseline,
-  ...(item.layoutBaseline === undefined ? {} : { layoutBaseline: item.layoutBaseline }),
-  edits: item.edits,
-  ...(item.layoutEdits === undefined ? {} : { layoutEdits: item.layoutEdits }),
-  ...(item.placed === undefined ? {} : { placed: item.placed }),
-  ...(item.tokenValues === undefined ? {} : { tokenValues: item.tokenValues }),
-  units: item.units,
-  changes: item.changes,
-  ...(item.rawCss === undefined ? {} : { rawCss: item.rawCss }),
-  ...(item.note === undefined ? {} : { note: item.note }),
-  ...(item.styleRequest === undefined ? {} : { styleRequest: item.styleRequest }),
-  ...(item.styleReference === undefined ? {} : { styleReference: item.styleReference }),
-  ...(item.parentTarget === undefined ? {} : { parentTarget: item.parentTarget }),
-  ...(item.parentChange === undefined ? {} : { parentChange: item.parentChange }),
-  ...(item.structuredRequests === undefined ? {} : { structuredRequests: item.structuredRequests }),
-  ...(item.structuredParent === undefined ? {} : { structuredParent: item.structuredParent }),
-  instanceCount: item.instanceCount,
-  ...(item.instanceCountTruncated === undefined
-    ? {}
-    : { instanceCountTruncated: item.instanceCountTruncated }),
-  ...(item.rootFontSizePx === undefined ? {} : { rootFontSizePx: item.rootFontSizePx }),
-  instanceConfirmed: item.instanceCount === null || item.instanceCount < 2,
-  previewEnabled: true,
-  previewTargets: item.previewTargets,
-  ...(item.definitionLocationText === undefined
-    ? {}
-    : { definitionLocationText: item.definitionLocationText }),
-  ...(item.warnings === undefined ? {} : { warnings: item.warnings }),
-  ...(item.kind === undefined ? {} : { kind: item.kind }),
-  ...(item.domMove === undefined ? {} : { domMove: item.domMove }),
-});
 
 const hasProjectRootDeps = (
   value: BatchDeps & Partial<ProjectRootDeps>,

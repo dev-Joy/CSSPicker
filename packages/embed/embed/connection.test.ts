@@ -179,7 +179,9 @@ describe('createEmbedConnection', () => {
     t.fire(t.sockets[0], 'onopen');
     await flush();
     expect(t.connection.state()).toEqual({ ws: 'open', pairing: 'ok' });
-    expect(t.requestJson).toHaveBeenCalledWith('/changes/pending?includeClaimed=true');
+    expect(t.requestJson).toHaveBeenCalledWith(
+      '/changes/pending?includeClaimed=true&acceptKinds=text_change',
+    );
 
     t.message(t.sockets[0], JSON.stringify({ type: 'change:pending', payload: { ids: ['a'] } }));
     expect(t.onEvent).toHaveBeenCalledWith({ type: 'change:pending', payload: { ids: ['a'] } });
@@ -201,7 +203,9 @@ describe('createEmbedConnection', () => {
     t.fire(t.sockets[0], 'onopen');
     await flush();
 
-    expect(t.requestJson).toHaveBeenCalledWith('/changes/pending?includeClaimed=true');
+    expect(t.requestJson).toHaveBeenCalledWith(
+      '/changes/pending?includeClaimed=true&acceptKinds=text_change',
+    );
     expect(t.requestJson).toHaveBeenCalledWith('/changes?ids=srv-1');
     expect(t.onSyncResolved).toHaveBeenCalledWith({
       appliedIds: ['srv-1'],

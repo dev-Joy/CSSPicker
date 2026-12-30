@@ -2,6 +2,7 @@ import {
   formatSourceLocation,
   isDomMovePendingChange,
   isProtectedArea,
+  isTextChangePendingChange,
   type McpPendingChange,
   type PendingChange,
   type SourceLocation,
@@ -126,8 +127,8 @@ const classifyOne = (change: PolicyChange, ctx: PolicyContext): PolicyVerdict =>
     return { id: change.id, action: 'skip', reason: REASON.multipleMatches };
   }
 
-  // dom_move 변경은 스타일 전용 규칙(#4~#5) 없이 #7 반영 후보로 분류한다.
-  if (isDomMovePendingChange(change)) {
+  // dom_move·text_change 변경은 스타일 전용 규칙(#4~#5) 없이 #7 반영 후보로 분류한다.
+  if (isDomMovePendingChange(change) || isTextChangePendingChange(change)) {
     return {
       id: change.id,
       action: 'apply',
@@ -182,7 +183,7 @@ const styleRequestText = (change: PolicyChange): string => {
 };
 
 const kindOf = (change: PolicyChange): CandidateKind => {
-  if (isDomMovePendingChange(change)) {
+  if (isDomMovePendingChange(change) || isTextChangePendingChange(change)) {
     return 'other';
   }
   if (change.changes.length > 0) {
@@ -215,10 +216,14 @@ export const classifyAll = (
   // rawCss 단독 항목은 styleRequest 보다 우선해 'other' 로 판정되어 #6 그룹화에서 제외된다.
   // INT-20261206-005538 D-03·FR-10 의 changes 우선순위는 동일 항목 내 필드 우선순위라
   // #6 의 교차 항목 대체 근거가 아니다.
-  type StylePolicyChange = Exclude<PolicyChange, { readonly kind: 'dom_move' }>;
+  type StylePolicyChange = Exclude<
+    PolicyChange,
+    { readonly kind: 'dom_move' } | { readonly kind: 'text_change' }
+  >;
   const candidates = changes.filter(
     (change): change is StylePolicyChange =>
       !isDomMovePendingChange(change) &&
+      !isTextChangePendingChange(change) &&
       base.get(change.id)?.action === 'apply' &&
       kindOf(change) !== 'other',
   );

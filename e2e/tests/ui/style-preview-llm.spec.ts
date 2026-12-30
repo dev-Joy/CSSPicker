@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import {
   isDomMovePendingChange,
+  isTextChangePendingChange,
   LLM_PROVIDER_IDS,
   type LlmProviderId,
   type McpListPendingResult,
@@ -416,7 +417,9 @@ test('확정하면 선택 요소와 부모의 변경을 나눠 저장해 전달�
   });
   assert.equal(listed.changes.length, 1);
   const item = listed.changes[0];
-  assert.ok(item !== undefined && !isDomMovePendingChange(item));
+  assert.ok(
+    item !== undefined && !isDomMovePendingChange(item) && !isTextChangePendingChange(item),
+  );
   expect(item.changes.map(({ property, after }) => [property, after])).toEqual([
     ['margin-right', '12px'],
   ]);

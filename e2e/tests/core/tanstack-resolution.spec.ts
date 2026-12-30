@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import {
   formatSourceLocation,
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type PendingChange,
 } from '@csspicker/shared';
 import { createRealDraft } from '../../support/driver-flow';
@@ -24,7 +25,7 @@ test('TanStack Start 구독하기 버튼이 원본 소스 파일과 파일 단�
 
   const pending: PendingChange | undefined = (await stack.postDraft(draft)).changes[0];
   assert.ok(pending !== undefined);
-  assert.ok(!isDomMovePendingChange(pending));
+  assert.ok(!isDomMovePendingChange(pending) && !isTextChangePendingChange(pending));
 
   const location = pending.reactTarget.location;
   // line/column 은 판정 대상이 아니며 실측 기록만 남긴다(AC-04).

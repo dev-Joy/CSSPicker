@@ -7,7 +7,9 @@ import {
   ReleaseRequestSchema,
   RenewRequestSchema,
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type AppliedResponse,
+  type ChangeWarning,
   type ClaimResponse,
   type ClaimTokenMismatchError,
   type DeleteChangeResponse,
@@ -91,10 +93,54 @@ const applyIsolation = async (
       ...(change.verification === undefined ? {} : { verification: change.verification }),
       ...(isDomMovePendingChange(change)
         ? { mutation: change.mutation }
-        : parentResolutionOf(change.parentChange ?? change.structuredParent)),
+        : isTextChangePendingChange(change)
+          ? {}
+          : parentResolutionOf(change.parentChange ?? change.structuredParent)),
     });
   }
   return isolated;
+};
+
+/**
+ * spec §6.1.20 · FR-21 — acceptKinds 에 'text_change' 가 없으면 text_change 항목을 제외하고
+ * 누락 건수만 담은 경고를 반환한다(사용자 글자 원문 before/after 절대 미포함, NFR-2).
+ */
+const filterByAcceptKinds = (
+  changes: readonly PendingChange[],
+  acceptKinds: readonly string[] | undefined,
+): { readonly changes: PendingChange[]; readonly warning?: ChangeWarning } => {
+  if (acceptKinds?.includes('text_change')) {
+    return { changes: [...changes] };
+  }
+  const kept: PendingChange[] = [];
+  let omitted = 0;
+  for (const change of changes) {
+    if (isTextChangePendingChange(change)) {
+      omitted += 1;
+    } else {
+      kept.push(change);
+    }
+  }
+  if (omitted === 0) {
+    return { changes: kept };
+  }
+  return {
+    changes: kept,
+    warning: {
+      code: 'unsupported-change-kind',
+      message: `${omitted} text_change item(s) omitted; pass acceptKinds including text_change to receive them`,
+    },
+  };
+};
+
+const mergeWarnings = (
+  existing: readonly ChangeWarning[] | undefined,
+  extra: ChangeWarning | undefined,
+): ChangeWarning[] | undefined => {
+  if (extra === undefined) {
+    return existing === undefined ? undefined : [...existing];
+  }
+  return existing === undefined ? [extra] : [...existing, extra];
 };
 
 export const createChangesRoutes = ({
@@ -140,13 +186,14 @@ export const createChangesRoutes = ({
           sendZodError(res, parsed.error);
           return;
         }
-        const { limit, includeClaimed, workspaceRoot } = parsed.data;
+        const { limit, includeClaimed, workspaceRoot, acceptKinds } = parsed.data;
         // §6.6.5: 격리 필터. GET 은 읽기 전용이므로 상태 전이(claim)를 수행하지 않는다.
         const visible = store.listPending({ includeClaimed: includeClaimed ?? false });
         const isolated = await applyIsolation(store, isolation, visible, workspaceRoot);
-        const changes = limit === undefined ? isolated.included : isolated.included.slice(0, limit);
-        const body: PendingResponse =
-          isolated.warnings === undefined ? { changes } : { changes, warnings: isolated.warnings };
+        const filtered = filterByAcceptKinds(isolated.included, acceptKinds);
+        const changes = limit === undefined ? filtered.changes : filtered.changes.slice(0, limit);
+        const warnings = mergeWarnings(isolated.warnings, filtered.warning);
+        const body: PendingResponse = warnings === undefined ? { changes } : { changes, warnings };
         sendJson(res, 200, body);
       }),
   },
@@ -164,10 +211,17 @@ export const createChangesRoutes = ({
           sendZodError(res, parsed.error);
           return;
         }
-        const { ids, limit, workspaceRoot } = parsed.data;
+        const { ids, limit, workspaceRoot, acceptKinds } = parsed.data;
         // §6.6.5: 격리 필터를 전이 전에 적용해 타 프로젝트 항목은 선점하지 않는다.
+        // §6.1.20 · FR-21: acceptKinds 에 text_change 가 없으면 제외하고 선점하지 않는다(pending 유지).
         const isolated = await applyIsolation(store, isolation, store.listPending(), workspaceRoot);
-        const includedById = new Map(isolated.included.map((change) => [change.id, change]));
+        const idSet = ids === undefined ? null : new Set(ids);
+        const candidates =
+          idSet === null
+            ? isolated.included
+            : isolated.included.filter((change) => idSet.has(change.id));
+        const filtered = filterByAcceptKinds(candidates, acceptKinds);
+        const includedById = new Map(filtered.changes.map((change) => [change.id, change]));
         const { claimed: raw, claimToken } = store.claim({
           ...(ids === undefined ? {} : { ids }),
           ...(limit === undefined ? {} : { limit }),
@@ -177,11 +231,12 @@ export const createChangesRoutes = ({
           const sanitized = includedById.get(change.id);
           return sanitized === undefined ? change : { ...sanitized, status: change.status };
         });
+        const warnings = mergeWarnings(isolated.warnings, filtered.warning);
         const body: ClaimResponse = {
           claimed,
           claimedAt: new Date().toISOString(),
           ...(claimToken === undefined ? {} : { claimToken }),
-          ...(isolated.warnings === undefined ? {} : { warnings: isolated.warnings }),
+          ...(warnings === undefined ? {} : { warnings }),
         };
         sendJson(res, 200, body);
       }),

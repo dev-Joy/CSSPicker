@@ -306,6 +306,7 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
         const claimed = await requestJson(ClaimResponseSchema, 'POST', '/changes/claim', {
           ...(args.limit === undefined ? {} : { limit: args.limit }),
           ...(args.workspaceRoot === undefined ? {} : { workspaceRoot: args.workspaceRoot }),
+          acceptKinds: ['text_change'],
         });
         if (!claimed.ok) {
           return claimed;
@@ -326,6 +327,7 @@ export const createDaemonClient = (options: CreateDaemonClientOptions): DaemonCl
       if (args.workspaceRoot !== undefined) {
         query.set('workspaceRoot', args.workspaceRoot);
       }
+      query.set('acceptKinds', 'text_change');
       const search = query.toString();
       return requestJson(
         PendingResponseSchema,

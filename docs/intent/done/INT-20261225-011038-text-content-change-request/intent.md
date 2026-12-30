@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011038
 title: 글자 내용 변경 요청
-status: active
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-29
+updated: 2026-12-30
 updated_at: 2026-12-29T22:57:14+09:00
 ---
 
@@ -65,8 +65,13 @@ updated_at: 2026-12-29T22:57:14+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 공유 계약과 데몬·MCP·실행기의 글자 변경 받기(plan Step 1~4)
-- [ ] T-02 [P2] 따옴표 글자 구절 해석과 AI 차단(plan Step 5) (depends: T-01)
-- [ ] T-03 [P2] 글자 미리보기와 되돌리기(plan Step 6) (depends: T-01)
-- [ ] T-04 [P2] 저장·전송·화면 연결(plan Step 7) (depends: T-02, T-03)
-- [ ] T-05 [P2] 대비 경고 겹침·브라우저 검증과 번들 크기 확인(plan Step 8) (depends: T-04)
+- [x] T-01 [P2] 공유 계약과 데몬·MCP·실행기의 글자 변경 받기(plan Step 1~4) (2026-12-30)
+- [x] T-02 [P2] 따옴표 글자 구절 해석과 AI 차단(plan Step 5) (depends: T-01) (2026-12-30)
+- [x] T-03 [P2] 글자 미리보기와 되돌리기(plan Step 6) (depends: T-01) (2026-12-30)
+- [x] T-04 [P2] 저장·전송·화면 연결(plan Step 7) (depends: T-02, T-03) (2026-12-30)
+- [x] T-05 [P2] 대비 경고 겹침·브라우저 검증과 번들 크기 확인(plan Step 8) (depends: T-04) (2026-12-30)
+
+## 결과
+- 완료일: 2026-12-30. 공유 계약 SSOT(§6.1.8·§6.1.20·§6.4.4) 선행 갱신 후 `shared`·`daemon`·`mcp-server`·`embed` 전역에 `text_change` 종류(따옴표 구절 로컬 해석·AI 미전송·텍스트 노드 미리보기/원복·대비 경고 겹침 제어·React 19 `key` 리마운트 `canonicalHostRootOf` 보정)를 구현하고 `COMPONENTS.md`(959건)를 동기화했다.
+- `pnpm lint`·`typecheck` 6/6·`typecheck:e2e`·`build` 6/6(`inspector.iife.js` 673,118 bytes < 786,432 bytes), 패키지별 테스트(`shared` 485·`mcp-server` 49·`embed` 2,125·`csspicker` 290·`vite-plugin` 10·`daemon` 대상 46) 및 Playwright 23/23 통과, `zAgent-conformance-reviewer` 2-pass `PASS` + `PASS`(신규 결함 0건).
+- 상세: [result.md](result.md)

@@ -42,6 +42,8 @@ export {
   MAX_STYLE_PREVIEW_CONTEXT_CHILDREN,
   MAX_STYLE_PREVIEW_DECLARATIONS_PER_PATCH,
   MAX_STYLE_PREVIEW_VALUE_LENGTH,
+  MAX_TEXT_CHANGE_AFTER_LENGTH,
+  MAX_TEXT_CHANGE_BEFORE_LENGTH,
   MIN_RUN_TIMEOUT_MS,
   ORIGIN_CACHE_TTL_MS,
   OS_QUERY_TIMEOUT_MS,
@@ -277,6 +279,7 @@ export {
   McpListPendingResultSchema,
   McpPendingChangeSchema,
   McpStylePendingChangeSchema,
+  McpTextChangePendingChangeSchema,
   McpToolErrorSchema,
   PreviewStylesArgsSchema,
   ReleaseChangesArgsSchema,
@@ -293,6 +296,7 @@ export {
   type McpListPendingResult,
   type McpPendingChange,
   type McpStylePendingChange,
+  type McpTextChangePendingChange,
   type McpToolError,
   type PreviewStylesArgs,
   type PreviewStylesArgsInput,
@@ -310,8 +314,13 @@ export {
   PendingChangeSchema,
   StylePendingChangeDraftInputSchema,
   StylePendingChangeSchema,
+  TextChangePendingChangeBaseSchema,
+  TextChangePendingChangeDraftInputSchema,
+  TextChangePendingChangeSchema,
   isDomMovePendingChange,
   isDomMovePendingChangeDraftInput,
+  isTextChangePendingChange,
+  isTextChangePendingChangeDraftInput,
   refineDomMoveOrder,
   refineSkipReason,
   type ChangeWarning,
@@ -321,6 +330,8 @@ export {
   type PendingChangeDraftInput,
   type StylePendingChange,
   type StylePendingChangeDraftInput,
+  type TextChangePendingChange,
+  type TextChangePendingChangeDraftInput,
 } from './schemas/pending-change.js';
 export {
   PREVIEW_DECISION_ACTIONS,
@@ -474,6 +485,13 @@ export {
   type StyleReference,
   type StyleReferenceGroup,
 } from './schemas/style-reference.js';
+export {
+  TEXT_CHANGE_ORIGINS,
+  TextChangeOriginSchema,
+  TextChangeSchema,
+  type TextChange,
+  type TextChangeOrigin,
+} from './schemas/text-change.js';
 export {
   ProjectRootBindingSchema,
   ProjectRootCandidateSchema,

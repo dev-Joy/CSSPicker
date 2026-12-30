@@ -90,6 +90,8 @@ export type StyleRequestPreviewState = {
 const STYLE_PREVIEW_PROPERTY_SET: ReadonlySet<string> = new Set(STYLE_PREVIEW_PROPERTIES);
 
 const DANGEROUS_CHAR_RE = /[;{}<>'"\\\u0000-\u001f\u007f]|\/\*/u;
+const ANY_QUOTE_RE = /["'“”‘’]/u;
+export const QUOTE_NO_AI_HINT = '따옴표가 있는 문장은 AI로 미리보지 않아요';
 const DANGEROUS_KEYWORD_RES: readonly RegExp[] = [
   /\burl\s*\(/i,
   /\bexpression\s*\(/i,
@@ -196,6 +198,7 @@ export const parseStyleRequest = (input: string): StyleRequestParseResult => {
     return { declarations: [], failures: [] };
   }
 
+  const hasQuote = ANY_QUOTE_RE.test(trimmed);
   const declarationsByProperty = new Map<string, ParsedStyleDeclaration>();
   const failures: StyleRequestFailure[] = [];
   const aiSegments: string[] = [];
@@ -217,6 +220,7 @@ export const parseStyleRequest = (input: string): StyleRequestParseResult => {
         input: segment,
         reason: 'unresolved-value',
         deferredToAgent: true,
+        ...(hasQuote ? { hint: QUOTE_NO_AI_HINT } : {}),
       });
       continue;
     }
@@ -251,7 +255,7 @@ export const parseStyleRequest = (input: string): StyleRequestParseResult => {
   }
 
   const declarations = Array.from(declarationsByProperty.values());
-  const aiText = aiSegments.length > 0 ? aiSegments.join(', ') : undefined;
+  const aiText = !hasQuote && aiSegments.length > 0 ? aiSegments.join(', ') : undefined;
   return {
     declarations,
     failures,

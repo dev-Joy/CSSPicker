@@ -59,6 +59,15 @@ export const PendingQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).optional(),
   workspaceRoot: z.string().min(1).optional(),
   includeClaimed: QueryBooleanSchema.optional(), // [초안] Extension 재동기화용
+  acceptKinds: z
+    .string()
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+    )
+    .optional(), // spec §6.1.20 — 소비자가 받을 수 있는 확장 변경 종류
 });
 export const PendingResponseSchema = z.object({
   changes: z.array(PendingChangeSchema),
@@ -71,6 +80,7 @@ export const ClaimRequestSchema = z.object({
   limit: z.number().int().min(1).optional(),
   workspaceRoot: z.string().optional(), // [초안] §6.6.5 격리 필터(FR-12)
   consumerId: z.string().optional(), // 진단용, PendingChange 미저장 [초안]
+  acceptKinds: z.array(z.string()).optional(), // spec §6.1.20 — 소비자가 받을 수 있는 확장 변경 종류
 });
 export const ClaimResponseSchema = z.object({
   claimed: z.array(PendingChangeSchema),

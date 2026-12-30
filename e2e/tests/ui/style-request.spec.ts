@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   isDomMovePendingChange,
+  isTextChangePendingChange,
   USER_DESIRED_VISUAL_RESULT_LABEL,
   type McpListPendingResult,
 } from '@csspicker/shared';
@@ -47,7 +48,7 @@ test('스타일 변경 요청 단독 항목이 전송되어 pending에 changes �
   assert.equal(claimed.changes.length, 1);
   const item = claimed.changes[0];
   assert.ok(item !== undefined);
-  assert.ok(!isDomMovePendingChange(item));
+  assert.ok(!isDomMovePendingChange(item) && !isTextChangePendingChange(item));
   expect(item.changes).toEqual([]);
   expect(item.rawCss).toBeUndefined();
   expect(item.userDesiredVisualResult).toEqual({

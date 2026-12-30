@@ -1,7 +1,7 @@
-import type { PseudoState } from '@csspicker/shared';
+import type { PseudoState, TextChange } from '@csspicker/shared';
 import { createBaseline } from '../diff/baseline';
 import type { ParsedStyleDeclaration } from '../style-request/parse-style-request';
-import { selectPseudoState } from './selectors';
+import { placeOf, selectPseudoState, type Placed } from './selectors';
 import type { EditItem } from './types';
 
 // INT-20261225-011034 FR-9 — 확정한 값을 상태별 항목으로 나눈다.
@@ -43,6 +43,7 @@ export const derivedItemOf = (
 ): EditItem | undefined =>
   items.find(
     (item) =>
+      item.kind !== 'text_change' &&
       isDerivedDraftOf(item, changeId) &&
       item.derivedFrom?.state === state &&
       selectPseudoState(item) === state,
@@ -81,4 +82,62 @@ export const deriveStateItem = (
     ? {}
     : { definitionLocationText: item.definitionLocationText }),
   derivedFrom: { changeId: item.changeId, state },
+});
+
+const isSameTextPlace = (current: Placed, other: Placed): boolean =>
+  placeOf(current) === placeOf(other) &&
+  ((current.reactTarget.location?.source ?? 'unresolved') !== 'unresolved' ||
+    current.documentTarget?.documentPath === other.documentTarget?.documentPath);
+
+/** 같은 요소의 저장된 글자 변경 초안을 찾는다(INT-20261225-011038 FR-24 · §7-5). */
+export const savedTextItemOf = (
+  items: readonly EditItem[],
+  target: Pick<EditItem, 'tabId' | 'reactTarget' | 'documentTarget' | 'pickedPlace'>,
+  originalText?: string,
+): EditItem | undefined =>
+  items.find(
+    (item) =>
+      item.status === 'draft' &&
+      item.kind === 'text_change' &&
+      item.textChange !== undefined &&
+      item.hiddenByUndo !== true &&
+      item.tabId === target.tabId &&
+      isSameTextPlace(target, item) &&
+      (originalText === undefined || item.textChange.before === originalText),
+  );
+
+/** 같은 대상의 글자 변경 초안을 파생한다(INT-20261225-011038 FR-17). */
+export const deriveTextItem = (
+  item: EditItem,
+  textChange: TextChange,
+  changeId: string,
+): EditItem => ({
+  changeId,
+  tabId: item.tabId,
+  frameId: item.frameId,
+  origin: item.origin,
+  pageUrl: item.pageUrl,
+  status: 'draft',
+  kind: 'text_change',
+  textChange,
+  reactTarget: item.reactTarget,
+  ...(item.pickedPlace === undefined ? {} : { pickedPlace: item.pickedPlace }),
+  ...(item.documentTarget === undefined ? {} : { documentTarget: item.documentTarget }),
+  styleContext: { ...item.styleContext, pseudoState: 'default' },
+  baseline: createBaseline([], []),
+  edits: {},
+  units: {},
+  changes: [],
+  instanceCount: item.instanceCount,
+  ...(item.instanceCountTruncated === undefined
+    ? {}
+    : { instanceCountTruncated: item.instanceCountTruncated }),
+  ...(item.rootFontSizePx === undefined ? {} : { rootFontSizePx: item.rootFontSizePx }),
+  instanceConfirmed: item.instanceConfirmed,
+  previewEnabled: false,
+  previewTargets: item.previewTargets,
+  ...(item.definitionLocationText === undefined
+    ? {}
+    : { definitionLocationText: item.definitionLocationText }),
+  derivedFrom: { changeId: item.changeId, state: 'default' },
 });

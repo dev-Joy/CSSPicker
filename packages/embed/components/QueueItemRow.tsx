@@ -58,7 +58,7 @@ const summaryOf = (item: EditItem): string => {
   const count = item.structuredRequests?.length ?? 0;
   const summary = changeSummaryOf(item);
   return [
-    ...(pseudoState === 'default' || item.kind === 'dom_move'
+    ...(pseudoState === 'default' || item.kind === 'dom_move' || item.kind === 'text_change'
       ? [summary]
       : [`${STATE_LABELS[pseudoState]}: ${summary}`]),
     ...(count === 0 ? [] : [`화면 크기·위치 요청 ${count}건`]),
@@ -69,6 +69,9 @@ const changeSummaryOf = (item: EditItem): string => {
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
     return `[${UI_TERMS.move}] ${item.domMove.movedSelector} → ${item.domMove.referenceSelector} ${posLabel} (${item.domMove.fromIndex + 1}번째 → ${item.domMove.toIndex + 1}번째)`;
+  }
+  if (item.kind === 'text_change' && item.textChange !== undefined) {
+    return `글자: "${item.textChange.before}" → "${item.textChange.after}"`;
   }
   const { changes } = item;
   const parentChanges = item.parentChange?.changes ?? [];
@@ -299,7 +302,7 @@ export function QueueItemRow({
         </div>
       ) : null}
 
-      {item.kind === 'dom_move' ? null : (
+      {item.kind === 'dom_move' || item.kind === 'text_change' ? null : (
         <div className="flex items-center gap-2.5">
           <label className="flex items-center gap-1.5 text-xs text-slate-600">
             <input

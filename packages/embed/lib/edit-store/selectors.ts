@@ -37,13 +37,18 @@ export const selectDraftsOfTab = (state: EditState, tabId: number): EditItem[] =
     (item) => item.tabId === tabId && item.status === 'draft' && item.hiddenByUndo !== true,
   );
 
-/** 메모 단독(changes·rawCss·styleRequest 모두 없음)·rawCss 거부·instanceCount >= 2 미확인 항목은 전송 불가(E-09·E-08·FR-05). */
+export const UNCONFIRMED_TEXT_BLOCK_REASON = '글자 변경은 확정해야 전달됩니다';
+
+/** 메모 단독(changes·rawCss·styleRequest 모두 없음)·rawCss 거부·미확정 글자 구절·instanceCount >= 2 미확인 항목은 전송 불가(E-09·E-08·FR-05·FR-25). */
 export const selectSendBlockReason = (item: EditItem): string | null => {
   if (item.status !== 'draft') {
     return '초안 상태에서만 전송할 수 있습니다';
   }
   if (item.hiddenByUndo === true) {
     return '되돌린 항목입니다';
+  }
+  if (item.textPhrase !== undefined && item.textPhrase.trim().length > 0) {
+    return UNCONFIRMED_TEXT_BLOCK_REASON;
   }
   // E-08·E-09 — 전송 refine 선검증은 buildDraft 한 곳에서 수행한다(메모 단독·규칙 탈출·선언 0건·스타일 요청 길이).
   // styleRequest 단독 항목은 전송 가능(INT-20261206-005538).

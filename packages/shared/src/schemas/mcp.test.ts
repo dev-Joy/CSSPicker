@@ -7,7 +7,7 @@ import {
   USER_DESIRED_VISUAL_RESULT_LABEL,
   UserDesiredVisualResultSchema,
 } from './mcp.js';
-import { isDomMovePendingChange } from './pending-change.js';
+import { isDomMovePendingChange, isTextChangePendingChange } from './pending-change.js';
 
 const styleOnlyView = () => {
   const { styleRequest: _styleRequest, ...rest } = samplePendingChange({ changes: [] });
@@ -76,7 +76,8 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
     const styleProps = { componentName: 'Paper', sx: { p: 2 } };
     const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleProps });
     expect(isDomMovePendingChange(parsed)).toBe(false);
-    if (!isDomMovePendingChange(parsed)) {
+    expect(isTextChangePendingChange(parsed)).toBe(false);
+    if (!isDomMovePendingChange(parsed) && !isTextChangePendingChange(parsed)) {
       expect(parsed.styleProps).toEqual(styleProps);
       expect(parsed.userDesiredVisualResult).toEqual(styleOnlyView().userDesiredVisualResult);
     }
@@ -85,6 +86,34 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
   it('does not keep a raw styleRequest key after parsing', () => {
     const parsed = McpPendingChangeSchema.parse({ ...styleOnlyView(), styleRequest: 'x' });
     expect('styleRequest' in parsed).toBe(false);
+  });
+
+  it('accepts a text_change view (INT-20261225-011038)', () => {
+    const {
+      id,
+      clientChangeId,
+      createdAt,
+      origin,
+      pageUrl,
+      tabId,
+      status,
+      reactTarget,
+    } = samplePendingChange();
+    const item = {
+      id,
+      clientChangeId,
+      createdAt,
+      origin,
+      pageUrl,
+      tabId,
+      status,
+      reactTarget,
+      kind: 'text_change' as const,
+      textChange: { before: '로그인', after: '시작하기', origin: 'list-data' as const },
+    };
+    const parsed = McpPendingChangeSchema.parse(item);
+    expect(isTextChangePendingChange(parsed)).toBe(true);
+    expect(McpListPendingResultSchema.safeParse({ changes: [item] }).success).toBe(true);
   });
 });
 

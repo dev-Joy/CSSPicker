@@ -24,6 +24,7 @@ import {
   STYLE_REQUEST_MAX_LENGTH,
   TooManyRequestsErrorSchema,
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type PendingChange,
   type PendingChangeDraftInput,
   type StylePendingChange,
@@ -38,7 +39,7 @@ import {
   type TestDaemon,
   type WsClient,
 } from '../testing/daemon-harness.js';
-import { domMoveDraftInput, draftInput } from '../testing/fixtures.js';
+import { domMoveDraftInput, draftInput, textChangeDraftInput } from '../testing/fixtures.js';
 import { createChangesRoutes, type ChangesRouteDeps } from './changes.js';
 
 // AC-05 큐·엔드포인트·WS·멀티탭 통합 테스트
@@ -182,7 +183,10 @@ describe('/changes endpoints (AC-05)', () => {
     const changes = await post(daemon, [plain, dirty]);
     const byClientId = new Map(
       changes
-        .filter((change): change is StylePendingChange => !isDomMovePendingChange(change))
+        .filter(
+          (change): change is StylePendingChange =>
+            !isDomMovePendingChange(change) && !isTextChangePendingChange(change),
+        )
         .map((change) => [change.clientChangeId, change]),
     );
     expect(byClientId.get(plain.clientChangeId)?.styleRequest).toBe('배경색 토마토로');
@@ -193,7 +197,10 @@ describe('/changes endpoints (AC-05)', () => {
     );
     const stored = new Map(
       pending.changes
-        .filter((change): change is StylePendingChange => !isDomMovePendingChange(change))
+        .filter(
+          (change): change is StylePendingChange =>
+            !isDomMovePendingChange(change) && !isTextChangePendingChange(change),
+        )
         .map((change) => [change.clientChangeId, change]),
     );
     expect(stored.get(plain.clientChangeId)?.styleRequest).toBe('배경색 토마토로');
@@ -230,8 +237,14 @@ describe('/changes endpoints (AC-05)', () => {
     const item = draftInput({ changes: [], styleRequest: ' 배경\u3164색\uFE0F 토마토 ' });
     const changes = await post(daemon, [item]);
     const first = changes[0];
-    expect(first !== undefined && !isDomMovePendingChange(first)).toBe(true);
-    if (first !== undefined && !isDomMovePendingChange(first)) {
+    expect(
+      first !== undefined && !isDomMovePendingChange(first) && !isTextChangePendingChange(first),
+    ).toBe(true);
+    if (
+      first !== undefined &&
+      !isDomMovePendingChange(first) &&
+      !isTextChangePendingChange(first)
+    ) {
       expect(first.styleRequest).toBe('배경색 토마토');
     }
 
@@ -239,8 +252,16 @@ describe('/changes endpoints (AC-05)', () => {
       (await daemon.request({ path: '/changes/pending' })).json(),
     );
     const storedFirst = pending.changes[0];
-    expect(storedFirst !== undefined && !isDomMovePendingChange(storedFirst)).toBe(true);
-    if (storedFirst !== undefined && !isDomMovePendingChange(storedFirst)) {
+    expect(
+      storedFirst !== undefined &&
+        !isDomMovePendingChange(storedFirst) &&
+        !isTextChangePendingChange(storedFirst),
+    ).toBe(true);
+    if (
+      storedFirst !== undefined &&
+      !isDomMovePendingChange(storedFirst) &&
+      !isTextChangePendingChange(storedFirst)
+    ) {
       expect(storedFirst.styleRequest).toBe('배경색 토마토');
     }
   });
@@ -1339,5 +1360,107 @@ describe('POST /changes & GET /changes/pending dom_move integration (INT-2026121
       (await daemon.request({ path: '/changes/pending' })).json(),
     );
     expect(pending.changes).toEqual([]);
+  });
+});
+
+describe('POST /changes & acceptKinds text_change integration (INT-20261225-011038 AC-18)', () => {
+  let daemon: TestDaemon | undefined;
+  afterEach(async () => {
+    await daemon?.stop();
+    daemon = undefined;
+  });
+
+  it('omits text_change without acceptKinds, leaves it pending on claim, and never leaks user text in warnings', async () => {
+    daemon = await startTestDaemon();
+    const secretBefore = '비밀-이전-문구-991';
+    const secretAfter = '비밀-이후-문구-992';
+    const styleItem = draftInput();
+    const textItem = textChangeDraftInput({
+      textChange: { before: secretBefore, after: secretAfter, origin: 'list-data' },
+    });
+
+    const postRes = await daemon.json('POST', '/changes', { items: [styleItem, textItem] });
+    expect(postRes.status).toBe(200);
+    const posted = PostChangesResponseSchema.parse(postRes.json()).changes;
+    const storedStyle = posted.find((c) => c.clientChangeId === styleItem.clientChangeId)!;
+    const storedText = posted.find((c) => c.clientChangeId === textItem.clientChangeId)!;
+    expect(isTextChangePendingChange(storedText)).toBe(true);
+
+    // 1) GET /changes/pending without acceptKinds omits text_change and warns without leaking user text
+    const pendingRes = await daemon.request({ path: '/changes/pending' });
+    expect(pendingRes.status).toBe(200);
+    const pendingBody = PendingResponseSchema.parse(pendingRes.json());
+    expect(pendingBody.changes.map((c) => c.id)).toEqual([storedStyle.id]);
+    expect(pendingBody.warnings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'unsupported-change-kind' }),
+      ]),
+    );
+    const pendingText = JSON.stringify(pendingBody);
+    expect(pendingText).not.toContain(secretBefore);
+    expect(pendingText).not.toContain(secretAfter);
+
+    // 2) GET /changes/pending?acceptKinds=text_change returns both without unsupported-change-kind
+    const acceptedRes = await daemon.request({ path: '/changes/pending?acceptKinds=text_change' });
+    expect(acceptedRes.status).toBe(200);
+    const acceptedBody = PendingResponseSchema.parse(acceptedRes.json());
+    expect(acceptedBody.changes.map((c) => c.id).sort()).toEqual(
+      [storedStyle.id, storedText.id].sort(),
+    );
+    expect(acceptedBody.warnings?.some((w) => w.code === 'unsupported-change-kind')).toBeFalsy();
+
+    // 3) POST /changes/claim with ids=[storedText.id] and no acceptKinds leaves it pending
+    const targetedClaim = await daemon.json('POST', '/changes/claim', { ids: [storedText.id] });
+    expect(targetedClaim.status).toBe(200);
+    const targetedBody = ClaimResponseSchema.parse(targetedClaim.json());
+    expect(targetedBody.claimed).toEqual([]);
+    expect(targetedBody.claimToken).toBeUndefined();
+    expect(targetedBody.warnings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'unsupported-change-kind' })]),
+    );
+    expect(JSON.stringify(targetedBody)).not.toContain(secretBefore);
+    expect(JSON.stringify(targetedBody)).not.toContain(secretAfter);
+
+    // 4) POST /changes/claim without acceptKinds claims only style, leaves text_change pending
+    const oldClaim = await daemon.json('POST', '/changes/claim', {});
+    expect(oldClaim.status).toBe(200);
+    const oldClaimBody = ClaimResponseSchema.parse(oldClaim.json());
+    expect(oldClaimBody.claimed.map((c) => c.id)).toEqual([storedStyle.id]);
+    expect(oldClaimBody.warnings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'unsupported-change-kind' })]),
+    );
+    expect(JSON.stringify(oldClaimBody)).not.toContain(secretBefore);
+    expect(JSON.stringify(oldClaimBody)).not.toContain(secretAfter);
+
+    // Verify text_change is still pending via GET /changes?ids= (FR-21: not filtered)
+    const byIdsRes = await daemon.request({ path: `/changes?ids=${storedText.id}` });
+    expect(byIdsRes.status).toBe(200);
+    const byIdsBody = GetChangesResponseSchema.parse(byIdsRes.json());
+    expect(byIdsBody.changes).toHaveLength(1);
+    expect(byIdsBody.changes[0]).toMatchObject({
+      id: storedText.id,
+      kind: 'text_change',
+      status: 'pending',
+      textChange: { before: secretBefore, after: secretAfter, origin: 'list-data' },
+    });
+
+    // 5) POST /changes/claim with acceptKinds: ['text_change'] claims text_change cleanly
+    const newClaim = await daemon.json('POST', '/changes/claim', {
+      acceptKinds: ['text_change'],
+    });
+    expect(newClaim.status).toBe(200);
+    const newClaimBody = ClaimResponseSchema.parse(newClaim.json());
+    expect(newClaimBody.claimed.map((c) => c.id)).toEqual([storedText.id]);
+    expect(newClaimBody.claimed[0]?.status).toBe('claimed');
+    expect(newClaimBody.claimToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(newClaimBody.warnings?.some((w) => w.code === 'unsupported-change-kind')).toBeFalsy();
+  });
+
+  it('rejects invalid text_change items with 400', async () => {
+    daemon = await startTestDaemon();
+    const invalid = textChangeDraftInput({ textChange: { before: '같음', after: '같음' } });
+    const res = await daemon.json('POST', '/changes', { items: [invalid] });
+    expect(res.status).toBe(400);
+    expect(InvalidRequestErrorSchema.parse(res.json()).error).toBe('invalid-request');
   });
 });

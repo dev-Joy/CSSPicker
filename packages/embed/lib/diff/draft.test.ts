@@ -1,4 +1,8 @@
-import { STYLE_REQUEST_MAX_LENGTH, isDomMovePendingChangeDraftInput } from '@csspicker/shared';
+import {
+  STYLE_REQUEST_MAX_LENGTH,
+  isDomMovePendingChangeDraftInput,
+  isTextChangePendingChangeDraftInput,
+} from '@csspicker/shared';
 import type {
   PendingChangeDraftInput,
   ReactTarget,
@@ -48,7 +52,10 @@ describe('buildDraft — E-09 refine pre-validation', () => {
     const styleProps = { componentName: 'Paper', sx: { p: 2 } };
     const result = buildDraft(draft({ styleProps }));
     expect(
-      result.ok && !isDomMovePendingChangeDraftInput(result.value) && result.value.styleProps,
+      result.ok &&
+        !isDomMovePendingChangeDraftInput(result.value) &&
+        !isTextChangePendingChangeDraftInput(result.value) &&
+        result.value.styleProps,
     ).toEqual(styleProps);
   });
 
@@ -194,5 +201,24 @@ describe('buildDraft — 부모 변경 (INT-20261225-011031)', () => {
       ok: false,
       issues: [expect.stringContaining('gap 값을 고치세요')],
     });
+  });
+
+  it('validates text_change drafts via TextChangePendingChangeDraftInputSchema (INT-20261225-011038)', () => {
+    const valid = {
+      clientChangeId: draft().clientChangeId,
+      origin: 'http://localhost:5173',
+      pageUrl: 'http://localhost:5173/',
+      tabId: 101,
+      reactTarget,
+      kind: 'text_change' as const,
+      textChange: { before: '로그인', after: '시작하기', origin: 'unknown' as const },
+    } satisfies PendingChangeDraftInput;
+    expect(buildDraft(valid).ok).toBe(true);
+
+    const sameText: PendingChangeDraftInput = {
+      ...valid,
+      textChange: { before: '로그인', after: '로그인', origin: 'unknown' as const },
+    };
+    expect(buildDraft(sameText).ok).toBe(false);
   });
 });

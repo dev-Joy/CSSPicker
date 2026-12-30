@@ -71,7 +71,11 @@ export const verifyEntryOf = (doc: Document, item: EditItem): VerifyEntry | null
     property,
     value: after,
   }));
-  if (item.kind === 'dom_move' || (expected.length === 0 && parentExpected === undefined)) {
+  if (
+    item.kind === 'dom_move' ||
+    item.kind === 'text_change' ||
+    (expected.length === 0 && parentExpected === undefined)
+  ) {
     return null;
   }
   const { documentTarget } = item;

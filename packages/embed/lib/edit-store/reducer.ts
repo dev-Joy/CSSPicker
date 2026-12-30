@@ -268,6 +268,17 @@ const applyDraftPatch = (
   if (patch.styleRequest !== undefined) {
     next = { ...next, styleRequest: patch.styleRequest };
   }
+  if (patch.textChange !== undefined) {
+    next = { ...next, textChange: patch.textChange };
+  }
+  if (patch.textPhrase === null) {
+    if (next.textPhrase !== undefined) {
+      const { textPhrase: _removed, ...rest } = next;
+      next = rest;
+    }
+  } else if (patch.textPhrase !== undefined) {
+    next = { ...next, textPhrase: patch.textPhrase };
+  }
   if (patch.styleReference !== undefined) {
     const { styleReference: _removed, ...rest } = next;
     next = patch.styleReference === null ? rest : { ...rest, styleReference: patch.styleReference };

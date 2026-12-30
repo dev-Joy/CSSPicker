@@ -2,6 +2,7 @@ import {
   PendingChangeDraftInputSchema,
   STYLE_REQUEST_MAX_LENGTH,
   isDomMovePendingChangeDraftInput,
+  isTextChangePendingChangeDraftInput,
   normalizeStyleRequest,
 } from '@csspicker/shared';
 import type { PendingChangeDraftInput } from '@csspicker/shared';
@@ -27,7 +28,7 @@ export type BuildDraftResult =
   | { readonly ok: false; readonly issues: string[] };
 
 export const buildDraft = (input: PendingChangeDraftInput): BuildDraftResult => {
-  if (isDomMovePendingChangeDraftInput(input)) {
+  if (isDomMovePendingChangeDraftInput(input) || isTextChangePendingChangeDraftInput(input)) {
     const parsed = PendingChangeDraftInputSchema.safeParse(input);
     if (!parsed.success) {
       return {

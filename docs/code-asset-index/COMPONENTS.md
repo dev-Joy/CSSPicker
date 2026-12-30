@@ -2,8 +2,8 @@
 
 - 생성일시: 2026-12-24 16:58:40
 - 감지된 환경: JavaScript
-- 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/embed/components`, `packages/embed/components/ui`, `packages/embed/lib`, `packages/embed/lib/agent-preview`, `packages/embed/lib/agent-run`, `packages/embed/lib/background`, `packages/embed/lib/bridge`, `packages/embed/lib/chrome`, `packages/embed/lib/daemon-client`, `packages/embed/lib/debugger`, `packages/embed/lib/diff`, `packages/embed/lib/document-target`, `packages/embed/lib/edit-store`, `packages/embed/lib/fiber`, `packages/embed/lib/fingerprint`, `packages/embed/lib/hover-pin`, `packages/embed/lib/ids`, `packages/embed/lib/main-world`, `packages/embed/lib/messages`, `packages/embed/lib/overlay`, `packages/embed/lib/pairing`, `packages/embed/lib/pick`, `packages/embed/lib/plain-controls`, `packages/embed/lib/playground`, `packages/embed/lib/preview`, `packages/embed/lib/selector`, `packages/embed/lib/style`, `packages/embed/lib/style-request`, `packages/embed/lib/testing`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
-- 총 인덱싱 자산: 915 건
+- 스캔 대상 디렉터리: `examples/monorepo-pnpm-app/apps/web/src/components`, `examples/monorepo-pnpm-app/packages/ui/src/components`, `examples/tanstack-start-react19-vite8/src/components`, `examples/vite-react18-mui-v5/src/components`, `examples/vite-react19-shadcn-tw4/src/components`, `examples/vite-react19-shadcn-tw4/src/components/ui`, `examples/vite-react19-shadcn-tw4/src/lib`, `packages/embed/components`, `packages/embed/components/ui`, `packages/embed/lib`, `packages/embed/lib/agent-preview`, `packages/embed/lib/agent-run`, `packages/embed/lib/background`, `packages/embed/lib/bridge`, `packages/embed/lib/chrome`, `packages/embed/lib/contrast`, `packages/embed/lib/daemon-client`, `packages/embed/lib/debugger`, `packages/embed/lib/diff`, `packages/embed/lib/document-target`, `packages/embed/lib/edit-store`, `packages/embed/lib/fiber`, `packages/embed/lib/fingerprint`, `packages/embed/lib/hover-pin`, `packages/embed/lib/ids`, `packages/embed/lib/layout`, `packages/embed/lib/main-world`, `packages/embed/lib/messages`, `packages/embed/lib/overlay`, `packages/embed/lib/pairing`, `packages/embed/lib/pick`, `packages/embed/lib/plain-controls`, `packages/embed/lib/playground`, `packages/embed/lib/preview`, `packages/embed/lib/selector`, `packages/embed/lib/style`, `packages/embed/lib/style-request`, `packages/embed/lib/testing`, `packages/embed/lib/text-request`, `packages/shared`, `packages/shared/src`, `packages/shared/src/normalize`, `packages/shared/src/queue`, `packages/shared/src/schemas`, `packages/shared/src/testing`
+- 총 인덱싱 자산: 959 건
 
 > 이 카탈로그는 AI 에이전트와 개발자가 기존 공통 자산을 재사용하고 중복 구현을 방지하기 위한 인덱스입니다.
 > 신규 컴포넌트/함수/훅 작성 전 반드시 아래 목록을 대조하고 적극 재사용하십시오.
@@ -21,6 +21,7 @@
 | `CartCta` | [`examples/vite-react18-mui-v5/src/components/CartCta.tsx`](../../examples/vite-react18-mui-v5/src/components/CartCta.tsx) | CartCta() - UI 컴포넌트 |
 | `CheckoutDialog` | [`examples/vite-react18-mui-v5/src/components/CheckoutDialog.tsx`](../../examples/vite-react18-mui-v5/src/components/CheckoutDialog.tsx) | CheckoutDialog() - UI 컴포넌트 |
 | `AmbiguousPair` | [`examples/vite-react19-shadcn-tw4/src/components/AmbiguousPair.tsx`](../../examples/vite-react19-shadcn-tw4/src/components/AmbiguousPair.tsx) | AmbiguousPair() - UI 컴포넌트 |
+| `TextCases` | [`examples/vite-react19-shadcn-tw4/src/components/TextCases.tsx`](../../examples/vite-react19-shadcn-tw4/src/components/TextCases.tsx) | TextCases() - 글자 내용 변경 E2E 테스트 케이스 모음 컴포넌트 |
 | `TokenButton` | [`examples/vite-react19-shadcn-tw4/src/components/TokenButton.tsx`](../../examples/vite-react19-shadcn-tw4/src/components/TokenButton.tsx) | TokenButton() - UI 컴포넌트 |
 | `UpgradeButton` | [`examples/vite-react19-shadcn-tw4/src/components/UpgradeButton.tsx`](../../examples/vite-react19-shadcn-tw4/src/components/UpgradeButton.tsx) | UpgradeButton() - UI 컴포넌트 |
 | `Button` | [`examples/vite-react19-shadcn-tw4/src/components/ui/Button.tsx`](../../examples/vite-react19-shadcn-tw4/src/components/ui/Button.tsx) | Button({ className, variant = 'default', type = 'button', ...props }: ButtonProps) - UI 컴포넌트 |
@@ -31,6 +32,7 @@
 | `BatchQueue` | [`packages/embed/components/BatchQueue.tsx`](../../packages/embed/components/BatchQueue.tsx) | BatchQueue(...) - UI 컴포넌트 |
 | `Breadcrumb` | [`packages/embed/components/Breadcrumb.tsx`](../../packages/embed/components/Breadcrumb.tsx) | Breadcrumb(...) - UI 컴포넌트 |
 | `ConnectionStatus` | [`packages/embed/components/ConnectionStatus.tsx`](../../packages/embed/components/ConnectionStatus.tsx) | ConnectionStatus({ state }: ConnectionStatusProps) - UI 컴포넌트 |
+| `ContrastWarning` | [`packages/embed/components/ContrastWarning.tsx`](../../packages/embed/components/ContrastWarning.tsx) | ContrastWarning({ warning }: ContrastWarningProps) - 글자와 배경의 대비 경고를 보이고 스크린리더에 한 번 읽어 준다 |
 | `DeclarationRow` | [`packages/embed/components/DeclarationRow.tsx`](../../packages/embed/components/DeclarationRow.tsx) | DeclarationRow(...) - UI 컴포넌트 |
 | `EditPanel` | [`packages/embed/components/EditPanel.tsx`](../../packages/embed/components/EditPanel.tsx) | EditPanel(...) - UI 컴포넌트 |
 | `EditPromptPreview` | [`packages/embed/components/EditPromptPreview.tsx`](../../packages/embed/components/EditPromptPreview.tsx) | EditPromptPreview({ value, onNotice }: EditPromptPreviewProps) - UI 컴포넌트 |
@@ -74,6 +76,8 @@
 | `useAgentRun` | [`packages/embed/lib/agent-run/use-agent-run.ts`](../../packages/embed/lib/agent-run/use-agent-run.ts) | useAgentRun(...) - 커스텀 훅 |
 | `useEditStore` | [`packages/embed/lib/edit-store/use-edit-store.ts`](../../packages/embed/lib/edit-store/use-edit-store.ts) | useEditStore(...) - 커스텀 훅 |
 | `useStyleRequestPreview` | [`packages/embed/lib/style-request/use-style-request-preview.ts`](../../packages/embed/lib/style-request/use-style-request-preview.ts) | useStyleRequestPreview(...) - 커스텀 훅 |
+| `useTextRequest` | [`packages/embed/lib/text-request/use-text-request.ts`](../../packages/embed/lib/text-request/use-text-request.ts) | useTextRequest(options) - 따옴표 글자 변경 미리보기·확정·취소·AI 차단 래퍼 훅 |
+| `useContrastWarning` | [`packages/embed/lib/contrast/use-contrast-warning.ts`](../../packages/embed/lib/contrast/use-contrast-warning.ts) | useContrastWarning(options) - 화면이 바뀔 때마다 고른 요소의 대비를 다시 잰다 |
 
 ## 3. Utilities & Helpers
 
@@ -148,6 +152,20 @@
 | `draftFromContext` | [`packages/embed/lib/edit-store/draft-from-context.ts`](../../packages/embed/lib/edit-store/draft-from-context.ts) | draftFromContext(...) - 유틸리티 함수 |
 | `createEditEffects` | [`packages/embed/lib/edit-store/effects.ts`](../../packages/embed/lib/edit-store/effects.ts) | createEditEffects(...) - 유틸리티 함수 |
 | `editReducer` | [`packages/embed/lib/edit-store/reducer.ts`](../../packages/embed/lib/edit-store/reducer.ts) | editReducer(...) - 유틸리티 함수 |
+| `resendOf` | [`packages/embed/lib/edit-store/resend-item.ts`](../../packages/embed/lib/edit-store/resend-item.ts) | resendOf(item) - unknownAfterSync 항목을 새 draft 로 복제(textChange 보존, textPhrase 제외) |
+| `deriveTextItem` | [`packages/embed/lib/edit-store/state-items.ts`](../../packages/embed/lib/edit-store/state-items.ts) | deriveTextItem(item, textChange, changeId) - 대상 요소에서 text_change 초안 파생 |
+| `savedTextItemOf` | [`packages/embed/lib/edit-store/state-items.ts`](../../packages/embed/lib/edit-store/state-items.ts) | savedTextItemOf(items, target, originalText?) - 같은 요소의 저장된 text_change 초안 조회 |
+| `inspectTextTarget` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | inspectTextTarget(element, options?) - 단일 텍스트 노드 검사·입력란/SVG/길이 검증·출처(list-data/unknown) 판정 |
+| `applyTextPreview` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | applyTextPreview(doc, options) - 텍스트 노드 data 미리보기 적용 및 외부 재렌더 감지 |
+| `showSavedTextPreview` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | showSavedTextPreview(doc, options) - 저장된 글자 변경을 화면에 표시 |
+| `revertTextPreview` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | revertTextPreview(doc, mode) - 조건부 글자 미리보기 복원(cancel/original) |
+| `isTextPreviewActive` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | isTextPreviewActive(doc) - 문서에 활성 글자 미리보기가 존재하는지 여부 반환 |
+| `isTextPreviewIntact` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | isTextPreviewIntact(doc, element?) - 활성 글자 미리보기의 DOM 연결·previewData 일치 여부 동기 판정 |
+| `clearSavedTextPreview` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | clearSavedTextPreview(doc) - 활성 글자 미리보기의 저장 기준선(savedData) 해제 |
+| `readOriginalCoreText` | [`packages/embed/lib/preview/text-preview.ts`](../../packages/embed/lib/preview/text-preview.ts) | readOriginalCoreText(doc, element) - 미리보기 중에도 요소의 원래 핵심 글자 반환 |
+| `parseTextRequest` | [`packages/embed/lib/text-request/parse-text-request.ts`](../../packages/embed/lib/text-request/parse-text-request.ts) | parseTextRequest(input) - 따옴표 글자 변경 구절 분리·조건/안전/길이 검증 순수 파서 |
+| `textPhraseOf` | [`packages/embed/lib/text-request/parse-text-request.ts`](../../packages/embed/lib/text-request/parse-text-request.ts) | textPhraseOf(input) - 입력란 미확정 글자 구절 추출(전송 차단용) |
+| `matchesCurrentText` | [`packages/embed/lib/text-request/parse-text-request.ts`](../../packages/embed/lib/text-request/parse-text-request.ts) | matchesCurrentText(expected, current, quoted) - 대소문자 구분·공백 정규화 현재 글자 비교 |
 | `canResetTab` | [`packages/embed/lib/edit-store/selectors.ts`](../../packages/embed/lib/edit-store/selectors.ts) | canResetTab(...) - Reset 은 현재 탭 draft 만 정리한다(§6.6). |
 | `canUndoItem` | [`packages/embed/lib/edit-store/selectors.ts`](../../packages/embed/lib/edit-store/selectors.ts) | canUndoItem(...) - claimed 는 Undo 잠금. draft(로컬 삭제)·pending(DELETE)만 가능. |
 | `hasDomMoveHistory` | [`packages/embed/lib/edit-store/selectors.ts`](../../packages/embed/lib/edit-store/selectors.ts) | hasDomMoveHistory(...) - Reset 대상 탭에 content 측 DOM 이동 히스토리가 남아 있을 수 있는지 판정한다. Undo 로 숨겨진 dom_move draft 도 Redo 대상이므로 포함하고, 탭별 카운트도 함께 본다. |
@@ -290,6 +308,8 @@
 | `resolveLayerTarget` | [`packages/embed/lib/pick/layer-selection.ts`](../../packages/embed/lib/pick/layer-selection.ts) | resolveLayerTarget(...) - 유틸리티 함수 |
 | `isPickRequestPayload` | [`packages/embed/lib/pick/run-pick.ts`](../../packages/embed/lib/pick/run-pick.ts) | isPickRequestPayload(...) - 유틸리티 함수 |
 | `isPickResultPayload` | [`packages/embed/lib/pick/run-pick.ts`](../../packages/embed/lib/pick/run-pick.ts) | isPickResultPayload(...) - ISOLATED 수신 측 검증(MAIN world 는 페이지와 같은 신뢰 수준이므로 스키마로 재검증한다). |
+| `pickedElementOf` | [`packages/embed/lib/pick/picked-element.ts`](../../packages/embed/lib/pick/picked-element.ts) | pickedElementOf(doc, pickId) - 문서당 마지막으로 기록한 선택 요소를 pickId 일치 시 반환한다 |
+| `rememberPickedElement` | [`packages/embed/lib/pick/picked-element.ts`](../../packages/embed/lib/pick/picked-element.ts) | rememberPickedElement(doc, picked) - 편집 정보 요청에서 정한 선택 요소를 문서당 마지막 1건만 WeakMap에 기록한다 |
 | `runPick` | [`packages/embed/lib/pick/run-pick.ts`](../../packages/embed/lib/pick/run-pick.ts) | runPick(...) - 유틸리티 함수 |
 | `numberRangeOf` | [`packages/embed/lib/plain-controls/catalog.ts`](../../packages/embed/lib/plain-controls/catalog.ts) | numberRangeOf(...) - 수치 컨트롤의 입력 범위·단위(그림자·토글은 null). |
 | `activeGroupOf` | [`packages/embed/lib/plain-controls/derive.ts`](../../packages/embed/lib/plain-controls/derive.ts) | activeGroupOf(...) - 매칭 최다 그룹(동률은 PLAYGROUND_TARGET_GROUPS 순서), 전부 0이면 null. |
@@ -341,6 +361,10 @@
 | `tokenNameOf` | [`packages/embed/lib/style-request/token-names.ts`](../../packages/embed/lib/style-request/token-names.ts) | tokenNameOf(value) - `var(--x)`·`hsl(var(--x))`의 변수 이름을 돌려준다 |
 | `readToken` | [`packages/embed/lib/preview/token-color.ts`](../../packages/embed/lib/preview/token-color.ts) | readToken(element, name) - 요소에서 변수를 읽어 색으로 쓸 수 있는 값인지 확인한다 |
 | `colorAt` | [`packages/embed/lib/preview/token-color.ts`](../../packages/embed/lib/preview/token-color.ts) | colorAt(element, property, values) - 페이지 요소를 바꾸지 않고 그 자리에 쓰면 계산될 색을 구한다 |
+| `contrastRatio` | [`packages/embed/lib/contrast/contrast.ts`](../../packages/embed/lib/contrast/contrast.ts) | contrastRatio(one, other) - WCAG 2.2 밝기 대비를 계산한다 |
+| `readContrast` | [`packages/embed/lib/contrast/read-contrast.ts`](../../packages/embed/lib/contrast/read-contrast.ts) | readContrast(element, tokenValues?) - 조상 배경을 겹쳐 요소의 실제 대비를 읽는다 |
+| `measureContrast` | [`packages/embed/lib/contrast/measure-contrast.ts`](../../packages/embed/lib/contrast/measure-contrast.ts) | measureContrast(element, entries) - 화면의 대비를 판정하고 미달일 때만 변경 전 값을 읽는다 |
+| `readSettled` | [`packages/embed/lib/preview/inline-style.ts`](../../packages/embed/lib/preview/inline-style.ts) | readSettled(elements, read) - 전환 효과를 끝으로 옮겨 값을 읽고 제자리로 돌린다 |
 | `planStates` | [`packages/embed/lib/edit-store/state-items.ts`](../../packages/embed/lib/edit-store/state-items.ts) | planStates(item, declarations) - 확정한 값을 현재 항목과 상태별 항목으로 나눈다 |
 | `buildAgentPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildAgentPreviewRule(...) - FR-08 — 에이전트 프리뷰 규칙 직렬화. `@csspicker/shared`의 `validateSafePreviewDeclaration`·`validateSafePreviewCss`로 이중 검증하며, |
 | `buildPreviewRule` | [`packages/embed/lib/preview/rule.ts`](../../packages/embed/lib/preview/rule.ts) | buildPreviewRule(...) - `changes` 선언 + rawCss 파싱 선언만 직렬화한다. at-rule·선언이 아닌 토큰은 parseRawDeclarations 단계에서 제외된다. |

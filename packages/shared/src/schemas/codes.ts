@@ -6,6 +6,7 @@ export const WARNING_CODES = [
   'protected-area',
   'workspace-root-not-provided',
   'definition-location-unresolved',
+  'unsupported-change-kind',
 ] as const;
 
 export const VERIFICATION_REASONS = [

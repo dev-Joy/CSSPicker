@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { formatSourceLocation } from '@csspicker/shared';
 import type { HoverPinMode, PseudoState } from '@csspicker/shared';
+import type { ContrastWarning as ContrastWarningResult } from '../lib/contrast/measure-contrast';
+import { EMPTY_DRAFT_MESSAGE } from '../lib/diff/draft';
 import { tokenHintOf } from '../lib/diff/token-hint';
 import type { HoverPinFallbackReason } from '../lib/hover-pin/chrome-debugger';
 import type { EditItem, DraftPatch } from '../lib/edit-store/types';
@@ -8,12 +10,14 @@ import type { ChromeAiOnboardingState } from '../lib/style-request/chrome-ai';
 import type { StyleRequestPreviewState } from '../lib/style-request/parse-style-request';
 import type { LayoutState } from '../lib/messages/types';
 import type { StyleRequestPreviewController } from '../lib/style-request/use-style-request-preview';
+import type { TextRequestPreviewState } from '../lib/text-request/use-text-request';
 import { selectSendBlockReason } from '../lib/edit-store/selectors';
 import { editPromptOf } from '../lib/plain-controls/generate-edit-prompt';
 import { styleReferenceOf } from '../lib/style-copy/compose-reference-edits';
 import type { StyleReferenceController } from '../lib/style-copy/use-style-reference';
 import { UI_TERMS } from '../lib/ui-terms';
 import { AdvancedOptions } from './AdvancedOptions';
+import { ContrastWarning } from './ContrastWarning';
 import { EditPromptPreview } from './EditPromptPreview';
 import { HoverPinToggle } from './HoverPinToggle';
 import { InstanceImpactBadge } from './InstanceImpactBadge';
@@ -72,9 +76,14 @@ export type EditPanelProps = {
   /** INT-20261225-011033 — 지금 배치에서 쓸 수 있는 컨트롤. */
   readonly layoutState?: LayoutState | null;
   readonly styleRequestPreview?: StyleRequestPreviewState;
+  readonly textPreviewState?: TextRequestPreviewState;
+  /** 기본 초안이 비어도 다른 전송 가능한 초안(예: 확정한 글자 변경)이 있으면 전송을 허용한다(FR-26). */
+  readonly hasSendableDrafts?: boolean;
   readonly chromeAi?: ChromeAiOnboardingState;
   /** INT-20261225-011037 — 다른 요소 스타일 가져오기. */
   readonly styleReference?: StyleReferenceController;
+  /** INT-20261225-011042 — 글자와 배경의 대비가 낮거나 확인할 수 없을 때만 있다. */
+  readonly contrast?: ContrastWarningResult | null;
 };
 
 export function EditPanel({
@@ -100,8 +109,11 @@ export function EditPanel({
   layout,
   layoutState = null,
   styleRequestPreview,
+  textPreviewState,
+  hasSendableDrafts = false,
   chromeAi,
   styleReference,
+  contrast = null,
 }: EditPanelProps) {
   // 같은 항목 rerender 시 펼침 유지, 항목(changeId) 전환 시(재선택 포함) 렌더 중 기본 접힘으로 초기화한다.
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -111,7 +123,13 @@ export function EditPanel({
     setAdvancedOpen(false);
   }
   const pseudoState = item.styleContext.pseudoState ?? 'default';
-  const blockReason = selectSendBlockReason(item);
+  const rawBlockReason = selectSendBlockReason(item);
+  const blockReason =
+    rawBlockReason === EMPTY_DRAFT_MESSAGE &&
+    hasSendableDrafts &&
+    (item.textPhrase === undefined || item.textPhrase.trim().length === 0)
+      ? null
+      : rawBlockReason;
 
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';
@@ -246,8 +264,10 @@ export function EditPanel({
           : { onPreviewConfirm: onStyleRequestPreviewConfirm })}
         {...(layout === undefined ? {} : { onPreviewChoose: layout.choose })}
         {...(styleRequestPreview === undefined ? {} : { previewState: styleRequestPreview })}
+        {...(textPreviewState === undefined ? {} : { textPreviewState })}
         {...(chromeAi === undefined ? {} : { chromeAi })}
       />
+      <ContrastWarning key={`contrast-${item.changeId}`} warning={contrast} />
       <NoteInput value={item.note ?? ''} onChange={(note) => onChange({ note })} />
 
       <AdvancedOptions open={advancedOpen} onOpenChange={setAdvancedOpen} badges={advancedBadges}>

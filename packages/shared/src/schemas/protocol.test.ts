@@ -156,6 +156,7 @@ describe('code registries', () => {
       'protected-area',
       'workspace-root-not-provided',
       'definition-location-unresolved',
+      'unsupported-change-kind',
     ]);
     expect(VERIFICATION_REASONS).toHaveLength(10);
     expect(VERIFICATION_REASONS).toContain('file-too-large');

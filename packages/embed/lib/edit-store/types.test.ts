@@ -29,7 +29,9 @@ describe('draftInputOf — styleProps (spec §6.1.12, INT-20261211-140650 AC-7)'
 
   it('forwards styleProps when present', () => {
     const built = draftInputOf(createEditItem({ styleProps }));
-    expect(built.kind !== 'dom_move' && built.styleProps).toEqual(styleProps);
+    expect(built.kind !== 'dom_move' && built.kind !== 'text_change' && built.styleProps).toEqual(
+      styleProps,
+    );
   });
 
   it('omits the key when absent', () => {
@@ -179,5 +181,27 @@ describe('draftInputOf — sourcePathHints (INT-20261217-182318)', () => {
     );
     expect(capped.sourcePathHints).toHaveLength(MAX_SOURCE_PATH_HINTS);
     expect(capped.sourcePathHints?.[0]).toBe('src/start.tsx');
+  });
+
+  it('builds strict text_change draft input without style fields (INT-20261225-011038)', () => {
+    const built = draftInputOf(
+      createEditItem({
+        kind: 'text_change',
+        textChange: { before: '로그인', after: '시작하기', origin: 'unknown' },
+        changes: [],
+        styleRequest: 'ignored',
+        rawCss: 'color: red',
+        instanceCount: 2,
+      }),
+    );
+    expect(built.kind).toBe('text_change');
+    expect('styleContext' in built).toBe(false);
+    expect('changes' in built).toBe(false);
+    expect('rawCss' in built).toBe(false);
+    expect('styleRequest' in built).toBe(false);
+    if (built.kind === 'text_change') {
+      expect(built.textChange).toEqual({ before: '로그인', after: '시작하기', origin: 'unknown' });
+      expect(built.instanceCount).toBe(2);
+    }
   });
 });

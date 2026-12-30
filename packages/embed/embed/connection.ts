@@ -46,7 +46,7 @@ export type EmbedConnection = {
   state(): EmbedConnectionSnapshot;
 };
 
-const PENDING_RESYNC_PATH = '/changes/pending?includeClaimed=true';
+const PENDING_RESYNC_PATH = '/changes/pending?includeClaimed=true&acceptKinds=text_change';
 
 export const createEmbedConnection = (options: CreateEmbedConnectionOptions): EmbedConnection => {
   let wsState: EmbedConnectionState = 'closed';

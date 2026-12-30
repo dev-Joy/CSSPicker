@@ -4,6 +4,7 @@ import { sourceKeyOfFiber, typeKeyOf } from './source-key';
 import {
   ascendHostRoot,
   collectMountedInstances,
+  collectMountedInstancesFromRoots,
   countInstancesBySourceKey,
   firstHostElementOf,
   hostRootsOf,
@@ -81,6 +82,32 @@ describe('fiber tree', () => {
     trees.push(tree);
     expect(hostRootsOf(document)).toContain(tree.hostRoot);
     expect(ascendHostRoot(tree.targetHostFiber)).toBe(tree.hostRoot);
+  });
+
+  it('deduplicates alternate and current HostRoots sharing one FiberRootNode to current only', () => {
+    const alternateTree = createMountTree(document, { rows: 3 });
+    const currentTree = createMountTree(document, { rows: 3 });
+    trees.push(alternateTree, currentTree);
+
+    const fiberRootNode = { current: currentTree.hostRoot };
+    alternateTree.hostRoot.stateNode = fiberRootNode;
+    currentTree.hostRoot.stateNode = fiberRootNode;
+
+    const roots = hostRootsOf(document);
+    expect(roots).toEqual([currentTree.hostRoot]);
+
+    const scan = collectMountedInstancesFromRoots(roots);
+    const sourceKey = sourceKeyOfFiber(currentTree.targetRow);
+    expect(sourceKey).not.toBeNull();
+    expect(countInstancesBySourceKey(scan.instances, sourceKey ?? '')).toBe(3);
+  });
+
+  it('preserves mock HostRoots whose stateNode lacks a valid current HostRoot', () => {
+    const treeWithoutCurrent = createMountTree(document, { rows: 2 });
+    treeWithoutCurrent.hostRoot.stateNode = { current: null };
+    trees.push(treeWithoutCurrent);
+
+    expect(hostRootsOf(document)).toEqual([treeWithoutCurrent.hostRoot]);
   });
 
   it('resolves the nearest component and its first host element', () => {

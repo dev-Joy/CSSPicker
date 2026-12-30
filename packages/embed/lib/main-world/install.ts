@@ -27,7 +27,9 @@ import { OVERLAY_HOST_ID } from '../overlay/host';
 import { collectDocumentTarget } from '../document-target/collect-document-target';
 import { layoutEntriesOf } from '../layout/resolve-layout';
 import { withoutPreview } from '../preview/inline-style';
+import { revertTextPreview } from '../preview/text-preview';
 import { DEFAULT_PICK_LRU_LIMIT, createLruMap, type LruMap } from '../pick/lru-map';
+import { rememberPickedElement } from '../pick/picked-element';
 import {
   collectAuthoredDeclarations,
   collectEditContext,
@@ -335,7 +337,13 @@ export const installMainWorldCollector = (deps: MainWorldCollectorDeps): (() => 
       }
 
       // ① Fiber 탐지 로직과 동일한 판정을 쓰기 위해 resolveReactTarget 결과의 경고를 확인한다.
+      revertTextPreview(deps.doc, 'original');
       const { reactTarget, warnings } = resolveReactTarget(element);
+      rememberPickedElement(deps.doc, {
+        pickId: request.value.pickId,
+        element,
+        ...(layerIndex === undefined ? {} : { location: reactTarget.location }),
+      });
       const fiberFound = !warnings.some((warning) => warning.code === 'react-fiber-not-found');
       const fiber = fiberFound ? (findFiber(element)?.fiber ?? null) : null;
       const context = collectEditContext({

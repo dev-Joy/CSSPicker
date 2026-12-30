@@ -182,6 +182,26 @@ const ascendHostRootMemo = (fiber: FiberLike, memo: Map<FiberLike, Ascent>): Fib
   return base.root !== null && path.length + base.distance < MAX_TRAVERSAL ? base.root : null;
 };
 
+/**
+ * React 더블 버퍼링에서 이전(alternate) HostRoot 와 활성(current) HostRoot 는 같은 FiberRootNode(`stateNode`)를 공유한다.
+ * `stateNode.current` 가 유효한 HostRoot(tag === 3)이면 활성 `current` 로 정규화하고,
+ * `stateNode` 나 `current` 가 없는 mock HostRoot 는 그대로 유지한다.
+ */
+const canonicalHostRootOf = (root: FiberLike): FiberLike => {
+  const stateNode = root.stateNode;
+  if (typeof stateNode === 'object' && stateNode !== null && 'current' in stateNode) {
+    const current = (stateNode as { readonly current?: unknown }).current;
+    if (
+      typeof current === 'object' &&
+      current !== null &&
+      (current as FiberLike).tag === HOST_ROOT_TAG
+    ) {
+      return current as FiberLike;
+    }
+  }
+  return root;
+};
+
 /** 문서 내 활성 React 루트(다중 루트 포함). DOM 스캔은 요소 수 상한으로 제한한다. */
 export const hostRootsOf = (
   doc: Document,
@@ -201,8 +221,12 @@ export const hostRootsOf = (
     if (fiber === null) {
       continue;
     }
-    const root = ascendHostRootMemo(fiber, ascents);
-    if (root !== null && !seen.has(root)) {
+    const rawRoot = ascendHostRootMemo(fiber, ascents);
+    if (rawRoot === null) {
+      continue;
+    }
+    const root = canonicalHostRootOf(rawRoot);
+    if (!seen.has(root)) {
       seen.add(root);
       roots.push(root);
     }

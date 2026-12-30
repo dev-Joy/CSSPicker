@@ -12,6 +12,7 @@ import { EditStoreProvider } from '../../lib/edit-store/provider';
 import type { EditItem } from '../../lib/edit-store/types';
 import { useEditStore } from '../../lib/edit-store/use-edit-store';
 import { FEATURE_MESSAGE_TYPES } from '../../lib/messages/types';
+import { rememberPickedElement } from '../../lib/pick/picked-element';
 import { PREVIEW_STYLE_SELECTOR } from '../../lib/preview/engine';
 import { testReactTarget, testStyleContext } from '../../lib/testing/edit-item';
 import { cleanupDom, render, type RenderResult } from '../../lib/testing/render';
@@ -55,12 +56,14 @@ export const setup = async ({
   instanceCount = null,
   aiPatches = [{ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }],
   cssVariables = [],
+  deleteResult,
 }: {
   readonly withParent?: boolean;
   readonly instanceCount?: number | null;
   readonly aiPatches?: readonly StylePreviewPatch[];
   /** 선택한 요소에서 모은 변수. 값은 두 버튼에 직접 둔다. */
   readonly cssVariables?: readonly CssVariableEntry[];
+  readonly deleteResult?: Awaited<ReturnType<EmbedDaemonClient['handleDaemonRequest']>>;
 } = {}) => {
   const page = document.createElement('main');
   const box = document.createElement('section');
@@ -90,7 +93,7 @@ export const setup = async ({
         generated.push(message['body']);
       }
       if (message['method'] === 'DELETE') {
-        return { kind: 'ok', status: 200, data: { deleted: true } };
+        return deleteResult ?? { kind: 'ok', status: 200, data: { deleted: true } };
       }
       if (message['path'] === '/changes' && message['method'] === 'POST') {
         const { items: posted } = message['body'] as { items: PendingChangeDraftInput[] };
@@ -153,6 +156,10 @@ export const setup = async ({
   const pick = async (name: string): Promise<void> => {
     picks += 1;
     const pickId = `pick-${picks}`;
+    const element = page.querySelector(`[data-cp-mount="i-${name}"]`);
+    if (element !== null) {
+      rememberPickedElement(document, { pickId, element });
+    }
     await settle(() =>
       runtime.emitToPanel({
         type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { Locator, Page } from '@playwright/test';
 import {
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type AppliedResponse,
   type McpListPendingResult,
 } from '@csspicker/shared';
@@ -124,7 +125,7 @@ test('쉬운말 컨트롤로 조정하고 생성 프롬프트를 복사·전송�
   expect(claimed.changes).toHaveLength(1);
   const [item] = claimed.changes;
   assert.ok(item !== undefined);
-  assert.ok(!isDomMovePendingChange(item));
+  assert.ok(!isDomMovePendingChange(item) && !isTextChangePendingChange(item));
   expect(item.clientChangeId).toBe(draftChangeId);
   expect(item.changes).toHaveLength(1);
   const [sentChange] = item.changes;

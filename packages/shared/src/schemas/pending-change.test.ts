@@ -10,9 +10,11 @@ import {
 import { normalizeStyleRequest, sanitizeStyleRequest } from '../normalize/style-request.js';
 import {
   CLIENT_CHANGE_ID_A,
+  CLIENT_CHANGE_ID_B,
   sampleDiff,
   sampleDraftInput,
   samplePendingChange,
+  sampleReactTarget,
 } from '../testing/fixtures.js';
 import type { DocumentTarget } from './document-target.js';
 import {
@@ -20,8 +22,12 @@ import {
   PendingChangeBaseSchema,
   PendingChangeDraftInputSchema,
   PendingChangeSchema,
+  TextChangePendingChangeDraftInputSchema,
+  TextChangePendingChangeSchema,
   isDomMovePendingChange,
   isDomMovePendingChangeDraftInput,
+  isTextChangePendingChange,
+  isTextChangePendingChangeDraftInput,
 } from './pending-change.js';
 
 const sampleDocumentTarget = (): DocumentTarget => ({
@@ -450,12 +456,14 @@ describe('styleProps (spec §6.1.12, INT-20261211-140650)', () => {
     );
     const parsedChange = PendingChangeSchema.parse(samplePendingChange({ styleProps }));
     expect(isDomMovePendingChange(parsedChange)).toBe(false);
-    if (!isDomMovePendingChange(parsedChange)) {
+    expect(isTextChangePendingChange(parsedChange)).toBe(false);
+    if (!isDomMovePendingChange(parsedChange) && !isTextChangePendingChange(parsedChange)) {
       expect(parsedChange.styleProps).toEqual(styleProps);
     }
     const parsedDraft = PendingChangeDraftInputSchema.parse({ ...sampleDraftInput(), styleProps });
     expect(isDomMovePendingChangeDraftInput(parsedDraft)).toBe(false);
-    if (!isDomMovePendingChangeDraftInput(parsedDraft)) {
+    expect(isTextChangePendingChangeDraftInput(parsedDraft)).toBe(false);
+    if (!isDomMovePendingChangeDraftInput(parsedDraft) && !isTextChangePendingChangeDraftInput(parsedDraft)) {
       expect(parsedDraft.styleProps).toEqual(styleProps);
     }
   });
@@ -567,5 +575,80 @@ describe('parentChange (spec §6.1.18, INT-20261225-011031)', () => {
   ])('rejects %s', (_name, override) => {
     const value = { ...samplePendingChange(), parentChange: { ...parentChange, ...override } };
     expect(PendingChangeSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('text_change (spec §6.1.20, INT-20261225-011038)', () => {
+  const textDraft = () => ({
+    kind: 'text_change' as const,
+    clientChangeId: CLIENT_CHANGE_ID_B,
+    origin: 'http://127.0.0.1:5173',
+    pageUrl: 'http://localhost:5173/',
+    tabId: 7,
+    reactTarget: sampleReactTarget(),
+    textChange: { before: '로그인', after: '시작하기', origin: 'unknown' as const },
+    instanceCount: 2,
+  });
+
+  const textChangeItem = () => ({
+    ...textDraft(),
+    id: 'a1b2c3d4-5e6f-4789-80ab-cdef01234567',
+    createdAt: '2026-12-29T00:00:00.000Z',
+    status: 'pending' as const,
+  });
+
+  it('parses valid text_change pending change and draft input with type guards', () => {
+    const parsed = PendingChangeSchema.parse(textChangeItem());
+    expect(isTextChangePendingChange(parsed)).toBe(true);
+    expect(isDomMovePendingChange(parsed)).toBe(false);
+    if (isTextChangePendingChange(parsed)) {
+      expect(parsed.textChange).toEqual({
+        before: '로그인',
+        after: '시작하기',
+        origin: 'unknown',
+      });
+      expect(parsed.instanceCount).toBe(2);
+    }
+
+    const draft = PendingChangeDraftInputSchema.parse(textDraft());
+    expect(isTextChangePendingChangeDraftInput(draft)).toBe(true);
+    expect(isDomMovePendingChangeDraftInput(draft)).toBe(false);
+    if (isTextChangePendingChangeDraftInput(draft)) {
+      expect(draft.textChange.after).toBe('시작하기');
+    }
+  });
+
+  it('enforces skipReason iff status === skipped on text_change', () => {
+    expect(
+      TextChangePendingChangeSchema.safeParse({
+        ...textChangeItem(),
+        status: 'skipped',
+        skipReason: 'not-in-source',
+      }).success,
+    ).toBe(true);
+    expect(
+      TextChangePendingChangeSchema.safeParse({ ...textChangeItem(), status: 'skipped' }).success,
+    ).toBe(false);
+    expect(
+      TextChangePendingChangeSchema.safeParse({ ...textChangeItem(), skipReason: 'extra' }).success,
+    ).toBe(false);
+  });
+
+  it('rejects style fields or unknown keys on text_change (strict)', () => {
+    for (const forbidden of [
+      { changes: [] },
+      { rawCss: 'color: red' },
+      { styleRequest: '빨갛게' },
+      { styleContext: samplePendingChange().styleContext },
+      { screenshotId: 'shot-1' },
+      { unknownKey: 1 },
+    ]) {
+      expect(
+        TextChangePendingChangeSchema.safeParse({ ...textChangeItem(), ...forbidden }).success,
+      ).toBe(false);
+      expect(
+        TextChangePendingChangeDraftInputSchema.safeParse({ ...textDraft(), ...forbidden }).success,
+      ).toBe(false);
+    }
   });
 });

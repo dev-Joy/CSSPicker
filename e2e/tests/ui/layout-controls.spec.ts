@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { isDomMovePendingChange, type McpListPendingResult } from '@csspicker/shared';
+import {
+  isDomMovePendingChange,
+  isTextChangePendingChange,
+  type McpListPendingResult,
+} from '@csspicker/shared';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, type Stack } from '../../fixtures/stack';
 import {
@@ -67,7 +71,9 @@ const listOne = async (stack: Stack) => {
   });
   assert.equal(changes.length, 1);
   const item = changes[0];
-  assert.ok(item !== undefined && !isDomMovePendingChange(item));
+  assert.ok(
+    item !== undefined && !isDomMovePendingChange(item) && !isTextChangePendingChange(item),
+  );
   return item;
 };
 

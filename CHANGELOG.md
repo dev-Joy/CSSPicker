@@ -2,6 +2,21 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.272] - 2026-12-30
+
+### Added
+
+- **낮은 대비 경고 (INT-20261225-011042)**: 선택 요소의 글자·배경색 변경 시 WCAG 2.2 밝기 대비를 실시간 측정해 미달 시 비차단 경고를 표시하는 `contrast` 유틸·`useContrastWarning`·`ContrastWarning` UI 및 `pickedElementOf` 선택 요소 추적 추가
+- **글자 내용 변경 요청 (INT-20261225-011038)**: 공유 계약(`CORE spec §6.1.20`, `TextChangeSchema`, `acceptKinds`, `unsupported-change-kind`), 데몬 필터·프롬프트 규칙, MCP 설명·전달, 따옴표 기반 로컬 글자 파서(`parseTextRequest`)·텍스트 노드 `data` 미리보기(`text-preview`)·`useTextRequest` 훅·AI 유출 차단 및 E2E 시나리오 추가
+
+### Changed
+
+- **1,000줄 초과 embed 모듈 분리 (INT-20261225-003526 Phase 2)**: `packages/embed/lib/messages/schemas.ts`(1,246줄 → 57줄 파사드 + 7개 도메인 모듈)와 `packages/embed/embed/InspectorPanel.tsx`(1,430줄 → 808줄 + `panel-helpers`·`use-panel-messages`·`use-panel-actions` 3개 모듈)를 동작 무변경으로 분리(public export 63개 유지, 번들 675,070B < 786,432B)
+
+### Fixed
+
+- React 19 `key` 리마운트 직후 `hostRootsOf`가 `current`/`alternate` HostRoot를 중복 수집해 `instanceCount`가 2배 집계되던 현상을 `canonicalHostRootOf` 정규화로 수정
+
 ## [0.1.271] - 2026-12-30
 
 ### Added

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceAnchorVerification, WsServerEvent } from '@csspicker/shared';
 import { createChangeStore } from './change-store.js';
-import { domMovePendingChange, pendingChange } from './testing/fixtures.js';
+import {
+  domMovePendingChange,
+  pendingChange,
+  textChangePendingChange,
+} from './testing/fixtures.js';
 
 const setup = (claimTimeoutMs = 1_000, retentionMs = 5_000) => {
   let clock = 0;
@@ -559,5 +563,44 @@ describe('change-store updateResolution warnings and revalidation patch (INT-202
     expect(store.getByIds([terminal.id]).changes[0]).toEqual(beforeTerminal);
     expect(store.updateResolution('missing', { reactTarget })).toBe(false);
     expect(events).toEqual([]);
+  });
+
+  it('updates reactTarget, verification and warnings on text_change without adding style/move fields (INT-20261225-011038)', () => {
+    const { store } = setup();
+    const textItem = textChangePendingChange({
+      warnings: [{ code: 'sourcemap-unresolved', message: 'old' }],
+    });
+    store.add([textItem]);
+    const nextTarget = { ...textItem.reactTarget, slotSelector: 'button.primary' };
+    const verification = {
+      confidence: 'exact' as const,
+      rootResolutionSource: 'manual-binding' as const,
+      projectRoot: '/work/app',
+      resolvedFile: '/work/app/src/components/Button.tsx',
+      resolvedRelativeFile: 'src/components/Button.tsx',
+      originalLine: 42,
+      originalColumn: 5,
+      resolvedLine: 42,
+      resolvedColumn: 5,
+      lineDelta: 0,
+      matchCount: 1,
+    };
+    expect(
+      store.updateResolution(textItem.id, {
+        reactTarget: nextTarget,
+        verification,
+        warnings: [],
+      }),
+    ).toBe(true);
+    const updated = store.getByIds([textItem.id]).changes[0];
+    expect(updated).toMatchObject({
+      kind: 'text_change',
+      reactTarget: nextTarget,
+      verification,
+      textChange: textItem.textChange,
+    });
+    expect(updated?.warnings).toBeUndefined();
+    expect(updated !== undefined && 'mutation' in updated).toBe(false);
+    expect(updated !== undefined && 'parentChange' in updated).toBe(false);
   });
 });

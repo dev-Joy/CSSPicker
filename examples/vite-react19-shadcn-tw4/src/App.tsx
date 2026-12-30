@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AmbiguousPair } from './components/AmbiguousPair';
+import { TextCases } from './components/TextCases';
 import { TokenButton } from './components/TokenButton';
 import { Popover } from './components/ui/Popover';
 import { UpgradeButton } from './components/UpgradeButton';
@@ -70,6 +71,7 @@ export function App() {
           </div>
         </div>
       </section>
+      <TextCases />
     </main>
   );
 }

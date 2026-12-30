@@ -5,6 +5,7 @@ import {
   ChangeWarningSchema,
   DomMovePendingChangeSchema,
   PendingChangeBaseSchema,
+  TextChangePendingChangeSchema,
   refineSkipReason,
 } from './pending-change.js';
 import { refineStructuredRequests } from './structured-request.js';
@@ -112,9 +113,13 @@ export const McpStylePendingChangeSchema = PendingChangeBaseSchema.omit({ styleR
 /** list_pending_changes dom_move 항목 view(spec §6.1.13·§6.5). */
 export const McpDomMovePendingChangeSchema = DomMovePendingChangeSchema;
 
+/** list_pending_changes text_change 항목 view(spec §6.1.20·§6.5). */
+export const McpTextChangePendingChangeSchema = TextChangePendingChangeSchema;
+
 export const McpPendingChangeSchema = z.union([
   McpStylePendingChangeSchema,
   McpDomMovePendingChangeSchema,
+  McpTextChangePendingChangeSchema,
 ]);
 
 export const McpListPendingResultSchema = z.object({
@@ -127,5 +132,6 @@ export const McpListPendingResultSchema = z.object({
 export type UserDesiredVisualResult = z.infer<typeof UserDesiredVisualResultSchema>;
 export type McpStylePendingChange = z.infer<typeof McpStylePendingChangeSchema>;
 export type McpDomMovePendingChange = z.infer<typeof McpDomMovePendingChangeSchema>;
+export type McpTextChangePendingChange = z.infer<typeof McpTextChangePendingChangeSchema>;
 export type McpPendingChange = z.infer<typeof McpPendingChangeSchema>;
 export type McpListPendingResult = z.infer<typeof McpListPendingResultSchema>;

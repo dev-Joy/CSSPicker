@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-011042
 title: 낮은 대비 경고
-status: active
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-29
+updated: 2026-12-30
 updated_at: 2026-12-29T22:49:52+09:00
 ---
 
@@ -54,7 +54,12 @@ updated_at: 2026-12-29T22:49:52+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 대비 계산과 화면 읽기 함수(plan Step 1~3)
-- [ ] T-02 [P2] 미리보기 연결(plan Step 4) (depends: T-01)
-- [ ] T-03 [P2] 경고 표시(plan Step 5) (depends: T-02)
-- [ ] T-04 [P2] 브라우저 검증과 번들 크기 확인(plan Step 6) (depends: T-03)
+- [x] T-01 [P2] 대비 계산과 화면 읽기 함수(plan Step 1~3) (2026-12-30)
+- [x] T-02 [P2] 미리보기 연결(plan Step 4) (depends: T-01) (2026-12-30)
+- [x] T-03 [P2] 경고 표시(plan Step 5) (depends: T-02) (2026-12-30)
+- [x] T-04 [P2] 브라우저 검증과 번들 크기 확인(plan Step 6) (depends: T-03) (2026-12-30)
+
+## 결과
+- 완료일: 2026-12-30. `packages/embed/lib/contrast/`(대비 계산·투명 배경 합성·화면 읽기·판정·훅)·`ContrastWarning` UI·`picked-element` 공용 유틸을 구현해 색 변경 시 WCAG AA 미달 경고 및 변경 전 값 표시(차단 없음·토큰 0)를 완료했다.
+- `pnpm lint`·`typecheck`·`typecheck:e2e`·`build`(`inspector.iife.js` 647,064 bytes < 786,432 bytes), `@csspicker/embed` 143/143(2,052 tests), Playwright `contrast-warning.spec.ts` 6/6 통과 및 `zAgent-conformance-reviewer` 1-pass `PASS`(46/46 요구·13/13 컨벤션).
+- 상세: [result.md](result.md)

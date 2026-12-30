@@ -4,6 +4,8 @@ import {
   isDomMovePendingChange,
   isDomMovePendingChangeDraftInput,
   isProtectedArea,
+  isTextChangePendingChange,
+  isTextChangePendingChangeDraftInput,
   normalizeOriginKey,
   normalizeStyleRequest,
   type ChangeWarning,
@@ -115,7 +117,7 @@ export type ResolvableChange = {
   readonly origin: string;
   readonly reactTarget: ReactTarget;
   readonly warnings?: readonly ChangeWarning[];
-  readonly kind?: 'style' | 'dom_move';
+  readonly kind?: 'style' | 'dom_move' | 'text_change';
   readonly mutation?: DomMoveMutation;
   readonly sourcePathHints?: readonly string[];
   readonly styleReference?: StyleReference;
@@ -852,7 +854,7 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
         origin: originKey ?? input.origin,
       };
       let base: PendingChange;
-      if (isDomMovePendingChangeDraftInput(input)) {
+      if (isDomMovePendingChangeDraftInput(input) || isTextChangePendingChangeDraftInput(input)) {
         base = {
           ...input,
           ...common,
@@ -879,19 +881,28 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
         return base;
       }
       try {
-        const { mutation, ...restResolved } = await resolveLocations(
-          deps.resolution,
-          input,
-          originKey,
-        );
-        if (base.kind === 'dom_move') {
+        const { mutation, styleReference, parentChange, structuredParent, ...commonResolved } =
+          await resolveLocations(deps.resolution, input, originKey);
+        if (isDomMovePendingChange(base)) {
           return {
             ...base,
-            ...restResolved,
+            ...commonResolved,
             ...(mutation === undefined ? {} : { mutation }),
           };
         }
-        return { ...base, ...restResolved };
+        if (isTextChangePendingChange(base)) {
+          return {
+            ...base,
+            ...commonResolved,
+          };
+        }
+        return {
+          ...base,
+          ...commonResolved,
+          ...(styleReference === undefined ? {} : { styleReference }),
+          ...(parentChange === undefined ? {} : { parentChange }),
+          ...(structuredParent === undefined ? {} : { structuredParent }),
+        };
       } catch {
         // NFR-04: 경로 해석 실패는 크래시 없이 입력 그대로 저장
         return base;
@@ -907,23 +918,28 @@ export const createChangePipeline = (deps: ChangePipelineDeps = {}): ChangePipel
       );
       const draftMutation =
         change.kind === 'dom_move' && change.mutation !== undefined ? change.mutation : undefined;
+      const styleFields =
+        isDomMovePendingChange(change) || isTextChangePendingChange(change)
+          ? {}
+          : {
+              ...(change.styleReference === undefined
+                ? {}
+                : { styleReference: change.styleReference }),
+              ...(change.parentChange === undefined ? {} : { parentChange: change.parentChange }),
+              ...(change.structuredParent === undefined
+                ? {}
+                : { structuredParent: change.structuredParent }),
+            };
       const input: ResolvableChange = {
         origin: change.origin,
         reactTarget: change.reactTarget,
         warnings: baseWarnings,
         ...(draftMutation === undefined ? {} : { kind: 'dom_move', mutation: draftMutation }),
+        ...(isTextChangePendingChange(change) ? { kind: 'text_change' } : {}),
         ...(change.sourcePathHints === undefined
           ? {}
           : { sourcePathHints: change.sourcePathHints }),
-        ...(isDomMovePendingChange(change) || change.styleReference === undefined
-          ? {}
-          : { styleReference: change.styleReference }),
-        ...(isDomMovePendingChange(change) || change.parentChange === undefined
-          ? {}
-          : { parentChange: change.parentChange }),
-        ...(isDomMovePendingChange(change) || change.structuredParent === undefined
-          ? {}
-          : { structuredParent: change.structuredParent }),
+        ...styleFields,
       };
       try {
         const result = await resolveLocations(

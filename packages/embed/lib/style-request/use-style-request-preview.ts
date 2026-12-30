@@ -122,10 +122,13 @@ export type StyleRequestPreviewController = {
   choose(answer: LayoutAnswers): void;
   /** 지금까지 고른 답. 배치 컨트롤 상태를 읽을 때 함께 쓴다. */
   getAnswers(): LayoutAnswers;
+  /** 지금 화면에 보이는 확정 전 값. AI 값 뒤에 직접 적은 값을 둔다. */
+  getShown(changeId: string): readonly ParsedStyleDeclaration[];
   /** 컨트롤로 정한 배치만 지운다. */
   resetLayout(): void;
   cancel(): void;
-  confirm(): void;
+  /** 새 문장을 먼저 보여 주기만 했거나 활성 미리보기가 없으면 false, 실제 확정하면 true. */
+  confirm(): boolean;
   clearActive(): void;
 };
 
@@ -994,15 +997,15 @@ export const useStyleRequestPreview = (
     setIsUnsaved(false);
   }, [forgetInput, invalidate, sendClear]);
 
-  const confirm = useCallback((): void => {
+  const confirm = useCallback((): boolean => {
     const active = activeRef.current;
     if (timerRef.current !== null && active?.text !== valueRef.current.trim()) {
       setIsUnsaved(true);
       apply(valueRef.current);
-      return;
+      return false;
     }
     if (active === null) {
-      return;
+      return false;
     }
     const { llm, parentChildCount } = active;
     const layoutBlocked = (optionsRef.current.itemState ?? 'default') !== 'default';
@@ -1044,6 +1047,7 @@ export const useStyleRequestPreview = (
     } else if (declarations.length > 0) {
       optionsRef.current.onConfirmDeclarations(active.changeId, declarations);
     }
+    return true;
   }, [apply, forgetInput, invalidate, sendClear]);
 
   const clearActive = useCallback((): void => {
@@ -1220,6 +1224,10 @@ export const useStyleRequestPreview = (
   }, [subscribe]);
 
   const getAnswers = useCallback((): LayoutAnswers => answersRef.current, []);
+  const getShown = useCallback((changeId: string): readonly ParsedStyleDeclaration[] => {
+    const active = activeRef.current;
+    return active?.changeId !== changeId ? [] : [...(active.llm?.self ?? []), ...active.declarations];
+  }, []);
 
   const shownState = useMemo(
     () => (isUnsaved ? { ...(state ?? EMPTY_STATE), isUnsaved } : state),
@@ -1251,6 +1259,7 @@ export const useStyleRequestPreview = (
     state: shownState,
     chromeAi,
     getAnswers,
+    getShown,
     apply,
     schedule,
     requestAi,

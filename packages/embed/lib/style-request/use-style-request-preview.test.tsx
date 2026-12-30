@@ -460,4 +460,94 @@ describe('useStyleRequestPreview (3-stage fallback & Chrome AI)', () => {
     expect(hook.current.chromeAi.error).toBe('네트워크 오류로 다운로드에 실패했습니다.');
     hook.unmount();
   });
+
+  it('exposes shown declarations via getShown for direct CSS, Chrome AI, and daemon LLM with direct CSS last', async () => {
+    const bus = createBus();
+    const chrome = createMockChromeAi(
+      'available',
+      JSON.stringify({
+        patches: [
+          {
+            target: 'self',
+            declarations: [
+              { property: 'color', value: 'red' },
+              { property: 'background-color', value: 'yellow' },
+            ],
+          },
+        ],
+      }),
+    );
+    const daemon = createDaemon(true, {
+      patches: [{ target: 'self', declarations: [{ property: 'background-color', value: 'blue' }] }],
+      droppedCount: 0,
+    });
+
+    const hook = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      daemon,
+      getLanguageModel: () => chrome.api,
+      storage: createMemoryStorage(),
+    });
+    await flushMicrotasks();
+
+    expect(hook.current.getShown('c1')).toEqual([]);
+
+    // 1. 직접 CSS 입력
+    act(() => {
+      hook.current.apply('color: yellow; padding: 12px');
+    });
+    await flushMicrotasks();
+    expect(hook.current.getShown('c1')).toEqual([
+      { property: 'color', value: 'yellow', source: 'color: yellow' },
+      { property: 'padding', value: '12px', source: 'padding: 12px' },
+    ]);
+    expect(hook.current.getShown('other')).toEqual([]);
+
+    // 2. Chrome AI + 직접 CSS 동시 적용: llm.self 뒤에 직접 CSS가 온다(직접 CSS 우선)
+    act(() => {
+      hook.current.apply('color: black, 노란 배경으로');
+    });
+    await flushMicrotasks(10);
+    expect(hook.current.getShown('c1')).toEqual([
+      { property: 'background-color', value: 'yellow', source: 'color: black, 노란 배경으로' },
+      { property: 'color', value: 'black', source: 'color: black' },
+    ]);
+    expect(hook.current.getShown('other')).toEqual([]);
+
+    act(() => {
+      hook.current.cancel();
+    });
+    expect(hook.current.getShown('c1')).toEqual([]);
+
+    // 3. 데몬 외부 LLM (Chrome AI 없음)
+    hook.rerender({
+      changeId: 'c2',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      daemon,
+      getLanguageModel: () => null,
+      storage: createMemoryStorage(),
+    });
+    await flushMicrotasks();
+    act(() => {
+      hook.current.requestAi('파란 배경으로');
+    });
+    await flushMicrotasks(10);
+    expect(hook.current.getShown('c2')).toEqual([
+      { property: 'background-color', value: 'blue', source: '파란 배경으로' },
+    ]);
+    expect(hook.current.getShown('c1')).toEqual([]);
+
+    hook.unmount();
+  });
 });

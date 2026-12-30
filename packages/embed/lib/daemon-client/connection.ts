@@ -72,7 +72,7 @@ export const wsProtocols = (token: string): string[] => [
   `${WS_TOKEN_PROTOCOL_PREFIX}${token}`,
 ];
 
-const PENDING_RESYNC_PATH = '/changes/pending?includeClaimed=true';
+const PENDING_RESYNC_PATH = '/changes/pending?includeClaimed=true&acceptKinds=text_change';
 
 export const createDaemonConnection = (options: DaemonConnectionOptions): DaemonConnection => {
   let wsState: WsConnectionState = 'closed';

@@ -148,7 +148,7 @@ describe('createDaemonConnection', () => {
 
   it('re-probes with exponential backoff after an established socket drops', async () => {
     const t = setup({
-      routes: { '/changes/pending?includeClaimed=true': { status: 200, body: { changes: [] } } },
+      routes: { '/changes/pending?includeClaimed=true&acceptKinds=text_change': { status: 200, body: { changes: [] } } },
     });
     await t.connection.start();
     t.fire(t.sockets[0], 'onopen');
@@ -170,7 +170,7 @@ describe('createDaemonConnection', () => {
     const t = setup({
       localIds: ['open', 'done', 'gone'],
       routes: {
-        '/changes/pending?includeClaimed=true': { status: 200, body: { changes: [] } },
+        '/changes/pending?includeClaimed=true&acceptKinds=text_change': { status: 200, body: { changes: [] } },
         '/changes?ids=open,done,gone': {
           status: 200,
           body: { changes: [], notFoundIds: ['open', 'done', 'gone'] },
@@ -181,7 +181,7 @@ describe('createDaemonConnection', () => {
     t.fire(t.sockets[0], 'onopen');
     await flush();
     expect(t.fetchFn).toHaveBeenCalledWith(
-      'http://127.0.0.1:49154/changes/pending?includeClaimed=true',
+      'http://127.0.0.1:49154/changes/pending?includeClaimed=true&acceptKinds=text_change',
       expect.anything(),
     );
     expect(t.onSyncResolved).toHaveBeenCalledWith({
@@ -231,7 +231,7 @@ describe('createDaemonConnection', () => {
 
   it('dispatches only schema-valid WS events', async () => {
     const t = setup({
-      routes: { '/changes/pending?includeClaimed=true': { status: 200, body: { changes: [] } } },
+      routes: { '/changes/pending?includeClaimed=true&acceptKinds=text_change': { status: 200, body: { changes: [] } } },
     });
     await t.connection.start();
     t.fire(t.sockets[0], 'onopen');
@@ -250,7 +250,7 @@ describe('createDaemonConnection', () => {
 
   it('stop() closes the socket and cancels pending reconnects', async () => {
     const t = setup({
-      routes: { '/changes/pending?includeClaimed=true': { status: 200, body: { changes: [] } } },
+      routes: { '/changes/pending?includeClaimed=true&acceptKinds=text_change': { status: 200, body: { changes: [] } } },
     });
     await t.connection.start();
     t.fire(t.sockets[0], 'onopen');

@@ -2,6 +2,7 @@ import { isAbsolute, join, posix } from 'node:path';
 import {
   isDomMovePendingChange,
   isProtectedArea,
+  isTextChangePendingChange,
   type ChangeWarning,
   type ComponentNode,
   type DomMoveMutation,
@@ -60,7 +61,7 @@ export type WorkspaceIsolationFilter = {
 
 /** §6.1.18·§6.1.19 — 항목에 붙은 부모 위치(`parentChange`·`structuredParent`). */
 const parentsOf = (change: PendingChange): ParentResolution[] =>
-  isDomMovePendingChange(change)
+  isDomMovePendingChange(change) || isTextChangePendingChange(change)
     ? []
     : [change.parentChange, change.structuredParent].filter((parent) => parent !== undefined);
 
@@ -81,7 +82,7 @@ const locationsOf = (change: PendingChange): SourceLocation[] => {
     if (referenceReactTarget !== undefined) {
       locations.push(referenceReactTarget.location);
     }
-  } else {
+  } else if (!isTextChangePendingChange(change)) {
     locations.push(...parentsOf(change).map(({ reactTarget }) => reactTarget.location));
   }
   return locations;
@@ -564,6 +565,25 @@ export const createWorkspaceIsolationFilter = (
       };
     }
 
+    if (isTextChangePendingChange(change)) {
+      if (
+        nextLocation === change.reactTarget.location &&
+        !chainChanged &&
+        nextVerification === change.verification
+      ) {
+        return change;
+      }
+      return {
+        ...change,
+        reactTarget: {
+          ...change.reactTarget,
+          location: nextLocation,
+          ...(chainChanged ? { componentChain: nextChain } : {}),
+        },
+        ...(nextVerification === undefined ? {} : { verification: nextVerification }),
+      };
+    }
+
     const reference = change.styleReference;
     let nextReference = reference;
     if (reference !== undefined && reference.location !== null) {
@@ -715,7 +735,11 @@ export const createWorkspaceIsolationFilter = (
     };
     // parentChange 와 structuredParent 는 같은 부모이므로 한 번만 확인한다(§6.1.19).
     const [parent] = parentsOf(confirmed);
-    if (isDomMovePendingChange(confirmed) || parent === undefined) {
+    if (
+      isDomMovePendingChange(confirmed) ||
+      isTextChangePendingChange(confirmed) ||
+      parent === undefined
+    ) {
       return confirmed;
     }
     const { parentChange, structuredParent } = confirmed;

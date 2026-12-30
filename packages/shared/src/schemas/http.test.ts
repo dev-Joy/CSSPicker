@@ -34,7 +34,10 @@ import {
   TooManyRequestsErrorSchema,
   UnauthorizedErrorSchema,
 } from './http.js';
-import { isDomMovePendingChangeDraftInput } from './pending-change.js';
+import {
+  isDomMovePendingChangeDraftInput,
+  isTextChangePendingChangeDraftInput,
+} from './pending-change.js';
 
 describe('POST /changes schemas', () => {
   it('accepts distinct clientChangeIds and echoes them in the response', () => {
@@ -105,7 +108,11 @@ describe('POST /changes schemas', () => {
     });
     const first = parsed.items[0];
     expect(
-      first && !isDomMovePendingChangeDraftInput(first) ? first.styleProps : undefined,
+      first &&
+        !isDomMovePendingChangeDraftInput(first) &&
+        !isTextChangePendingChangeDraftInput(first)
+        ? first.styleProps
+        : undefined,
     ).toEqual(styleProps);
     expect(
       PostChangesRequestSchema.safeParse({
@@ -157,6 +164,10 @@ describe('GET /changes/pending schemas', () => {
     ).toEqual({ limit: 10, workspaceRoot: '/work/app', includeClaimed: false });
     expect(PendingQuerySchema.parse({})).toEqual({});
     expect(PendingQuerySchema.parse({ claim: 'true' })).toEqual({});
+    expect(PendingQuerySchema.parse({ acceptKinds: 'text_change, , unknown_kind ' })).toEqual({
+      acceptKinds: ['text_change', 'unknown_kind'],
+    });
+    expect(PendingQuerySchema.parse({ acceptKinds: ' , ' })).toEqual({ acceptKinds: [] });
   });
 
   it('rejects invalid limit and boolean strings', () => {
@@ -184,8 +195,10 @@ describe('POST /changes/claim schemas', () => {
         limit: 5,
         workspaceRoot: '/work/app',
         consumerId: 'agent-1',
+        acceptKinds: ['text_change', 'future_kind'],
       }).success,
     ).toBe(true);
+    expect(ClaimRequestSchema.safeParse({ acceptKinds: 'text_change' }).success).toBe(false);
     expect(ClaimRequestSchema.safeParse({ limit: 0 }).success).toBe(false);
     expect(ClaimRequestSchema.safeParse({ ids: ['a'] }).success).toBe(true);
   });

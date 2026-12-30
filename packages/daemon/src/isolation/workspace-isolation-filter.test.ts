@@ -4,13 +4,19 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   isDomMovePendingChange,
+  isTextChangePendingChange,
   type PendingChange,
   type SourceAnchorVerification,
   type StylePendingChange,
 } from '@csspicker/shared';
 import { createCodeAnchorVerifier } from '../anchor/code-anchor-verifier.js';
 import { nodeFsDeps } from '../fs-deps.js';
-import { domMovePendingChange, draftInput, pendingChange } from '../testing/fixtures.js';
+import {
+  domMovePendingChange,
+  draftInput,
+  pendingChange,
+  textChangePendingChange,
+} from '../testing/fixtures.js';
 import {
   createWorkspaceIsolationFilter,
   type IsolationFs,
@@ -845,7 +851,7 @@ describe('createWorkspaceIsolationFilter', () => {
     });
     const locate = async (change: PendingChange, workspaceRoot?: string) => {
       const [first] = (await filter.apply([change], workspaceRoot)).included;
-      if (first === undefined || isDomMovePendingChange(first)) {
+      if (first === undefined || isDomMovePendingChange(first) || isTextChangePendingChange(first)) {
         throw new Error('expected the style item to be kept');
       }
       return first.styleReference?.location;
@@ -887,7 +893,9 @@ describe('createWorkspaceIsolationFilter', () => {
         },
       }) as PendingChange;
     const parentOf = (change: PendingChange | undefined) =>
-      change === undefined || isDomMovePendingChange(change) ? undefined : change.parentChange;
+      change === undefined || isDomMovePendingChange(change) || isTextChangePendingChange(change)
+        ? undefined
+        : change.parentChange;
 
     it('rebases an inside parent and drops the whole item when the parent is outside', async () => {
       const root = join(projectA, 'apps', 'web');
@@ -947,7 +955,7 @@ describe('createWorkspaceIsolationFilter', () => {
         };
       };
       const structuredOf = (change: PendingChange | undefined) =>
-        change === undefined || isDomMovePendingChange(change)
+        change === undefined || isDomMovePendingChange(change) || isTextChangePendingChange(change)
           ? undefined
           : change.structuredParent;
 
@@ -1847,5 +1855,36 @@ describe('createWorkspaceIsolationFilter dom_move multi-location isolation (INT-
     }
     expect(first.mutation.movedElementSource).toBeNull();
     expect(first.mutation.referenceElementSource).toBeNull();
+  });
+
+  it('rebases confirmed text_change inside workspaceRoot and drops outside text_change (INT-20261225-011038)', async () => {
+    const inside = textChangePendingChange({
+      reactTarget: {
+        reactVersion: '19.0.0',
+        fiberKey: '__reactFiber$',
+        location: { file: 'src/components/ItemA.tsx', line: 4, column: 1, source: 'debugSource' },
+        componentChain: [{ name: 'ItemA', isUserCode: true }],
+        slotSelector: 'button',
+        scope: 'instance',
+      },
+      verification: confirmedVerification(subProjectRoot),
+    });
+    const outside = textChangePendingChange({
+      reactTarget: {
+        ...inside.reactTarget,
+        location: { file: '../outside/Secret.tsx', line: 1, column: 1, source: 'debugSource' },
+      },
+      verification: confirmedVerification(subProjectRoot),
+    });
+
+    const result = await filter.apply([inside, outside], workspaceRoot);
+    expect(result.included).toHaveLength(1);
+    const first = result.included[0];
+    expect(first && isTextChangePendingChange(first)).toBe(true);
+    if (!first || !isTextChangePendingChange(first)) {
+      return;
+    }
+    expect(first.reactTarget.location.file).toBe('apps/web/src/components/ItemA.tsx');
+    expect(first.textChange).toEqual(inside.textChange);
   });
 });

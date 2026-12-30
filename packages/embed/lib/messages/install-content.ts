@@ -34,6 +34,7 @@ import {
 import { createReferencePick, type ReferencePick } from '../style-copy/reference-pick';
 import { collectPreviewContext } from '../style-request/collect-preview-context';
 import { clearAllPreviewMarks, resolveTargetElements } from '../preview/targets';
+import { revertTextPreview } from '../preview/text-preview';
 import { createBridgeChannel, type BridgeWindowWithEvents } from './bridge';
 import { createContentRouter } from './content-router';
 import {
@@ -283,6 +284,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
         } else {
           activeSelection.hide();
         }
+        revertTextPreview(deps.doc, 'original');
         deps.requestPick({
           requestId,
           x: point.x,
@@ -714,6 +716,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       for (const changeId of parsed.value.changeIds) {
         clearInlineStylePreview(deps.doc, changeId);
       }
+      revertTextPreview(deps.doc, 'original');
       if (preview === null) {
         return;
       }
@@ -741,6 +744,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       referencePick?.end();
       preview?.clear();
       clearInlineStylePreview(deps.doc);
+      revertTextPreview(deps.doc, 'original');
       preview?.setHoverPinRule(null);
       clearForceHovers(deps.doc);
       domMoveController?.disable();
@@ -877,6 +881,7 @@ export const installContentFeatures = (deps: InstallContentDeps): ContentFeature
       preview?.clear();
       preview?.clearAgentPreview();
       clearInlineStylePreview(deps.doc);
+      revertTextPreview(deps.doc, 'original');
       clearAllPreviewMarks(deps.doc);
       clearMountStamps(deps.doc);
       clearForceHovers(deps.doc);

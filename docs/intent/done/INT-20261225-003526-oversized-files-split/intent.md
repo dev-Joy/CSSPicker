@@ -1,10 +1,10 @@
 ---
 id: INT-20261225-003526
 title: 1,000줄 초과 파일 5개 책임별 모듈 분리
-status: active
+status: done
 priority: P2
 created: 2026-12-25
-updated: 2026-12-29
+updated: 2026-12-30
 updated_at: 2026-12-29T22:48:27+09:00
 ---
 
@@ -47,8 +47,13 @@ updated_at: 2026-12-29T22:48:27+09:00
 
 ## 작업 (Tasks)
 - [x] T-01 [P2] Phase 1: cli `mcp-config.ts`, daemon `code-anchor-verifier.ts` 분리 (2026-12-27)
-- [ ] T-02 [P2] Phase 2 착수 확인: INT-20261229-215442 → INT-20261225-011042 → INT-20261225-011038 완료, 줄 수·export·사용처 재집계
+- [x] T-02 [P2] Phase 2 착수 확인: INT-20261229-215442 → INT-20261225-011042 → INT-20261225-011038 완료, 줄 수·export·사용처 재집계 (2026-12-30)
 - [-] T-03 [P2] `parse-style-request.ts` 분리 — INT-20261229-215442에서 259줄로 줄어 나눌 이유가 없음 (2026-12-29, D-02)
-- [ ] T-04 [P2] `schemas.ts` 분리
-- [ ] T-05 [P2] `InspectorPanel.tsx` 분리
-- [ ] T-06 [P2] 통합 검증(전체 테스트·번들·브라우저·정합성 2-pass)
+- [x] T-04 [P2] `schemas.ts` 분리 (2026-12-30)
+- [x] T-05 [P2] `InspectorPanel.tsx` 분리 (2026-12-30)
+- [x] T-06 [P2] 통합 검증(전체 테스트·번들·브라우저·정합성 2-pass) (2026-12-30)
+
+## 결과
+- 완료일: 2026-12-30. Phase 1(`mcp-config.ts`·`code-anchor-verifier.ts`)과 Phase 2(`schemas.ts` 1,246줄 → 57줄 + 7파일, `InspectorPanel.tsx` 1,430줄 → 808줄 + 3파일; `parse-style-request.ts` 264줄은 D-02 제외) 분리를 완료해 진입점 public export 63개 보존·외부 import 변경 0건·26파일 전수 ≤ 1,000줄을 달성했다.
+- `pnpm lint`·`oxlint import/no-cycle`(신규 순환 0건)·`oxfmt --check` 12/12·`typecheck` 6/6·`build` 6/6(`inspector.iife.js` 675,070 bytes < 786,432 bytes), 대상 테스트 및 Playwright `ui-shadcn` 36/36 + 재빌드 `text-change.spec.ts` 3/3 통과, `zAgent-conformance-reviewer` 2-pass `PASS_WITH_NOTES` + `PASS_WITH_NOTES`(코드 결함 0건).
+- 상세: [result.md](result.md)
