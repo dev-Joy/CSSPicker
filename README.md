@@ -44,7 +44,7 @@ Claude Code·Codex·OpenCode 같은 에이전트가 MCP로 가져가 실제 코�
 
 > [!IMPORTANT]
 > **게시 전 실행 안내** — `csspicker`는 아직 npm 레지스트리에 게시되지 않아 `npx csspicker`가 동작하지 않습니다(`npm view csspicker` → 404).
-> 게시 전까지는 이 저장소에서 `pnpm install && pnpm build` 후 `node packages/cli/dist/bin.js <명령|프로젝트-경로>`로 실행하거나(저장소 루트에서는 `pnpm csspicker <프로젝트-경로>`), 아래 문서의 `npx csspicker <인자>` 명령을 `node packages/cli/dist/bin.js <인자>`로 바꿔 실행하세요. npm 게시 후에는 README의 `npx csspicker` 명령을 그대로 사용하면 됩니다.
+> 게시 전까지는 [전역 명령으로 한 번만 연결](#-빠른-시작)해 어디서든 `csspicker <인자>`로 쓰는 방법이 가장 간단합니다. 연결하지 않으려면 이 저장소에서 `pnpm install && pnpm build` 후 `node packages/cli/dist/bin.js <명령|프로젝트-경로>`로 실행하거나(저장소 루트에서는 `pnpm csspicker <프로젝트-경로>`), 아래 문서의 `npx csspicker <인자>` 명령을 `node packages/cli/dist/bin.js <인자>`로 바꿔 실행하세요. npm 게시 후에는 README의 `npx csspicker` 명령을 그대로 사용하면 됩니다.
 
 ---
 
@@ -54,15 +54,31 @@ Claude Code·Codex·OpenCode 같은 에이전트가 MCP로 가져가 실제 코�
 
 ### 1️⃣ 실행하기
 
-```bash
-# 지금(npm 게시 전) — 이 저장소 체크아웃 기준
-pnpm install && pnpm build
-pnpm csspicker ../my-project            # = node packages/cli/dist/bin.js ../my-project
+**처음 한 번만** — 이 저장소 루트에서 빌드한 뒤 `csspicker` 명령을 전역으로 연결합니다.
 
-# npm 게시 후 — 대상 프로젝트 디렉터리에서
-npx csspicker                           # 현재 디렉터리가 대상
-npx csspicker ../my-project             # 다른 경로 지정
+```bash
+pnpm install && pnpm build
+npm install -g ./packages/cli
 ```
+
+**평소에 쓸 때** — 대상 프로젝트 디렉터리에서 실행합니다.
+
+```bash
+csspicker                               # 현재 디렉터리가 대상
+csspicker ../my-project                 # 다른 경로 지정
+```
+
+**CSSPicker 코드를 고쳤을 때** — 저장소 루트에서 다시 빌드합니다. 전역 명령이 이 저장소를 직접 가리키므로 재설치는 필요 없고, 실행 중인 `csspicker`(데몬 포함)만 재시작합니다.
+
+```bash
+pnpm build
+```
+
+- 저장소 폴더를 옮기거나 지우면 명령이 동작하지 않습니다. 옮겼다면 새 위치에서 `npm install -g ./packages/cli`를 다시 실행하세요.
+- nvm으로 Node 버전을 바꾸면 그 버전에서 전역 연결을 다시 실행해야 합니다.
+- 연결 해제: `npm uninstall -g csspicker`
+
+전역 연결 없이 저장소 루트에서 `pnpm csspicker ../my-project`로 실행할 수도 있습니다. npm 게시 후에는 저장소 없이 대상 프로젝트 디렉터리에서 `npx csspicker`로 실행합니다.
 
 ### 2️⃣ 승인 요약 확인
 
