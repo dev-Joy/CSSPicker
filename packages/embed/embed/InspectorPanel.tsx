@@ -48,6 +48,7 @@ import {
   type HoverPinState,
   type Notice,
 } from './inspector-panel/panel-helpers';
+import { useFloatingDrag } from './inspector-panel/use-floating-drag';
 import { usePanelActions } from './inspector-panel/use-panel-actions';
 import { usePanelMessages } from './inspector-panel/use-panel-messages';
 
@@ -103,6 +104,7 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
   const panelRef = useRef<HTMLElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const prevOpenRef = useRef(open);
+  const floatingDrag = useFloatingDrag({ dock, open, panelRef });
   /** 전송·되돌리기·다시 실행을 누를 때 포커스가 있던 요소. */
   const actionFocusRef = useRef<Element | null>(null);
 
@@ -472,9 +474,27 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
           aria-label="CSSPicker 패널"
           data-cp-embed-panel=""
           data-dock={dock}
+          data-dragging={floatingDrag.dragging ? 'true' : undefined}
+          style={floatingDrag.panelStyle}
         >
-          <header className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
-            <h1 className="text-[17px] font-semibold">CSSPicker</h1>
+          <header
+            data-cp-embed-drag-handle={dock === 'floating' ? '' : undefined}
+            onPointerDown={floatingDrag.handlePointerDown}
+            onDoubleClick={floatingDrag.handleDoubleClick}
+            className={`flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5${
+              dock === 'floating' ? ' cp-embed-drag-handle' : ''
+            }`}
+          >
+            <div className="flex items-center gap-1.5">
+              {dock === 'floating' ? (
+                <span
+                  data-cp-embed-drag-grip=""
+                  aria-hidden="true"
+                  className="cp-embed-drag-grip"
+                />
+              ) : null}
+              <h1 className="text-[17px] font-semibold">CSSPicker</h1>
+            </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <div role="group" aria-label="패널 위치" className="flex items-center gap-1.5">
                 {DOCKS.map((option) => (

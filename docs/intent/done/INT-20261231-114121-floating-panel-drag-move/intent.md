@@ -1,7 +1,7 @@
 ---
 id: INT-20261231-114121
 title: 플로팅 패널 마우스 드래그 이동
-status: planned
+status: done
 priority: P2
 created: 2026-12-31
 updated: 2026-12-31
@@ -52,7 +52,12 @@ updated_at: 2026-12-31T11:41:22+09:00
 - 없음
 
 ## 작업 (Tasks)
-- [ ] T-01 [P2] 플로팅 패널 위치 상태·뷰포트 클램핑·`localStorage` 안전 저장/복원 유틸 및 단위 테스트 구현
-- [ ] T-02 [P2] `InspectorPanel` 플로팅 헤더 Pointer Events 드래그 이동·시각적 그립 표시·더블클릭 기본 위치 복귀·리사이즈 클램핑 연동 (depends: T-01)
-- [ ] T-03 [P2] `styles.css` 커스텀 스타일·도킹 모드 전환 정합성 반영 및 단위/E2E 회귀 검증 (`pick-panel-passthrough`, `panel-keyboard`, `panel-narrow`) (depends: T-02)
-- [ ] T-04 [P2] `@csspicker/embed` `typecheck`·`test`·번들 크기 상한(`SIZE_LIMIT_BYTES = 768 * 1024`) 검증 (depends: T-03)
+- [x] T-01 [P2] 플로팅 패널 위치 상태·뷰포트 클램핑·`localStorage` 안전 저장/복원 유틸 및 단위 테스트 구현 (2026-12-31)
+- [x] T-02 [P2] `InspectorPanel` 플로팅 헤더 Pointer Events 드래그 이동·시각적 그립 표시·더블클릭 기본 위치 복귀·리사이즈 클램핑 연동 (depends: T-01) (2026-12-31)
+- [x] T-03 [P2] `styles.css` 커스텀 스타일·도킹 모드 전환 정합성 반영 및 단위/E2E 회귀 검증 (`pick-panel-passthrough`, `panel-keyboard`, `panel-narrow`) (depends: T-02) (2026-12-31)
+- [x] T-04 [P2] `@csspicker/embed` `typecheck`·`test`·번들 크기 상한(`SIZE_LIMIT_BYTES = 768 * 1024`) 검증 (depends: T-03) (2026-12-31)
+
+## 결과
+- 완료일: 2026-12-31. `packages/embed` 띄우기(`floating`) 모드 헤더(시각적 그립 표시, 버튼 제외) Pointer Events 드래그 이동·`localStorage`(`csspicker.floatingPanelPosition`) 영속화·뷰포트 `8px` 클램핑·`window` `resize` 보정·더블클릭 기본 우하단(`right: 16px; bottom: 64px`) 복귀를 구현함(FAB 고정·도킹 모드 드래그 비활성 유지).
+- `@csspicker/embed` 빌드(`693020 bytes < 786432 bytes`)·`typecheck`·`pnpm typecheck:e2e`·`pnpm lint`·관련 단위 테스트(77/77)·신규 E2E(`floating-panel-drag.spec.ts` 4/4)·회귀 E2E(`pick-panel-passthrough` 7/7, `panel-narrow` 5/5) 통과, `zAgent-conformance-reviewer` 2-pass `PASS_WITH_NOTES`(차단 0건, 기존 무관 실패 3건 별도 기록).
+- 상세: [result.md](result.md)

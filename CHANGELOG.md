@@ -2,6 +2,13 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.275] - 2026-12-31
+
+### Added
+
+- 띄우기(`floating`) 모드 CSSPicker 인스펙터 패널 마우스 드래그 이동 기능 추가 (헤더 드래그·이동 손잡이 그립 표시·8px 뷰포트 클램핑·창 리사이즈 보정·`localStorage` 위치 저장·헤더 더블클릭 기본 위치 복귀, `INT-20261231-114121`)
+- 플로팅 패널 위치 유틸 단위 테스트(`floating-position.test.ts`), `InspectorPanel` 드래그 단위 테스트, Playwright E2E 테스트(`floating-panel-drag.spec.ts`) 추가
+
 ## [0.1.274] - 2026-12-31
 
 ### Added

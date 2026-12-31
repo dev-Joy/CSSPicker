@@ -27,6 +27,7 @@ import type { EmbedDaemonClient } from './auth-client';
 import { EmbedAuthMode, type InspectorEmbedConfig } from './config';
 import { createEmbedRuntime, type EmbedRuntime } from './direct-runtime';
 import { EMBED_DAEMON_UNREACHABLE_LOG } from './constants';
+import { FLOATING_POSITION_STORAGE_KEY } from './inspector-panel/floating-position';
 import { InspectorPanel } from './InspectorPanel';
 
 // INT-20261216-151400 AC-3 — 전송 in-flight 동안 embed EditPanel 의 Send 버튼이 비활성인지(호스트 배선) 확인한다.
@@ -2043,5 +2044,275 @@ describe('InspectorPanel — Chrome AI top install prompt (INT-20261231-100534)'
     });
 
     expect(mounted.container.querySelector('[data-chrome-ai-chip="downloadable"]')).not.toBeNull();
+  });
+});
+
+describe('InspectorPanel — floating panel drag move (INT-20261231-114121)', () => {
+  const originalInnerWidth = window.innerWidth;
+  const originalInnerHeight = window.innerHeight;
+
+  const setViewport = (width: number, height: number): void => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  };
+
+  beforeEach(() => {
+    setViewport(1280, 800);
+  });
+
+  afterEach(() => {
+    setViewport(originalInnerWidth, originalInnerHeight);
+  });
+
+  const mountPanel = () => {
+    const client = hangingClient([]);
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    return { container: mounted.container, runtime, client };
+  };
+
+  const mockPanelRect = (
+    panel: HTMLElement,
+    rect: { left: number; top: number; width: number; height: number },
+  ) =>
+    vi.spyOn(panel, 'getBoundingClientRect').mockImplementation(() => {
+      const left = panel.style.left ? Number.parseFloat(panel.style.left) : rect.left;
+      const top = panel.style.top ? Number.parseFloat(panel.style.top) : rect.top;
+      return {
+        x: left,
+        y: top,
+        left,
+        top,
+        width: rect.width,
+        height: rect.height,
+        right: left + rect.width,
+        bottom: top + rect.height,
+        toJSON: () => ({}),
+      };
+    });
+
+  const dispatchPointer = (
+    target: EventTarget,
+    type: string,
+    init: {
+      clientX?: number;
+      clientY?: number;
+      button?: number;
+      pointerId?: number;
+      pointerType?: string;
+    } = {},
+  ): void => {
+    const EventCtor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+    const event = new EventCtor(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: init.clientX ?? 0,
+      clientY: init.clientY ?? 0,
+      button: init.button ?? 0,
+    });
+    if (!('pointerId' in event) || (event as PointerEvent).pointerId !== (init.pointerId ?? 1)) {
+      Object.defineProperty(event, 'pointerId', { value: init.pointerId ?? 1 });
+    }
+    if (
+      !('pointerType' in event) ||
+      (event as PointerEvent).pointerType !== (init.pointerType ?? 'mouse')
+    ) {
+      Object.defineProperty(event, 'pointerType', { value: init.pointerType ?? 'mouse' });
+    }
+    act(() => {
+      target.dispatchEvent(event);
+    });
+  };
+
+  it('shows drag handle and grip only in floating mode and keeps FAB unaffected', () => {
+    const { container } = mountPanel();
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const fab = container.querySelector('[data-cp-embed-fab]') as HTMLElement;
+
+    expect(panel.querySelector('[data-cp-embed-drag-handle]')).not.toBeNull();
+    expect(panel.querySelector('[data-cp-embed-drag-grip]')).not.toBeNull();
+    expect(fab.hasAttribute('data-cp-embed-drag-handle')).toBe(false);
+
+    const rightButton = container.querySelector('[data-cp-embed-dock="right"]') as HTMLButtonElement;
+    act(() => {
+      rightButton.click();
+    });
+    expect(panel.getAttribute('data-dock')).toBe('right');
+    expect(panel.querySelector('[data-cp-embed-drag-handle]')).toBeNull();
+    expect(panel.querySelector('[data-cp-embed-drag-grip]')).toBeNull();
+
+    const bottomButton = container.querySelector('[data-cp-embed-dock="bottom"]') as HTMLButtonElement;
+    act(() => {
+      bottomButton.click();
+    });
+    expect(panel.getAttribute('data-dock')).toBe('bottom');
+    expect(panel.querySelector('[data-cp-embed-drag-handle]')).toBeNull();
+    expect(panel.querySelector('[data-cp-embed-drag-grip]')).toBeNull();
+  });
+
+  it('moves the panel after crossing the 4px threshold, clamps live, and persists only on pointerup', () => {
+    const { container } = mountPanel();
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const header = container.querySelector('[data-cp-embed-drag-handle]') as HTMLElement;
+    mockPanelRect(panel, { left: 844, top: 236, width: 420, height: 500 });
+
+    dispatchPointer(header, 'pointerdown', { clientX: 900, clientY: 260, button: 0 });
+    dispatchPointer(window, 'pointermove', { clientX: 902, clientY: 261 });
+    expect(panel.getAttribute('data-dragging')).toBeNull();
+    expect(panel.style.left).toBe('');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+
+    dispatchPointer(window, 'pointermove', { clientX: 700, clientY: 160 });
+    expect(panel.getAttribute('data-dragging')).toBe('true');
+    expect(panel.style.left).toBe('644px');
+    expect(panel.style.top).toBe('136px');
+    expect(panel.style.right).toBe('auto');
+    expect(panel.style.bottom).toBe('auto');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+
+    // 화면 밖으로 끌어도 8px 여백 안에 클램핑된다.
+    dispatchPointer(window, 'pointermove', { clientX: -500, clientY: -500 });
+    expect(panel.style.left).toBe('8px');
+    expect(panel.style.top).toBe('8px');
+
+    dispatchPointer(window, 'pointerup', { clientX: -500, clientY: -500 });
+    expect(panel.getAttribute('data-dragging')).toBeNull();
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBe('{"x":8,"y":8}');
+  });
+
+  it('ignores non-primary mouse buttons and interactive header controls', () => {
+    const { container } = mountPanel();
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const header = container.querySelector('[data-cp-embed-drag-handle]') as HTMLElement;
+    const dockRight = container.querySelector('[data-cp-embed-dock="right"]') as HTMLButtonElement;
+    mockPanelRect(panel, { left: 844, top: 236, width: 420, height: 500 });
+
+    dispatchPointer(header, 'pointerdown', { clientX: 900, clientY: 260, button: 2 });
+    dispatchPointer(window, 'pointermove', { clientX: 700, clientY: 160 });
+    dispatchPointer(window, 'pointerup', { clientX: 700, clientY: 160 });
+    expect(panel.style.left).toBe('');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+
+    // 도킹 버튼에서 시작된 pointerdown 은 드래그를 시작하지 않는다.
+    dispatchPointer(dockRight, 'pointerdown', { clientX: 950, clientY: 260, button: 0 });
+    dispatchPointer(window, 'pointermove', { clientX: 750, clientY: 160 });
+    dispatchPointer(window, 'pointerup', { clientX: 750, clientY: 160 });
+    expect(panel.style.left).toBe('');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+  });
+
+  it('resets to default position on header double-click but ignores button double-click', () => {
+    localStorage.setItem(FLOATING_POSITION_STORAGE_KEY, JSON.stringify({ x: 120, y: 90 }));
+    const { container } = mountPanel();
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const header = container.querySelector('[data-cp-embed-drag-handle]') as HTMLElement;
+    const collapseButton = container.querySelector('[data-cp-embed-collapse]') as HTMLButtonElement;
+
+    expect(panel.style.left).toBe('120px');
+    expect(panel.style.top).toBe('90px');
+
+    act(() => {
+      collapseButton.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    });
+    expect(panel.style.left).toBe('120px');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).not.toBeNull();
+
+    act(() => {
+      header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    });
+    expect(panel.style.left).toBe('');
+    expect(panel.style.top).toBe('');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+  });
+
+  it('preserves position across collapse/reopen, dock switching, and remount, and clamps on resize', () => {
+    localStorage.setItem(FLOATING_POSITION_STORAGE_KEY, JSON.stringify({ x: 300, y: 200 }));
+    const { container } = mountPanel();
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    mockPanelRect(panel, { left: 300, top: 200, width: 420, height: 400 });
+
+    expect(panel.style.left).toBe('300px');
+    expect(panel.style.top).toBe('200px');
+
+    // 도킹 전환 시 인라인 위치가 제거되고 floating 복귀 시 복원된다.
+    const dockRight = container.querySelector('[data-cp-embed-dock="right"]') as HTMLButtonElement;
+    const dockFloating = container.querySelector(
+      '[data-cp-embed-dock="floating"]',
+    ) as HTMLButtonElement;
+    act(() => {
+      dockRight.click();
+    });
+    expect(panel.style.left).toBe('');
+    act(() => {
+      dockFloating.click();
+    });
+    expect(panel.style.left).toBe('300px');
+    expect(panel.style.top).toBe('200px');
+
+    // 접었다 다시 열어도 위치가 유지된다.
+    const collapseButton = container.querySelector('[data-cp-embed-collapse]') as HTMLButtonElement;
+    const fab = container.querySelector('[data-cp-embed-fab]') as HTMLButtonElement;
+    act(() => {
+      collapseButton.click();
+    });
+    expect(container.querySelector('[data-cp-embed-panel]')).toBeNull();
+    act(() => {
+      fab.click();
+    });
+    const reopened = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    mockPanelRect(reopened, { left: 300, top: 200, width: 420, height: 400 });
+    expect(reopened.style.left).toBe('300px');
+    expect(reopened.style.top).toBe('200px');
+
+    // 창 축소 시 새 뷰포트 안으로 자동 클램핑 및 저장 갱신된다.
+    setViewport(600, 500);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(reopened.style.left).toBe('172px');
+    expect(reopened.style.top).toBe('92px');
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBe('{"x":172,"y":92}');
+
+    // 재마운트 시 저장된 위치를 복원한다.
+    mounted?.unmount();
+    mounted = null;
+    const remounted = mountPanel();
+    const remountedPanel = remounted.container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    expect(remountedPanel.style.left).toBe('172px');
+    expect(remountedPanel.style.top).toBe('92px');
+  });
+
+  it('cleans up dragging without persisting on pointercancel or window blur', () => {
+    const { container } = mountPanel();
+    const panel = container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const header = container.querySelector('[data-cp-embed-drag-handle]') as HTMLElement;
+    mockPanelRect(panel, { left: 844, top: 236, width: 420, height: 500 });
+
+    dispatchPointer(header, 'pointerdown', { clientX: 900, clientY: 260, button: 0 });
+    dispatchPointer(window, 'pointermove', { clientX: 800, clientY: 200 });
+    expect(panel.getAttribute('data-dragging')).toBe('true');
+
+    dispatchPointer(window, 'pointercancel', { clientX: 800, clientY: 200 });
+    expect(panel.getAttribute('data-dragging')).toBeNull();
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+
+    dispatchPointer(header, 'pointerdown', { clientX: 800, clientY: 200, button: 0 });
+    dispatchPointer(window, 'pointermove', { clientX: 700, clientY: 150 });
+    expect(panel.getAttribute('data-dragging')).toBe('true');
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(panel.getAttribute('data-dragging')).toBeNull();
+    expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
   });
 });
