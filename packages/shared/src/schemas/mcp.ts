@@ -122,11 +122,21 @@ export const McpPendingChangeSchema = z.union([
   McpTextChangePendingChangeSchema,
 ]);
 
+export const MCP_DETECTED_WORKFLOWS = ['zloom'] as const;
+
+export const McpWorkflowHintSchema = z.object({
+  confirmBeforeApply: z.literal(true),
+  detectedWorkflow: z.enum(MCP_DETECTED_WORKFLOWS),
+  suggestedSkill: z.string().min(1),
+  skipReasonPrefix: z.string().min(1),
+});
+
 export const McpListPendingResultSchema = z.object({
   changes: z.array(McpPendingChangeSchema),
   warnings: z.array(ChangeWarningSchema).optional(),
   claimToken: z.string().optional(), // claim: true 이고 선점 ≥ 1건일 때만(INT-20261206-185959)
   claimedAt: z.string().datetime().optional(), // claim: true 일 때만
+  workflowHint: McpWorkflowHintSchema.optional(),
 });
 
 export type UserDesiredVisualResult = z.infer<typeof UserDesiredVisualResultSchema>;
@@ -134,4 +144,6 @@ export type McpStylePendingChange = z.infer<typeof McpStylePendingChangeSchema>;
 export type McpDomMovePendingChange = z.infer<typeof McpDomMovePendingChangeSchema>;
 export type McpTextChangePendingChange = z.infer<typeof McpTextChangePendingChangeSchema>;
 export type McpPendingChange = z.infer<typeof McpPendingChangeSchema>;
+export type McpDetectedWorkflow = (typeof MCP_DETECTED_WORKFLOWS)[number];
+export type McpWorkflowHint = z.infer<typeof McpWorkflowHintSchema>;
 export type McpListPendingResult = z.infer<typeof McpListPendingResultSchema>;

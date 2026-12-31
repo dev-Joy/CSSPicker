@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { samplePendingChange } from '../testing/fixtures.js';
 import {
+  MarkChangesAppliedArgsSchema,
   McpListPendingResultSchema,
   McpPendingChangeSchema,
+  McpWorkflowHintSchema,
   RenewChangesArgsSchema,
   USER_DESIRED_VISUAL_RESULT_LABEL,
   UserDesiredVisualResultSchema,
@@ -89,16 +91,8 @@ describe('McpPendingChangeSchema / McpListPendingResultSchema', () => {
   });
 
   it('accepts a text_change view (INT-20261225-011038)', () => {
-    const {
-      id,
-      clientChangeId,
-      createdAt,
-      origin,
-      pageUrl,
-      tabId,
-      status,
-      reactTarget,
-    } = samplePendingChange();
+    const { id, clientChangeId, createdAt, origin, pageUrl, tabId, status, reactTarget } =
+      samplePendingChange();
     const item = {
       id,
       clientChangeId,
@@ -137,5 +131,72 @@ describe('claimToken MCP schemas (INT-20261206-185959)', () => {
     expect(
       McpListPendingResultSchema.safeParse({ changes: [], claimedAt: 'yesterday' }).success,
     ).toBe(false);
+  });
+});
+
+describe('McpWorkflowHintSchema / intent skipped closing (INT-20261231-155156)', () => {
+  const validHint = {
+    confirmBeforeApply: true as const,
+    detectedWorkflow: 'zloom' as const,
+    suggestedSkill: 'z-intent-create',
+    skipReasonPrefix: 'intent:',
+  };
+
+  it('validates McpWorkflowHintSchema fields', () => {
+    expect(McpWorkflowHintSchema.parse(validHint)).toEqual(validHint);
+    expect(
+      McpWorkflowHintSchema.safeParse({ ...validHint, confirmBeforeApply: false }).success,
+    ).toBe(false);
+    expect(
+      McpWorkflowHintSchema.safeParse({ ...validHint, detectedWorkflow: 'other' }).success,
+    ).toBe(false);
+    expect(McpWorkflowHintSchema.safeParse({ ...validHint, suggestedSkill: '' }).success).toBe(
+      false,
+    );
+    expect(McpWorkflowHintSchema.safeParse({ ...validHint, skipReasonPrefix: '' }).success).toBe(
+      false,
+    );
+  });
+
+  it('accepts McpListPendingResultSchema with valid workflowHint or omitted, and rejects invalid', () => {
+    const withHint = McpListPendingResultSchema.parse({
+      changes: [styleOnlyView()],
+      workflowHint: validHint,
+    });
+    expect(withHint.workflowHint).toEqual(validHint);
+
+    const withoutHint = McpListPendingResultSchema.parse({ changes: [styleOnlyView()] });
+    expect('workflowHint' in withoutHint).toBe(false);
+
+    expect(
+      McpListPendingResultSchema.safeParse({
+        changes: [styleOnlyView()],
+        workflowHint: { ...validHint, confirmBeforeApply: false },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts MarkChangesAppliedArgsSchema with empty ids and intent:<INT-ID> skipped items', () => {
+    expect(
+      MarkChangesAppliedArgsSchema.parse({
+        ids: [],
+        skipped: [{ id: 'chg-1', reason: 'intent:INT-20261231-155156' }],
+      }),
+    ).toEqual({
+      ids: [],
+      skipped: [{ id: 'chg-1', reason: 'intent:INT-20261231-155156' }],
+    });
+
+    expect(
+      MarkChangesAppliedArgsSchema.parse({
+        ids: [],
+        skipped: [{ id: 'chg-1', reason: 'intent:INT-20261231-155156' }],
+        claimToken: 'a'.repeat(64),
+      }),
+    ).toEqual({
+      ids: [],
+      skipped: [{ id: 'chg-1', reason: 'intent:INT-20261231-155156' }],
+      claimToken: 'a'.repeat(64),
+    });
   });
 });

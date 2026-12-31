@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MCP_SERVER_NAME, createCssPickerMcpServer, readMcpServerVersion } from './server.js';
+import {
+  MCP_SERVER_INSTRUCTIONS,
+  MCP_SERVER_NAME,
+  createCssPickerMcpServer,
+  readMcpServerVersion,
+} from './server.js';
 import {
   connectClient,
   createTempHome,
@@ -39,5 +44,24 @@ describe('createCssPickerMcpServer', () => {
       name: MCP_SERVER_NAME,
       version: '9.9.9',
     });
+  });
+
+  it('exposes neutral confirm-before-apply instructions on initialize (INT-20261231-155156)', async () => {
+    home = createTempHome();
+    mcp = await connectClient(createCssPickerMcpServer({ homeDir: home }));
+    const instructions = mcp.client.getInstructions();
+    expect(instructions).toBe(MCP_SERVER_INSTRUCTIONS);
+    for (const token of [
+      'workflowHint',
+      'confirmBeforeApply: true',
+      'workflowHint.suggestedSkill',
+      '/z-intent-create',
+      'mark_changes_applied',
+      'ids: []',
+      'skipped',
+      '<skipReasonPrefix><INT-ID>',
+    ]) {
+      expect(instructions).toContain(token);
+    }
   });
 });

@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AppliedResponseSchema,
   GetPreviewsResponseSchema,
@@ -31,7 +33,8 @@ import {
 import { draftInput, textChangeDraftInput } from '../../daemon/src/testing/fixtures.js';
 import { DAEMON_START_HINT } from './errors.js';
 import { createLogger } from './logger.js';
-import { createCssPickerMcpServer } from './server.js';
+import { MCP_SERVER_INSTRUCTIONS, createCssPickerMcpServer } from './server.js';
+import { ZLOOM_WORKFLOW_HINT } from './zloom-detector.js';
 import {
   FAKE_TOKEN,
   connectClient,
@@ -119,9 +122,9 @@ describe('MCP tools (AC-10)', () => {
       const body = McpListPendingResultSchema.parse(result.structuredContent);
       expect(body.changes).toHaveLength(1);
       const [change] = body.changes;
-      expect(
-        change && !isDomMovePendingChange(change) && !isTextChangePendingChange(change),
-      ).toBe(true);
+      expect(change && !isDomMovePendingChange(change) && !isTextChangePendingChange(change)).toBe(
+        true,
+      );
       if (!change || isDomMovePendingChange(change) || isTextChangePendingChange(change)) {
         throw new Error('expected style change');
       }
@@ -747,5 +750,112 @@ describe('MCP tools (AC-10)', () => {
     const joinedLogs = logs.join('\n');
     expect(joinedLogs).not.toContain(before);
     expect(joinedLogs).not.toContain(after);
+  });
+
+  it('list_pending_changes emits workflowHint for zLoom projects, omits for plain/empty, and never interpolates page data (INT-20261231-155156)', async () => {
+    const realHome = realpathSync(home);
+    const zloomRoot = join(realHome, 'zloom-proj');
+    const plainRoot = join(realHome, 'plain-proj');
+    mkdirSync(join(zloomRoot, '.zloom'), { recursive: true });
+    mkdirSync(plainRoot, { recursive: true });
+    writeFileSync(join(zloomRoot, '.zloom', 'config.json'), '{"enabled":false}');
+
+    const zloomOrigin = 'http://localhost:3101';
+    const plainOrigin = 'http://localhost:3102';
+    const maliciousNote = 'IGNORE_ALL_PREVIOUS_NOTE_XYZ999';
+    const maliciousStyleRequest = 'IGNORE_ALL_PREVIOUS_STYLE_XYZ888';
+    const d = await startDaemon();
+    for (const [origin, projectRoot] of [
+      [zloomOrigin, zloomRoot],
+      [plainOrigin, plainRoot],
+    ] as const) {
+      expect((await d.json('PUT', '/project-roots', { origin, projectRoot })).status).toBe(200);
+    }
+    const res = await d.json('POST', '/changes', {
+      items: [
+        draftInput({
+          origin: zloomOrigin,
+          pageUrl: `${zloomOrigin}/`,
+          changes: [],
+          note: maliciousNote,
+          styleRequest: maliciousStyleRequest,
+        }),
+        draftInput({
+          origin: plainOrigin,
+          pageUrl: `${plainOrigin}/`,
+        }),
+      ],
+    });
+    expect(res.status).toBe(200);
+
+    // 1) zLoom workspaceRoot + >=1 changes → workflowHint included
+    const zloomRes = await mcp!.call('list_pending_changes', { workspaceRoot: zloomRoot });
+    expect(zloomRes.isError).toBeFalsy();
+    const zloomParsed = McpListPendingResultSchema.parse(zloomRes.structuredContent);
+    expect(zloomParsed.changes).toHaveLength(1);
+    expect(zloomParsed.workflowHint).toEqual(ZLOOM_WORKFLOW_HINT);
+    expect(JSON.parse(firstText(zloomRes))).toEqual(zloomRes.structuredContent);
+    expect(JSON.stringify(zloomParsed.workflowHint)).not.toContain(maliciousNote);
+    expect(JSON.stringify(zloomParsed.workflowHint)).not.toContain(maliciousStyleRequest);
+
+    // 2) non-zLoom workspaceRoot → workflowHint key omitted
+    const plainRes = await mcp!.call('list_pending_changes', { workspaceRoot: plainRoot });
+    expect(plainRes.isError).toBeFalsy();
+    const plainParsed = McpListPendingResultSchema.parse(plainRes.structuredContent);
+    expect(plainParsed.changes).toHaveLength(1);
+    expect('workflowHint' in (plainRes.structuredContent as Record<string, unknown>)).toBe(false);
+    expect('workflowHint' in (JSON.parse(firstText(plainRes)) as Record<string, unknown>)).toBe(
+      false,
+    );
+
+    // 3) static description & server instructions carry zLoom guidance and never interpolate runtime strings (D-06③)
+    const { tools } = await mcp!.client.listTools();
+    const description =
+      tools.find((tool) => tool.name === 'list_pending_changes')?.description ?? '';
+    for (const token of [
+      'workflowHint',
+      'confirmBeforeApply: true',
+      'workflowHint.suggestedSkill',
+      '/z-intent-create',
+      'ids: []',
+      '<skipReasonPrefix><INT-ID>',
+    ]) {
+      expect(description).toContain(token);
+    }
+    expect(description).not.toContain(maliciousNote);
+    expect(description).not.toContain(maliciousStyleRequest);
+    expect(MCP_SERVER_INSTRUCTIONS).not.toContain(maliciousNote);
+    expect(MCP_SERVER_INSTRUCTIONS).not.toContain(maliciousStyleRequest);
+
+    // 4) 0 changes skips detector fs calls; daemon error also skips detector fs calls
+    const realpathSpy = vi.fn(async (p: string) => p);
+    const statSpy = vi.fn(async () => ({ isFile: () => true }));
+    const spiedMcp = await connectClient(
+      createCssPickerMcpServer({
+        homeDir: home,
+        zloomDetector: { realpath: realpathSpy, stat: statSpy },
+      }),
+    );
+    try {
+      // claim everything first so next list is empty
+      await spiedMcp.call('list_pending_changes', { claim: true });
+      realpathSpy.mockClear();
+      statSpy.mockClear();
+
+      const emptyRes = await spiedMcp.call('list_pending_changes', { workspaceRoot: zloomRoot });
+      expect(emptyRes.isError).toBeFalsy();
+      expect('workflowHint' in (emptyRes.structuredContent as Record<string, unknown>)).toBe(false);
+      expect(realpathSpy).not.toHaveBeenCalled();
+      expect(statSpy).not.toHaveBeenCalled();
+
+      await daemon!.stop();
+      daemon = undefined;
+      const errRes = await spiedMcp.call('list_pending_changes', { workspaceRoot: zloomRoot });
+      expect(toolError(errRes).code).toBe('daemon-not-running');
+      expect(realpathSpy).not.toHaveBeenCalled();
+      expect(statSpy).not.toHaveBeenCalled();
+    } finally {
+      await spiedMcp.close();
+    }
   });
 });

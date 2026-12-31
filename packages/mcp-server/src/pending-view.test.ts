@@ -54,9 +54,7 @@ const domMoveChange = (overrides: Partial<DomMovePendingChange> = {}): DomMovePe
   ...overrides,
 });
 
-const textChange = (
-  overrides: Partial<TextChangePendingChange> = {},
-): TextChangePendingChange => ({
+const textChange = (overrides: Partial<TextChangePendingChange> = {}): TextChangePendingChange => ({
   id: 'e5c9f2a6-7d8b-4e3f-8a1b-2c3d4e5f6a71',
   clientChangeId: CLIENT_CHANGE_ID_B,
   createdAt: '2026-12-29T00:00:00.000Z',
@@ -205,5 +203,23 @@ describe('toMcpListPendingResult', () => {
 
   it('omits warnings when absent', () => {
     expect('warnings' in toMcpListPendingResult({ changes: [] })).toBe(false);
+  });
+
+  it('includes workflowHint when provided and omits the key when absent (INT-20261231-155156)', () => {
+    const workflowHint = {
+      confirmBeforeApply: true as const,
+      detectedWorkflow: 'zloom' as const,
+      suggestedSkill: 'z-intent-create',
+      skipReasonPrefix: 'intent:',
+    };
+    const withHint = toMcpListPendingResult(
+      { changes: [change({ rawCss: 'a: b' })] },
+      workflowHint,
+    );
+    expect(McpListPendingResultSchema.parse(withHint)).toEqual(withHint);
+    expect(withHint.workflowHint).toEqual(workflowHint);
+
+    const withoutHint = toMcpListPendingResult({ changes: [change({ rawCss: 'a: b' })] });
+    expect('workflowHint' in withoutHint).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import {
   isTextChangePendingChange,
   type McpListPendingResult,
   type McpPendingChange,
+  type McpWorkflowHint,
   type PendingChange,
 } from '@csspicker/shared';
 import type { DaemonListPendingResult } from './daemon-client.js';
@@ -25,9 +26,13 @@ export const toMcpPendingChange = (change: PendingChange): McpPendingChange => {
       };
 };
 
-export const toMcpListPendingResult = (value: DaemonListPendingResult): McpListPendingResult => ({
+export const toMcpListPendingResult = (
+  value: DaemonListPendingResult,
+  workflowHint?: McpWorkflowHint,
+): McpListPendingResult => ({
   changes: value.changes.map(toMcpPendingChange),
   ...(value.warnings === undefined ? {} : { warnings: value.warnings }),
   ...(value.claimToken === undefined ? {} : { claimToken: value.claimToken }),
   ...(value.claimedAt === undefined ? {} : { claimedAt: value.claimedAt }),
+  ...(workflowHint === undefined ? {} : { workflowHint }),
 });

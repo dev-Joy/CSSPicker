@@ -24,6 +24,7 @@ import { draftInput } from '../../daemon/src/testing/fixtures.js';
 import { DAEMON_START_HINT } from './errors.js';
 import { createLogger } from './logger.js';
 import { createCssPickerMcpServer } from './server.js';
+import { ZLOOM_WORKFLOW_HINT } from './zloom-detector.js';
 import {
   FAKE_TOKEN,
   connectClient,
@@ -234,5 +235,51 @@ describe('vertical slice: daemon ↔ extension(ws) ↔ MCP (AC-12)', () => {
       code: 'daemon-unreachable',
       hint: DAEMON_START_HINT,
     });
+  });
+
+  it('detects zLoom project, exposes workflowHint, and closes via mark_changes_applied skipped intent:<INT-ID> (INT-20261231-155156)', async () => {
+    home = realpathSync(createTempHome());
+    const zloomProject = makeProject(join(home, 'projects'), 'zloom-app');
+    mkdirSync(join(zloomProject, '.zloom'), { recursive: true });
+    writeFileSync(join(zloomProject, '.zloom', 'config.json'), JSON.stringify({ enabled: true }));
+
+    daemon = await startTestDaemon({ homeDir: home });
+    mcp = await connectClient(createCssPickerMcpServer({ homeDir: home }));
+    ws = await daemon.connectWs();
+
+    expect(
+      (await daemon.json('PUT', '/project-roots', { origin: ORIGIN_A, projectRoot: zloomProject }))
+        .status,
+    ).toBe(200);
+    const [pendingItem] = await post(daemon, [item(ORIGIN_A)]);
+
+    const listed = await mcp.call('list_pending_changes', {
+      workspaceRoot: zloomProject,
+      claim: true,
+    });
+    expect(listed.isError).toBeFalsy();
+    const parsed = McpListPendingResultSchema.parse(listed.structuredContent);
+    expect(parsed.changes).toHaveLength(1);
+    expect(parsed.workflowHint).toEqual(ZLOOM_WORKFLOW_HINT);
+    expect(parsed.claimToken).toMatch(/^[0-9a-f]{64}$/);
+    await ws.waitFor((event) => event.type === 'change:claimed');
+
+    const intentReason = 'intent:INT-20261231-155156';
+    const closed = await mcp.call('mark_changes_applied', {
+      ids: [],
+      skipped: [{ id: pendingItem!.id, reason: intentReason }],
+      claimToken: parsed.claimToken,
+    });
+    expect(closed.isError).toBeFalsy();
+    expect(AppliedResponseSchema.parse(closed.structuredContent)).toEqual({
+      appliedIds: [],
+      skippedIds: [pendingItem!.id],
+      notFoundIds: [],
+    });
+
+    const skippedEvent = await ws.waitFor((event) => event.type === 'change:skipped');
+    expect(skippedEvent.type === 'change:skipped' ? skippedEvent.payload.items : []).toContainEqual(
+      expect.objectContaining({ id: pendingItem!.id, reason: intentReason }),
+    );
   });
 });
