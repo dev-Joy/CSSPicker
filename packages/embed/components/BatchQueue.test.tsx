@@ -82,12 +82,11 @@ describe('BatchQueue', () => {
         onReset={onReset}
       />,
     );
-    const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('초안 모두 전송'),
-    ) as HTMLButtonElement;
+    const send = container.querySelector('[data-action="send-selected"]') as HTMLButtonElement;
     const reset = Array.from(container.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('전체 초기화'),
     ) as HTMLButtonElement;
+    expect(send.textContent).toBe('선택한 1건 전송');
     expect(send.disabled).toBe(false);
     expect(reset.disabled).toBe(false);
 
@@ -104,12 +103,11 @@ describe('BatchQueue', () => {
     const { container } = render(
       <BatchQueue {...baseProps} items={pendingOnly} activeTabId={101} showAllTabs={false} />,
     );
-    const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('초안 모두 전송'),
-    ) as HTMLButtonElement;
+    const send = container.querySelector('[data-action="send-selected"]') as HTMLButtonElement;
     const reset = Array.from(container.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('전체 초기화'),
     ) as HTMLButtonElement;
+    expect(send.textContent).toBe('선택한 0건 전송');
     expect(send.disabled).toBe(true);
     expect(reset.disabled).toBe(true);
   });
@@ -133,9 +131,7 @@ describe('BatchQueue', () => {
   it('disables the send button while sending (AC-2)', () => {
     const onSend = vi.fn();
     const sendOf = (container: HTMLElement) =>
-      Array.from(container.querySelectorAll('button')).find((button) =>
-        button.textContent?.includes('초안 모두 전송'),
-      ) as HTMLButtonElement;
+      container.querySelector('[data-action="send-selected"]') as HTMLButtonElement;
     const { container, rerender } = render(
       <BatchQueue
         {...baseProps}
@@ -373,5 +369,128 @@ describe('BatchQueue', () => {
     expect(
       container.querySelectorAll('[data-warning="project-root-unresolved"][role="status"]'),
     ).toHaveLength(3);
+  });
+
+  it('controls header select-all checkbox (including indeterminate) and selected count send label (INT-20261231-135323 AC-4)', () => {
+    const draftA = createEditItem({ changeId: UUID_A, tabId: 101, status: 'draft' });
+    const draftB = createEditItem({ changeId: UUID_B, tabId: 101, status: 'draft' });
+    const onToggleSelectAll = vi.fn();
+
+    const { container, rerender } = render(
+      <BatchQueue
+        {...baseProps}
+        items={[draftA, draftB]}
+        activeTabId={101}
+        showAllTabs={false}
+        onToggleSelectAll={onToggleSelectAll}
+      />,
+    );
+
+    const selectAll = container.querySelector(
+      '[data-action="select-all-drafts"]',
+    ) as HTMLInputElement;
+    const sendButton = container.querySelector(
+      '[data-action="send-selected"]',
+    ) as HTMLButtonElement;
+    expect(selectAll.checked).toBe(true);
+    expect(selectAll.indeterminate).toBe(false);
+    expect(sendButton.textContent).toBe('선택한 2건 전송');
+
+    act(() => selectAll.click());
+    expect(onToggleSelectAll).toHaveBeenCalledWith(false);
+
+    // Partial selection sets indeterminate = true and updates count + Headless label.
+    rerender(
+      <BatchQueue
+        {...baseProps}
+        items={[draftA, draftB]}
+        activeTabId={101}
+        showAllTabs={false}
+        unselectedDraftIds={[UUID_B]}
+        sendLabel="적용"
+        onToggleSelectAll={onToggleSelectAll}
+      />,
+    );
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(true);
+    expect(sendButton.textContent).toBe('선택한 1건 적용');
+    expect(sendButton.disabled).toBe(false);
+
+    // Zero selected disables send button.
+    rerender(
+      <BatchQueue
+        {...baseProps}
+        items={[draftA, draftB]}
+        activeTabId={101}
+        showAllTabs={false}
+        unselectedDraftIds={[UUID_A, UUID_B]}
+        onToggleSelectAll={onToggleSelectAll}
+      />,
+    );
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(false);
+    expect(sendButton.textContent).toBe('선택한 0건 전송');
+    expect(sendButton.disabled).toBe(true);
+  });
+
+  it('blocks later same-parent dom_move row controls in BatchQueue (INT-20261231-135323 AC-3)', () => {
+    const moveOf = (changeId: string) =>
+      createEditItem({
+        changeId,
+        tabId: 101,
+        status: 'draft',
+        kind: 'dom_move',
+        changes: [],
+        domMove: {
+          kind: 'dom_move',
+          action: 'reorder',
+          movedElementSource: null,
+          referenceElementSource: null,
+          newPosition: 'after',
+          parentSelector: '#list',
+          movedSelector: `.${changeId}`,
+          referenceSelector: '.ref',
+          fromIndex: 0,
+          toIndex: 1,
+        },
+      });
+    const m1 = moveOf(UUID_A);
+    const m2 = moveOf(UUID_B);
+    const { container, rerender } = render(
+      <BatchQueue
+        {...baseProps}
+        items={[m1, m2]}
+        activeTabId={101}
+        showAllTabs={false}
+        onToggleSelect={() => undefined}
+        onSendSingle={() => undefined}
+      />,
+    );
+
+    const rowM2 = container.querySelector(`[data-change-id="${UUID_B}"]`) as HTMLElement;
+    const m2Select = rowM2.querySelector('[data-action="select-draft"]') as HTMLInputElement;
+    const m2Single = rowM2.querySelector('[data-action="send-single"]') as HTMLButtonElement;
+    expect(m2Select.disabled).toBe(false);
+    expect(m2Single.disabled).toBe(true);
+    expect(rowM2.querySelector('[data-send-block="true"]')?.textContent).toContain(
+      '같은 위치의 앞선 순서 변경을 먼저 전송해야 합니다',
+    );
+
+    rerender(
+      <BatchQueue
+        {...baseProps}
+        items={[m1, m2]}
+        activeTabId={101}
+        showAllTabs={false}
+        unselectedDraftIds={[UUID_A]}
+        onToggleSelect={() => undefined}
+        onSendSingle={() => undefined}
+      />,
+    );
+    expect(m2Select.disabled).toBe(true);
+    expect(m2Select.checked).toBe(false);
+    expect(rowM2.querySelector('[data-send-block="true"]')?.textContent).toContain(
+      '같은 위치의 앞선 순서 변경을 먼저 선택해야 합니다',
+    );
   });
 });

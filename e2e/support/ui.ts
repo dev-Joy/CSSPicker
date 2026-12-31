@@ -116,5 +116,5 @@ export const pickFromSidePanel = async (
 };
 
 export const sendPending = async (sidePanel: Page): Promise<void> => {
-  await domClickButton(sidePanel, '초안 모두 전송', '[aria-label="변경 대기열"]');
+  await domClickSelector(sidePanel, '[aria-label="변경 대기열"] [data-action="send-selected"]');
 };

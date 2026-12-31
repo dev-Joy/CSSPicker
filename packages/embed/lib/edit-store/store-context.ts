@@ -23,8 +23,10 @@ export type EditStore = {
   confirmInstance(changeId: string): void;
   removeItem(changeId: string): void;
   toggleAllTabs(): void;
+  toggleDraftSelected(changeId: string, selected: boolean): void;
+  selectAllDrafts(selected: boolean, tabId?: number): void;
   resetTab(tabId?: number): void;
-  sendPending(tabId?: number): Promise<SendDraftsResult>;
+  sendPending(tabId?: number, targetIds?: readonly string[]): Promise<SendDraftsResult>;
   undo(item: EditItem): Promise<void>;
   forceReleaseClaimed(item: EditItem): Promise<void>;
   resendUnknown(item: EditItem): void;

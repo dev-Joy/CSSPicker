@@ -460,4 +460,99 @@ describe('QueueItemRow', () => {
     expect(container.querySelector('[data-action="release-project-root"]')).toBeNull();
     expect(container.querySelector('[data-badge="project-root-unresolved"]')).toBeNull();
   });
+
+  it('renders selection checkbox and single-send button only on draft rows independent of preview (INT-20261231-135323 AC-1·AC-5)', () => {
+    const onToggleSelect = vi.fn();
+    const onTogglePreview = vi.fn();
+    const onSendSingle = vi.fn();
+    const draft = createEditItem({ changeId: 'd-1', status: 'draft', previewEnabled: true });
+
+    const { container, rerender } = render(
+      <QueueItemRow
+        {...baseProps}
+        item={draft}
+        selected
+        onToggleSelect={onToggleSelect}
+        onTogglePreview={onTogglePreview}
+        onSendSingle={onSendSingle}
+      />,
+    );
+
+    const selectBox = container.querySelector('[data-action="select-draft"]') as HTMLInputElement;
+    const previewBox = container.querySelector(
+      'input[type="checkbox"][aria-label^="미리보기:"]',
+    ) as HTMLInputElement;
+    const singleSend = container.querySelector('[data-action="send-single"]') as HTMLButtonElement;
+
+    expect(selectBox).not.toBeNull();
+    expect(selectBox.checked).toBe(true);
+    expect(previewBox.checked).toBe(true);
+    expect(singleSend.textContent).toBe('이 항목만 전송');
+    expect(singleSend.disabled).toBe(false);
+
+    act(() => selectBox.click());
+    expect(onToggleSelect).toHaveBeenCalledWith('d-1', false);
+    expect(onTogglePreview).not.toHaveBeenCalled();
+
+    act(() => previewBox.click());
+    expect(onTogglePreview).toHaveBeenCalledWith('d-1', false);
+    expect(onToggleSelect).toHaveBeenCalledTimes(1);
+
+    act(() => singleSend.click());
+    expect(onSendSingle).toHaveBeenCalledWith('d-1');
+
+    for (const status of ['pending', 'claimed', 'applied', 'skipped'] as const) {
+      rerender(
+        <QueueItemRow
+          {...baseProps}
+          item={createEditItem({ changeId: 'd-1', serverId: 's-1', status })}
+          selected
+          onToggleSelect={onToggleSelect}
+          onSendSingle={onSendSingle}
+        />,
+      );
+      expect(container.querySelector('[data-action="select-draft"]')).toBeNull();
+      expect(container.querySelector('[data-action="send-single"]')).toBeNull();
+    }
+  });
+
+  it('disables checkbox and single-send button and shows block reason for unsendable drafts (INT-20261231-135323 AC-2)', () => {
+    const onToggleSelect = vi.fn();
+    const onSendSingle = vi.fn();
+    const reason = '함께 바뀌는 요소 확인 체크가 필요합니다';
+    const item = createEditItem({
+      changeId: 'blocked-1',
+      status: 'draft',
+      instanceCount: 5,
+      instanceConfirmed: false,
+    });
+
+    const { container } = render(
+      <QueueItemRow
+        {...baseProps}
+        item={item}
+        selected
+        selectDisabled
+        selectBlockReason={reason}
+        onToggleSelect={onToggleSelect}
+        singleSendDisabled
+        singleSendBlockReason={reason}
+        onSendSingle={onSendSingle}
+      />,
+    );
+
+    const selectBox = container.querySelector('[data-action="select-draft"]') as HTMLInputElement;
+    const singleSend = container.querySelector('[data-action="send-single"]') as HTMLButtonElement;
+    const blockNotice = container.querySelector('[data-send-block="true"]') as HTMLElement;
+
+    expect(selectBox.disabled).toBe(true);
+    expect(selectBox.checked).toBe(false);
+    expect(selectBox.getAttribute('aria-describedby')).toBe(blockNotice.id);
+    expect(singleSend.disabled).toBe(true);
+    expect(singleSend.getAttribute('aria-describedby')).toBe(blockNotice.id);
+    expect(blockNotice.textContent).toContain(reason);
+
+    act(() => singleSend.click());
+    expect(onSendSingle).not.toHaveBeenCalled();
+  });
 });

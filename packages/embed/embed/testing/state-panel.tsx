@@ -16,7 +16,6 @@ import { rememberPickedElement } from '../../lib/pick/picked-element';
 import { PREVIEW_STYLE_SELECTOR } from '../../lib/preview/engine';
 import { testReactTarget, testStyleContext } from '../../lib/testing/edit-item';
 import { cleanupDom, render, type RenderResult } from '../../lib/testing/render';
-import { UI_TERMS } from '../../lib/ui-terms';
 import type { EmbedDaemonClient } from '../auth-client';
 import { EmbedAuthMode } from '../config';
 import { InspectorPanel } from '../InspectorPanel';
@@ -288,10 +287,10 @@ export const setup = async ({
     /** 편집 패널이 아니라 대기열의 전송 버튼. */
     sendAll: () =>
       settle(() =>
-        Array.from(
-          container.querySelectorAll<HTMLButtonElement>('[aria-label="변경 대기열"] button'),
-        )
-          .find((button) => button.textContent === UI_TERMS.sendAll)
+        container
+          .querySelector<HTMLButtonElement>(
+            '[aria-label="변경 대기열"] [data-action="send-selected"]',
+          )
           ?.click(),
       ),
     byState: () =>

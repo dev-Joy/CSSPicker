@@ -26,9 +26,13 @@ import { useAppliedVerification } from '../lib/verify/use-applied-verification';
 import { createDaemonAdapter } from '../lib/edit-store/daemon-adapter';
 import { originOfUrl } from '../lib/edit-store/dom-move';
 import {
+  UNCONFIRMED_TEXT_BLOCK_REASON,
+  selectDomMoveOrderBlockReason,
+  selectItemWithDerivedDrafts,
   selectMoveEditLocked,
   selectMoveHistory,
-  selectSendable,
+  selectSelectedSendable,
+  selectSingleSendBlockReason,
 } from '../lib/edit-store/selectors';
 import { useEditStore } from '../lib/edit-store/use-edit-store';
 import type { Selection } from '../lib/edit-store/draft-from-context';
@@ -430,7 +434,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     storeRef,
     pickActive,
     selectedDraft,
-    selectedId,
     styleReference,
     styleRequestPreview,
     textRequest,
@@ -451,7 +454,26 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
     setScope,
     setHoverPin,
     setSelectedId,
+    setSelection,
   });
+
+  const editGroup =
+    selectedDraft === null ? [] : selectItemWithDerivedDrafts(store.state, selectedDraft.changeId);
+  const editGroupTargetIds = editGroup.map((entry) => entry.changeId);
+  const editGroupHasSendable = editGroup.some(
+    (entry) => selectSingleSendBlockReason(store.state, entry) === null,
+  );
+  const editSendBlockReasonOverride =
+    selectedDraft === null
+      ? null
+      : editGroup.some(
+            (entry) =>
+              entry.changeId !== selectedDraft.changeId &&
+              entry.textPhrase !== undefined &&
+              entry.textPhrase.trim().length > 0,
+          )
+        ? UNCONFIRMED_TEXT_BLOCK_REASON
+        : selectDomMoveOrderBlockReason(store.state, selectedDraft, 'single');
 
   const activeLayer =
     selection !== null && activeChainIndex !== null
@@ -533,9 +555,15 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
               </Banner>
             ) : null}
             {unreachable && daemon.pairing !== 'required' ? (
-              <Banner as="p" tone="warning" bordered={false} data-daemon-unreachable="" role="status">
-                로컬 서버(데몬)에 연결되지 않았습니다. CSSPicker 폴더에서 `{UI_TERMS.daemonCommand}`을
-                실행하면 자동으로 다시 연결됩니다.
+              <Banner
+                as="p"
+                tone="warning"
+                bordered={false}
+                data-daemon-unreachable=""
+                role="status"
+              >
+                로컬 서버(데몬)에 연결되지 않았습니다. CSSPicker 폴더에서 `{UI_TERMS.daemonCommand}
+                `을 실행하면 자동으로 다시 연결됩니다.
               </Banner>
             ) : null}
 
@@ -597,7 +625,10 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                 {UI_TERMS.pick} — '{UI_TERMS.pick} 시작'을 누르고 페이지에서 바꿀 요소를 클릭하세요.
               </li>
               <li>수정 — 값을 조정하거나 원하는 모양을 문장으로 적으세요.</li>
-              <li>전송 — '{UI_TERMS.sendAll}'을 누르면 에이전트가 소스에 반영할 수 있습니다.</li>
+              <li>
+                전송 — '{UI_TERMS.sendSingle}' 또는 대기열의 선택 전송 버튼을 누르면 에이전트가
+                소스에 반영할 수 있습니다.
+              </li>
             </ol>
           ) : null}
 
@@ -641,9 +672,10 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
                     store.togglePreview(selectedDraft.changeId, enabled)
                   }
                   onConfirmInstance={() => confirmInstance(selectedDraft.changeId)}
-                  onSend={() => void handleSend()}
+                  onSend={() => void handleSend(editGroupTargetIds)}
                   sendDisabled={selectMoveEditLocked(store.state)}
-                  hasSendableDrafts={selectSendable(store.state).length > 0}
+                  sendBlockReasonOverride={editSendBlockReasonOverride}
+                  hasSendableDrafts={editGroupHasSendable}
                   hoverPinActive={hoverPin.active}
                   hoverPinMode="stylesheet-clone"
                   {...((selectedDraft.hoverPinFallbackReason ?? hoverPin.fallbackReason) ===
@@ -686,9 +718,18 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             activeTabId={store.state.activeTabId}
             editingChangeId={selection === null ? null : (selectedDraft?.changeId ?? null)}
             showAllTabs={store.state.showAllTabs}
+            unselectedDraftIds={store.state.unselectedDraftIds}
             verification={verification}
             onToggleAllTabs={store.toggleAllTabs}
-            onSend={() => void handleSend()}
+            onToggleSelect={store.toggleDraftSelected}
+            onToggleSelectAll={(selected) => store.selectAllDrafts(selected)}
+            onSend={() =>
+              void handleSend(
+                selectSelectedSendable(store.state).map((item) => item.changeId),
+                { includeBlockedTextNotice: true },
+              )
+            }
+            onSendSingle={(changeId) => void handleSend([changeId])}
             onReset={() => {
               textRequest.clearActive();
               store.resetTab();

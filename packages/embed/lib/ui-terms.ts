@@ -9,6 +9,10 @@ export const UI_TERMS = {
   preview: '미리보기',
   rawCss: '직접 CSS 입력',
   sendAll: '초안 모두 전송',
+  sendSingle: '이 항목만 전송',
   projectFolder: '프로젝트 폴더',
   daemonCommand: 'pnpm daemon',
 } as const;
+
+export const formatSendSelectedLabel = (count: number, verb = '전송'): string =>
+  `선택한 ${count}건 ${verb}`;

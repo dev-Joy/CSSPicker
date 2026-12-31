@@ -299,7 +299,7 @@ const setup = async (values: Values) => {
       );
       const control =
         mode === 'off'
-          ? row?.querySelector<HTMLElement>('input[type="checkbox"]')
+          ? row?.querySelector<HTMLElement>('input[type="checkbox"][aria-label^="미리보기:"]')
           : Array.from(row?.querySelectorAll('button') ?? []).find(
               (button) => button.textContent === UI_TERMS.undo,
             );
@@ -312,7 +312,9 @@ const setup = async (values: Values) => {
   const togglePreview = (): Promise<void> =>
     settle(() => {
       const row = container.querySelector('[data-change-id][aria-current="true"]');
-      const control = row?.querySelector<HTMLElement>('input[type="checkbox"]');
+      const control = row?.querySelector<HTMLElement>(
+        'input[type="checkbox"][aria-label^="미리보기:"]',
+      );
       if (!control) {
         throw new Error('preview toggle not found');
       }

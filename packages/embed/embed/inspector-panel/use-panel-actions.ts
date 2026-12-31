@@ -8,6 +8,7 @@ import { domMoveShortcutOf } from '../../lib/edit-store/dom-move';
 import type { Selection } from '../../lib/edit-store/draft-from-context';
 import {
   UNCONFIRMED_TEXT_BLOCK_REASON,
+  placeOf,
   selectMoveEditLocked,
   selectSendable,
 } from '../../lib/edit-store/selectors';
@@ -38,7 +39,6 @@ export type UsePanelActionsOptions = {
   readonly storeRef: RefObject<EditStore>;
   readonly pickActive: boolean;
   readonly selectedDraft: EditItem | null;
-  readonly selectedId: string | null;
   readonly styleReference: StyleReferenceController;
   readonly styleRequestPreview: StyleRequestPreviewController;
   readonly textRequest: TextRequestController;
@@ -62,6 +62,7 @@ export type UsePanelActionsOptions = {
   readonly setScope: (value: ChangeScope) => void;
   readonly setHoverPin: (value: HoverPinState) => void;
   readonly setSelectedId: (value: string | null) => void;
+  readonly setSelection: (value: Selection | null) => void;
 };
 
 export type PanelActions = {
@@ -75,7 +76,10 @@ export type PanelActions = {
   readonly confirmInstance: (changeId: string) => void;
   readonly handleScopeChange: (next: ChangeScope) => void;
   readonly handleHoverPinToggle: (enabled: boolean, _mode: HoverPinMode) => void;
-  readonly handleSend: () => Promise<void>;
+  readonly handleSend: (
+    targetIds?: readonly string[],
+    sendOptions?: { readonly includeBlockedTextNotice?: boolean },
+  ) => Promise<void>;
 };
 
 export function usePanelActions(options: UsePanelActionsOptions): PanelActions {
@@ -85,7 +89,6 @@ export function usePanelActions(options: UsePanelActionsOptions): PanelActions {
     storeRef,
     pickActive,
     selectedDraft,
-    selectedId,
     styleReference,
     styleRequestPreview,
     textRequest,
@@ -106,6 +109,7 @@ export function usePanelActions(options: UsePanelActionsOptions): PanelActions {
     setScope,
     setHoverPin,
     setSelectedId,
+    setSelection,
   } = options;
 
   const togglePick = async (): Promise<void> => {
@@ -331,31 +335,66 @@ export function usePanelActions(options: UsePanelActionsOptions): PanelActions {
     }
   };
 
-  const handleSend = async (): Promise<void> => {
+  const hasUnconfirmedText = (item: EditItem): boolean =>
+    item.textPhrase !== undefined && item.textPhrase.trim().length > 0;
+
+  const handleSend = async (
+    targetIds?: readonly string[],
+    sendOptions?: { readonly includeBlockedTextNotice?: boolean },
+  ): Promise<void> => {
+    const state = store.state;
     const currentDraft = selectedDraft;
-    if (currentDraft?.textPhrase !== undefined && currentDraft.textPhrase.trim().length > 0) {
+    const targetIdSet = targetIds === undefined ? null : new Set(targetIds);
+    const selectedDraftBlockedByText = currentDraft !== null && hasUnconfirmedText(currentDraft);
+    const targetTouchesSelectedDraft =
+      currentDraft !== null &&
+      (targetIdSet === null ||
+        targetIdSet.has(currentDraft.changeId) ||
+        state.items.some(
+          (item) => targetIdSet.has(item.changeId) && isDerivedDraftOf(item, currentDraft.changeId),
+        ));
+    const targetHasUnconfirmedText =
+      targetIdSet !== null &&
+      state.items.some(
+        (item) =>
+          item.tabId === EMBED_TAB_ID &&
+          item.status === 'draft' &&
+          item.hiddenByUndo !== true &&
+          targetIdSet.has(item.changeId) &&
+          hasUnconfirmedText(item),
+      );
+    if (targetHasUnconfirmedText || (selectedDraftBlockedByText && targetTouchesSelectedDraft)) {
       setNotice(errorNotice(UNCONFIRMED_TEXT_BLOCK_REASON));
       return;
     }
-    const blockedTextCount = store.state.items.filter(
-      (item) =>
-        item.tabId === EMBED_TAB_ID &&
-        item.status === 'draft' &&
-        item.hiddenByUndo !== true &&
-        item.textPhrase !== undefined &&
-        item.textPhrase.trim().length > 0,
-    ).length;
-    const sendable = selectSendable(store.state);
-    if (sendable.length === 0 && blockedTextCount > 0) {
-      setNotice(errorNotice(UNCONFIRMED_TEXT_BLOCK_REASON));
+    const includeBlockedTextNotice =
+      sendOptions?.includeBlockedTextNotice ?? targetIds === undefined;
+    const blockedTextCount = includeBlockedTextNotice
+      ? state.items.filter(
+          (item) =>
+            item.tabId === EMBED_TAB_ID &&
+            item.status === 'draft' &&
+            item.hiddenByUndo !== true &&
+            hasUnconfirmedText(item),
+        ).length
+      : 0;
+    const sendable = selectSendable(state, EMBED_TAB_ID);
+    const targets =
+      targetIdSet === null ? sendable : sendable.filter((item) => targetIdSet.has(item.changeId));
+    if (targets.length === 0) {
+      if (blockedTextCount > 0) {
+        setNotice(errorNotice(UNCONFIRMED_TEXT_BLOCK_REASON));
+      }
       return;
     }
     styleRequestPreview.clearActive();
-    const currentSelected = selectedId;
     actionFocusRef.current = activeInPanel();
     setNotice(null); // 같은 실패가 반복돼도 다시 낭독되게 한다.
-    const prepared = verification.prepare(sendable);
-    const result = await store.sendPending();
+    const prepared = verification.prepare(targets);
+    const result = await store.sendPending(
+      EMBED_TAB_ID,
+      targets.map((item) => item.changeId),
+    );
     const baseText = noticeOfSend(result);
     const text =
       blockedTextCount > 0 && (result.kind === 'ok' || result.kind === 'partial')
@@ -363,12 +402,26 @@ export function usePanelActions(options: UsePanelActionsOptions): PanelActions {
         : baseText;
     setNotice({ role: result.kind === 'ok' ? 'status' : 'alert', text });
     if (result.kind === 'ok' || result.kind === 'partial') {
-      revertTextPreview(document, 'original');
-      textRequest.clearState();
+      const sentFromIds = new Set(result.pairs.map((entry) => entry.fromId));
+      const sentItems = targets.filter((item) => sentFromIds.has(item.changeId));
+      const currentPlace = currentDraft === null ? null : placeOf(currentDraft);
+      const sentIncludesTextPreviewTarget = sentItems.some(
+        (item) =>
+          (currentDraft !== null &&
+            (item.changeId === currentDraft.changeId ||
+              isDerivedDraftOf(item, currentDraft.changeId))) ||
+          (item.kind === 'text_change' &&
+            (currentPlace === null || placeOf(item) === currentPlace)),
+      );
+      if (sentIncludesTextPreviewTarget) {
+        revertTextPreview(document, 'original');
+        textRequest.clearState();
+      }
       verification.rememberSent(prepared, result.pairs);
-      const pair = result.pairs.find((entry) => entry.fromId === currentSelected);
-      if (pair !== undefined) {
-        setSelectedId(pair.toId);
+      if (result.pairs.length > 0) {
+        // D-09 — 전송 완료 후 결과 알림만 표시하고 편집 패널은 닫는다.
+        setSelectedId(null);
+        setSelection(null);
       }
     }
   };

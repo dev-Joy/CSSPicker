@@ -57,7 +57,7 @@ const openAdvanced = (container: HTMLElement): void => {
 
 const sendButtonOf = (container: HTMLElement): HTMLButtonElement =>
   Array.from(container.querySelectorAll('button')).find((button) =>
-    button.textContent?.includes('초안 모두 전송'),
+    button.textContent?.includes('이 항목만 전송'),
   ) as HTMLButtonElement;
 
 const badgesOf = (container: HTMLElement): string[] =>
@@ -131,7 +131,7 @@ describe('EditPanel', () => {
       />,
     );
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('초안 모두 전송'),
+      button.textContent?.includes('이 항목만 전송'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     expect(container.textContent).toContain(
@@ -151,7 +151,7 @@ describe('EditPanel', () => {
       />,
     );
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('초안 모두 전송'),
+      button.textContent?.includes('이 항목만 전송'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     expect(container.textContent).not.toContain('전송 불가');
@@ -185,7 +185,7 @@ describe('EditPanel', () => {
       (button) => button.textContent === '적용',
     ) as HTMLButtonElement;
     expect(apply.disabled).toBe(false);
-    expect(view.container.textContent).not.toContain('초안 모두 전송');
+    expect(view.container.textContent).not.toContain('이 항목만 전송');
     act(() => apply.click());
     expect(onSend).toHaveBeenCalledTimes(1);
 
@@ -409,7 +409,7 @@ describe('EditPanel', () => {
     expect(container.textContent).toContain('함께 바뀌는 요소: 20개');
     expect(container.textContent).toContain('전송 불가: 함께 바뀌는 요소 확인 체크가 필요합니다');
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('초안 모두 전송'),
+      button.textContent?.includes('이 항목만 전송'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
 
@@ -448,7 +448,7 @@ describe('EditPanel', () => {
       />,
     );
     const send = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('초안 모두 전송'),
+      button.textContent?.includes('이 항목만 전송'),
     ) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     act(() => send.click());
@@ -850,5 +850,26 @@ describe('EditPanel', () => {
     }
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+
+  it('disables 이 항목만 전송 and shows reason when sendBlockReasonOverride is provided (INT-20261231-135323 AC-6)', () => {
+    const onSend = vi.fn();
+    const reason = '글자 변경은 확정해야 전달됩니다';
+    const { container } = render(
+      <EditPanel
+        item={createItem({ changes: [sampleChange] })}
+        onChange={() => undefined}
+        onPreviewToggle={() => undefined}
+        onConfirmInstance={() => undefined}
+        onSend={onSend}
+        sendBlockReasonOverride={reason}
+      />,
+    );
+    const send = sendButtonOf(container);
+    expect(send.textContent).toBe('이 항목만 전송');
+    expect(send.disabled).toBe(true);
+    expect(container.querySelector('[data-send-block="true"]')?.textContent).toContain(reason);
+    act(() => send.click());
+    expect(onSend).not.toHaveBeenCalled();
   });
 });

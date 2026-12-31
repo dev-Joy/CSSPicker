@@ -38,6 +38,10 @@ export const selectDraftsOfTab = (state: EditState, tabId: number): EditItem[] =
   );
 
 export const UNCONFIRMED_TEXT_BLOCK_REASON = '글자 변경은 확정해야 전달됩니다';
+export const DOM_MOVE_SELECTION_ORDER_BLOCK_REASON =
+  '같은 위치의 앞선 순서 변경을 먼저 선택해야 합니다';
+export const DOM_MOVE_SINGLE_ORDER_BLOCK_REASON =
+  '같은 위치의 앞선 순서 변경을 먼저 전송해야 합니다';
 
 /** 메모 단독(changes·rawCss·styleRequest 모두 없음)·rawCss 거부·미확정 글자 구절·instanceCount >= 2 미확인 항목은 전송 불가(E-09·E-08·FR-05·FR-25). */
 export const selectSendBlockReason = (item: EditItem): string | null => {
@@ -73,6 +77,93 @@ export const selectSendable = (state: EditState, tabId?: number): EditItem[] => 
     return [];
   }
   return selectDraftsOfTab(state, targetTab).filter((item) => selectSendBlockReason(item) === null);
+};
+
+/**
+ * INT-20261231-135323 D-08 — 같은 부모(domMove.parentSelector)의 선행 dom_move 순서 의존성 차단.
+ * - mode === 'single': 앞선 dom_move 초안이 하나라도 남아 있으면 단건 전송 차단.
+ * - mode === 'selection': 앞선 dom_move 초안이 전송 불가이거나 미선택이면 선택 차단.
+ */
+export const selectDomMoveOrderBlockReason = (
+  state: EditState,
+  item: EditItem,
+  mode: 'selection' | 'single',
+): string | null => {
+  if (
+    item.status !== 'draft' ||
+    item.hiddenByUndo === true ||
+    item.kind !== 'dom_move' ||
+    item.domMove === undefined
+  ) {
+    return null;
+  }
+  const parentSelector = item.domMove.parentSelector;
+  const drafts = selectDraftsOfTab(state, item.tabId);
+  for (const entry of drafts) {
+    if (entry.changeId === item.changeId) {
+      break;
+    }
+    if (entry.kind !== 'dom_move' || entry.domMove?.parentSelector !== parentSelector) {
+      continue;
+    }
+    if (mode === 'single') {
+      return DOM_MOVE_SINGLE_ORDER_BLOCK_REASON;
+    }
+    if (
+      selectSendBlockReason(entry) !== null ||
+      state.unselectedDraftIds.includes(entry.changeId)
+    ) {
+      return DOM_MOVE_SELECTION_ORDER_BLOCK_REASON;
+    }
+  }
+  return null;
+};
+
+export const selectDraftCheckBlockReason = (state: EditState, item: EditItem): string | null =>
+  selectSendBlockReason(item) ?? selectDomMoveOrderBlockReason(state, item, 'selection');
+
+export const selectSingleSendBlockReason = (state: EditState, item: EditItem): string | null =>
+  selectSendBlockReason(item) ?? selectDomMoveOrderBlockReason(state, item, 'single');
+
+export const isDraftSelected = (state: EditState, item: EditItem): boolean =>
+  selectDraftCheckBlockReason(state, item) === null &&
+  !state.unselectedDraftIds.includes(item.changeId);
+
+export const selectSelectedSendable = (state: EditState, tabId?: number): EditItem[] =>
+  selectSendable(state, tabId).filter((item) => isDraftSelected(state, item));
+
+export type DraftSelectionSummary = {
+  readonly totalSendable: number;
+  readonly selectedCount: number;
+  readonly allSelected: boolean;
+  readonly partiallySelected: boolean;
+};
+
+export const selectDraftSelectionSummary = (
+  state: EditState,
+  tabId?: number,
+): DraftSelectionSummary => {
+  const sendable = selectSendable(state, tabId);
+  const selectedCount = sendable.filter((item) => isDraftSelected(state, item)).length;
+  return {
+    totalSendable: sendable.length,
+    selectedCount,
+    allSelected: sendable.length > 0 && selectedCount === sendable.length,
+    partiallySelected: selectedCount > 0 && selectedCount < sendable.length,
+  };
+};
+
+/** 기준 draft 와 같은 탭의 파생 초안(글자·상태별)을 원래 큐 순서대로 반환한다(D-07). */
+export const selectItemWithDerivedDrafts = (state: EditState, changeId: string): EditItem[] => {
+  const base = state.items.find(
+    (item) => item.changeId === changeId && item.status === 'draft' && item.hiddenByUndo !== true,
+  );
+  if (base === undefined) {
+    return [];
+  }
+  return selectDraftsOfTab(state, base.tabId).filter(
+    (entry) => entry.changeId === changeId || entry.derivedFrom?.changeId === changeId,
+  );
 };
 
 /** `함께 바뀌는 요소: N개` / 상한 초과 시 `N개 이상`. 영향이 1개 이하면 null. */

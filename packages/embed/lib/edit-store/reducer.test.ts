@@ -2,6 +2,7 @@ import { ChangeStatusSchema, type WsServerEvent } from '@csspicker/shared';
 import { describe, expect, it } from 'vitest';
 import { confirmedPatchOf } from './confirmed-patch';
 import { editReducer } from './reducer';
+import { isDraftSelected, selectSelectedSendable } from './selectors';
 import {
   INITIAL_EDIT_STATE,
   draftInputOf,
@@ -1077,5 +1078,174 @@ describe('변수의 계산한 색 (INT-20261225-011039 FR-6)', () => {
       'background-color': 'rgb(9, 9, 9)',
       color: 'red',
     });
+  });
+});
+
+describe('editReducer — draft selection state (INT-20261231-135323 AC-1·AC-3·E-1·E-2·E-3)', () => {
+  const domMoveOf = (changeId: string, parentSelector: string, tabId = 101): EditItem =>
+    createEditItem({
+      changeId,
+      tabId,
+      kind: 'dom_move',
+      changes: [],
+      domMove: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: null,
+        referenceElementSource: null,
+        newPosition: 'after',
+        parentSelector,
+        movedSelector: `.item-${changeId}`,
+        referenceSelector: '.ref',
+        fromIndex: 0,
+        toIndex: 1,
+      },
+    });
+
+  it('defaults added drafts to selected and keeps selection independent from previewEnabled (AC-1)', () => {
+    const itemA = createEditItem({ changeId: UUID_A, previewEnabled: true });
+    const added = editReducer(
+      { ...INITIAL_EDIT_STATE, activeTabId: 101, unselectedDraftIds: [UUID_A] },
+      { type: 'draft/add', item: itemA },
+    );
+    expect(added.unselectedDraftIds).toEqual([]);
+    expect(isDraftSelected(added, added.items[0]!)).toBe(true);
+
+    const previewOff = editReducer(added, {
+      type: 'item/togglePreview',
+      changeId: UUID_A,
+      enabled: false,
+    });
+    expect(previewOff.items[0]?.previewEnabled).toBe(false);
+    expect(previewOff.unselectedDraftIds).toEqual([]);
+
+    const unselected = editReducer(previewOff, {
+      type: 'draft/toggleSelect',
+      changeId: UUID_A,
+      selected: false,
+    });
+    expect(unselected.unselectedDraftIds).toEqual([UUID_A]);
+    expect(unselected.items[0]?.previewEnabled).toBe(false);
+
+    const reselected = editReducer(unselected, {
+      type: 'draft/toggleSelect',
+      changeId: UUID_A,
+      selected: true,
+    });
+    expect(reselected.unselectedDraftIds).toEqual([]);
+  });
+
+  it('cascades unselect to later same-parent dom_move drafts and keeps different parents independent (AC-3·E-1)', () => {
+    const UUID_C = '7d4e2f10-3b6c-4a8d-9e1f-2a3b4c5d6e7f';
+    const UUID_D = '1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+    const m1 = domMoveOf(UUID_A, '#list-a');
+    const m2 = domMoveOf(UUID_B, '#list-a');
+    const m3 = domMoveOf(UUID_C, '#list-a');
+    const other = domMoveOf(UUID_D, '#list-b');
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [m1, m2, m3, other],
+    };
+
+    const unchecked = editReducer(state, {
+      type: 'draft/toggleSelect',
+      changeId: UUID_A,
+      selected: false,
+    });
+    expect(unchecked.unselectedDraftIds).toEqual([UUID_A, UUID_B, UUID_C]);
+    expect(selectSelectedSendable(unchecked, 101).map((item) => item.changeId)).toEqual([UUID_D]);
+
+    // Blocked later move cannot be selected while preceding move is unselected.
+    const blockedAttempt = editReducer(unchecked, {
+      type: 'draft/toggleSelect',
+      changeId: UUID_B,
+      selected: true,
+    });
+    expect(blockedAttempt).toBe(unchecked);
+  });
+
+  it('handles draft/selectAll per tab and auto-checks unsendable draft once confirmed (E-3)', () => {
+    const tab101Ready = createEditItem({ changeId: UUID_A, tabId: 101 });
+    const tab101Unconfirmed = createEditItem({
+      changeId: UUID_B,
+      tabId: 101,
+      instanceCount: 4,
+      instanceConfirmed: false,
+    });
+    const tab102Ready = createEditItem({ changeId: 'tab-102', tabId: 102 });
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [tab101Ready, tab101Unconfirmed, tab102Ready],
+    };
+
+    const unselectedAll = editReducer(state, {
+      type: 'draft/selectAll',
+      tabId: 101,
+      selected: false,
+    });
+    expect(unselectedAll.unselectedDraftIds).toEqual([UUID_A]);
+
+    // Confirming the previously unsendable draft makes it selected automatically (E-3).
+    const confirmed = editReducer(unselectedAll, {
+      type: 'item/confirmInstance',
+      changeId: UUID_B,
+    });
+    expect(isDraftSelected(confirmed, confirmed.items[1]!)).toBe(true);
+    expect(selectSelectedSendable(confirmed, 101).map((item) => item.changeId)).toEqual([UUID_B]);
+
+    const selectedAll = editReducer(confirmed, {
+      type: 'draft/selectAll',
+      tabId: 101,
+      selected: true,
+    });
+    expect(selectedAll.unselectedDraftIds).toEqual([]);
+  });
+
+  it('cleans up unselectedDraftIds on send/success, item/remove, draft/resetTab, and domMove/historyUpdated (E-2)', () => {
+    const m1 = domMoveOf('m1', '#list-a');
+    const m2 = domMoveOf('m2', '#list-a');
+    const styleA = createEditItem({ changeId: UUID_A, tabId: 101 });
+    const styleB = createEditItem({ changeId: UUID_B, tabId: 101 });
+    const state: EditState = {
+      ...INITIAL_EDIT_STATE,
+      activeTabId: 101,
+      items: [m1, m2, styleA, styleB],
+      unselectedDraftIds: [UUID_A, UUID_B, 'm1', 'm2'],
+    };
+
+    const afterSend = editReducer(state, {
+      type: 'send/success',
+      pairs: [{ fromId: UUID_A, toId: 'server-a', serverId: 'server-a' }],
+    });
+    expect(afterSend.unselectedDraftIds).toEqual([UUID_B, 'm1', 'm2']);
+
+    const afterRemove = editReducer(afterSend, { type: 'item/remove', changeId: UUID_B });
+    expect(afterRemove.unselectedDraftIds).toEqual(['m1', 'm2']);
+
+    // E-2: Undo hides m2 and Redo restores it; while m1 stays unselected, m2 remains unselected.
+    const afterUndo = editReducer(afterRemove, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 1,
+      redoCount: 1,
+      revertedMoveId: 'm2',
+    });
+    expect(afterUndo.items.find((item) => item.changeId === 'm2')?.hiddenByUndo).toBe(true);
+
+    const afterRedo = editReducer(afterUndo, {
+      type: 'domMove/historyUpdated',
+      tabId: 101,
+      undoCount: 2,
+      redoCount: 0,
+      reappliedMoveId: 'm2',
+    });
+    const restoredM2 = afterRedo.items.find((item) => item.changeId === 'm2')!;
+    expect(restoredM2.hiddenByUndo).toBe(false);
+    expect(isDraftSelected(afterRedo, restoredM2)).toBe(false);
+
+    const afterReset = editReducer(afterRedo, { type: 'draft/resetTab', tabId: 101 });
+    expect(afterReset.unselectedDraftIds).toEqual([]);
   });
 });

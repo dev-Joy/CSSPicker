@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DOM_MOVE_SELECTION_ORDER_BLOCK_REASON,
+  DOM_MOVE_SINGLE_ORDER_BLOCK_REASON,
+  UNCONFIRMED_TEXT_BLOCK_REASON,
   canResetTab,
   canUndoItem,
+  isDraftSelected,
+  selectDomMoveOrderBlockReason,
+  selectDraftCheckBlockReason,
+  selectDraftSelectionSummary,
   selectDraftsOfTab,
   selectImpact,
+  selectItemWithDerivedDrafts,
   selectPseudoState,
+  selectSelectedSendable,
   selectSendBlockReason,
   selectSendable,
+  selectSingleSendBlockReason,
   selectVisibleItems,
 } from './selectors';
 import { INITIAL_EDIT_STATE, type EditItem, type EditState } from './types';
@@ -143,5 +153,153 @@ describe('edit-store selectors (FR-05·FR-08·§6.6)', () => {
         }),
       ),
     ).toBe('hover');
+  });
+});
+
+describe('draft selection & single-send selectors (INT-20261231-135323 AC-1·AC-2·AC-3·AC-6)', () => {
+  const domMoveOf = (
+    changeId: string,
+    parentSelector: string,
+    overrides: Partial<EditItem> = {},
+  ): EditItem =>
+    createEditItem({
+      changeId,
+      kind: 'dom_move',
+      changes: [],
+      domMove: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: null,
+        referenceElementSource: null,
+        newPosition: 'after',
+        parentSelector,
+        movedSelector: `.item-${changeId}`,
+        referenceSelector: '.ref',
+        fromIndex: 0,
+        toIndex: 1,
+      },
+      ...overrides,
+    });
+
+  it('defaults sendable drafts to selected, summarizes selection, and auto-checks unsendable drafts once valid (AC-1·AC-2·E-3)', () => {
+    const readyA = createEditItem({ changeId: UUID_A });
+    const readyB = createEditItem({ changeId: UUID_B });
+    const unconfirmed = createEditItem({
+      changeId: UUID_C,
+      instanceCount: 5,
+      instanceConfirmed: false,
+    });
+    const unconfirmedText = createEditItem({
+      changeId: UUID_D,
+      textPhrase: '확인으로 바꿔줘',
+    });
+
+    const allChecked = stateOf([readyA, readyB, unconfirmed, unconfirmedText]);
+    expect(isDraftSelected(allChecked, readyA)).toBe(true);
+    expect(isDraftSelected(allChecked, unconfirmed)).toBe(false);
+    expect(selectDraftCheckBlockReason(allChecked, unconfirmed)).toBe(
+      '함께 바뀌는 요소 확인 체크가 필요합니다',
+    );
+    expect(selectSingleSendBlockReason(allChecked, unconfirmedText)).toBe(
+      UNCONFIRMED_TEXT_BLOCK_REASON,
+    );
+    expect(selectSelectedSendable(allChecked, 101).map((item) => item.changeId)).toEqual([
+      UUID_A,
+      UUID_B,
+    ]);
+    expect(selectDraftSelectionSummary(allChecked, 101)).toEqual({
+      totalSendable: 2,
+      selectedCount: 2,
+      allSelected: true,
+      partiallySelected: false,
+    });
+
+    const partial = stateOf([readyA, readyB, unconfirmed], { unselectedDraftIds: [UUID_B] });
+    expect(isDraftSelected(partial, readyB)).toBe(false);
+    expect(selectSelectedSendable(partial, 101).map((item) => item.changeId)).toEqual([UUID_A]);
+    expect(selectDraftSelectionSummary(partial, 101)).toEqual({
+      totalSendable: 2,
+      selectedCount: 1,
+      allSelected: false,
+      partiallySelected: true,
+    });
+
+    // E-3: unsendable draft becoming valid auto-checks since it is not in unselectedDraftIds.
+    const becameValid = stateOf([readyA, { ...unconfirmed, instanceConfirmed: true }]);
+    expect(isDraftSelected(becameValid, becameValid.items[1]!)).toBe(true);
+    expect(selectSelectedSendable(becameValid, 101).map((item) => item.changeId)).toEqual([
+      UUID_A,
+      UUID_C,
+    ]);
+  });
+
+  it('blocks later dom_move under the same parentSelector while keeping different parents independent (AC-3·D-08)', () => {
+    const m1 = domMoveOf(UUID_A, '#list-a');
+    const m2 = domMoveOf(UUID_B, '#list-a');
+    const otherParent = domMoveOf(UUID_C, '#list-b');
+
+    const allSelected = stateOf([m1, m2, otherParent]);
+    expect(selectDomMoveOrderBlockReason(allSelected, m1, 'selection')).toBeNull();
+    expect(selectDomMoveOrderBlockReason(allSelected, m2, 'selection')).toBeNull();
+    expect(selectDomMoveOrderBlockReason(allSelected, m1, 'single')).toBeNull();
+    expect(selectDomMoveOrderBlockReason(allSelected, m2, 'single')).toBe(
+      DOM_MOVE_SINGLE_ORDER_BLOCK_REASON,
+    );
+    expect(selectSingleSendBlockReason(allSelected, m2)).toBe(DOM_MOVE_SINGLE_ORDER_BLOCK_REASON);
+    expect(selectSingleSendBlockReason(allSelected, otherParent)).toBeNull();
+
+    const firstUnselected = stateOf([m1, m2, otherParent], { unselectedDraftIds: [UUID_A] });
+    expect(selectDraftCheckBlockReason(firstUnselected, m2)).toBe(
+      DOM_MOVE_SELECTION_ORDER_BLOCK_REASON,
+    );
+    expect(isDraftSelected(firstUnselected, m2)).toBe(false);
+    expect(isDraftSelected(firstUnselected, otherParent)).toBe(true);
+    expect(selectSelectedSendable(firstUnselected, 101).map((item) => item.changeId)).toEqual([
+      UUID_C,
+    ]);
+
+    const invalidFirst = domMoveOf(UUID_A, '#list-a', { textPhrase: '미확정' });
+    const blockedByInvalid = stateOf([invalidFirst, m2, otherParent]);
+    expect(selectDraftCheckBlockReason(blockedByInvalid, m2)).toBe(
+      DOM_MOVE_SELECTION_ORDER_BLOCK_REASON,
+    );
+    expect(isDraftSelected(blockedByInvalid, m2)).toBe(false);
+    expect(isDraftSelected(blockedByInvalid, otherParent)).toBe(true);
+  });
+
+  it('collects base draft and its derived text/state drafts in queue order (AC-6·D-07)', () => {
+    const base = createEditItem({ changeId: UUID_A, tabId: 101 });
+    const other = createEditItem({ changeId: UUID_B, tabId: 101 });
+    const derivedText = createEditItem({
+      changeId: UUID_C,
+      tabId: 101,
+      kind: 'text_change',
+      changes: [],
+      textChange: { before: '이전', after: '이후', origin: 'unknown' },
+      derivedFrom: { changeId: UUID_A, state: 'default' },
+    });
+    const derivedHover = createEditItem({
+      changeId: UUID_D,
+      tabId: 101,
+      styleContext: { ...createEditItem().styleContext, pseudoState: 'hover' },
+      derivedFrom: { changeId: UUID_A, state: 'hover' },
+    });
+    const hiddenDerived = createEditItem({
+      changeId: 'hidden-derived',
+      tabId: 101,
+      hiddenByUndo: true,
+      derivedFrom: { changeId: UUID_A, state: 'default' },
+    });
+
+    const state = stateOf([base, other, derivedText, derivedHover, hiddenDerived]);
+    expect(selectItemWithDerivedDrafts(state, UUID_A).map((item) => item.changeId)).toEqual([
+      UUID_A,
+      UUID_C,
+      UUID_D,
+    ]);
+    expect(selectItemWithDerivedDrafts(state, UUID_B).map((item) => item.changeId)).toEqual([
+      UUID_B,
+    ]);
+    expect(selectItemWithDerivedDrafts(state, 'missing')).toEqual([]);
   });
 });

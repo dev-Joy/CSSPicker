@@ -14,7 +14,7 @@ const pickOff = (page: Page) => page.getByRole('button', { name: '요소 선택 
 const undoOf = (page: Page) => page.getByRole('button', { name: '순서 바꾸기 되돌리기' });
 const redoOf = (page: Page) => page.getByRole('button', { name: '순서 바꾸기 다시 실행' });
 const sendOf = (page: Page) =>
-  page.locator('[aria-label="변경 대기열"]').getByRole('button', { name: '초안 모두 전송' });
+  page.locator('[aria-label="변경 대기열"] [data-action="send-selected"]');
 
 const isHostFocused = (page: Page): Promise<boolean> =>
   page.evaluate((id) => document.activeElement?.id === id, INSPECTOR_HOST_ID);

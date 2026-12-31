@@ -10,7 +10,17 @@ import {
 import { applyUnit } from '../diff/units';
 import { definitionLocationTextOf } from './batch';
 import { tokenKeyOf } from './confirmed-patch';
-import { hasDomMoveHistory, idOf, isPreviewGone, matches, placeOf, type Placed } from './selectors';
+import {
+  hasDomMoveHistory,
+  idOf,
+  isPreviewGone,
+  matches,
+  placeOf,
+  selectDraftCheckBlockReason,
+  selectDraftsOfTab,
+  selectSendable,
+  type Placed,
+} from './selectors';
 import {
   INITIAL_PROJECT_ROOTS_STATE,
   type DraftPatch,
@@ -451,6 +461,37 @@ const applyRevalidated = (item: EditItem, update: ChangeRevalidatedItem): EditIt
   return next;
 };
 
+/** 미존재하거나 draft 가 아닌 항목의 id 를 unselectedDraftIds 에서 정리한다. */
+const pruneUnselected = (state: EditState): EditState => {
+  if (state.unselectedDraftIds.length === 0) {
+    return state;
+  }
+  const draftIds = new Set(
+    state.items.filter((item) => item.status === 'draft').map((item) => item.changeId),
+  );
+  const next = state.unselectedDraftIds.filter((id) => draftIds.has(id));
+  return next.length === state.unselectedDraftIds.length
+    ? state
+    : { ...state, unselectedDraftIds: next };
+};
+
+const removeFromUnselected = (
+  unselectedDraftIds: readonly string[],
+  idsToRemove: ReadonlySet<string>,
+): readonly string[] => {
+  const next = unselectedDraftIds.filter((id) => !idsToRemove.has(id));
+  return next.length === unselectedDraftIds.length ? unselectedDraftIds : next;
+};
+
+const addToUnselected = (
+  unselectedDraftIds: readonly string[],
+  idsToAdd: readonly string[],
+): readonly string[] => {
+  const existing = new Set(unselectedDraftIds);
+  const added = idsToAdd.filter((id) => !existing.has(id));
+  return added.length === 0 ? unselectedDraftIds : [...unselectedDraftIds, ...added];
+};
+
 const applySendPairs = (state: EditState, pairs: readonly SendPair[]): EditState => {
   const byFrom = new Map(pairs.map((pair) => [pair.fromId, pair]));
   let changed = false;
@@ -479,15 +520,20 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
   switch (action.type) {
     case 'draft/add': {
       const exists = state.items.some((item) => item.changeId === action.item.changeId);
+      const unselectedDraftIds = removeFromUnselected(
+        state.unselectedDraftIds,
+        new Set([action.item.changeId]),
+      );
       if (exists) {
         return {
           ...state,
+          unselectedDraftIds,
           items: state.items.map((item) =>
             item.changeId === action.item.changeId ? action.item : item,
           ),
         };
       }
-      return { ...state, items: [...state.items, action.item] };
+      return { ...state, unselectedDraftIds, items: [...state.items, action.item] };
     }
 
     case 'draft/update':
@@ -502,15 +548,78 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
       );
 
     case 'draft/resetTab': {
-      const dropped = dropTabDrafts(state, action.tabId);
+      const dropped = pruneUnselected(dropTabDrafts(state, action.tabId));
       return hasDomMoveHistory(state, action.tabId)
         ? setTabMoveCounts(dropped, action.tabId, ZERO_COUNTS)
         : dropped;
     }
 
+    case 'draft/toggleSelect': {
+      const target = state.items.find((item) => item.changeId === action.changeId);
+      if (target === undefined || target.status !== 'draft' || target.hiddenByUndo === true) {
+        return state;
+      }
+      if (action.selected) {
+        if (selectDraftCheckBlockReason(state, target) !== null) {
+          return state;
+        }
+        const unselectedDraftIds = removeFromUnselected(
+          state.unselectedDraftIds,
+          new Set([action.changeId]),
+        );
+        return unselectedDraftIds === state.unselectedDraftIds
+          ? state
+          : { ...state, unselectedDraftIds };
+      }
+      const toUnselect: string[] = [action.changeId];
+      // E-1 — 같은 부모의 선행 dom_move 를 해제하면 후속 dom_move 초안도 연쇄 해제한다.
+      if (target.kind === 'dom_move' && target.domMove !== undefined) {
+        const parentSelector = target.domMove.parentSelector;
+        const drafts = selectDraftsOfTab(state, target.tabId);
+        let seenTarget = false;
+        for (const entry of drafts) {
+          if (entry.changeId === target.changeId) {
+            seenTarget = true;
+            continue;
+          }
+          if (
+            seenTarget &&
+            entry.kind === 'dom_move' &&
+            entry.domMove?.parentSelector === parentSelector
+          ) {
+            toUnselect.push(entry.changeId);
+          }
+        }
+      }
+      const unselectedDraftIds = addToUnselected(state.unselectedDraftIds, toUnselect);
+      return unselectedDraftIds === state.unselectedDraftIds
+        ? state
+        : { ...state, unselectedDraftIds };
+    }
+
+    case 'draft/selectAll': {
+      if (action.selected) {
+        const tabDraftIds = new Set(
+          state.items
+            .filter((item) => item.tabId === action.tabId && item.status === 'draft')
+            .map((item) => item.changeId),
+        );
+        const unselectedDraftIds = removeFromUnselected(state.unselectedDraftIds, tabDraftIds);
+        return unselectedDraftIds === state.unselectedDraftIds
+          ? state
+          : { ...state, unselectedDraftIds };
+      }
+      // E-3 — 전송 불가 초안은 unselectedDraftIds 에 넣지 않아 유효 전환 시 기본 체크를 복원한다.
+      const sendableIds = selectSendable(state, action.tabId).map((item) => item.changeId);
+      const unselectedDraftIds = addToUnselected(state.unselectedDraftIds, sendableIds);
+      return unselectedDraftIds === state.unselectedDraftIds
+        ? state
+        : { ...state, unselectedDraftIds };
+    }
+
     case 'send/success':
       // dom_move 탭 이력 카운트는 content 의 DOM_MOVE_HISTORY_UPDATED(HISTORY_UPDATED) 가 SSOT 다.
-      return applySendPairs(state, action.pairs);
+      return pruneUnselected(applySendPairs(state, action.pairs));
 
     case 'ws/event': {
       const event = action.event;
@@ -600,7 +709,9 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
     }
 
     case 'tab/removed': {
-      const dropped = dropTabMoveCounts(dropTabDrafts(state, action.tabId), action.tabId);
+      const dropped = pruneUnselected(
+        dropTabMoveCounts(dropTabDrafts(state, action.tabId), action.tabId),
+      );
       return state.activeTabId === action.tabId
         ? { ...dropped, activeTabId: null, moveMode: false }
         : dropped;
@@ -608,7 +719,9 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
 
     case 'tab/navigated': {
       // NFR-05 — 서버에 전송되지 않은 draft 만 무효화한다(pending/claimed/applied 유지).
-      const dropped = dropTabMoveCounts(dropTabDrafts(state, action.tabId), action.tabId);
+      const dropped = pruneUnselected(
+        dropTabMoveCounts(dropTabDrafts(state, action.tabId), action.tabId),
+      );
       return state.activeTabId === action.tabId ? { ...dropped, moveMode: false } : dropped;
     }
 
@@ -628,7 +741,7 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
 
     case 'item/remove': {
       const items = state.items.filter((item) => item.changeId !== action.changeId);
-      return items.length === state.items.length ? state : { ...state, items };
+      return items.length === state.items.length ? state : pruneUnselected({ ...state, items });
     }
 
     case 'item/confirmInstance':
@@ -731,7 +844,7 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
       if (action.redoCount === 0) {
         next = pruneHiddenDomMoves(next, action.tabId);
       }
-      return next;
+      return pruneUnselected(next);
     }
 
     default:

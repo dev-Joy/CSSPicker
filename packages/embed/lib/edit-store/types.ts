@@ -154,6 +154,8 @@ export type EditState = {
   readonly moveHistoryByTab: Readonly<Record<number, MoveCounts>>;
   /** FR-09.2 — 전송 in-flight. dom_move Undo·Redo·개별 삭제·Reset 을 잠근다. */
   readonly sending: boolean;
+  /** INT-20261231-135323 — 명시적으로 선택 해제한 draft changeId 집합(기본값 [] = 새 초안 기본 체크). */
+  readonly unselectedDraftIds: readonly string[];
   readonly projectRoots?: ProjectRootsState;
 };
 
@@ -164,6 +166,7 @@ export const INITIAL_EDIT_STATE: EditState = {
   moveMode: false,
   moveHistoryByTab: {},
   sending: false,
+  unselectedDraftIds: [],
   projectRoots: INITIAL_PROJECT_ROOTS_STATE,
 };
 
@@ -218,6 +221,8 @@ export type EditAction =
   /** PREVIEW_SET_RESULT 등 프리뷰 재전송이 필요 없는 메타 갱신(detachedTarget·hover 배지). */
   | { readonly type: 'item/updateMeta'; readonly changeId: string; readonly patch: DraftPatch }
   | { readonly type: 'draft/resetTab'; readonly tabId: number }
+  | { readonly type: 'draft/toggleSelect'; readonly changeId: string; readonly selected: boolean }
+  | { readonly type: 'draft/selectAll'; readonly tabId: number; readonly selected: boolean }
   | { readonly type: 'send/success'; readonly pairs: readonly SendPair[] }
   | { readonly type: 'ws/event'; readonly event: WsServerEvent }
   | { readonly type: 'sync/resolved'; readonly resolved: SyncResolved }

@@ -620,7 +620,9 @@ describe('createEditEffects', () => {
     expect(drafts).toHaveLength(1);
     const firstDraft = drafts[0];
     expect(
-      firstDraft !== undefined && firstDraft.kind !== 'dom_move' && firstDraft.kind !== 'text_change',
+      firstDraft !== undefined &&
+        firstDraft.kind !== 'dom_move' &&
+        firstDraft.kind !== 'text_change',
     ).toBe(true);
     if (
       firstDraft !== undefined &&
@@ -630,6 +632,91 @@ describe('createEditEffects', () => {
       expect(firstDraft.changes).toHaveLength(1);
       expect(firstDraft.changes[0]?.after).toBe('22px');
     }
+  });
+
+  it('sends only targetIds on partial send, keeps unsent dom_move in keepMoveIds, and skips PREVIEW_REKEY for unsent drafts (INT-20261231-135323 AC-4·AC-5·AC-7)', async () => {
+    const MOVE_1 = '7d4e2f10-3b6c-4a8d-9e1f-2a3b4c5d6e7f';
+    const MOVE_2 = '1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+    const sentMove = createEditItem({
+      changeId: MOVE_1,
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+      domMove: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: null,
+        referenceElementSource: null,
+        newPosition: 'after',
+        parentSelector: '#list',
+        movedSelector: '.a',
+        referenceSelector: '.b',
+        fromIndex: 0,
+        toIndex: 1,
+      },
+    });
+    const unsentMove = createEditItem({
+      changeId: MOVE_2,
+      tabId: 101,
+      kind: 'dom_move',
+      changes: [],
+      domMove: {
+        kind: 'dom_move',
+        action: 'reorder',
+        movedElementSource: null,
+        referenceElementSource: null,
+        newPosition: 'after',
+        parentSelector: '#list',
+        movedSelector: '.b',
+        referenceSelector: '.c',
+        fromIndex: 1,
+        toIndex: 2,
+      },
+    });
+    const sentStyle = createEditItem({ changeId: UUID_A, tabId: 101 });
+    const unsentStyle = createEditItem({ changeId: UUID_B, tabId: 101 });
+    let postedIds: string[] = [];
+    const harness = createHarness([sentMove, unsentMove, sentStyle, unsentStyle], {
+      postChanges: async (items) => {
+        postedIds = items.map((item) => item.clientChangeId);
+        return {
+          kind: 'ok',
+          response: {
+            changes: items.map((item, index) =>
+              createPendingChange({
+                id: `server-${index}`,
+                clientChangeId: item.clientChangeId,
+              }),
+            ),
+          },
+        };
+      },
+    });
+
+    const result = await harness.effects.sendPending(101, [MOVE_1, UUID_A]);
+    expect(result.kind).toBe('ok');
+    expect(postedIds).toEqual([MOVE_1, UUID_A]);
+
+    // Unsent drafts stay in draft status.
+    expect(harness.getState().items.find((item) => item.changeId === MOVE_2)?.status).toBe('draft');
+    expect(harness.getState().items.find((item) => item.changeId === UUID_B)?.status).toBe('draft');
+
+    // Only sent style draft receives PREVIEW_REKEY; unsent style draft preview is untouched.
+    expect(harness.sent.filter((message) => message.type === 'PREVIEW_REKEY')).toEqual([
+      {
+        type: 'PREVIEW_REKEY',
+        payload: { tabId: 101, fromId: UUID_A, toId: 'server-1' },
+      },
+    ]);
+    expect(harness.sent.filter((message) => message.type === 'PREVIEW_REMOVE_ITEM')).toEqual([]);
+
+    // Unsent dom_move is preserved in keepMoveIds.
+    expect(harness.sent.filter((message) => message.type === 'DOM_MOVE_CLEAR_HISTORY')).toEqual([
+      {
+        type: 'DOM_MOVE_CLEAR_HISTORY',
+        payload: { tabId: 101, keepMoveIds: [MOVE_2] },
+      },
+    ]);
   });
 
   it('has no side effects for change:revalidated (no auto-send or agent run)', () => {

@@ -55,8 +55,10 @@ export type EditPanelProps = {
   readonly onConfirmInstance: () => void;
   readonly onSend: () => void;
   readonly sendDisabled?: boolean;
-  /** INT-20261215-140846 — 전송 버튼 라벨(Headless 모드 '적용'). 기본 '초안 모두 전송'. */
+  /** INT-20261215-140846 · INT-20261231-135323 — 전송 버튼 라벨(기본 '이 항목만 전송'). */
   readonly sendLabel?: string;
+  /** INT-20261231-135323 — 파생 초안 미확정·선행 dom_move 순서 등 추가 차단 사유. */
+  readonly sendBlockReasonOverride?: string | null;
   readonly hoverPinActive?: boolean;
   readonly hoverPinMode?: HoverPinMode;
   readonly hoverPinFallback?: HoverPinFallbackReason;
@@ -94,7 +96,8 @@ export function EditPanel({
   onConfirmInstance,
   onSend,
   sendDisabled = false,
-  sendLabel = UI_TERMS.sendAll,
+  sendLabel = UI_TERMS.sendSingle,
+  sendBlockReasonOverride = null,
   hoverPinActive = false,
   hoverPinMode = 'stylesheet-clone',
   hoverPinFallback,
@@ -124,12 +127,13 @@ export function EditPanel({
   }
   const pseudoState = item.styleContext.pseudoState ?? 'default';
   const rawBlockReason = selectSendBlockReason(item);
-  const blockReason =
+  const baseBlockReason =
     rawBlockReason === EMPTY_DRAFT_MESSAGE &&
     hasSendableDrafts &&
     (item.textPhrase === undefined || item.textPhrase.trim().length === 0)
       ? null
       : rawBlockReason;
+  const blockReason = sendBlockReasonOverride ?? baseBlockReason;
 
   if (item.kind === 'dom_move' && item.domMove !== undefined) {
     const posLabel = item.domMove.newPosition === 'before' ? '앞' : '뒤';

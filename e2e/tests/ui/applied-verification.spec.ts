@@ -33,7 +33,7 @@ const draft = async (stack: Stack, target: Locator, css: string): Promise<void> 
 
 const send = async (page: Page, count: number): Promise<void> => {
   // 고를 때 페이지 요소로 간 포커스가 실제 사용처럼 패널로 옮겨 가야 잰다(FR-6). DOM click 은 옮기지 않는다.
-  await queue(page).getByRole('button', { name: '초안 모두 전송' }).click();
+  await queue(page).getByRole('button', { name: `선택한 ${count}건 전송` }).click();
   await expect(page.getByText(`${count}건을 전송했습니다.`)).toBeVisible();
   // 고른 요소 위에 마우스가 남아 있으면 재지 않는다(FR-6).
   await page.mouse.move(1, 1);

@@ -33,7 +33,7 @@ export type EditEffects = {
    * `next` 는 호출부가 이미 계산한 `editReducer(getState(), action)` 결과(생략 시 내부 계산).
    */
   handle(action: EditAction, next?: EditState): void;
-  sendPending(tabId?: number): Promise<SendDraftsResult>;
+  sendPending(tabId?: number, targetIds?: readonly string[]): Promise<SendDraftsResult>;
   undo(item: EditItem): Promise<void>;
   forceReleaseClaimed(item: EditItem): Promise<void>;
 };
@@ -299,13 +299,16 @@ export const createEditEffects = (deps: EditEffectsDeps): EditEffects => {
       }
     },
 
-    async sendPending(tabId) {
+    async sendPending(tabId, targetIds) {
       const current = deps.getState();
       // FR-1 — 전송 in-flight 중 재진입 차단(boolean 잠금 조기 해제 방지).
       if (selectMoveEditLocked(current)) {
         return { kind: 'ok', pairs: [] };
       }
-      const items = selectSendable(current, tabId);
+      const sendable = selectSendable(current, tabId);
+      const targetSet = targetIds === undefined ? null : new Set(targetIds);
+      const items =
+        targetSet === null ? sendable : sendable.filter((item) => targetSet.has(item.changeId));
       // FR-09.2 — 전송 in-flight 동안 dom_move Undo·Redo·개별 삭제·Reset 을 잠근다.
       deps.dispatch({ type: 'send/start' });
       try {

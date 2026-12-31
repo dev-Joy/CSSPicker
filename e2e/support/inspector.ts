@@ -469,14 +469,14 @@ export const captureInspectorPick = async (
   await page.locator('[aria-label="편집 패널"]').waitFor({ state: 'visible', timeout: 20_000 });
   await confirmInstanceWarnings(page);
   await setPanelTextValue(page, '#edit-style-request', 'e2e-capture');
-  await waitForPanelButtonEnabled(page, '초안 모두 전송', '[aria-label="변경 대기열"]');
+  await waitForPanelButtonEnabled(page, '선택한 1건 전송', '[aria-label="변경 대기열"]');
   await page.evaluate(() => {
     const win = window as unknown as HarnessWindow;
     if (win.__csspickerE2E !== undefined) {
       win.__csspickerE2E.captureDraft = true;
     }
   });
-  await clickPanelButton(page, '초안 모두 전송', '[aria-label="변경 대기열"]');
+  await clickPanelButton(page, '선택한 1건 전송', '[aria-label="변경 대기열"]');
   const capturedBody = await waitFor(
     async () => {
       const state = await readHarnessState(page);

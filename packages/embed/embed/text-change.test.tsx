@@ -56,7 +56,9 @@ const pressEnter = async (panel: Panel, options: KeyboardEventInit = {}): Promis
   await settle(() => {
     panel
       .textarea()
-      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }));
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }),
+      );
   });
 };
 
@@ -75,7 +77,9 @@ describe('글자 내용 변경 요청 패널 통합 (INT-20261225-011038)', () =
   it('700ms 디바운스·Enter 즉시 실행·AI 미호출 및 글자만 고칠 때 AI 재호출 0건 (AC-42 · AC-33)', async () => {
     vi.useFakeTimers();
     const { promptSpy } = stubChromeAi(async () =>
-      JSON.stringify({ patches: [{ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }] }),
+      JSON.stringify({
+        patches: [{ target: 'self', declarations: [{ property: 'opacity', value: '0.5' }] }],
+      }),
     );
     const panel = await setup();
     await flushMicrotasks();
@@ -182,7 +186,9 @@ describe('글자 내용 변경 요청 패널 통합 (INT-20261225-011038)', () =
     expect(textItem?.textChange).toEqual({ before: '가', after: '시작하기', origin: 'unknown' });
     const row = document.querySelector(`[data-change-id="${textItem?.changeId}"]`);
     expect(row?.textContent).toContain('글자: "가" → "시작하기"');
-    expect(row?.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(
+      row?.querySelector('input[type="checkbox"]:not([data-action="select-draft"])'),
+    ).toBeNull();
     expect(panel.textarea().value).toBe('');
     expect(panel.one.textContent).toBe('시작하기');
 
@@ -294,7 +300,9 @@ describe('글자 내용 변경 요청 패널 통합 (INT-20261225-011038)', () =
     );
     await panel.sendAll();
 
-    const styleSent = panel.sent.filter((item) => item.kind !== 'text_change' && item.kind !== 'dom_move');
+    const styleSent = panel.sent.filter(
+      (item) => item.kind !== 'text_change' && item.kind !== 'dom_move',
+    );
     const textSent = panel.sent.filter(isTextChangePendingChangeDraftInput);
     expect(textSent).toHaveLength(1);
     expect(textSent[0]?.textChange).toEqual({ before: '가', after: '시작', origin: 'unknown' });
@@ -562,6 +570,7 @@ describe('글자 내용 변경 요청 패널 통합 (INT-20261225-011038)', () =
     expect(panel.one.textContent).toBe('가');
 
     // 같은 요소에서 새 활성 미리보기 진행 중 전송된 항목에 Undo 시도(409 실패)
+    await panel.pick('one');
     await panel.preview('"유지할미리보기"로 바꿔줘');
     expect(panel.one.textContent).toBe('유지할미리보기');
     const row = document.querySelector(`[data-change-id="${pendingText!.changeId}"]`);

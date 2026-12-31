@@ -16,7 +16,11 @@ import type {
   ProjectRootsOutcome,
 } from '../lib/edit-store/daemon-adapter';
 import { EditStoreProvider } from '../lib/edit-store/provider';
+import { deriveStateItem } from '../lib/edit-store/state-items';
+import type { EditStore } from '../lib/edit-store/store-context';
+import { useEditStore } from '../lib/edit-store/use-edit-store';
 import { FEATURE_MESSAGE_TYPES } from '../lib/messages/types';
+import { applyTextPreview } from '../lib/preview/text-preview';
 import {
   CHROME_AI_ONBOARDING_HIDDEN_KEY,
   CHROME_AI_PROMPT_DISMISSED_KEY,
@@ -94,7 +98,7 @@ const emit = async (runtime: EmbedRuntime, message: Record<string, unknown>): Pr
 const editPanelSend = (container: HTMLElement): HTMLButtonElement => {
   const button = Array.from(
     container.querySelectorAll<HTMLButtonElement>('section[aria-label="편집 패널"] button'),
-  ).find((candidate) => candidate.textContent === '초안 모두 전송');
+  ).find((candidate) => candidate.textContent === '이 항목만 전송');
   if (button === undefined) {
     throw new Error('edit panel send button not found');
   }
@@ -921,7 +925,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const setMessage = messagesOfType(sent, FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET)[0];
-    const changeId = (setMessage?.['payload'] as { changeId: string }).changeId;
+    const changeId = (setMessage?.['payload'] as { changeId: string } | undefined)?.changeId;
 
     await act(async () => {
       (
@@ -980,7 +984,7 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       removed.sent,
       FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
     )[0];
-    const changeId = (setMessage?.['payload'] as { changeId: string }).changeId;
+    const changeId = (setMessage?.['payload'] as { changeId: string } | undefined)?.changeId;
     const removeButton = Array.from(
       container.querySelectorAll<HTMLButtonElement>('section[aria-label="변경 대기열"] button'),
     ).find((button) => button.textContent?.trim() === '되돌리기') as HTMLButtonElement;
@@ -1020,7 +1024,8 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
       reset.sent,
       FEATURE_MESSAGE_TYPES.INLINE_STYLE_PREVIEW_SET,
     )[0];
-    const resetChangeId = (resetSetMessage?.['payload'] as { changeId: string }).changeId;
+    const resetChangeId = (resetSetMessage?.['payload'] as { changeId: string } | undefined)
+      ?.changeId;
     const resetButton = Array.from(
       container.querySelectorAll<HTMLButtonElement>('section[aria-label="변경 대기열"] button'),
     ).find((button) => button.textContent?.trim() === '전체 초기화') as HTMLButtonElement;
@@ -1211,7 +1216,10 @@ describe('InspectorPanel — natural language inline style preview (INT-20261218
         return Promise.resolve({ kind: 'ok' as const, status: 200, data });
       }),
     };
-    const { sent, container } = await previewThen(client, 'background-color: tomato, 보기 좋게 배치해줘');
+    const { sent, container } = await previewThen(
+      client,
+      'background-color: tomato, 보기 좋게 배치해줘',
+    );
     expect(signals).toHaveLength(0);
     await act(async () => {
       (
@@ -2142,7 +2150,9 @@ describe('InspectorPanel — floating panel drag move (INT-20261231-114121)', ()
     expect(panel.querySelector('[data-cp-embed-drag-grip]')).not.toBeNull();
     expect(fab.hasAttribute('data-cp-embed-drag-handle')).toBe(false);
 
-    const rightButton = container.querySelector('[data-cp-embed-dock="right"]') as HTMLButtonElement;
+    const rightButton = container.querySelector(
+      '[data-cp-embed-dock="right"]',
+    ) as HTMLButtonElement;
     act(() => {
       rightButton.click();
     });
@@ -2150,7 +2160,9 @@ describe('InspectorPanel — floating panel drag move (INT-20261231-114121)', ()
     expect(panel.querySelector('[data-cp-embed-drag-handle]')).toBeNull();
     expect(panel.querySelector('[data-cp-embed-drag-grip]')).toBeNull();
 
-    const bottomButton = container.querySelector('[data-cp-embed-dock="bottom"]') as HTMLButtonElement;
+    const bottomButton = container.querySelector(
+      '[data-cp-embed-dock="bottom"]',
+    ) as HTMLButtonElement;
     act(() => {
       bottomButton.click();
     });
@@ -2286,7 +2298,9 @@ describe('InspectorPanel — floating panel drag move (INT-20261231-114121)', ()
     mounted?.unmount();
     mounted = null;
     const remounted = mountPanel();
-    const remountedPanel = remounted.container.querySelector('[data-cp-embed-panel]') as HTMLElement;
+    const remountedPanel = remounted.container.querySelector(
+      '[data-cp-embed-panel]',
+    ) as HTMLElement;
     expect(remountedPanel.style.left).toBe('172px');
     expect(remountedPanel.style.top).toBe('92px');
   });
@@ -2314,5 +2328,252 @@ describe('InspectorPanel — floating panel drag move (INT-20261231-114121)', ()
     });
     expect(panel.getAttribute('data-dragging')).toBeNull();
     expect(localStorage.getItem(FLOATING_POSITION_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('InspectorPanel — selective & single send (INT-20261231-135323 AC-4·AC-5·AC-6·AC-7)', () => {
+  const setupSelective = async () => {
+    const postedBatches: string[][] = [];
+    const sentFeatures: { readonly type: string; readonly payload: unknown }[] = [];
+    let storeRef: EditStore | null = null;
+    const StoreProbe = () => {
+      storeRef = useEditStore();
+      return null;
+    };
+    const client: EmbedDaemonClient = {
+      handleDaemonRequest: vi.fn(async (message: Record<string, unknown>) => {
+        if (message['path'] === '/changes' && message['method'] === 'POST') {
+          const { items } = message['body'] as { items: { clientChangeId: string }[] };
+          postedBatches.push(items.map((item) => item.clientChangeId));
+          return {
+            kind: 'ok' as const,
+            status: 200,
+            data: {
+              changes: items.map(({ clientChangeId }, index) =>
+                createPendingChange({
+                  id: `server-${postedBatches.length}-${index}`,
+                  clientChangeId,
+                }),
+              ),
+            },
+          };
+        }
+        return { kind: 'ok' as const, status: 200, data: {} };
+      }),
+      requestJson: vi.fn(() => new Promise<never>(() => undefined)),
+      wsConnectInfo: vi.fn(() => new Promise<never>(() => undefined)),
+      refreshBootstrapToken: vi.fn(async () => true),
+    };
+    const runtime = createEmbedRuntime({
+      client,
+      getFeatures: () => ({
+        handleMessage(message: unknown) {
+          if (typeof message === 'object' && message !== null && 'type' in message) {
+            const record = message as { type: string; payload?: unknown };
+            sentFeatures.push({ type: record.type, payload: record.payload });
+          }
+          return true;
+        },
+      }),
+    });
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <StoreProbe />
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    const { container } = mounted;
+
+    const pickAndEdit = async (pickId: string, slot: string, styleRequest: string) => {
+      await emit(runtime, {
+        type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+        payload: {
+          requestId: pickId,
+          ok: true,
+          reactTarget: { ...reactTarget, slotSelector: slot },
+          styleContext,
+          warnings: [],
+        },
+      });
+      await emit(runtime, {
+        type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+        payload: {
+          pickId,
+          viewportWidth: 1280,
+          colorScheme: 'light',
+          rootFontSizePx: 16,
+          cssVariables: [],
+          instanceCount: null,
+          instanceCountTruncated: false,
+          authored: [],
+          portalBoundaryIndexes: [],
+          targetKeySet: [`i-${pickId}`],
+        },
+      });
+      const textarea = container.querySelector(
+        'textarea[aria-label="스타일 변경 요청"]',
+      ) as HTMLTextAreaElement;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+        setter?.call(textarea, styleRequest);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      return storeRef!.state.items[storeRef!.state.items.length - 1]!;
+    };
+
+    return {
+      container,
+      postedBatches,
+      sentFeatures,
+      getStore: () => storeRef!,
+      pickAndEdit,
+    };
+  };
+
+  it('sends target + derived drafts from EditPanel, preserves unsent drafts/previews, and closes EditPanel (AC-6·AC-7·D-09)', async () => {
+    const { container, postedBatches, sentFeatures, getStore, pickAndEdit } =
+      await setupSelective();
+
+    const otherDraft = await pickAndEdit('pick-other', '.slot-other', '배경색 파랑');
+    const mainDraft = await pickAndEdit('pick-main', '.slot-main', '배경색 토마토로');
+
+    // Add a derived :hover draft linked to mainDraft.
+    const derivedHover = {
+      ...deriveStateItem(mainDraft, 'hover', '7d4e2f10-3b6c-4a8d-9e1f-2a3b4c5d6e7f'),
+      styleRequest: '글자색 흰색',
+    };
+    await act(async () => {
+      getStore().dispatch({ type: 'draft/add', item: derivedHover });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    sentFeatures.length = 0;
+
+    await act(async () => {
+      editPanelSend(container).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(postedBatches).toEqual([[mainDraft.changeId, derivedHover.changeId]]);
+    expect(container.textContent).toContain('2건을 전송했습니다.');
+    // D-09: EditPanel closes after send.
+    expect(container.querySelector('section[aria-label="편집 패널"]')).toBeNull();
+    // Unsent draft stays in draft status and its preview is not rekeyed or removed.
+    const remaining = getStore().state.items.find((item) => item.changeId === otherDraft.changeId);
+    expect(remaining?.status).toBe('draft');
+    const rekeyedFromIds = sentFeatures
+      .filter((message) => message.type === FEATURE_MESSAGE_TYPES.PREVIEW_REKEY)
+      .map((message) => (message.payload as { fromId: string }).fromId);
+    expect(rekeyedFromIds).toEqual([mainDraft.changeId, derivedHover.changeId]);
+    expect(
+      sentFeatures.filter((message) => message.type === FEATURE_MESSAGE_TYPES.PREVIEW_REMOVE_ITEM),
+    ).toEqual([]);
+  });
+
+  it('sends only that single row from BatchQueue, closes EditPanel, and preserves unsent text preview when sending unrelated drafts (AC-5·AC-7·E-5)', async () => {
+    const { container, postedBatches, sentFeatures, getStore, pickAndEdit } =
+      await setupSelective();
+
+    const firstDraft = await pickAndEdit('pick-1', '.slot-1', '배경색 파랑');
+    const derivedOfFirst = {
+      ...deriveStateItem(firstDraft, 'hover', '1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d'),
+      styleRequest: '글자색 노랑',
+    };
+    await act(async () => {
+      getStore().dispatch({ type: 'draft/add', item: derivedOfFirst });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const openDraft = await pickAndEdit('pick-2', '.slot-2', '배경색 초록');
+    sentFeatures.length = 0;
+
+    // Click single-send on firstDraft row in BatchQueue (NOT EditPanel).
+    const firstRowSingleSend = container.querySelector(
+      `[data-change-id="${firstDraft.changeId}"] [data-action="send-single"]`,
+    ) as HTMLButtonElement;
+    await act(async () => {
+      firstRowSingleSend.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Only firstDraft is sent — NOT its derived draft and NOT openDraft.
+    expect(postedBatches).toEqual([[firstDraft.changeId]]);
+    expect(container.textContent).toContain('1건을 전송했습니다.');
+    // Unsent drafts remain draft and their previews are untouched.
+    expect(
+      getStore().state.items.find((item) => item.changeId === derivedOfFirst.changeId)?.status,
+    ).toBe('draft');
+    expect(
+      getStore().state.items.find((item) => item.changeId === openDraft.changeId)?.status,
+    ).toBe('draft');
+    expect(
+      sentFeatures
+        .filter((message) => message.type === FEATURE_MESSAGE_TYPES.PREVIEW_REKEY)
+        .map((message) => (message.payload as { fromId: string }).fromId),
+    ).toEqual([firstDraft.changeId]);
+    // D-09: EditPanel closes after send.
+    expect(container.querySelector('section[aria-label="편집 패널"]')).toBeNull();
+
+    // E-5: With EditPanel closed, sending an unrelated style draft does NOT revert an active text preview.
+    const previewEl = document.createElement('button');
+    previewEl.textContent = '원래 글자';
+    document.body.append(previewEl);
+    expect(applyTextPreview(document, { element: previewEl, after: '미리보기 글자' }).ok).toBe(
+      true,
+    );
+    const openRowSingleSend = container.querySelector(
+      `[data-change-id="${openDraft.changeId}"] [data-action="send-single"]`,
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openRowSingleSend.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(previewEl.textContent).toBe('미리보기 글자');
+  });
+
+  it('sends only checked drafts from BatchQueue header and reverts text preview when the previewed draft is sent (AC-4·AC-7)', async () => {
+    const { container, postedBatches, getStore, pickAndEdit } = await setupSelective();
+
+    const draftA = await pickAndEdit('pick-a', '.slot-a', '배경색 파랑');
+    const draftB = await pickAndEdit('pick-b', '.slot-b', '배경색 빨강');
+
+    // Apply text preview for the currently open draftB.
+    const previewEl = document.createElement('span');
+    previewEl.textContent = '기존 문구';
+    document.body.append(previewEl);
+    expect(applyTextPreview(document, { element: previewEl, after: '바뀐 문구' }).ok).toBe(true);
+    expect(previewEl.textContent).toBe('바뀐 문구');
+
+    // Uncheck draftA so only draftB is selected.
+    const draftACheckbox = container.querySelector(
+      `[data-change-id="${draftA.changeId}"] [data-action="select-draft"]`,
+    ) as HTMLInputElement;
+    await act(async () => {
+      draftACheckbox.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const headerSend = container.querySelector(
+      '[data-action="send-selected"]',
+    ) as HTMLButtonElement;
+    expect(headerSend.textContent).toBe('선택한 1건 전송');
+
+    await act(async () => {
+      headerSend.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(postedBatches).toEqual([[draftB.changeId]]);
+    expect(getStore().state.items.find((item) => item.changeId === draftA.changeId)?.status).toBe(
+      'draft',
+    );
+    // Text preview belonged to sent draftB, so it IS reverted.
+    expect(previewEl.textContent).toBe('기존 문구');
+    expect(container.querySelector('section[aria-label="편집 패널"]')).toBeNull();
   });
 });

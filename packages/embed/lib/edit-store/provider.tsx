@@ -7,7 +7,7 @@ import { createDaemonAdapter, type ProjectRootDeps } from './daemon-adapter';
 import { createEditEffects, type EditEffects } from './effects';
 import { editReducer } from './reducer';
 import { resendOf } from './resend-item';
-import { selectVisibleItems } from './selectors';
+import { selectMoveEditLocked, selectVisibleItems } from './selectors';
 import { EditStoreContext, type EditStore, type ProjectRootActionOutcome } from './store-context';
 import { INITIAL_EDIT_STATE, type EditAction, type EditItem } from './types';
 import type { BatchDeps } from './batch';
@@ -200,6 +200,29 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
     dispatch({ type: 'view/toggleAllTabs' });
   }, [dispatch]);
 
+  const toggleDraftSelected = useCallback(
+    (changeId: string, selected: boolean) => {
+      if (selectMoveEditLocked(stateRef.current)) {
+        return;
+      }
+      dispatch({ type: 'draft/toggleSelect', changeId, selected });
+    },
+    [dispatch],
+  );
+
+  const selectAllDrafts = useCallback(
+    (selected: boolean, tabId?: number) => {
+      if (selectMoveEditLocked(stateRef.current)) {
+        return;
+      }
+      const target = tabId ?? stateRef.current.activeTabId;
+      if (target !== null) {
+        dispatch({ type: 'draft/selectAll', tabId: target, selected });
+      }
+    },
+    [dispatch],
+  );
+
   const resetTab = useCallback(
     (tabId?: number) => {
       // FR-09.2 — 전송 중에는 Reset 을 무시한다.
@@ -327,9 +350,11 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       confirmInstance,
       removeItem,
       toggleAllTabs,
+      toggleDraftSelected,
+      selectAllDrafts,
       resetTab,
-      sendPending: (tabId) =>
-        effectsRef.current?.sendPending(tabId) ?? Promise.resolve({ kind: 'network' }),
+      sendPending: (tabId, targetIds) =>
+        effectsRef.current?.sendPending(tabId, targetIds) ?? Promise.resolve({ kind: 'network' }),
       undo: async (item) => {
         await effectsRef.current?.undo(item);
       },
@@ -355,6 +380,8 @@ export function EditStoreProvider({ children, runtime, batch, tabs }: EditStoreP
       confirmInstance,
       removeItem,
       toggleAllTabs,
+      toggleDraftSelected,
+      selectAllDrafts,
       resetTab,
       resendUnknown,
       onDaemonEvent,

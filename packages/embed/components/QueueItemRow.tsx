@@ -40,6 +40,14 @@ export type QueueItemRowProps = {
   /** INT-20261225-011035 — 화면 값 확인 결과. */
   readonly verifyResult?: VerifyResult | undefined;
   readonly onRecheck?: () => void;
+  /** INT-20261231-135323 — 초안 선택 전송 체크박스 및 단건 전송 제어(draft 전용). */
+  readonly selected?: boolean;
+  readonly selectDisabled?: boolean;
+  readonly selectBlockReason?: string | null;
+  readonly onToggleSelect?: (changeId: string, selected: boolean) => void;
+  readonly onSendSingle?: (changeId: string) => void;
+  readonly singleSendDisabled?: boolean;
+  readonly singleSendBlockReason?: string | null;
 };
 
 /** 스타일 요청 단독 항목 요약의 최대 표시 길이(초과 시 말줄임). */
@@ -117,10 +125,22 @@ export function QueueItemRow({
   editing = false,
   verifyResult,
   onRecheck,
+  selected,
+  selectDisabled = false,
+  selectBlockReason = null,
+  onToggleSelect,
+  onSendSingle,
+  singleSendDisabled = false,
+  singleSendBlockReason = null,
 }: QueueItemRowProps) {
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [rootPathInput, setRootPathInput] = useState('');
   const domMoveLocked = lockDomMove && item.kind === 'dom_move';
+  const isDraft = item.status === 'draft';
+  const showSelectCheckbox = isDraft && (onToggleSelect !== undefined || selected !== undefined);
+  const summaryText = summaryOf(item);
+  const rowBlockReason = isDraft ? (selectBlockReason ?? singleSendBlockReason) : null;
+  const blockReasonId = rowBlockReason === null ? undefined : `send-block-${item.changeId}`;
   const claimed = item.status === 'claimed';
   const terminal = isTerminal(item.status);
   const unresolved =
@@ -138,12 +158,27 @@ export function QueueItemRow({
       aria-current={editing ? 'true' : undefined}
     >
       <div className="flex items-start justify-between gap-2.5">
-        <div className="min-w-0 space-y-0.5">
-          {editing ? <p className="text-xs font-semibold text-sky-700">편집 중</p> : null}
-          <p className="truncate font-mono text-xs text-slate-700">
-            {formatSourceLocation(item.reactTarget.location)}
-          </p>
-          <p className="truncate text-xs text-slate-500">{summaryOf(item)}</p>
+        <div className="flex min-w-0 items-start gap-2">
+          {showSelectCheckbox ? (
+            <input
+              type="checkbox"
+              className="mt-0.5 shrink-0"
+              data-action="select-draft"
+              aria-label={`전송 선택: ${summaryText}`}
+              aria-describedby={selectBlockReason !== null ? blockReasonId : undefined}
+              title={selectBlockReason ?? undefined}
+              checked={selected === true && !selectDisabled}
+              disabled={selectDisabled}
+              onChange={(event) => onToggleSelect?.(item.changeId, event.target.checked)}
+            />
+          ) : null}
+          <div className="min-w-0 space-y-0.5">
+            {editing ? <p className="text-xs font-semibold text-sky-700">편집 중</p> : null}
+            <p className="truncate font-mono text-xs text-slate-700">
+              {formatSourceLocation(item.reactTarget.location)}
+            </p>
+            <p className="truncate text-xs text-slate-500">{summaryText}</p>
+          </div>
         </div>
         <StatusBadge
           status={item.status}
@@ -344,7 +379,27 @@ export function QueueItemRow({
         </div>
       ) : null}
 
+      {rowBlockReason === null ? null : (
+        <p id={blockReasonId} className="text-xs text-slate-500" data-send-block="true">
+          전송 불가: {rowBlockReason}
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-1.5">
+        {isDraft && onSendSingle !== undefined ? (
+          <Button
+            variant="primary"
+            size="xs"
+            data-action="send-single"
+            aria-label={`${UI_TERMS.sendSingle}: ${summaryText}`}
+            aria-describedby={singleSendBlockReason !== null ? blockReasonId : undefined}
+            title={singleSendBlockReason ?? undefined}
+            disabled={singleSendDisabled}
+            onClick={() => onSendSingle(item.changeId)}
+          >
+            {UI_TERMS.sendSingle}
+          </Button>
+        ) : null}
         {terminal ? (
           <Button
             variant="secondary"
