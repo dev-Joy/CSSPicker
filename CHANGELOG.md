@@ -2,6 +2,12 @@
 
 이 파일은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, `z_skill_git_commit`·`z_skill_git_to_merge`가 `main`/`master` 반영 시 실제 변경 내역을 기록합니다.
 
+## [0.1.274] - 2026-12-31
+
+### Added
+
+- feat: Chrome AI 접속 직후 상단 프롬프트·그라데이션 프리뷰 지원 및 detached 선택 오류 수정
+
 ## [0.1.272] - 2026-12-30
 
 ### Added

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeOriginKey } from '@csspicker/shared';
 import type { ChangeScope, HoverPinMode, LayerRect } from '@csspicker/shared';
 import { AgentPreviewPanel } from '../components/AgentPreviewPanel';
+import { ChromeAiInstallPrompt } from '../components/ChromeAiInstallPrompt';
 import { EditPanel } from '../components/EditPanel';
 import { BatchQueue } from '../components/BatchQueue';
 import { Breadcrumb } from '../components/Breadcrumb';
@@ -503,7 +504,23 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             </div>
           </header>
 
-          <ConnectionStatus state={daemon} />
+          <div className="space-y-2">
+            <ConnectionStatus state={daemon} />
+
+            {daemon.pairing === 'required' ? (
+              <Banner as="p" tone="warning" bordered={false} role="status">
+                {AUTH_FAILED_MESSAGE}
+              </Banner>
+            ) : null}
+            {unreachable && daemon.pairing !== 'required' ? (
+              <Banner as="p" tone="warning" bordered={false} data-daemon-unreachable="" role="status">
+                로컬 서버(데몬)에 연결되지 않았습니다. CSSPicker 폴더에서 `{UI_TERMS.daemonCommand}`을
+                실행하면 자동으로 다시 연결됩니다.
+              </Banner>
+            ) : null}
+
+            <ChromeAiInstallPrompt chromeAi={styleRequestPreview.chromeAi} />
+          </div>
 
           <PreviewEmulationToggle
             cdpAvailable={false}
@@ -512,18 +529,6 @@ export function InspectorPanel({ config, runtime, client, pageUrl }: InspectorPa
             onSelectColorScheme={() => undefined}
             onSelectViewport={() => undefined}
           />
-
-          {daemon.pairing === 'required' ? (
-            <Banner as="p" tone="warning" bordered={false} role="status">
-              {AUTH_FAILED_MESSAGE}
-            </Banner>
-          ) : null}
-          {unreachable && daemon.pairing !== 'required' ? (
-            <Banner as="p" tone="warning" bordered={false} data-daemon-unreachable="" role="status">
-              로컬 서버(데몬)에 연결되지 않았습니다. CSSPicker 폴더에서 `{UI_TERMS.daemonCommand}`을
-              실행하면 자동으로 다시 연결됩니다.
-            </Banner>
-          ) : null}
 
           <PickToolbar
             active={pickActive}

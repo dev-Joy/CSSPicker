@@ -6,6 +6,7 @@ import {
   CHROME_AI_INTERNALS_URL,
   CHROME_AI_MODEL_FLAG_URL,
   CHROME_AI_PROMPT_FLAG_URL,
+  CHROME_AI_URLS_PAGE,
   ChromeAiStatusChip,
 } from './ChromeAiStatusChip';
 
@@ -13,12 +14,15 @@ const makeState = (
   overrides: Partial<ChromeAiOnboardingState> = {},
 ): ChromeAiOnboardingState => ({
   availability: 'no-api',
+  checked: true,
   progress: null,
   error: null,
   hidden: false,
+  promptDismissed: false,
   prepare: vi.fn(async () => undefined),
   recheck: vi.fn(async () => undefined),
   setHidden: vi.fn(),
+  dismissPromptPermanently: vi.fn(),
   ...overrides,
 });
 
@@ -109,7 +113,7 @@ describe('ChromeAiStatusChip', () => {
     expect(chromeAi.recheck).toHaveBeenCalledTimes(1);
   });
 
-  it('renders hardware checklist, internals copy, and error on unavailable state', async () => {
+  it('renders hardware checklist, chrome-urls & internals copy, recheck, and error on unavailable state', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -124,19 +128,70 @@ describe('ChromeAiStatusChip', () => {
       (container.querySelector('[data-chrome-ai-chip="unavailable"]') as HTMLButtonElement).click(),
     );
 
+    expect(CHROME_AI_URLS_PAGE).toBe('chrome://chrome-urls');
     expect(container.textContent).toContain('22GB');
     expect(container.textContent).toContain('VRAM 4GB');
     expect(container.textContent).toContain('RAM 16GB');
     expect(container.textContent).toContain('CPU 4코어');
+    expect(container.textContent).toContain(
+      '내부 디버그 페이지 사용 설정 후 chrome://on-device-internals에서 모델 상태(Model Status)를 확인하세요',
+    );
     expect(container.querySelector('[data-chrome-ai-error="true"]')?.textContent).toBe(
       '이 기기에서는 Chrome 내장 AI를 실행할 수 없습니다.',
     );
+
+    await act(async () => {
+      (container.querySelector('[data-chrome-ai-copy="chrome-urls"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith(CHROME_AI_URLS_PAGE);
 
     await act(async () => {
       (container.querySelector('[data-chrome-ai-copy="internals"]') as HTMLButtonElement).click();
       await Promise.resolve();
     });
     expect(writeText).toHaveBeenCalledWith(CHROME_AI_INTERNALS_URL);
+
+    await act(async () => {
+      (container.querySelector('[data-chrome-ai-recheck="true"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(chromeAi.recheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders diagnostic guide with chrome-urls & internals copy and recheck on available state', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const chromeAi = makeState({ availability: 'available' });
+    const { container } = render(<ChromeAiStatusChip chromeAi={chromeAi} />);
+    act(() =>
+      (container.querySelector('[data-chrome-ai-chip="available"]') as HTMLButtonElement).click(),
+    );
+
+    expect(container.textContent).toContain(
+      '내부 디버그 페이지 사용 설정 후 chrome://on-device-internals에서 모델 상태(Model Status)를 확인하세요',
+    );
+
+    await act(async () => {
+      (container.querySelector('[data-chrome-ai-copy="chrome-urls"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith(CHROME_AI_URLS_PAGE);
+
+    await act(async () => {
+      (container.querySelector('[data-chrome-ai-copy="internals"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith(CHROME_AI_INTERNALS_URL);
+
+    await act(async () => {
+      (container.querySelector('[data-chrome-ai-recheck="true"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(chromeAi.recheck).toHaveBeenCalledTimes(1);
   });
 
   it('toggles hidden and unhide controls', () => {

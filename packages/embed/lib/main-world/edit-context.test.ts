@@ -8,6 +8,7 @@ import {
   detectColorScheme,
   rootFontSizeOf,
 } from './edit-context';
+import { resolveSingleTarget } from '../preview/inline-style';
 import { MOUNT_ATTRIBUTE, clearMountStamps } from './stamp';
 
 const trees: Array<ReturnType<typeof createMountTree>> = [];
@@ -78,7 +79,7 @@ describe('edit context', () => {
     expect(background?.resolvedTokenValue).toBe('#3b82f6');
   });
 
-  it('returns null instanceCount when the source key is unresolved', () => {
+  it('returns null instanceCount without mutating DOM when fiber is absent and selector is unique', () => {
     const button = document.createElement('button');
     document.body.append(button);
     const context = collectEditContext({
@@ -91,10 +92,51 @@ describe('edit context', () => {
     });
     expect(context.instanceCount).toBeNull();
     expect(context.targetKeySet).toEqual([]);
+    expect(button.getAttribute(MOUNT_ATTRIBUTE)).toBeNull();
     expect(context.viewportWidth).toBe(800);
   });
 
-  it('stamps a component token when only the source key is unresolved (FR-08)', () => {
+  it('stamps a fallback instance token when fiber is absent and selector is not unique', () => {
+    // 9단계 이상 중첩된 동일 구조에서 buildUniqueSelector(maxSegments=8)가 unique=false 를 반환하는 경우
+    const buildDeep = (): HTMLSpanElement => {
+      let parent: HTMLElement = document.body;
+      for (let depth = 0; depth < 9; depth += 1) {
+        const box = document.createElement('div');
+        parent.append(box);
+        parent = box;
+      }
+      const leaf = document.createElement('span');
+      parent.append(leaf);
+      return leaf;
+    };
+    const first = buildDeep();
+    buildDeep();
+
+    const context = collectEditContext({
+      doc: document,
+      win: { innerWidth: 800 },
+      element: first,
+      fiber: null,
+      pickId: 'pick-deep',
+      sheets: [],
+    });
+    expect(context.targetKeySet).toHaveLength(1);
+    expect(context.targetKeySet[0]).toMatch(/^i-/);
+    expect(
+      resolveSingleTarget(document, {
+        target: { scope: 'instance', mountTokens: context.targetKeySet },
+      }),
+    ).toBe(first);
+
+    first.remove();
+    expect(
+      resolveSingleTarget(document, {
+        target: { scope: 'instance', mountTokens: context.targetKeySet },
+      }),
+    ).toBe('detached');
+  });
+
+  it('stamps component and fallback instance tokens when only the source key is unresolved (FR-08)', () => {
     const button = document.createElement('button');
     document.body.append(button);
     const context = collectEditContext({
@@ -106,8 +148,30 @@ describe('edit context', () => {
       sheets: [],
     });
     expect(context.instanceCount).toBeNull();
-    expect(context.targetKeySet).toHaveLength(1);
-    expect(context.targetKeySet[0]).toMatch(/^c-/);
+    expect(context.targetKeySet).toHaveLength(2);
+    expect(context.targetKeySet.some((token) => token.startsWith('c-'))).toBe(true);
+    const instanceToken = context.targetKeySet.find((token) => token.startsWith('i-'));
+    expect(instanceToken).toBeDefined();
+    expect(button.getAttribute(MOUNT_ATTRIBUTE)).toContain(instanceToken ?? '');
+    expect(
+      resolveSingleTarget(document, {
+        target: { scope: 'instance', mountTokens: context.targetKeySet },
+      }),
+    ).toBe(button);
+  });
+
+  it('does not stamp a fallback token when the element is already detached', () => {
+    const detached = document.createElement('button');
+    const context = collectEditContext({
+      doc: document,
+      win: { innerWidth: 800 },
+      element: detached,
+      fiber: null,
+      pickId: 'pick-detached',
+      sheets: [],
+    });
+    expect(context.targetKeySet).toEqual([]);
+    expect(detached.getAttribute(MOUNT_ATTRIBUTE)).toBeNull();
   });
 
   it('attaches styleProps from the fiber and omits the key when absent (INT-20261211-140650 AC-4)', () => {

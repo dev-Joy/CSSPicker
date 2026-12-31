@@ -3,8 +3,10 @@ import { validateSafePreviewDeclaration } from './css-safety.js';
 
 // INT-20261224-123630 FR-3·FR-4(CORE §6.1.16) — LLM이 만든 선언의 속성 allowlist와 검증기.
 export const STYLE_PREVIEW_PROPERTIES: readonly string[] = [
-  // 로컬 파서 17종
+  // 기본 19종
+  'background',
   'background-color',
+  'background-image',
   'color',
   'border-color',
   'border-radius',
@@ -78,6 +80,8 @@ const FORBIDDEN_VALUE_RE = /[;{}<>"'\\!\p{Cc}]|\/\*/u;
 // `(` 앞의 이름을 공백을 건너뛰어 잡는다. 이름이 없거나 `-`뿐이면 calc() 안의 묶음 괄호다.
 const FUNCTION_NAME_RE = /([^\s(),+*/]*)\s*\(/g;
 const ALLOWED_FUNCTION_RE = /^(?:-?|calc|min|max|clamp|repeat|minmax|fit-content|rgba?|hsla?)$/;
+const GRADIENT_FUNCTION_RE = /^(?:repeating-)?(?:linear|radial|conic)-gradient$/;
+const GRADIENT_PROPERTIES: ReadonlySet<string> = new Set(['background', 'background-image']);
 const REPEAT_COUNT_RE = /repeat\s*\(([^,)]*)/g;
 const ALLOWED_REPEAT_COUNT_RE = /^(?:[1-9]|1\d|2[0-4]|auto-fit|auto-fill)$/;
 
@@ -174,8 +178,10 @@ export const validateStylePreviewDeclaration = (
   }
 
   const lower = trimmed.toLowerCase();
+  const allowsGradient = GRADIENT_PROPERTIES.has(name);
   for (const match of lower.matchAll(FUNCTION_NAME_RE)) {
-    if (!ALLOWED_FUNCTION_RE.test(match[1] ?? '')) {
+    const fn = match[1] ?? '';
+    if (!ALLOWED_FUNCTION_RE.test(fn) && !(allowsGradient && GRADIENT_FUNCTION_RE.test(fn))) {
       return REJECTED;
     }
   }

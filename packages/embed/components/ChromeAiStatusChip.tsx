@@ -7,6 +7,7 @@ import { Badge, Button, type BadgeTone } from './ui';
 
 export const CHROME_AI_PROMPT_FLAG_URL = 'chrome://flags/#prompt-api-for-gemini-nano';
 export const CHROME_AI_MODEL_FLAG_URL = 'chrome://flags/#optimization-guide-on-device-model';
+export const CHROME_AI_URLS_PAGE = 'chrome://chrome-urls';
 export const CHROME_AI_INTERNALS_URL = 'chrome://on-device-internals';
 
 const GUIDE_ID = 'edit-chrome-ai-guide';
@@ -229,19 +230,39 @@ export function ChromeAiStatusChip({ chromeAi }: ChromeAiStatusChipProps) {
                 <li>GPU VRAM 4GB 초과 또는 시스템 RAM 16GB 이상</li>
                 <li>CPU 4코어 이상</li>
               </ul>
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <code className="text-[11px] text-slate-700 [overflow-wrap:anywhere]">
-                  {CHROME_AI_INTERNALS_URL}
-                </code>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  data-chrome-ai-copy="internals"
-                  onClick={() => void copyUrl('internals', CHROME_AI_INTERNALS_URL)}
-                >
-                  {copiedKey === 'internals' ? '복사됨' : '진단 주소 복사'}
-                </Button>
+              <p className="text-slate-600">
+                내부 디버그 페이지 사용 설정 후 <code>{CHROME_AI_INTERNALS_URL}</code>에서 모델
+                상태(Model Status)를 확인하세요
+              </p>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <code className="text-[11px] text-slate-700 [overflow-wrap:anywhere]">
+                    {CHROME_AI_URLS_PAGE}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-chrome-ai-copy="chrome-urls"
+                    onClick={() => void copyUrl('chrome-urls', CHROME_AI_URLS_PAGE)}
+                  >
+                    {copiedKey === 'chrome-urls' ? '복사됨' : '주소 복사'}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <code className="text-[11px] text-slate-700 [overflow-wrap:anywhere]">
+                    {CHROME_AI_INTERNALS_URL}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-chrome-ai-copy="internals"
+                    onClick={() => void copyUrl('internals', CHROME_AI_INTERNALS_URL)}
+                  >
+                    {copiedKey === 'internals' ? '복사됨' : '진단 주소 복사'}
+                  </Button>
+                </div>
               </div>
               {copyFailed ? (
                 <p className="text-amber-700" role="status">
@@ -270,6 +291,45 @@ export function ChromeAiStatusChip({ chromeAi }: ChromeAiStatusChipProps) {
               <p className="text-slate-600">
                 자연어 요청을 입력하고 멈추거나 Enter를 누르면 API 키 없이 바로 미리보기합니다.
               </p>
+              <p className="text-slate-600">
+                내부 디버그 페이지 사용 설정 후 <code>{CHROME_AI_INTERNALS_URL}</code>에서 모델
+                상태(Model Status)를 확인하세요
+              </p>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <code className="text-[11px] text-slate-700 [overflow-wrap:anywhere]">
+                    {CHROME_AI_URLS_PAGE}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-chrome-ai-copy="chrome-urls"
+                    onClick={() => void copyUrl('chrome-urls', CHROME_AI_URLS_PAGE)}
+                  >
+                    {copiedKey === 'chrome-urls' ? '복사됨' : '주소 복사'}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <code className="text-[11px] text-slate-700 [overflow-wrap:anywhere]">
+                    {CHROME_AI_INTERNALS_URL}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-chrome-ai-copy="internals"
+                    onClick={() => void copyUrl('internals', CHROME_AI_INTERNALS_URL)}
+                  >
+                    {copiedKey === 'internals' ? '복사됨' : '진단 주소 복사'}
+                  </Button>
+                </div>
+              </div>
+              {copyFailed ? (
+                <p className="text-amber-700" role="status">
+                  클립보드 복사에 실패했습니다. 위 주소를 직접 복사해 주세요.
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"

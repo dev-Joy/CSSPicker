@@ -67,8 +67,6 @@ describe('validateStylePreviewDeclaration (INT-20261224-123630 FR-4)', () => {
     ['top', '0'],
     ['transform', 'none'],
     ['content', 'none'],
-    ['background', 'red'],
-    ['background-image', 'none'],
     ['behavior', 'none'],
     ['-moz-binding', 'none'],
     ['--x', '1px'],
@@ -163,6 +161,38 @@ describe('validateStylePreviewDeclaration (INT-20261224-123630 FR-4)', () => {
   it('limits the trimmed value to 200 characters', () => {
     expect(validateStylePreviewDeclaration('color', ` ${'a'.repeat(200)} `).ok).toBe(true);
     expect(validateStylePreviewDeclaration('color', 'a'.repeat(201)).ok).toBe(false);
+  });
+
+  it('allows safe gradients on background and background-image while rejecting url/var', () => {
+    expect(
+      validateStylePreviewDeclaration(
+        'background',
+        'linear-gradient(135deg, #ff6b6b, #feca57, #48dbfb)',
+      ),
+    ).toEqual({
+      ok: true,
+      property: 'background',
+      value: 'linear-gradient(135deg, #ff6b6b, #feca57, #48dbfb)',
+    });
+    expect(
+      validateStylePreviewDeclaration(
+        'background-image',
+        'radial-gradient(circle, rgba(255, 0, 128, 0.8), hsl(210, 90%, 55%))',
+      ).ok,
+    ).toBe(true);
+    expect(
+      validateStylePreviewDeclaration('background-image', 'conic-gradient(red, yellow, blue)').ok,
+    ).toBe(true);
+    expect(
+      validateStylePreviewDeclaration('background-image', 'repeating-linear-gradient(red, blue)')
+        .ok,
+    ).toBe(true);
+    expect(
+      validateStylePreviewDeclaration('background-image', 'linear-gradient(red, var(--c))').ok,
+    ).toBe(false);
+    expect(
+      validateStylePreviewDeclaration('background', 'url(https://evil.example)').ok,
+    ).toBe(false);
   });
 });
 

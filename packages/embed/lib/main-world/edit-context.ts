@@ -17,8 +17,9 @@ import {
   type MountedInstance,
 } from './fiber-tree';
 import { collectPortalBoundaries } from './portal';
-import { sourceKeyOfFiber, typeKeyOf } from './source-key';
-import { stampTargetKeys } from './stamp';
+import { buildUniqueSelector } from '../document-target/build-unique-selector';
+import { elementMountTokenOf, sourceKeyOfFiber, typeKeyOf } from './source-key';
+import { stampElementToken, stampTargetKeys } from './stamp';
 import { collectStyleProps } from './style-props';
 
 // FR-05·FR-09·FR-11·B-02 — MAIN world 편집 컨텍스트 조립.
@@ -201,14 +202,32 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
 
   // FR-08 — Pick 간 이전 초안 스탬프를 지우지 않는다. 새 토큰만 추가해 각 초안이 독립적으로
   // 자기 타깃에 매칭된다. 전체 제거는 destroy/해제(NFR-04)에서만 수행한다.
-  // sourceKey 가 없어도 typeKey 가 있으면 component(c-) 토큰은 스탬프한다(instance 토큰만 생략).
+  // sourceKey 가 없어도 typeKey 가 있으면 component(c-) 토큰은 스탬프하고,
+  // instance(i-) 토큰이 DOM 에 하나도 찍히지 않았으면 선택한 요소에 폴백 i- 토큰을 찍어
+  // instance 스코프 미리보기·AI 컨텍스트 수집이 detached 로 실패하지 않게 한다.
   const stamp =
     sourceKey === null && typeKey === null
-      ? { targetKeySet: [] as string[], instanceTokens: [] as string[] }
-      : ((): { targetKeySet: string[]; instanceTokens: string[] } => {
+      ? { targetKeySet: [] as string[], hasStampedInstance: false }
+      : ((): { targetKeySet: string[]; hasStampedInstance: boolean } => {
           const result = stampTargetKeys({ instances, sourceKey, typeKey });
-          return { targetKeySet: result.targetKeySet, instanceTokens: result.instanceTokens };
+          return {
+            targetKeySet: result.targetKeySet,
+            hasStampedInstance: result.hasStampedInstance,
+          };
         })();
+
+  const targetKeySet = [...stamp.targetKeySet];
+  const needsFallbackStamp =
+    !stamp.hasStampedInstance &&
+    deps.element.isConnected &&
+    (deps.fiber !== null || !buildUniqueSelector(deps.element, deps.doc).unique);
+  if (needsFallbackStamp) {
+    const fallbackToken = elementMountTokenOf(deps.element);
+    stampElementToken(deps.element, fallbackToken);
+    if (!targetKeySet.includes(fallbackToken)) {
+      targetKeySet.push(fallbackToken);
+    }
+  }
 
   const portal = collectPortalBoundaries(component ?? deps.fiber);
   const styleProps = collectStyleProps(deps.fiber);
@@ -228,7 +247,7 @@ export const collectEditContext = (deps: CollectEditContextDeps): EditContextRes
       variables,
     }),
     portalBoundaryIndexes: portal.boundaryIndexes,
-    targetKeySet: stamp.targetKeySet,
+    targetKeySet,
     ...(styleProps === undefined ? {} : { styleProps }),
   };
 };

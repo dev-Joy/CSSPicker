@@ -106,12 +106,15 @@ describe('StyleRequestInput', () => {
     const onPreviewConfirm = vi.fn();
     const chromeAi: ChromeAiOnboardingState = {
       availability: 'no-api',
+      checked: true,
       progress: null,
       error: null,
       hidden: false,
+      promptDismissed: false,
       prepare: vi.fn(async () => undefined),
       recheck: vi.fn(async () => undefined),
       setHidden: vi.fn(),
+      dismissPromptPermanently: vi.fn(),
     };
     const previewState: StyleRequestPreviewState = {
       active: true,

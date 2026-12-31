@@ -70,3 +70,19 @@ export const mountTokenOf = (sourceKey: string, ordinal: number): string =>
 
 /** component 토큰: 동일 Fiber type 1개. */
 export const componentTokenOf = (typeKey: string): string => `c-${hash12(typeKey)}`;
+
+// sourceKey 미해결(RSC·프로덕션·라이브러리·비React 등) 요소별 안정 폴백 토큰(WeakMap).
+const elementMountTokens = new WeakMap<Element, string>();
+let elementMountSequence = 0;
+
+/** 요소 자체를 가리키는 폴백 instance(`i-`) 토큰. 같은 요소는 같은 토큰을 재사용한다. */
+export const elementMountTokenOf = (element: Element): string => {
+  const existing = elementMountTokens.get(element);
+  if (existing !== undefined) {
+    return existing;
+  }
+  elementMountSequence += 1;
+  const next = mountTokenOf(`el:e${elementMountSequence}`, 0);
+  elementMountTokens.set(element, next);
+  return next;
+};

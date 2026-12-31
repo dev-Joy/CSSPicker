@@ -14,7 +14,7 @@ export const MAX_COMPONENT_ASCENT = 64;
 export type MountedInstance = {
   readonly fiber: FiberLike;
   readonly name: string;
-  readonly sourceKey: string;
+  readonly sourceKey: string | null;
   readonly typeKey: string;
   readonly hostRoot: FiberLike;
   readonly depth: number;
@@ -77,7 +77,7 @@ export const collectMountedInstancesFromRoots = (
     if (name !== null) {
       const sourceKey = sourceKeyOfFiber(fiber);
       const typeKey = typeKeyOf(fiber.type);
-      if (sourceKey !== null && typeKey !== null) {
+      if (typeKey !== null) {
         instances.push({
           fiber,
           name,

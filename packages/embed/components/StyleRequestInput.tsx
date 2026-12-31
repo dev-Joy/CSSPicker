@@ -176,8 +176,11 @@ export function StyleRequestInput({
     onPreviewConfirm !== undefined ||
     previewState !== undefined ||
     textPreviewState !== undefined;
-  const failures = previewState?.failures ?? [];
   const llm = previewState?.llm;
+  const isLlmGenerating = llm?.phase === 'generating';
+  const failures = (previewState?.failures ?? []).filter(
+    (failure) => !(isLlmGenerating && failure.reason === 'unresolved-value' && failure.deferredToAgent),
+  );
   const layout = previewState?.layout;
   const relatedCount = (llm?.counts?.parent ?? 0) + (llm?.counts?.children ?? 0);
   const hasTextActive = textPreviewState?.active === true;

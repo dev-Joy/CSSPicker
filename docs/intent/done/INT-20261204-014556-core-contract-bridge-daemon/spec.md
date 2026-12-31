@@ -663,12 +663,12 @@ export const validateStylePreviewDeclaration: (property: string, value: string) 
 ```
 - **`StylePreviewPatch.target`은 §6.1의 `PreviewTarget`(change/selector)과 별개**다. `self`=선택 요소, `parent`=직계 부모, `children`=직계 자식.
 - **속성 allowlist(`STYLE_PREVIEW_PROPERTIES`)**:
-  - 기본: `background-color`, `color`, `border-color`, `border-radius`, `padding`, `margin`, `width`, `height`, `border`, `border-width`, `border-style`, `font-size`, `font-weight`, `text-align`, `box-shadow`, `opacity`, `display`
+  - 기본: `background`, `background-color`, `background-image`, `color`, `border-color`, `border-radius`, `padding`, `margin`, `width`, `height`, `border`, `border-width`, `border-style`, `font-size`, `font-weight`, `text-align`, `box-shadow`, `opacity`, `display`
   - 그리드: `grid-template-columns`, `grid-template-rows`, `grid-auto-flow`, `grid-auto-columns`, `grid-auto-rows`, `grid-column`, `grid-row`
   - 플렉스·정렬: `flex`, `flex-direction`, `flex-wrap`, `flex-grow`, `flex-shrink`, `flex-basis`, `order`, `justify-content`, `justify-items`, `justify-self`, `align-content`, `align-items`, `align-self`, `place-content`, `place-items`, `place-self`, `gap`, `row-gap`, `column-gap`
   - 크기·간격: `min-width`, `max-width`, `min-height`, `max-height`, `box-sizing`, `aspect-ratio`, `padding-top|right|bottom|left`, `margin-top|right|bottom|left`
   - 글자: `line-height`, `letter-spacing`, `white-space`
-- **`validateStylePreviewDeclaration` 규칙(모두 충족 시 통과)**: ① 소문자·trim 속성명이 allowlist에 있다. ② trim한 값이 1~200자이고 원본 값에 `;`, `{`, `}`, `<`, `>`, 따옴표, 백슬래시, `/*`, 제어문자(탭·개행 포함), `!`가 없다. ③ 함수는 `calc`, `min`, `max`, `clamp`, `repeat`, `minmax`, `fit-content`, `rgb`, `rgba`, `hsl`, `hsla`만 허용한다. ④ `repeat()`의 첫 인자는 `1`~`24` 정수 또는 `auto-fit`·`auto-fill`이다. ⑤ 기존 `validateSafePreviewDeclaration`을 통과한다. 소비자는 원본이 아니라 반환된 `property`·`value`를 사용한다.
+- **`validateStylePreviewDeclaration` 규칙(모두 충족 시 통과)**: ① 소문자·trim 속성명이 allowlist에 있다. ② trim한 값이 1~200자이고 원본 값에 `;`, `{`, `}`, `<`, `>`, 따옴표, 백슬래시, `/*`, 제어문자(탭·개행 포함), `!`가 없다. ③ 함수는 `calc`, `min`, `max`, `clamp`, `repeat`, `minmax`, `fit-content`, `rgb`, `rgba`, `hsl`, `hsla`를 허용하고, `background`·`background-image`에서는 `(repeating-)?(linear|radial|conic)-gradient`도 허용한다. ④ `repeat()`의 첫 인자는 `1`~`24` 정수 또는 `auto-fit`·`auto-fill`이다. ⑤ 기존 `validateSafePreviewDeclaration`을 통과한다. 소비자는 원본이 아니라 반환된 `property`·`value`를 사용한다.
 - 모델 원시 출력은 이 스키마로 바로 검증하지 않는다. 데몬이 위반 선언만 버리고 정리한 결과가 `PostStylePreviewGenerateResponseSchema`를 만족해야 한다(버린 수는 `droppedCount`).
 - `~/.csspicker/llm-config.json`(`0600`)의 파일 스키마는 API 키를 담으므로 `packages/daemon` 내부에만 두고 `@csspicker/shared`에서 export하지 않는다.
 - **해석 못 한 요청 기록 — [폐기: INT-20261229-215442 (2026-12-29)]**: Chrome 내장 AI 전환 및 자연어 규칙 파서 제거로 `~/.csspicker/unparsed-requests.json` 상수·스키마·저장 계약은 폐기되었다.

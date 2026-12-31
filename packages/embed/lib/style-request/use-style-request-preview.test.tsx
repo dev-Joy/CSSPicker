@@ -11,6 +11,7 @@ import type {
 } from './chrome-ai';
 import {
   CHROME_AI_ONBOARDING_HIDDEN_KEY,
+  CHROME_AI_PROMPT_DISMISSED_KEY,
   STYLE_REQUEST_DEBOUNCE_MS,
   useStyleRequestPreview,
   type StorageLike,
@@ -549,5 +550,153 @@ describe('useStyleRequestPreview (3-stage fallback & Chrome AI)', () => {
     expect(hook.current.getShown('c1')).toEqual([]);
 
     hook.unmount();
+  });
+
+  it('tracks checked transition from false to true even when availability check rejects', async () => {
+    const bus = createBus();
+    let resolveAvailability: ((value: string) => void) | null = null;
+    const pendingApi: ChromeAiLanguageModelStatic = {
+      availability: vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveAvailability = resolve;
+          }),
+      ),
+      create: vi.fn(),
+    };
+
+    const hook = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      getLanguageModel: () => pendingApi,
+      storage: createMemoryStorage(),
+    });
+
+    expect(hook.current.chromeAi.checked).toBe(false);
+    await act(async () => {
+      resolveAvailability?.('downloadable');
+      await Promise.resolve();
+    });
+    await flushMicrotasks();
+    expect(hook.current.chromeAi.checked).toBe(true);
+    expect(hook.current.chromeAi.availability).toBe('downloadable');
+    hook.unmount();
+
+    const failingApi: ChromeAiLanguageModelStatic = {
+      availability: vi.fn(async () => {
+        throw new Error('availability failed');
+      }),
+      create: vi.fn(),
+    };
+    const failedHook = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      getLanguageModel: () => failingApi,
+      storage: createMemoryStorage(),
+    });
+    await flushMicrotasks();
+    expect(failedHook.current.chromeAi.checked).toBe(true);
+    expect(failedHook.current.chromeAi.availability).toBe('unavailable');
+    failedHook.unmount();
+
+    const throwingGetterHook = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      getLanguageModel: () => {
+        throw new Error('getter blocked');
+      },
+      storage: createMemoryStorage(),
+    });
+    await flushMicrotasks();
+    expect(throwingGetterHook.current.chromeAi.checked).toBe(true);
+    expect(throwingGetterHook.current.chromeAi.availability).toBe('no-api');
+    throwingGetterHook.unmount();
+  });
+
+  it('persists promptDismissed under its own key independently of hidden and handles storage errors', () => {
+    const bus = createBus();
+    const storage = createMemoryStorage();
+
+    const first = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      getLanguageModel: () => null,
+      storage,
+    });
+
+    expect(first.current.chromeAi.promptDismissed).toBe(false);
+    expect(first.current.chromeAi.hidden).toBe(false);
+
+    act(() => {
+      first.current.chromeAi.dismissPromptPermanently();
+    });
+
+    expect(first.current.chromeAi.promptDismissed).toBe(true);
+    expect(first.current.chromeAi.hidden).toBe(false);
+    expect(storage.map.get(CHROME_AI_PROMPT_DISMISSED_KEY)).toBe('1');
+    expect(storage.map.has(CHROME_AI_ONBOARDING_HIDDEN_KEY)).toBe(false);
+    first.unmount();
+
+    const remounted = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      getLanguageModel: () => null,
+      storage,
+    });
+    expect(remounted.current.chromeAi.promptDismissed).toBe(true);
+    expect(remounted.current.chromeAi.hidden).toBe(false);
+    remounted.unmount();
+
+    const throwingStorage: StorageLike = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => {
+        throw new Error('SecurityError');
+      },
+    };
+    const safe = mountHook({
+      changeId: 'c1',
+      targets: TARGETS,
+      tabId: 1,
+      frameId: 0,
+      sendMessage: bus.sendMessage,
+      subscribe: bus.subscribe,
+      onConfirmDeclarations: vi.fn(),
+      getLanguageModel: () => null,
+      storage: throwingStorage,
+    });
+    expect(safe.current.chromeAi.promptDismissed).toBe(false);
+    act(() => {
+      safe.current.chromeAi.dismissPromptPermanently();
+    });
+    expect(safe.current.chromeAi.promptDismissed).toBe(true);
+    expect(safe.current.chromeAi.hidden).toBe(false);
+    safe.unmount();
   });
 });

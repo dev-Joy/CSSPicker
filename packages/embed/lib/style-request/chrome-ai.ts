@@ -93,12 +93,15 @@ export type ChromeAiPrepareOutcome =
 
 export type ChromeAiOnboardingState = {
   readonly availability: ChromeAiAvailability;
+  readonly checked: boolean;
   readonly progress: number | null;
   readonly error: string | null;
   readonly hidden: boolean;
+  readonly promptDismissed: boolean;
   readonly prepare: () => Promise<void>;
   readonly recheck: () => Promise<void>;
   readonly setHidden: (hidden: boolean) => void;
+  readonly dismissPromptPermanently: () => void;
 };
 
 export type ChromeAiClient = {

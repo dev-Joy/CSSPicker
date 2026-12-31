@@ -17,6 +17,10 @@ import type {
 } from '../lib/edit-store/daemon-adapter';
 import { EditStoreProvider } from '../lib/edit-store/provider';
 import { FEATURE_MESSAGE_TYPES } from '../lib/messages/types';
+import {
+  CHROME_AI_ONBOARDING_HIDDEN_KEY,
+  CHROME_AI_PROMPT_DISMISSED_KEY,
+} from '../lib/style-request/use-style-request-preview';
 import { createPendingChange } from '../lib/testing/edit-item';
 import { cleanupDom, render, type RenderResult } from '../lib/testing/render';
 import type { EmbedDaemonClient } from './auth-client';
@@ -61,6 +65,7 @@ afterEach(() => {
   mounted?.unmount();
   mounted = null;
   cleanupDom();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -1877,5 +1882,166 @@ describe('InspectorPanel — style reference wiring (INT-20261225-011037)', () =
     const rows = container.querySelectorAll('section[aria-label="변경 대기열"] [data-change-id]');
     expect(rows).toHaveLength(1);
     expect(rows[0]?.textContent).toContain('background-color');
+  });
+});
+
+describe('InspectorPanel — Chrome AI top install prompt (INT-20261231-100534)', () => {
+  const flushAsync = async (): Promise<void> => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  const clientWithExternalLlm = (): EmbedDaemonClient => ({
+    handleDaemonRequest: vi.fn((message: Record<string, unknown>) => {
+      if (message['path'] === '/style-preview/config' && message['method'] === 'GET') {
+        return Promise.resolve({
+          kind: 'ok' as const,
+          status: 200,
+          data: { enabled: true, provider: 'openai', model: 'gpt-4o-mini' },
+        });
+      }
+      return Promise.resolve({ kind: 'ok' as const, status: 200, data: {} });
+    }),
+    requestJson: vi.fn(() => new Promise<never>(() => undefined)),
+    wsConnectInfo: vi.fn(() => new Promise<never>(() => undefined)),
+    refreshBootstrapToken: vi.fn(async () => true),
+  });
+
+  it('shows top prompt for downloadable/no-api and compact status badge for available/unavailable before element selection', async () => {
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'downloadable'),
+      create: vi.fn(),
+    });
+    const client = clientWithExternalLlm();
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    await flushAsync();
+    expect(
+      mounted.container.querySelector('[data-chrome-ai-install-prompt="downloadable"]'),
+    ).not.toBeNull();
+    mounted.unmount();
+    mounted = null;
+
+    vi.stubGlobal('LanguageModel', undefined);
+    const noApiRuntime = createEmbedRuntime({ client, getFeatures: () => null });
+    mounted = render(
+      <EditStoreProvider runtime={noApiRuntime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={noApiRuntime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    await flushAsync();
+    expect(
+      mounted.container.querySelector('[data-chrome-ai-install-prompt="no-api"]'),
+    ).not.toBeNull();
+    mounted.unmount();
+    mounted = null;
+
+    for (const [status, expectedLabel] of [
+      ['available', 'Chrome AI 준비됨'],
+      ['unavailable', 'Chrome AI 사용 불가'],
+    ] as const) {
+      vi.stubGlobal('LanguageModel', {
+        availability: vi.fn(async () => status),
+        create: vi.fn(),
+      });
+      const statusRuntime = createEmbedRuntime({ client, getFeatures: () => null });
+      mounted = render(
+        <EditStoreProvider runtime={statusRuntime}>
+          <InspectorPanel
+            config={CONFIG}
+            runtime={statusRuntime}
+            client={client}
+            pageUrl="http://localhost:5173/"
+          />
+        </EditStoreProvider>,
+      );
+      await flushAsync();
+      expect(mounted.container.querySelector('[data-chrome-ai-install-prompt]')).toBeNull();
+      const badge = mounted.container.querySelector(
+        `[data-chrome-ai-status-badge="${status}"]`,
+      ) as HTMLButtonElement;
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toContain(expectedLabel);
+
+      act(() => {
+        badge.click();
+      });
+      expect(
+        mounted.container.querySelector(`[data-chrome-ai-status-guide="${status}"]`)?.textContent,
+      ).toContain(
+        '내부 디버그 페이지 사용 설정 후 chrome://on-device-internals에서 모델 상태(Model Status)를 확인하세요',
+      );
+      mounted.unmount();
+      mounted = null;
+    }
+  });
+
+  it('keeps ChromeAiStatusChip re-entry available after permanently dismissing the top prompt', async () => {
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'downloadable'),
+      create: vi.fn(),
+    });
+    const client = hangingClient([]);
+    const runtime = createEmbedRuntime({ client, getFeatures: () => null });
+    mounted = render(
+      <EditStoreProvider runtime={runtime}>
+        <InspectorPanel
+          config={CONFIG}
+          runtime={runtime}
+          client={client}
+          pageUrl="http://localhost:5173/"
+        />
+      </EditStoreProvider>,
+    );
+    await flushAsync();
+
+    const dismissButton = mounted.container.querySelector(
+      '[data-chrome-ai-prompt-dismiss="true"]',
+    ) as HTMLButtonElement;
+    expect(dismissButton).not.toBeNull();
+    act(() => {
+      dismissButton.click();
+    });
+
+    expect(mounted.container.querySelector('[data-chrome-ai-install-prompt]')).toBeNull();
+    expect(localStorage.getItem(CHROME_AI_PROMPT_DISMISSED_KEY)).toBe('1');
+    expect(localStorage.getItem(CHROME_AI_ONBOARDING_HIDDEN_KEY)).toBeNull();
+
+    await emit(runtime, {
+      type: RUNTIME_MESSAGE_TYPES.PICK_RESULT,
+      payload: { requestId: 'pick-1', ok: true, reactTarget, styleContext, warnings: [] },
+    });
+    await emit(runtime, {
+      type: FEATURE_MESSAGE_TYPES.EDIT_CONTEXT_RESULT,
+      payload: {
+        pickId: 'pick-1',
+        viewportWidth: 1280,
+        colorScheme: 'light',
+        rootFontSizePx: 16,
+        cssVariables: [],
+        instanceCount: null,
+        instanceCountTruncated: false,
+        authored: [],
+        portalBoundaryIndexes: [],
+        targetKeySet: ['i-a'],
+      },
+    });
+
+    expect(mounted.container.querySelector('[data-chrome-ai-chip="downloadable"]')).not.toBeNull();
   });
 });

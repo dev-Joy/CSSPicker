@@ -17,7 +17,7 @@ const SYSTEM_PROMPT = [
   'Use at most one patch per target and at most 20 declarations per patch. Do not repeat appliedDeclarations.',
   'Return only what the request asks for. Return an empty patches array if it cannot be expressed with the allowed properties.',
   `Allowed properties: ${STYLE_PREVIEW_PROPERTIES.join(', ')}.`,
-  'Allowed functions in values: calc, min, max, clamp, repeat, minmax, fit-content, rgb, rgba, hsl, hsla. repeat() accepts a count from 1 to 24, auto-fit or auto-fill.',
+  'Allowed functions in values: calc, min, max, clamp, repeat, minmax, fit-content, rgb, rgba, hsl, hsla, and linear-gradient, radial-gradient, conic-gradient (including repeating-*) on background or background-image. repeat() accepts a count from 1 to 24, auto-fit or auto-fill.',
   'Never use quotes, semicolons, braces, comments, !important, var() or url() in values.',
 ].join('\n');
 

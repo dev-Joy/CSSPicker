@@ -1,15 +1,16 @@
 # Intent Index
 > 이 파일은 `docs/intent/` 폴더 스캔 결과로 재작성되는 대장입니다. 직접 편집하지 않습니다.
-> Last updated: 2026-12-30
+> Last updated: 2026-12-31
 
 ## 요약
 | 상태 | planned | active | hold | done | cancel | **합계** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 건수 | 0 | 0 | 3 | 120 | 7 | **130** |
+| 건수 | 1 | 0 | 3 | 121 | 7 | **132** |
 
 ## Planned (미착수)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
 | :--- | :--- | :--- | :--- | :--- |
+| [INT-20261231-114121](planned/INT-20261231-114121-floating-panel-drag-move/intent.md) | 플로팅 패널 마우스 드래그 이동 | P2 | 0/4 | 2026-12-31 |
 
 ## Active (작업 중)
 | ID | 제목 | 우선순위 | 태스크 | 갱신 |
@@ -140,6 +141,7 @@
 | [INT-20261225-011041](done/INT-20261225-011041-style-request-autocomplete/intent.md) | 스타일 요청 입력 자동완성 | 2026-12-27 | 입력 중 해석되는 표현을 최대 5개 추천, 키보드·클릭으로 마지막 구절에 넣고 로컬 미리보기 1회, Ctrl+Z로 되돌리기, 게이트 `조건부-실행` 1-pass·재판정 PASS_WITH_NOTES; 잔여: 실제 한글 입력기·스크린리더 낭독·Chromium 외 브라우저 미확인, 번들 +3,730(추정 2,900) |
 | [INT-20261225-011042](done/INT-20261225-011042-contrast-warning/intent.md) | 낮은 대비 경고 | 2026-12-30 | `packages/embed/lib/contrast/`(대비 계산·투명 부모 배경 합성·화면 읽기·판정·훅)·`ContrastWarning` UI·`picked-element` 공용 유틸로 WCAG AA 미달 경고 및 변경 전 값 표시(차단 없음·토큰 0) 구현, 번들 `647,064B`·`embed` 143/143(2,052 tests)·Playwright `contrast-warning.spec.ts` 6/6 통과·게이트 `조건부-실행` 1-pass `PASS`(46/46 요구, 13/13 컨벤션) |
 | [INT-20261229-215442](done/INT-20261229-215442-chrome-builtin-ai-style-request/intent.md) | Chrome 내장 AI(Prompt API) 기반 스타일 요청 해석 전환 및 자연어 규칙 파서 정리 | 2026-12-30 | `window.LanguageModel`(Chrome 내장 AI) 어댑터·5상태 온보딩 상태 칩·3단계 폴백(Chrome AI → 데몬 외부 LLM → CSS 직입력 최소 파서 + 원문 전달) 구현 및 자연어 규칙 파서·`unparsed-log` 전면 정리(공유 계약 §6.1.16·§6.4.4 선행 갱신), 번들 `639,369B`·Playwright `ui-shadcn` 53/53 통과·게이트 `필수(하드)` 2-pass `PASS_WITH_NOTES`(Windows NTFS 기존 POSIX 16파일 환경 제약 예외 합의) |
+| [INT-20261231-100534](done/INT-20261231-100534-chrome-ai-auto-detect-install-prompt/intent.md) | Chrome AI 자동 감지 및 접속 직후 상단 설치 여부 프롬프트 | 2026-12-31 | `packages/embed`에 Chrome 데스크톱 판별 유틸(`chrome-browser.ts`), `ChromeAiOnboardingState` 확장(`checked`·`promptDismissed`·`dismissPromptPermanently`), 상단 설치/설정 프롬프트·`available`/`unavailable` 1줄 상태 배지·상세 진단 펼침(`ChromeAiInstallPrompt.tsx`), `chrome://chrome-urls` 가이드(`ChromeAiStatusChip.tsx`) 및 `InspectorPanel` 상단 연동 구현(`@csspicker/embed` typecheck·Vitest 148/2,143·`pnpm build` exit 0, 게이트 `권장(소프트)` 1-pass `PASS_WITH_NOTES`) |
 | [INT-20261206-005147](done/INT-20261206-005147-layer-3d-detached-window/intent.md) | 3D 레이어 뷰 별도 데스크탑 창 모드 | 2026-12-09 | shared `ViewerContainerModeSchema` `'window'` 추가(계약 §6.1.7 선갱신)·background 별도 창 레지스트리(OPEN/FOCUS/CLOSE/QUERY, `sender.id`·`tabId` 바인딩, `TARGET_TAB_NOT_ACTIVE`·`ACTIVE_TAB_PERMISSION_EXPIRED`, SW `whenReady`)·`entrypoints/layer-3d-window`·SidePanel 연동·`window-bounds` 클램핑·`verify-manifest` 권한 4개 검사(커밋 `d19919d`, 52 files +4160/−102, main 미머지), extension 781·shared 160·daemon 508·mcp-server 45·E2E core 31/31·Playwright S1~S5 콘솔 에러 0·게이트 `필수(하드)` 2-pass+재판정 1회 PASS_WITH_NOTES; 후속: D3 다중 모니터 위치 복원·별도 창 전용 3D 재설계 |
 | [INT-20261207-213140](done/INT-20261207-213140-token-batch-flaky-reclassify/intent.md) | token-batch E2E flaky 재분류(재발 관측 기반) | 2026-12-08 | flaky 미재현 종료 — 전체 스위트 `pnpm test:e2e` 회차 1~5 token-batch 5회 연속 통과(HEAD `5cb3abc`, fresh 빌드·preflight 통과, 1.9~2.0s, N=5 충족), T-01 `e2e/README.md` 관측 절차·`observation-log.md`(커밋 `9327ab2`), T-02 재발 미발생으로 트리거 없이 종료, quarantine·테스트·제품 수정 0건·retry/timeout 상향 0건, 게이트 `생략(문서전용)`(T-01 `생략(Tier1)`); 잔여: 원시 로그 `${TMPDIR}` 영속 미보장·범위 밖 동반 실패 3건(isolation·symlink·daemon-429-notices) 후속 후보 |
 | [INT-20261208-014828](done/INT-20261208-014828-driver-resolution-stale-test-fail/intent.md) | driver.resolution.spec.ts next-webpack stale test.fail(X-14) 표식 제거 | 2026-12-08 | `e2e/tests/core/driver.resolution.spec.ts` next-webpack `test.fail`·`x14` annotation 제거 및 `e2e/README.md`·`e2e/cross-os-matrix.md` X-14 서술 정정(`packages/**`·Playwright 설정 변경 0건), `test:e2e:core` 21 passed·`test:e2e` 36 passed(0 failed)·AC-1~AC-7 충족·게이트 `조건부-실행` 재판정 PASS_WITH_NOTES; `INT-20261204-014558` X-14 잔여 서술 정정은 인계 |

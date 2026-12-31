@@ -55,6 +55,7 @@ import {
 
 export const STYLE_REQUEST_DEBOUNCE_MS = 700;
 export const CHROME_AI_ONBOARDING_HIDDEN_KEY = 'csspicker.chromeAiOnboardingHidden';
+export const CHROME_AI_PROMPT_DISMISSED_KEY = 'csspicker.chromeAiPromptDismissed';
 
 export type StorageLike = {
   getItem(key: string): string | null;
@@ -213,6 +214,27 @@ const writeOnboardingHidden = (storage: StorageLike | null | undefined, hidden: 
   }
 };
 
+const readPromptDismissed = (storage: StorageLike | null | undefined): boolean => {
+  try {
+    const resolved = storage === undefined ? readDefaultStorage() : storage;
+    return resolved?.getItem(CHROME_AI_PROMPT_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const writePromptDismissed = (
+  storage: StorageLike | null | undefined,
+  dismissed: boolean,
+): void => {
+  try {
+    const resolved = storage === undefined ? readDefaultStorage() : storage;
+    resolved?.setItem(CHROME_AI_PROMPT_DISMISSED_KEY, dismissed ? '1' : '0');
+  } catch {
+    // iframe/sandbox 등에서 localStorage 쓰기 거부 시 메모리 상태만 유지한다.
+  }
+};
+
 const withLlm = (
   state: StyleRequestPreviewState | null,
   llm: StyleRequestLlmState | undefined,
@@ -294,10 +316,14 @@ export const useStyleRequestPreview = (
 
   const [chromeAiAvailability, setChromeAiAvailability] = useState<ChromeAiAvailability>('no-api');
   const chromeAiAvailabilityRef = useRef<ChromeAiAvailability>('no-api');
+  const [chromeAiChecked, setChromeAiChecked] = useState(false);
   const [chromeAiProgress, setChromeAiProgress] = useState<number | null>(null);
   const [chromeAiError, setChromeAiError] = useState<string | null>(null);
   const [chromeAiHidden, setChromeAiHidden] = useState<boolean>(() =>
     readOnboardingHidden(options.storage),
+  );
+  const [chromeAiPromptDismissed, setChromeAiPromptDismissed] = useState<boolean>(() =>
+    readPromptDismissed(options.storage),
   );
   const preparingRef = useRef(false);
 
@@ -342,6 +368,7 @@ export const useStyleRequestPreview = (
       next = 'no-api';
     }
     updateAvailability(next);
+    setChromeAiChecked(true);
     if (next !== 'downloading') {
       setChromeAiProgress(null);
     }
@@ -357,12 +384,14 @@ export const useStyleRequestPreview = (
             return;
           }
           updateAvailability(next);
+          setChromeAiChecked(true);
         },
         () => {
           if (!active) {
             return;
           }
           updateAvailability('no-api');
+          setChromeAiChecked(true);
         },
       );
     return () => {
@@ -908,6 +937,11 @@ export const useStyleRequestPreview = (
     writeOnboardingHidden(optionsRef.current.storage, hidden);
   }, []);
 
+  const dismissPromptPermanently = useCallback((): void => {
+    setChromeAiPromptDismissed(true);
+    writePromptDismissed(optionsRef.current.storage, true);
+  }, []);
+
   const requestAi = useCallback(
     (value: string): void => {
       const run = runLocal(value);
@@ -1237,21 +1271,27 @@ export const useStyleRequestPreview = (
   const chromeAi = useMemo<ChromeAiOnboardingState>(
     () => ({
       availability: chromeAiAvailability,
+      checked: chromeAiChecked,
       progress: chromeAiProgress,
       error: chromeAiError,
       hidden: chromeAiHidden,
+      promptDismissed: chromeAiPromptDismissed,
       prepare: prepareChromeAi,
       recheck: recheckChromeAi,
       setHidden,
+      dismissPromptPermanently,
     }),
     [
       chromeAiAvailability,
+      chromeAiChecked,
       chromeAiProgress,
       chromeAiError,
       chromeAiHidden,
+      chromeAiPromptDismissed,
       prepareChromeAi,
       recheckChromeAi,
       setHidden,
+      dismissPromptPermanently,
     ],
   );
 

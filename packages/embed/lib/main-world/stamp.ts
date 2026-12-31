@@ -19,6 +19,7 @@ export type StampResult = {
   readonly instanceTokens: string[];
   readonly componentToken: string | null;
   readonly stampedElements: number;
+  readonly hasStampedInstance: boolean;
 };
 
 const addToken = (element: Element, token: string): boolean => {
@@ -32,6 +33,10 @@ const addToken = (element: Element, token: string): boolean => {
   return true;
 };
 
+/** 단일 DOM 요소에 `data-cp-mount` 토큰을 부여한다(이미 있으면 유지). */
+export const stampElementToken = (element: Element, token: string): boolean =>
+  addToken(element, token);
+
 /**
  * instance: 동일 호출부(sourceKey) 마운트 인스턴스 전부에 순번 토큰.
  * component: 동일 Fiber type 인스턴스 전부에 단일 토큰.
@@ -40,12 +45,17 @@ export const stampTargetKeys = (options: StampOptions): StampResult => {
   const instanceTokens: string[] = [];
   const targetKeySet = new Set<string>();
   let stampedElements = 0;
+  let hasStampedInstance = false;
 
-  const stamp = (instance: MountedInstance, token: string): void => {
+  const stamp = (instance: MountedInstance, token: string): boolean => {
     const element = firstHostElementOf(instance.fiber);
-    if (element !== null && addToken(element, token)) {
+    if (element === null) {
+      return false;
+    }
+    if (addToken(element, token)) {
       stampedElements += 1;
     }
+    return true;
   };
 
   if (options.sourceKey !== null) {
@@ -58,7 +68,9 @@ export const stampTargetKeys = (options: StampOptions): StampResult => {
       ordinal += 1;
       instanceTokens.push(token);
       targetKeySet.add(token);
-      stamp(instance, token);
+      if (stamp(instance, token)) {
+        hasStampedInstance = true;
+      }
     }
   }
 
@@ -78,6 +90,7 @@ export const stampTargetKeys = (options: StampOptions): StampResult => {
     instanceTokens,
     componentToken,
     stampedElements,
+    hasStampedInstance,
   };
 };
 
